@@ -35,4 +35,5 @@ COPY nginx.conf /etc/nginx/nginx.conf
 COPY start.sh student.sh /opt/zephyr-lab/
 COPY verify.sh /usr/local/bin/zephyr-check
 RUN chmod 0755 /opt/zephyr-lab/*.sh /usr/local/bin/zephyr-check
+RUN cd /opt/zephyrproject && west config --local zephyr.base zephyr
 ENTRYPOINT ["/opt/zephyr-lab/start.sh"]

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Configure the west workspace during installation so student builds can start with a read-only toolchain.
+
 ## 0.1.0
 
 - Open a persistent course workspace from the Home Assistant sidebar.

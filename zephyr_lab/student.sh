@@ -14,10 +14,10 @@ fi
 if [[ ! -e "$HOME/.cs-pack-1.131.0" ]]; then
     code-server --install-extension /opt/setup/czech.vsix && touch "$HOME/.cs-pack-1.131.0"
 fi
-if [[ ! -e "$HOME/.verified-0.1.0" ]]; then
+if [[ ! -e "$HOME/.verified-0.1.1" ]]; then
     (set -o pipefail
      if zephyr-check 2>&1 | tee "$HOME/zephyr-check.log"; then
-         touch "$HOME/.verified-0.1.0"
+         touch "$HOME/.verified-0.1.1"
      else
          echo "Workspace check failed. See ~/zephyr-check.log and run zephyr-check to retry." >&2
      fi) &

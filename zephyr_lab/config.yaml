@@ -1,5 +1,5 @@
 name: Zephyr Lab
-version: "0.1.0"
+version: "0.1.1"
 slug: zephyr_lab
 description: Edit, build and run Zephyr OS labs on a Raspberry Pi from a browser.
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/zephyr_lab
