@@ -9,6 +9,10 @@ Custom add-ons for Home Assistant: **Fakturocel**, **MyBrowser**, **Knowledge At
 3. Add `https://github.com/Jirkas-prog/home-assistant-addons`.
 4. Select the add-on you want to install.
 
+## Zephyr Lab
+
+[Zephyr Lab](zephyr_lab/README.md) provides a browser editor, file explorer, split views and terminal for building and running school projects on 64-bit Raspberry Pi. See the [first build guide](zephyr_lab/DOCS.md).
+
 ## Czech This View Publisher
 
 [Czech This View Publisher](reality_twins/README.md) publishes the next photo from a numbered queue when an event starts in a selected Home Assistant calendar. Reorder by dragging, edit caption TXT files, and inspect publishing history in an English/Czech Ingress interface. Direct Instagram login uploads local photos without a domain or Meta app. The official Meta API remains an advanced alternative. New installations start paused. See the [setup guide](reality_twins/DOCS.md).
