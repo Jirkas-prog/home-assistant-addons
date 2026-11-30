@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Build a project, run its last successful build or build and run from its folder in Explorer. Stop the active task from the status bar.
+- Preserve the last successful image per project, including after a cancelled or failed build.
+
 ## 0.1.5
 
 - Start with code above the terminal on phones. Tap Files to open the tree. Tablets open with the Explorer beside the editor.

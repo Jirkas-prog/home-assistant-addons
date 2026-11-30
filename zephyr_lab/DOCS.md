@@ -4,6 +4,10 @@ Install the app on 64-bit Raspberry Pi Home Assistant OS. Installation downloads
 
 On a phone, the editor opens above Bash with the file tree closed. Tap **Files** on the bottom bar to open the tree. Tap the Explorer icon on the left to fold it away again. On tablets the file tree opens beside the editor. An empty editor opens the Hello World source. Tap **Terminal**, **Problems** or **Output** on the bottom status bar to switch views or reopen the panel.
 
+Long-press a project folder in Explorer (right-click with a mouse). **Sestavit** saves the project's open edits and compiles it. **Spustit poslední sestavení** immediately starts the last successful image built for that folder through this menu. **Sestavit a spustit** saves, compiles and starts QEMU if compilation succeeds. Watch the terminal below the editor. Tap **Zastavit** in the status bar to stop compilation or emulation. The Explorer toolbar also has an **Akce projektu** button for touch devices.
+
+Select the application folder containing `CMakeLists.txt`, or a folder inside it. Each exercise variant has its own build history. The editor uses the board specified by the exercise or prompts for one on first build. Use **Vybrat cílovou desku** to change the selection. Menu builds are kept in `~/.cache/zephyr-lab-builds` and survive app updates.
+
 Each new interactive Bash terminal activates the Zephyr Python environment. The prompt shows `(venv)`, and `echo "$VIRTUAL_ENV"` prints `/opt/venv`. Tap the shell prompt to type. The following commands build the course Hello World for Cortex-M3 and run it.
 
 ```bash

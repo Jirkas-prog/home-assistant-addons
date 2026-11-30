@@ -1,6 +1,8 @@
 const vscode = require('vscode');
+const { registerFolderActions } = require('./folder-actions');
 
 async function activate(context) {
+  registerFolderActions(context);
   const czech = vscode.env.language.startsWith('cs');
   const compact = vscode.workspace.getConfiguration('zephyrLab').get('compactExplorer');
   const views = [

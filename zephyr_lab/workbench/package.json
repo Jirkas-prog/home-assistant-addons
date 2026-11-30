@@ -2,13 +2,77 @@
   "name": "zephyr-lab-workbench",
   "publisher": "zephyr-lab",
   "displayName": "Zephyr Lab Workbench",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "engines": { "vscode": "^1.90.0" },
   "main": "./extension.js",
   "extensionKind": ["workspace"],
   "activationEvents": ["onStartupFinished"],
   "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
+    "commands": [
+      {
+        "command": "zephyrLab.build",
+        "title": "Sestavit",
+        "category": "Zephyr Lab"
+      },
+      {
+        "command": "zephyrLab.run",
+        "title": "Spustit poslední sestavení",
+        "category": "Zephyr Lab"
+      },
+      {
+        "command": "zephyrLab.buildRun",
+        "title": "Sestavit a spustit",
+        "category": "Zephyr Lab"
+      },
+      {
+        "command": "zephyrLab.selectBoard",
+        "title": "Vybrat cílovou desku",
+        "category": "Zephyr Lab"
+      },
+      {
+        "command": "zephyrLab.stop",
+        "title": "Zastavit",
+        "category": "Zephyr Lab"
+      },
+      {
+        "command": "zephyrLab.actions",
+        "title": "Akce projektu",
+        "category": "Zephyr Lab",
+        "icon": "$(tools)"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "zephyrLab.build",
+          "when": "explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "zephyrLab@1"
+        },
+        {
+          "command": "zephyrLab.run",
+          "when": "explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "zephyrLab@2"
+        },
+        {
+          "command": "zephyrLab.buildRun",
+          "when": "explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "zephyrLab@3"
+        },
+        {
+          "command": "zephyrLab.selectBoard",
+          "when": "explorerResourceIsFolder && isWorkspaceTrusted",
+          "group": "zephyrLab@4"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "zephyrLab.actions",
+          "when": "view == workbench.explorer.fileView && isWorkspaceTrusted",
+          "group": "navigation@1"
+        }
+      ]
+    },
     "configuration": {
       "properties": {
         "zephyrLab.compactExplorer": {
