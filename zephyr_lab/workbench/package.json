@@ -2,13 +2,23 @@
   "name": "zephyr-lab-workbench",
   "publisher": "zephyr-lab",
   "displayName": "Zephyr Lab Workbench",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "engines": { "vscode": "^1.90.0" },
   "main": "./extension.js",
   "extensionKind": ["workspace"],
   "activationEvents": ["onStartupFinished"],
   "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
+    "configuration": {
+      "properties": {
+        "zephyrLab.compactExplorer": {
+          "type": "boolean",
+          "scope": "window",
+          "default": false,
+          "description": "Start with the file tree closed and show the Files shortcut. The automatic default follows the device width."
+        }
+      }
+    },
     "configurationDefaults": {
       "workbench.startupEditor": "none",
       "workbench.secondarySideBar.defaultVisibility": "hidden",

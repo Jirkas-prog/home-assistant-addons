@@ -2,11 +2,15 @@ const vscode = require('vscode');
 
 async function activate(context) {
   const czech = vscode.env.language.startsWith('cs');
+  const compact = vscode.workspace.getConfiguration('zephyrLab').get('compactExplorer');
   const views = [
     ['terminal', czech ? 'Terminál' : 'Terminal', 'workbench.action.terminal.focus'],
     ['problems', czech ? 'Problémy' : 'Problems', 'workbench.panel.markers.view.focus'],
     ['output', czech ? 'Výstup' : 'Output', 'workbench.panel.output.focus']
   ];
+  if (compact) {
+    views.unshift(['files', czech ? 'Soubory' : 'Files', 'workbench.view.explorer']);
+  }
   // The native panel tab strip collapses into an overflow menu on narrow screens.
   for (const [index, [id, label, command]] of views.entries()) {
     const button = vscode.window.createStatusBarItem(id, vscode.StatusBarAlignment.Left, 10000 - index);
@@ -20,6 +24,7 @@ async function activate(context) {
 
   await vscode.commands.executeCommand('workbench.action.positionPanelBottom');
   await vscode.commands.executeCommand('workbench.action.alignPanelJustify');
+  await vscode.commands.executeCommand(compact ? 'workbench.action.closeSidebar' : 'workbench.view.explorer');
   await vscode.commands.executeCommand('terminal.focus', { preserveFocus: true });
 
   const folder = vscode.workspace.workspaceFolders?.[0];

@@ -3,6 +3,11 @@ set -euo pipefail
 workspace=/config/workspace
 mkdir -p "$workspace"
 cd "$workspace"
+# VS Code's Bash integration reads the student's .bashrc for every new shell.
+venv_hook='source /opt/zephyr-lab/venv.bash'
+if ! grep -Fxq "$venv_hook" "$HOME/.bashrc" 2>/dev/null; then
+    printf '\n%s\n' "$venv_hook" >> "$HOME/.bashrc"
+fi
 if [[ ! -e "$HOME/.course-seeded" ]]; then
     if [[ ! -e zephyr-os-labs ]]; then
         seed=$(mktemp -d "$workspace/.seed.XXXXXX")

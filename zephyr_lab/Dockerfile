@@ -32,9 +32,13 @@ RUN mkdir /opt/course && git -C /opt/course init \
     && git -C /opt/course checkout --detach FETCH_HEAD && rm -rf /opt/course/.git
 RUN useradd --no-create-home --home-dir /data/student --shell /bin/bash student
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY start.sh student.sh /opt/zephyr-lab/
+COPY start.sh student.sh venv.bash /opt/zephyr-lab/
 COPY verify.sh /usr/local/bin/zephyr-check
 RUN chmod 0755 /opt/zephyr-lab/*.sh /usr/local/bin/zephyr-check
 RUN cd /opt/zephyrproject && west config --local zephyr.base zephyr
 COPY workbench/ /usr/lib/code-server/lib/vscode/extensions/zephyr-lab-workbench/
+COPY client-layout.js /opt/zephyr-lab/client-layout.js
+RUN page=/usr/lib/code-server/lib/vscode/out/vs/code/browser/workbench/workbench.html \
+    && grep -q "performance.mark('code/willLoadWorkbenchMain')" "$page" \
+    && sed -i '/performance\.mark(.*code\/willLoadWorkbenchMain.*)/r /opt/zephyr-lab/client-layout.js' "$page"
 ENTRYPOINT ["/opt/zephyr-lab/start.sh"]

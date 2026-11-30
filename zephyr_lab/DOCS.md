@@ -2,7 +2,9 @@
 
 Install the app on 64-bit Raspberry Pi Home Assistant OS. Installation downloads the editor, compilers, Zephyr sources and emulator. Allow several GB of free storage and time for the first installation. Start the app and open **Open Web UI**. The first start checks the compiler and QEMU in the background. Look for `PASS qemu_cortex_m3` in the app log.
 
-The file explorer and editor appear above a full-width Bash terminal. An empty editor opens the Hello World source. Tap **Terminal**, **Problems** or **Output** on the bottom status bar to switch views or reopen the panel. Tap the shell prompt to type. The environment is already active. The following commands build the course Hello World for Cortex-M3 and run it.
+On a phone, the editor opens above Bash with the file tree closed. Tap **Files** on the bottom bar to open the tree. Tap the Explorer icon on the left to fold it away again. On tablets the file tree opens beside the editor. An empty editor opens the Hello World source. Tap **Terminal**, **Problems** or **Output** on the bottom status bar to switch views or reopen the panel.
+
+Each new interactive Bash terminal activates the Zephyr Python environment. The prompt shows `(venv)`, and `echo "$VIRTUAL_ENV"` prints `/opt/venv`. Tap the shell prompt to type. The following commands build the course Hello World for Cortex-M3 and run it.
 
 ```bash
 cd /config/workspace/zephyr-os-labs

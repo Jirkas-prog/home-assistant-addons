@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Start with code above the terminal on phones. Tap Files to open the tree. Tablets open with the Explorer beside the editor.
+- Activate the Zephyr Python virtual environment in new interactive Bash terminals, including in existing workspaces.
+
 ## 0.1.4
 
 - Leave more room for source code by keeping the secondary chat sidebar closed in new workspaces.
