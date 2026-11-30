@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Open the integrated terminal across the bottom of each editor window on startup.
+- Add touch shortcuts for Terminal, Problems and Output on the status bar. Open the course Hello World source in an empty editor.
+
 ## 0.1.2
 
 - Run the first-start check in a pseudo-terminal, capture the guest console and exit QEMU cleanly.

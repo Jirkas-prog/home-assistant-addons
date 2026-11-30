@@ -1,0 +1,17 @@
+{
+  "name": "zephyr-lab-workbench",
+  "publisher": "zephyr-lab",
+  "displayName": "Zephyr Lab Workbench",
+  "version": "0.1.3",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "configurationDefaults": {
+      "workbench.startupEditor": "none",
+      "workbench.panel.opensMaximized": "never"
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 Install the app on 64-bit Raspberry Pi Home Assistant OS. Installation downloads the editor, compilers, Zephyr sources and emulator. Allow several GB of free storage and time for the first installation. Start the app and open **Open Web UI**. The first start checks the compiler and QEMU in the background. Look for `PASS qemu_cortex_m3` in the app log.
 
-In the editor, open **Terminal → New Terminal**. The environment is already active. The following commands build the course Hello World for Cortex-M3 and run it.
+The file explorer and editor appear above a full-width Bash terminal. An empty editor opens the Hello World source. Tap **Terminal**, **Problems** or **Output** on the bottom status bar to switch views or reopen the panel. Tap the shell prompt to type. The environment is already active. The following commands build the course Hello World for Cortex-M3 and run it.
 
 ```bash
 cd /config/workspace/zephyr-os-labs
@@ -16,6 +16,6 @@ Use the Explorer to open projects and edit files such as `hello/src/main.c` and 
 
 Projects in `/config/workspace` live in this app's configuration volume. Editor preferences, extensions and the compiler check log reside under `/data/student`. Both locations persist across restarts and app updates. The starter labs are copied once. The pinned development tools live in `/opt`. Supported targets include `qemu_cortex_m0`, `qemu_cortex_m3` and `qemu_x86`. Run `zephyr-check qemu_cortex_m0 qemu_cortex_m3 qemu_x86` in the terminal for all three checks.
 
-For a side-by-side view, open a file from Explorer, use **View → Editor Layout → Split Right**, then open the second file in the new group. Drag the divider to resize the two editors. **Terminal → New Terminal** opens a lower panel where you can watch the build while both files stay visible.
+For a side-by-side view, open a file from Explorer, use **View → Editor Layout → Split Right**, then open the second file in the new group. Drag the divider to resize the two editors. Tap **Terminal** at the bottom to return to the shell and watch the build while both files stay visible.
 
 The editor includes the Czech language pack. Use **Configure Display Language** in the command palette, select English or Czech, then reload. Access the editor through the same authenticated Home Assistant connection you use from the tablet. Use HTTPS for full browser editor functionality.
