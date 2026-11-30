@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Leave more room for source code by keeping the secondary chat sidebar closed in new workspaces.
+
 ## 0.1.3
 
 - Open the integrated terminal across the bottom of each editor window on startup.
