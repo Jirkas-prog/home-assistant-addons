@@ -1,5 +1,7 @@
 # Zephyr Lab
 
+Open a Markdown file such as `OBHAJOBA.md` and tap **Náhled** in the bottom bar to read it with headings, tables and code blocks. Tap **Kód** or press **Esc** to edit the same document. The reader includes unsaved changes and works on the local HTTP address as well as HTTPS. You can also long-press a Markdown file in Explorer and select **Zobrazit formátovaný Markdown**.
+
 Install the app on 64-bit Raspberry Pi Home Assistant OS. Installation downloads the editor, compilers, Zephyr sources and emulator. Allow several GB of free storage and time for the first installation. Start the app and open **Open Web UI**. The first start checks the compiler and QEMU in the background. Look for `PASS qemu_cortex_m3` in the app log.
 
 On a phone, the editor opens above Bash with the file tree closed. Tap **Files** on the bottom bar to open the tree. Tap the Explorer icon on the left to fold it away again. On tablets the file tree opens beside the editor. An empty editor opens the Hello World source. Tap **Terminal**, **Problems** or **Output** on the bottom status bar to switch views or reopen the panel.

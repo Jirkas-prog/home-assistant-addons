@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Read formatted Markdown over local HTTP or HTTPS. Tap **Náhled** in a Markdown editor and **Kód** to return to the editable source. The reader includes unsaved edits, tables, code blocks and workspace links.
+
 ## 0.1.6
 
 - Build a project, run its last successful build or build and run from its folder in Explorer. Stop the active task from the status bar.

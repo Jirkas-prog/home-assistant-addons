@@ -41,4 +41,8 @@ COPY client-layout.js /opt/zephyr-lab/client-layout.js
 RUN page=/usr/lib/code-server/lib/vscode/out/vs/code/browser/workbench/workbench.html \
     && grep -q "performance.mark('code/willLoadWorkbenchMain')" "$page" \
     && sed -i '/performance\.mark(.*code\/willLoadWorkbenchMain.*)/r /opt/zephyr-lab/client-layout.js' "$page"
+COPY markdown-reader.js install-reader.py /opt/zephyr-lab/
+RUN python3 /opt/zephyr-lab/install-reader.py \
+    /usr/lib/code-server/lib/vscode/out/vs/code/browser/workbench/workbench.js \
+    /opt/zephyr-lab/markdown-reader.js
 ENTRYPOINT ["/opt/zephyr-lab/start.sh"]

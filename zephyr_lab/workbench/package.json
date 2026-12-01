@@ -2,14 +2,21 @@
   "name": "zephyr-lab-workbench",
   "publisher": "zephyr-lab",
   "displayName": "Zephyr Lab Workbench",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "engines": { "vscode": "^1.90.0" },
   "main": "./extension.js",
   "extensionKind": ["workspace"],
+  "extensionDependencies": ["vscode.markdown-language-features"],
   "activationEvents": ["onStartupFinished"],
   "capabilities": { "untrustedWorkspaces": { "supported": true } },
   "contributes": {
     "commands": [
+      {
+        "command": "zephyrLab.previewMarkdown",
+        "title": "Zobrazit formátovaný Markdown",
+        "category": "Zephyr Lab",
+        "icon": "$(open-preview)"
+      },
       {
         "command": "zephyrLab.build",
         "title": "Sestavit",
@@ -43,7 +50,19 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "zephyrLab.previewMarkdown",
+          "when": "editorLangId == markdown && activeEditor == workbench.editors.textEditor",
+          "group": "navigation@-10"
+        }
+      ],
       "explorer/context": [
+        {
+          "command": "zephyrLab.previewMarkdown",
+          "when": "!explorerResourceIsFolder && resourceExtname =~ /\\.(md|markdown|mdown|mkd)$/i",
+          "group": "navigation@1"
+        },
         {
           "command": "zephyrLab.build",
           "when": "explorerResourceIsFolder && isWorkspaceTrusted",

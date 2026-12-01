@@ -1,8 +1,10 @@
 const vscode = require('vscode');
 const { registerFolderActions } = require('./folder-actions');
+const { registerMarkdown } = require('./markdown');
 
 async function activate(context) {
   registerFolderActions(context);
+  registerMarkdown(context);
   const czech = vscode.env.language.startsWith('cs');
   const compact = vscode.workspace.getConfiguration('zephyrLab').get('compactExplorer');
   const views = [
