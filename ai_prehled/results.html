@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Task results · AI overview</title><link rel="icon" href="./icon.png"><link rel="stylesheet" href="./dashboard.css">
+<script defer src="./language.js"></script><script defer src="./results.js"></script></head><body>
+<main class="result-page">
+<header><div class="identity"><img src="./icon.png" alt="" width="58" height="58"><div><a class="brand" href="./" data-i18n>AI overview</a><h1 data-i18n>Task results</h1></div></div>
+<label><span data-i18n>Language</span><select id="language"><option value="cs" lang="cs">Čeština</option><option value="en" lang="en">English</option></select></label></header>
+<nav class="links" aria-label="Applications" data-i18n-label><a href="/b498db88_paseo" target="_top" data-i18n>Open chat</a><a href="./" data-i18n>Token usage</a></nav>
+<section class="panel"><div class="top"><nav id="crumbs" class="links" aria-label="Folder" data-i18n-label></nav><button id="refresh" data-i18n>Refresh</button></div>
+<label class="result-search"><span data-i18n>Find in this folder</span><input id="filter" type="search" autocomplete="off"></label>
+<p id="status" role="status" data-i18n>Loading files…</p><div id="entries"></div></section>
+<dialog id="reader" aria-labelledby="reader-title"><div class="reader-tools"><h2 id="reader-title"></h2><button id="close-reader" data-i18n>Close</button></div>
+<p id="reader-status" role="status"></p><pre id="preview"></pre><a id="download" class="download" download data-i18n>Download file</a></dialog>
+</main></body></html>

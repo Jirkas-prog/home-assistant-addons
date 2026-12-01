@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Browse project folders and saved Paseo chat replies under **Task results**. Search a folder, preview Markdown or plain text and download the original file from Home Assistant Ingress.
+
 ## 1.2.0
 
 - Display per-model Gemini project ceilings verified in Google AI Studio, with their observation dates and the next Pacific-midnight daily reset. Administrators can enter these in the app configuration when OmniRoute lacks live quota telemetry.

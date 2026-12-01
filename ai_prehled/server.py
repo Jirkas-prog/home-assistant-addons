@@ -1,15 +1,17 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import date, datetime, time as day_time, timedelta
+import codecs
 import json
 import logging
 from pathlib import Path
 import sqlite3
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 
 import telemetry
+import workspace
 
 ROOT = Path(__file__).resolve().parent
 STORE = Path("/data/usage.sqlite")
@@ -17,7 +19,8 @@ SOURCE = Path("/sources/db21ed7f_omniroute/storage.sqlite")
 JOURNAL = Path("/sources/b498db88_paseo/opencode/usage-modes.tsv")
 FILES = {"/":("index.html","text/html"),"/dashboard.css":("dashboard.css","text/css"),
          "/dashboard.js":("dashboard.js","text/javascript"),
-         "/language.js":("language.js","text/javascript"), "/icon.png":("icon.png","image/png")}
+         "/language.js":("language.js","text/javascript"), "/icon.png":("icon.png","image/png"),
+         "/results":("results.html","text/html"), "/results.js":("results.js","text/javascript")}
 status = {"available":False}
 
 
@@ -61,15 +64,55 @@ def collect():
         time.sleep(60)
 
 class Dashboard(BaseHTTPRequestHandler):
-    def send(self, code, body, mime):
+    def headers_for_body(self, code, length, mime, filename=None):
         self.send_response(code)
         self.send_header("Content-Type", mime if mime.startswith("image/") else mime+"; charset=utf-8")
-        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Content-Length",str(length))
+        if filename is not None:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(filename, safe=""))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
         self.end_headers()
+
+    def send(self, code, body, mime):
+        self.headers_for_body(code, len(body), mime)
         self.wfile.write(body)
+
+    def results(self, req):
+        try:
+            query = parse_qs(req.query, max_num_fields=2)
+            folder = query.get("folder", [""])[0]
+            if req.path == "/api/results":
+                data = workspace.list_results(folder)
+            else:
+                name = query.get("name", [""])[0]
+                with workspace.open_result(folder, name) as (stream, size):
+                    if req.path == "/api/download":
+                        self.headers_for_body(200, size, "text/plain", filename=name)
+                        remaining = size
+                        try:
+                            while remaining:
+                                chunk = stream.read(min(65536, remaining))
+                                if not chunk:
+                                    break
+                                self.wfile.write(chunk)
+                                remaining -= len(chunk)
+                        except OSError:
+                            self.close_connection = True
+                        return
+                    content = stream.read(workspace.PREVIEW_BYTES + 1)
+                    truncated = len(content) > workspace.PREVIEW_BYTES
+                    decoder = codecs.getincrementaldecoder("utf-8-sig")(errors="replace")
+                    data = {"text": decoder.decode(content[:workspace.PREVIEW_BYTES], final=not truncated),
+                            "truncated": truncated}
+            self.send(200, json.dumps(data).encode(), "application/json")
+        except ValueError:
+            self.send(400, b"Invalid result path", "text/plain")
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except OSError:
+            self.send(404, b"Workspace result unavailable", "text/plain")
 
     def do_GET(self):
         if self.client_address[0]!="172.30.32.2":
@@ -79,6 +122,8 @@ class Dashboard(BaseHTTPRequestHandler):
         if req.path in FILES:
             name,mime=FILES[req.path]
             self.send(200,(ROOT/name).read_bytes(),mime)
+        elif req.path in {"/api/results", "/api/preview", "/api/download"}:
+            self.results(req)
         elif req.path=="/api/report":
             try:
                 q=parse_qs(req.query,max_num_fields=5)

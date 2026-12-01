@@ -6,6 +6,14 @@
 
 ## Data sources
 
+### Task results
+
+Open **Task results** to browse Markdown and TXT files in `/share/AI_workspace`. The **Chat replies** folder shows exports saved by Paseo in `Odpovedi`. Search matches names in the current folder. Select a file to read its text or download the original. Previews display up to 64 KiB. Subfolders, including project folders created by your agent, are navigable.
+
+The app mounts Home Assistant's share read-only. AppArmor limits workspace access to directories and text documents inside AI_workspace. The file browser omits hidden names, agent instructions, symbolic links and files with multiple hard links. Files are served through the app's Ingress connection. The app reads results on demand.
+
+### Usage statistics
+
 The app reads the accounting database of the OmniRoute app (`db21ed7f_omniroute`) every minute. It stores a separate usage history in its private data volume. The app needs read-only access to the app configuration volume. Its AppArmor profile limits access to the OmniRoute ledger and the optional Paseo usage files. No API key is required.
 
 Account cards show the latest quota snapshot, observation time and reset time supplied by the provider through OmniRoute. A missing percentage or reset appears as unavailable. Selecting a past date changes the usage history; quotas always show the latest observation.

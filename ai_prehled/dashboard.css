@@ -5,3 +5,19 @@
 .identity img { flex: none; }
 .quota h4 { margin: 4px 0 8px; }
 .project-limit { margin-bottom: 10px; }
+.result-page { max-width: 900px; }
+.result-page a { color: var(--mint); text-underline-offset: .2em; }
+.result-page .brand { text-decoration: none; }
+#crumbs { align-items: center; gap: .45rem; overflow-wrap: anywhere; min-width: 0; }
+.result-search { flex-wrap: wrap; margin-bottom: 1rem; }
+.result-search input { flex: 1 1 14rem; min-width: 0; font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: .6rem; border-radius: .5rem; }
+.folder-link, .file-row { display: block; padding: .8rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.file-name { text-align: left; background: none; border: 0; padding: .3rem 0; color: var(--mint); overflow-wrap: anywhere; }
+.file-name:hover { text-decoration: underline; }
+.file-row small { display: block; color: var(--soft); }
+#reader { width: min(44rem, 94vw); max-height: 85vh; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: clamp(14px, 3vw, 24px); border-radius: 12px; }
+#reader::backdrop { background: rgb(0 0 0 / 65%); }
+.reader-tools { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+.reader-tools h2 { overflow-wrap: anywhere; }
+#preview { white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.6 "Inter", "Segoe UI", sans-serif; }
+.download { display: inline-block; padding: .6rem 0; }
