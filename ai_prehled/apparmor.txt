@@ -1,0 +1,25 @@
+#include <tunables/global>
+profile ai_prehled flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  network inet stream,
+  network inet6 stream,
+  signal (receive),
+  /usr/local/bin/python* rix,
+  /usr/local/lib/** mr,
+  /usr/lib/** mr,
+  /lib/** mr,
+  /usr/share/zoneinfo/** r,
+  /etc/** r,
+  /proc/*/stat r,
+  /proc/*/status r,
+  /proc/sys/kernel/random/boot_id r,
+  /app/ r,
+  /app/** r,
+  /data/ rw,
+  /data/** rwk,
+  /sources/db21ed7f_omniroute/storage.sqlite rk,
+  /sources/db21ed7f_omniroute/storage.sqlite-wal rk,
+  /sources/db21ed7f_omniroute/storage.sqlite-shm rk,
+  /sources/b498db88_paseo/opencode/usage-modes.tsv r,
+  /sources/b498db88_paseo/opencode/usage-catalog.json r,
+}

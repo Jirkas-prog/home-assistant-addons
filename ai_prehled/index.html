@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>AI overview · OmniRoute</title><link rel="icon" href="./icon.png"><link rel="stylesheet" href="./dashboard.css">
+<script defer src="./language.js"></script><script defer src="./dashboard.js"></script></head><body>
+<main><header><div class="identity"><img src="./icon.png" alt="" width="58" height="58"><div><span class="brand">OmniRoute</span><h1 data-i18n>AI overview</h1></div></div>
+<div class="sync"><span id="status" role="status" data-i18n>Loading statistics…</span><button id="refresh" data-i18n>Refresh</button>
+<label><span data-i18n>Language</span><select id="language"><option value="cs" lang="cs">Čeština</option><option value="en" lang="en">English</option></select></label></div></header>
+<section class="filters" aria-label="Filters" data-i18n-label><label><span data-i18n>Mode</span><select id="mode">
+<option value="all" data-i18n>All modes</option><option value="agent" data-i18n>Agentic</option><option value="text" data-i18n>Text</option><option value="unknown" data-i18n>Unclassified</option>
+</select></label><label><span data-i18n>Account</span><select id="account"><option value="" data-i18n>All accounts</option></select></label></section>
+<nav class="links" aria-label="Applications" data-i18n-label><a href="/b498db88_paseo" target="_top" data-i18n>Open chat</a><a href="/db21ed7f_omniroute" target="_top" data-i18n>Manage connections</a></nav>
+<nav id="totals" aria-label="Token usage by period" data-i18n-label></nav>
+<div class="filters"><label><span data-i18n>History through</span><input id="asof" type="date"></label><button id="today" hidden data-i18n>Back to today</button></div>
+<section class="panel"><div class="top"><div><h2 data-i18n>Token usage</h2><p id="range"></p></div><div class="legend"><span data-i18n>Input</span><span data-i18n>Output</span></div></div><div id="chart" class="chart"></div><div id="summary" class="summary"></div></section>
+<section><div class="top"><h2 data-i18n>Accounts and quotas</h2><span id="accountCount"></span></div><div id="accounts" class="accounts"></div></section>
+<section class="panel"><div class="top"><h2 data-i18n>Model usage</h2><span data-i18n>Input + output</span></div><div id="models"></div></section>
+<section class="panel"><details><summary data-i18n>Model catalog by tool support</summary><div id="catalog"></div></details></section>
+<section class="panel"><div class="top"><h2 data-i18n>Request history</h2><span id="rows"></span></div><div id="history" class="scroll"></div><div class="pager"><button id="prev" data-i18n>Newer</button><button id="next" data-i18n>Older</button></div></section>
+<footer id="coverage"></footer></main></body></html>

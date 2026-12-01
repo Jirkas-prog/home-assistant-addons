@@ -9,6 +9,10 @@ Custom add-ons for Home Assistant: **Fakturocel**, **MyBrowser**, **Knowledge At
 3. Add `https://github.com/Jirkas-prog/home-assistant-addons`.
 4. Select the add-on you want to install.
 
+## AI overview
+
+[AI přehled](ai_prehled/README.md) shows OmniRoute accounts, provider quotas and token history in the Home Assistant sidebar. It includes per-model statistics, text and agentic filters, and an English/Czech interface.
+
 ## Zephyr Lab
 
 [Zephyr Lab](zephyr_lab/README.md) provides a browser editor, file explorer, split views and terminal for building and running school projects on 64-bit Raspberry Pi. See the [first build guide](zephyr_lab/DOCS.md).

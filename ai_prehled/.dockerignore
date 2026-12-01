@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!telemetry.py
+!server.py
+!index.html
+!dashboard.css
+!dashboard.js
+!language.js
+!icon.png
