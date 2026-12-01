@@ -58,13 +58,24 @@ function accounts(data){
   const visible=data.accounts.filter(a=>!state.account||a.id===state.account);
   $("accounts").replaceChildren(...visible.map(a=>{
     const card=el("article",null,"account");card.append(el("h3",a.name),el("p",a.provider+" · "+(a.active?t("active"):t("paused"))),el("p",fmt(amount(a.usage))+t(" tokens in this period")));
-    if(!a.quota.length)card.append(el("div",t("Quota usage and reset time are unavailable."),"quota muted"));
+    if(!a.quota.length)card.append(el("div",a.project_limits?.length?t("Live quota usage is unavailable."):t("Quota usage and reset time are unavailable."),"quota muted"));
     for(const q of a.quota){
       const row=el("div",null,"quota"),past=q.reset&&new Date(q.reset).getTime()<=Date.now();
       const val=q.pct==null?t("not reported"):numbers.format(Math.round(q.pct*10)/10)+" %";
       row.append(el("div",(labels[q.kind]||q.kind)+" · "+val));
       if(q.pct!=null)row.append(bar(q.pct));
       row.append(el("small",(past?t("Last reported reset "):t("Resets "))+dateTime(q.reset)),el("small",t("Observed ")+dateTime(q.observed)));card.append(row);
+    }
+    if(a.project_limits?.length){
+      const limits=el("section",null,"quota");
+      limits.append(el("h4",t("Project limits from Google AI Studio")));
+      for(const row of a.project_limits){
+        const model=el("div",null,"project-limit");
+        model.append(el("b",row.model),el("small",fmt(row.rpm)+" "+t("requests/min")+" · "+fmt(row.input_tpm)+" "+t("input tokens/min")+" · "+fmt(row.rpd)+" "+t("requests/day")),el("small",t("Verified on ")+row.observed));
+        limits.append(model);
+      }
+      limits.append(el("small",t("Next daily reset ")+dateTime(a.project_daily_reset)));
+      card.append(limits);
     }
     if(consoles[a.provider]){const link=el("a",t("Provider statistics"));link.href=consoles[a.provider];link.target="_blank";link.rel="noopener noreferrer";card.append(link)}
     return card;

@@ -1,4 +1,5 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import date, datetime, time as day_time, timedelta
 import json
 import logging
 from pathlib import Path
@@ -6,6 +7,7 @@ import sqlite3
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import telemetry
 
@@ -17,6 +19,31 @@ FILES = {"/":("index.html","text/html"),"/dashboard.css":("dashboard.css","text/
          "/dashboard.js":("dashboard.js","text/javascript"),
          "/language.js":("language.js","text/javascript"), "/icon.png":("icon.png","image/png")}
 status = {"available":False}
+
+
+def attach_project_limits(accounts, options_path=Path("/data/options.json"), now=None):
+    """Attach the verified AI Studio ceilings to their specific OmniRoute connections."""
+    try:
+        rows = json.loads(options_path.read_text(encoding="utf-8")).get("gemini_limits", [])
+    except (OSError, ValueError):
+        return
+    pacific = ZoneInfo("America/Los_Angeles")
+    today = (now or datetime.now(pacific)).astimezone(pacific).date()
+    reset = datetime.combine(today + timedelta(days=1), day_time.min, pacific)
+    by_id = {a["id"]: a for a in accounts if a["provider"] == "gemini"}
+    for row in rows:
+        account = by_id.get(row["connection_id"])
+        if account is None:
+            continue
+        try:
+            observed = date.fromisoformat(row["observed_on"])
+        except (ValueError, TypeError):
+            continue
+        account.setdefault("project_limits", []).append({
+            "model": row["model"], "observed": observed.isoformat(),
+            "rpm": row["rpm"], "input_tpm": row["input_tpm"], "rpd": row["rpd"],
+        })
+        account["project_daily_reset"] = reset.isoformat()
 
 def collect():
     previous = None
@@ -57,6 +84,7 @@ class Dashboard(BaseHTTPRequestHandler):
                 q=parse_qs(req.query,max_num_fields=5)
                 def arg(key,fallback): return q.get(key,[fallback])[0]
                 data=telemetry.dashboard(STORE,arg("span","week"),arg("mode","all"),arg("account",""),int(arg("page","0")),asof=arg("asof",""))
+                attach_project_limits(data["accounts"])
                 data["available"]=status["available"]
                 self.send(200,json.dumps(data,ensure_ascii=False,allow_nan=False).encode(),"application/json")
             except ValueError:

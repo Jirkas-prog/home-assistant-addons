@@ -15,3 +15,9 @@ Account cards show the latest quota snapshot, observation time and reset time su
 The bundled `usage-modes.mjs` plugin records the session ID, timestamp and request mode for the `omniroute` provider. Place it in the Paseo app configuration folder under `opencode/` and register its file URL in the OpenCode plugin list. Keep the two generated files, `usage-modes.tsv` and `usage-catalog.json`, alongside it. The collector reads these from the Paseo app with slug `b498db88_paseo`.
 
 The plugin marks the `build` and `plan` agents as agentic and the `rozhovor` chat agent as text. Traffic without a recorded mode is shown as unclassified and still counts toward totals. The model catalog reports tool capability independently of the mode used for a request.
+
+## Gemini project limits
+
+In Google AI Studio, open **Rate Limit**, select the project backing your OmniRoute key, and read the RPM, input TPM and RPD ceilings for each model. In the app configuration, add a `gemini_limits` entry for each model. Copy the connection ID from the matching Gemini connection in OmniRoute. Give the observation date as `YYYY-MM-DD`. Project-specific values stay on your Home Assistant.
+
+The card shows the saved limits and verification date separately from live quota usage. Update the values if the project's tier or limits change. The daily reset follows midnight in the America/Los_Angeles time zone. Multiple keys for the same project share its limits. [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)

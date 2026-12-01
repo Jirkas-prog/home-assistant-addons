@@ -3,3 +3,5 @@
 
 .identity { display: flex; align-items: center; gap: 12px; }
 .identity img { flex: none; }
+.quota h4 { margin: 4px 0 8px; }
+.project-limit { margin-bottom: 10px; }

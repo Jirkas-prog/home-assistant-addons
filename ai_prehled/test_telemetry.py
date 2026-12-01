@@ -1,10 +1,12 @@
 import sqlite3
+import json
 import tempfile
 import unittest
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 import telemetry as t
+from server import attach_project_limits
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
@@ -39,6 +41,16 @@ class DashboardTests(unittest.TestCase):
         self.now=datetime(2026,12,1,0,45,tzinfo=timezone.utc)
     def sync(self):
         t.sync(self.store,t.source_uri(self.source),self.journal,self.now)
+    def test_project_limits_are_account_specific_and_follow_pacific_dst(self):
+        options = self.store.with_name("options.json")
+        options.write_text(json.dumps({"gemini_limits": [
+            {"connection_id": "a", "model": "example", "observed_on": "2026-03-07",
+             "rpm": 4, "input_tpm": 1000, "rpd": 50}]}), encoding="utf-8")
+        accounts = [{"id": "a", "provider": "gemini"}, {"id": "b", "provider": "gemini"}]
+        attach_project_limits(accounts, options, datetime(2026, 3, 8, 12, tzinfo=timezone.utc))
+        self.assertEqual(accounts[0]["project_daily_reset"], "2026-03-09T00:00:00-07:00")
+        self.assertEqual(accounts[0]["project_limits"][0]["rpd"], 50)
+        self.assertNotIn("project_limits", accounts[1])
     def test_calendar_filters_and_quota(self):
         self.sync(); self.sync()
         data=t.dashboard(self.store,"all",now=self.now)
