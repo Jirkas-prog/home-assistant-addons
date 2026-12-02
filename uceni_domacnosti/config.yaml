@@ -1,7 +1,7 @@
 name: Naučit domácnost
 description: Teach Assist room-specific Czech light commands with reviewed, versioned rules.
 slug: uceni_domacnosti
-version: "1.0.0"
+version: "1.0.1"
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/uceni_domacnosti
 arch: [aarch64, amd64]
 init: false

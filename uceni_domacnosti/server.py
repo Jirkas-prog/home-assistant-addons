@@ -25,7 +25,7 @@ def optional_paraphrase(options):
     address=options.get("llm_base_url","").rstrip("/")
     url=urlsplit(address)
     if (url.scheme not in {"http","https"} or not re.fullmatch(r"[a-z0-9-]*omniroute",url.hostname or "")
-            or url.username or url.password or url.path!="/v1" or url.query or url.fragment):
+            or url.username or url.password or url.path not in {"/v1","/api/v1"} or url.query or url.fragment):
         raise ValueError("Invalid internal OmniRoute base URL")
     class NoRedirect(request.HTTPRedirectHandler):
         def redirect_request(self,*args,**kwargs):

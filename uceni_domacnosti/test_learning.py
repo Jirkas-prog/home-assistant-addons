@@ -1,7 +1,9 @@
 import copy
+from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from core import Core, catalog_from
 from learning import Learning
@@ -171,3 +173,20 @@ class RulesTest(unittest.TestCase):
         second.discard({"proposal_id":p["id"],"base_revision":0})
         with self.assertRaises(TeachingError):
             self.confirm(p)
+
+    def test_internal_model_requests_use_either_configured_api_path(self):
+        catalog=catalog_from(example_options())
+        for path in ("/v1","/api/v1","/api/v1/"):
+            with self.subTest(path=path), patch("server.request.build_opener") as create_opener:
+                opener=create_opener.return_value
+                opener.open.return_value=BytesIO(b'{"choices":[{"message":{"content":"example"}}]}')
+                base="http://example-omniroute:8080"+path
+                paraphrase=optional_paraphrase({"llm_model":"test","llm_base_url":base})
+                self.assertEqual(paraphrase("example",catalog,[]),"example")
+                sent=opener.open.call_args.args[0]
+                self.assertEqual(sent.full_url,base.rstrip("/")+"/chat/completions")
+                self.assertEqual(sent.get_method(),"POST")
+        for url in ("http://example-omniroute/api","http://example-omniroute/api/v1?redirect=x",
+                    "http://example-omniroute/api/v1#x","https://example.org/api/v1"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                optional_paraphrase({"llm_model":"test","llm_base_url":url})
