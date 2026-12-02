@@ -18,6 +18,8 @@ The app reads the accounting database of the OmniRoute app (`db21ed7f_omniroute`
 
 Account cards show the latest quota snapshot, observation time and reset time supplied by the provider through OmniRoute. A missing percentage or reset appears as unavailable. Selecting a past date changes the usage history; quotas always show the latest observation.
 
+The Cloudflare Workers AI card also lists the free daily allocation of 10,000 Neurons for Free and Paid plans. It displays the daily 00:00 UTC reset in Prague time and links to account statistics for actual Neuron usage. [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
 ## Optional OpenCode mode tracking
 
 The bundled `usage-modes.mjs` plugin records the session ID, timestamp and request mode for the `omniroute` provider. Place it in the Paseo app configuration folder under `opencode/` and register its file URL in the OpenCode plugin list. Keep the two generated files, `usage-modes.tsv` and `usage-catalog.json`, alongside it. The collector reads these from the Paseo app with slug `b498db88_paseo`.

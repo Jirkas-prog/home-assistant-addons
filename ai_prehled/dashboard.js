@@ -6,12 +6,13 @@ const spans={day:t("Today"),week:t("This week"),month:t("This month"),year:t("Th
 const modes={text:t("Text"),agent:t("Agentic"),unknown:t("Unclassified")};
 const labels={free_daily:t("Requests per day"),free_rpm:t("Requests per minute"),rpm:t("Requests per minute"),tpm:t("Tokens per minute")};
 const copilotLabels={chat:t("Chat requests"),completions:t("Code completions"),ai_credits:t("AI credits")};
-const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/dashboard",openrouter:"https://openrouter.ai/workspaces/default/activity",github:"https://github.com/settings/copilot"};
+const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/dashboard",openrouter:"https://openrouter.ai/workspaces/default/activity",github:"https://github.com/settings/copilot","cloudflare-ai":"https://dash.cloudflare.com/?to=/:account/ai/workers-ai"};
 const state={span:"week",mode:"all",account:"",page:0,asof:""};
 let generation=0,last=null;
 const fmt=n=>numbers.format(n??0);
 const amount=r=>(r?.input??0)+(r?.output??0);
-function dateTime(v){if(v==null||v==="")return t("not reported");const raw=typeof v==="number"&&v<1e12?v*1000:v;const d=new Date(raw);return Number.isNaN(d.getTime())?t("not reported"):clock.format(d)}
+function timestamp(v){if(v==null||v==="")return NaN;return new Date(typeof v==="number"&&v<1e12?v*1000:v).getTime()}
+function dateTime(v){const ms=timestamp(v);return Number.isNaN(ms)?t("not reported"):clock.format(ms)}
 function el(tag,txt,cls){const node=document.createElement(tag);if(txt!=null)node.textContent=txt;if(cls)node.className=cls;return node}
 function empty(text){return el("p",text,"empty")}
 function bar(n){const host=el("div",null,"bar");const fill=el("i");fill.style.width=Math.max(0,Math.min(100,n))+"%";host.append(fill);return host}
@@ -53,15 +54,27 @@ function plot(data){
   const detail=el("details");detail.append(el("summary",t("Exact chart values")));const scroll=el("div",null,"scroll");
   scroll.append(table([t("Period"),t("Input"),t("Output"),t("Total")],rows.map(r=>[r.period,fmt(r.input),fmt(r.output),fmt(amount(r))])));detail.append(scroll);host.append(detail);
 }
+function workersAllocation(quotas,now=new Date()){
+  const section=el("section",null,"quota");
+  section.append(el("h4",t("Workers AI free allocation")),el("div",fmt(10000)+" "+t("Neurons per day (Free and Paid plans)")));
+  const neurons=quotas.filter(q=>["neurons","daily_neurons","neurons_daily","neurons_per_day"].includes(q.kind.toLowerCase()));
+  if(!neurons.some(q=>q.pct!=null || q.used_count!=null))section.append(el("small",t("Neuron usage is unavailable.")));
+  const next=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1);
+  if(!neurons.some(q=>timestamp(q.reset)>now.getTime()) && !quotas.some(q=>timestamp(q.reset)===next)){
+    section.append(el("small",t("Next daily reset ")+dateTime(next)+" · Europe/Prague"));
+  }
+  const link=el("a",t("Workers AI pricing"));link.href="https://developers.cloudflare.com/workers-ai/platform/pricing/";link.target="_blank";link.rel="noopener noreferrer";section.append(link);
+  return section;
+}
 function accounts(data){
   $("accountCount").textContent=fmt(data.accounts.length)+t(" configured accounts");
   const list=$("account");const options=[new Option(t("All accounts"),""),...data.accounts.map(a=>new Option(a.name,a.id))];list.replaceChildren(...options);list.value=state.account;
   const visible=data.accounts.filter(a=>!state.account||a.id===state.account);
   $("accounts").replaceChildren(...visible.map(a=>{
     const card=el("article",null,"account");card.append(el("h3",a.name),el("p",a.provider+" · "+(a.active?t("active"):t("paused"))),el("p",fmt(amount(a.usage))+t(" tokens in this period")));
-    if(!a.quota.length)card.append(el("div",a.project_limits?.length?t("Live quota usage is unavailable."):t("Quota usage and reset time are unavailable."),"quota muted"));
+    if(!a.quota.length && a.provider!=="cloudflare-ai")card.append(el("div",a.project_limits?.length?t("Live quota usage is unavailable."):t("Quota usage and reset time are unavailable."),"quota muted"));
     for(const q of a.quota){
-      const row=el("div",null,"quota"),past=q.reset&&new Date(q.reset).getTime()<=Date.now();
+      const row=el("div",null,"quota"),past=timestamp(q.reset)<=Date.now();
       const label=(a.provider==="github" && copilotLabels[q.kind]) || labels[q.kind] || q.kind;
       const stats=[label];
       if(q.used_count!=null){
@@ -73,6 +86,7 @@ function accounts(data){
       if(q.pct!=null)row.append(bar(q.pct));
       row.append(el("small",(past?t("Last reported reset "):t("Resets "))+dateTime(q.reset)),el("small",t("Observed ")+dateTime(q.observed)));card.append(row);
     }
+    if(a.provider==="cloudflare-ai")card.append(workersAllocation(a.quota));
     if(a.project_limits?.length){
       const limits=el("section",null,"quota");
       limits.append(el("h4",t("Project limits from Google AI Studio")));

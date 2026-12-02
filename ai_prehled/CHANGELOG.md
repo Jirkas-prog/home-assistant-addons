@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Show the published daily Workers AI free allocation and its next reset in Prague time, with links to Cloudflare pricing and account statistics. Neuron usage appears when the provider reports it.
+
 ## 1.3.1
 
 - Show the chat and code completion counts reported for each GitHub Copilot account, alongside usage percentages and reset times.
