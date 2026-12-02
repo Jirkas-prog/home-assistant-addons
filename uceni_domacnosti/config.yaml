@@ -1,0 +1,34 @@
+name: Naučit domácnost
+description: Teach Assist room-specific Czech light commands with reviewed, versioned rules.
+slug: uceni_domacnosti
+version: "1.0.0"
+url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/uceni_domacnosti
+arch: [aarch64, amd64]
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_title: Naučit domácnost
+panel_icon: mdi:head-lightbulb-outline
+panel_admin: true
+homeassistant_api: true
+backup: cold
+options:
+  room_name: ""
+  room_forms: []
+  lights: []
+  llm_base_url: ""
+  llm_model: ""
+  llm_api_key: ""
+schema:
+  room_name: str
+  room_forms: [str]
+  lights:
+    - role: list(light_1|light_2|light_3|light_4|light_5|light_6)
+      name: str
+      aliases: [str]
+      entity_id: str
+  llm_base_url: str?
+  llm_model: str?
+  llm_api_key: password?
