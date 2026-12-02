@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS fact_date ON facts(localday);
 CREATE INDEX IF NOT EXISTS fact_stamp ON facts(stamp);
 CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY,provider TEXT,name TEXT,active INTEGER);
 CREATE TABLE IF NOT EXISTS limits_live (account TEXT,kind TEXT,pct REAL,reset TEXT,observed TEXT,
- PRIMARY KEY(account,kind));
+ used_count REAL,total_count REAL,PRIMARY KEY(account,kind));
 CREATE TABLE IF NOT EXISTS caps (provider TEXT,model TEXT,tools INTEGER,
  PRIMARY KEY(provider,model));
 CREATE TABLE IF NOT EXISTS switches (session TEXT,stamp TEXT,mode TEXT,PRIMARY KEY(session,stamp));
@@ -53,6 +53,10 @@ def init(path):
     with closing(open_local(path)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(limits_live)")}
+        for column in ("used_count", "total_count"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE limits_live ADD COLUMN {column} REAL")
 
 def read_switches(db, journal):
     try:
@@ -78,6 +82,65 @@ def read_switches(db, journal):
 
 def source_uri(path):
     return path.resolve().as_uri() + "?mode=ro"
+
+def used_percentage(remaining):
+    if isinstance(remaining, (int, float)) and 0 <= remaining <= 100:
+        return 100 - remaining
+    return None
+
+def sync_limits(src, db):
+    snapshots = src.execute("""WITH ranked AS (
+        SELECT connection_id,window_key,remaining_percentage,next_reset_at,created_at,raw_data,
+          row_number() OVER (PARTITION BY connection_id,window_key ORDER BY created_at DESC,id DESC) AS rn
+        FROM quota_snapshots WHERE window_key != 'credits')
+      SELECT connection_id,window_key,remaining_percentage,next_reset_at,created_at,
+        CASE WHEN json_valid(raw_data) THEN json_extract(raw_data,'$.fractionReported') END,
+        CASE WHEN json_valid(raw_data) THEN json_extract(raw_data,'$.retired') END
+      FROM ranked WHERE rn=1""")
+    readings = {}
+    retired = {}
+    for account, kind, remaining, reset, observed, reported, removed in snapshots:
+        key = (account, kind)
+        if removed:
+            retired[key] = parse_stamp(observed)
+            continue
+        pct = None if reported == 0 else used_percentage(remaining)
+        readings[key] = (pct, reset, observed, None, None)
+
+    # The per-account cache also carries the counts omitted from historical snapshots.
+    # Project only quota fields. Other key_value namespaces can contain unrelated data.
+    cached = src.execute("""SELECT c.id,q.key,json_extract(q.value,'$.remainingPercentage'),
+          json_extract(q.value,'$.fractionReported'),json_extract(q.value,'$.resetAt'),
+          json_extract(k.value,'$.fetchedAt'),
+          CASE WHEN q.key='ai_credits' THEN json_extract(q.value,'$.creditsUsed')
+               ELSE json_extract(q.value,'$.used') END,
+          CASE WHEN q.key!='ai_credits' THEN json_extract(q.value,'$.total') END
+        FROM provider_connections c JOIN key_value k ON k.key=c.id AND k.namespace='providerLimitsCache'
+        JOIN json_each(CASE WHEN json_valid(k.value) THEN k.value END,'$.quotas') q
+        WHERE c.provider='github' AND q.type='object' AND q.key IN ('chat','completions','ai_credits')""")
+    for account, kind, remaining, reported, reset, observed, used, total in cached:
+        try:
+            timestamp = parse_stamp(observed)
+        except ValueError:
+            continue
+        key = (account, kind)
+        if key in retired and timestamp <= retired[key]:
+            continue
+        pct = None if reported == 0 else used_percentage(remaining)
+        latest = readings.get(key)
+        if latest and timestamp <= parse_stamp(latest[2]) and (pct, reset) != latest[:2]:
+            continue
+        used = used if isinstance(used, (int, float)) and math.isfinite(used) and used >= 0 else None
+        total = total if isinstance(total, (int, float)) and math.isfinite(total) and total > 0 else None
+        readings[key] = (pct, reset, observed, used, total)
+    db.execute("DELETE FROM limits_live")
+    db.executemany("INSERT INTO limits_live (account,kind,pct,reset,observed,used_count,total_count) VALUES (?,?,?,?,?,?,?)",
+                   ((*key, *reading) for key, reading in readings.items()))
+    for account, model, used, limit, reset, seen in src.execute("""SELECT connection_id,model,
+            tokens_used,token_limit,window_reset,updated_at FROM provider_quota_state WHERE token_limit>0"""):
+        if used is not None:
+            db.execute("INSERT OR IGNORE INTO limits_live (account,kind,pct,reset,observed) VALUES (?,?,?,?,?)",
+                       (account, "tokens/" + str(model), 100*used/limit, reset, seen))
 
 def sync(store, source, journal, now=None):
     now=now or datetime.now(timezone.utc)
@@ -128,21 +191,7 @@ def sync(store, source, journal, now=None):
         db.execute("DELETE FROM accounts")
         db.executemany("INSERT INTO accounts VALUES (?,?,?,?)",src.execute(
             "SELECT id,provider,COALESCE(NULLIF(name,''),provider),is_active FROM provider_connections"))
-        db.execute("DELETE FROM limits_live")
-        for row in src.execute("""WITH ranked AS (
-            SELECT connection_id,window_key,remaining_percentage,next_reset_at,created_at,
-            row_number() OVER(PARTITION BY connection_id,window_key ORDER BY created_at DESC,id DESC) AS rn
-            FROM quota_snapshots WHERE window_key!='credits')
-            SELECT connection_id,window_key,remaining_percentage,next_reset_at,created_at FROM ranked WHERE rn=1"""):
-            account,kind,left,reset,seen=row
-            used=100-float(left) if left is not None and math.isfinite(float(left)) and 0<=float(left)<=100 else None
-            db.execute("INSERT OR REPLACE INTO limits_live VALUES (?,?,?,?,?)",(account,kind,used,reset,seen))
-        for row in src.execute("""SELECT connection_id,model,tokens_used,token_limit,window_reset,updated_at
-             FROM provider_quota_state WHERE token_limit>0"""):
-            account,model,used,limit,reset,seen=row
-            if used is not None:
-                db.execute("INSERT OR IGNORE INTO limits_live VALUES (?,?,?,?,?)",
-                           (account,"tokens/"+str(model),100*used/limit,reset,seen))
+        sync_limits(src, db)
         db.execute("DELETE FROM caps")
         db.executemany("INSERT OR REPLACE INTO caps VALUES (?,?,?)",src.execute(
             "SELECT provider,model_id,tool_call FROM model_capabilities WHERE tool_call IN (0,1)"))

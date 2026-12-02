@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- Show the chat and code completion counts reported for each GitHub Copilot account, alongside usage percentages and reset times.
+- Label unreported quota percentages explicitly, including for AI credits. Remove retired quota windows when a provider stops reporting them.
+
 ## 1.3.0
 
 - Browse project folders and saved Paseo chat replies under **Task results**. Search a folder, preview Markdown or plain text and download the original file from Home Assistant Ingress.

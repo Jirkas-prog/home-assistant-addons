@@ -5,7 +5,8 @@ const clock=new Intl.DateTimeFormat(locale,{day:"numeric",month:"numeric",year:"
 const spans={day:t("Today"),week:t("This week"),month:t("This month"),year:t("This year"),all:t("All time")};
 const modes={text:t("Text"),agent:t("Agentic"),unknown:t("Unclassified")};
 const labels={free_daily:t("Requests per day"),free_rpm:t("Requests per minute"),rpm:t("Requests per minute"),tpm:t("Tokens per minute")};
-const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/dashboard",openrouter:"https://openrouter.ai/workspaces/default/activity"};
+const copilotLabels={chat:t("Chat requests"),completions:t("Code completions"),ai_credits:t("AI credits")};
+const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/dashboard",openrouter:"https://openrouter.ai/workspaces/default/activity",github:"https://github.com/settings/copilot"};
 const state={span:"week",mode:"all",account:"",page:0,asof:""};
 let generation=0,last=null;
 const fmt=n=>numbers.format(n??0);
@@ -61,8 +62,14 @@ function accounts(data){
     if(!a.quota.length)card.append(el("div",a.project_limits?.length?t("Live quota usage is unavailable."):t("Quota usage and reset time are unavailable."),"quota muted"));
     for(const q of a.quota){
       const row=el("div",null,"quota"),past=q.reset&&new Date(q.reset).getTime()<=Date.now();
-      const val=q.pct==null?t("not reported"):numbers.format(Math.round(q.pct*10)/10)+" %";
-      row.append(el("div",(labels[q.kind]||q.kind)+" · "+val));
+      const label=(a.provider==="github" && copilotLabels[q.kind]) || labels[q.kind] || q.kind;
+      const stats=[label];
+      if(q.used_count!=null){
+        const counts=q.total_count==null?fmt(q.used_count):fmt(q.used_count)+" / "+fmt(q.total_count);
+        stats.push(t("Used")+" "+counts);
+      }
+      stats.push(q.pct==null?t("Percentage not reported"):numbers.format(Math.round(q.pct*10)/10)+" %");
+      row.append(el("div",stats.join(" · ")));
       if(q.pct!=null)row.append(bar(q.pct));
       row.append(el("small",(past?t("Last reported reset "):t("Resets "))+dateTime(q.reset)),el("small",t("Observed ")+dateTime(q.observed)));card.append(row);
     }
