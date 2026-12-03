@@ -18,7 +18,8 @@ from rules import TeachingError
 ROOT=Path(__file__).parent
 STATIC={"":("index.html","text/html"),"index.html":("index.html","text/html"),
         "style.css":("style.css","text/css"),"app.js":("app.js","text/javascript"),
-        "devices.js":("devices.js","text/javascript"),"icon.png":("icon.png","image/png")}
+        "devices.js":("devices.js","text/javascript"),"database_download.js":("database_download.js","text/javascript"),
+        "icon.png":("icon.png","image/png")}
 
 
 def unique_fields(pairs):

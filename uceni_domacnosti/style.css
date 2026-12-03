@@ -151,6 +151,9 @@ main { max-width: 1200px; }
 .backups h3 { margin-bottom: .4rem; font-size: 1.05rem; }
 .backups p { margin-bottom: .85rem; }
 .storage { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1.1rem; }
+#database-status:not(:empty), #save-database, #download-database { margin-top: .65rem; }
+#database-status:empty { margin: 0; }
+#save-database { overflow-wrap: anywhere; max-width: 100%; }
 .button, .text-link { color: var(--mint); }
 .button { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .85rem; border-radius: 8px; border: 1px solid #60887c; text-decoration: none; font-weight: 640; }
 .button:hover, .text-link:hover { color: #c2ffe5; }

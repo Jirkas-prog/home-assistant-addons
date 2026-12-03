@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from db_backup import send_database
 
@@ -24,6 +25,26 @@ class DownloadHandler:
 
 
 class DatabaseDownloadTest(unittest.TestCase):
+    def test_disconnect_removes_temporary_database_and_closes_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            class App:
+                def connect(self):
+                    db = sqlite3.connect(":memory:")
+                    db.execute("CREATE TABLE example (name TEXT)")
+                    return db
+
+            class Disconnected:
+                def write(self, data):
+                    raise BrokenPipeError()
+
+            handler = DownloadHandler()
+            handler.wfile = Disconnected()
+            create_temp = tempfile.TemporaryDirectory
+            with patch("db_backup.TemporaryDirectory", lambda **options: create_temp(dir=directory, **options)):
+                send_database(handler, App())
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            self.assertEqual(handler.status, 200)
+
     def test_download_includes_committed_wal_and_excludes_unfinished_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             live = Path(directory) / "live.sqlite"

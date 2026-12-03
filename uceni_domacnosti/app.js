@@ -31,7 +31,11 @@ const copy = {
     devices: "Zařízení", backupHeading: "Záloha a obnova", exportHeading: "Stáhnout znalosti", exportHelp: "Uložte aktivní záznamy do souboru JSON.",
     exportAction: "Stáhnout JSON", importHeading: "Obnovit ze souboru", importHelp: "Vyberte exportované znalosti. Před nahrazením celé aktivní sady uvidíte návrh změn.",
     chooseFile: "Vybrat soubor JSON", badFile: "Soubor se nepodařilo načíst jako JSON.", largeFile: "Vyberte JSON o velikosti nejvýše 512 KiB.",
-    databaseHeading: "Celá databáze SQLite", databaseHelp: "Pro prohlížení a archivaci stáhněte úplný soubor dat včetně rozhovoru, návrhů a historie verzí.", databaseAction: "Stáhnout SQLite",
+    databaseHeading: "Celá databáze SQLite", databaseHelp: "Připravte soubor s rozhovory, návrhy a historií verzí. Potom jej uložte do zařízení.", databaseAction: "Připravit SQLite",
+    directDownload: "Přímé stažení SQLite pro velké databáze", filePreparing: "Připravuji databázi…", fileSave: "Uložit", fileReady: "Soubor SQLite je připravený. Velikost",
+    fileCancel: "Zrušit přípravu", fileCancelled: "Příprava byla zrušena.",
+    fileDirect: "Použijte odkaz na přímé stažení níže. Databáze se uloží bez načítání celého souboru do paměti stránky.",
+    fileFailed: "Databázi se nepodařilo načíst. Zkontrolujte připojení a přihlášení k Home Assistantu.", fileHttp: "Home Assistant soubor neposkytl.", fileInvalid: "Stažený soubor nemá očekávaný formát nebo velikost SQLite.", fileRetry: "Zkusit znovu",
     haBackup: "Plná záloha Home Assistantu", haBackupHelp: "Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.", openHaBackup: "Otevřít zálohy Home Assistantu",
   },
   en: {
@@ -64,7 +68,11 @@ const copy = {
     devices: "Devices", backupHeading: "Backup and restore", exportHeading: "Download records", exportHelp: "Save your active records as a JSON file.",
     exportAction: "Download JSON", importHeading: "Restore from file", importHelp: "Choose an exported file. You can review changes before replacing all active records.",
     chooseFile: "Choose JSON file", badFile: "This file could not be read as JSON.", largeFile: "Choose a JSON file of 512 KiB or less.",
-    databaseHeading: "Full SQLite database", databaseHelp: "Download the complete data file to browse or archive records, chat, drafts and version history.", databaseAction: "Download SQLite",
+    databaseHeading: "Full SQLite database", databaseHelp: "Prepare a file with records, chat, drafts and version history, then save it to your device.", databaseAction: "Prepare SQLite",
+    directDownload: "Direct SQLite download for large databases", filePreparing: "Preparing the database…", fileSave: "Save", fileReady: "Your SQLite file is ready. Size",
+    fileCancel: "Cancel preparation", fileCancelled: "Preparation was cancelled.",
+    fileDirect: "Use the direct download link below to save the database without loading the complete file into page memory.",
+    fileFailed: "Could not load the database. Check your connection and your Home Assistant sign-in.", fileHttp: "Home Assistant could not provide the file.", fileInvalid: "The download has an unexpected SQLite format or size.", fileRetry: "Try again",
     haBackup: "Full Home Assistant backup", haBackupHelp: "Include this app in a Home Assistant backup to restore the complete database and settings together.", openHaBackup: "Open Home Assistant backups",
   },
 };
@@ -82,6 +90,8 @@ let testResult = null;
 let editContext = null;
 const messages = [];
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+const databaseFile = bindDatabaseDownload(byId("prepare-database"), byId("save-database"), byId("download-database"),
+  byId("database-status"), words, () => language);
 
 function node(tag, value = "", className = "") {
   const element = document.createElement(tag);
@@ -99,6 +109,7 @@ function action(label, handle, className = "") {
 }
 
 function selectTab(selected, focus = false) {
+  if (selected !== "tab-backup") databaseFile.clear();
   for (const tab of tabs) {
     const active = selected === tab.id;
     tab.setAttribute("aria-selected", String(active));
@@ -126,6 +137,7 @@ function applyLanguage() {
   for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = text[element.dataset.i18n];
   for (const element of document.querySelectorAll("[data-placeholder]")) element.placeholder = text[element.dataset.placeholder];
   for (const element of document.querySelectorAll("[data-aria]")) element.setAttribute("aria-label", text[element.dataset.aria]);
+  databaseFile.render();
   render();
 }
 

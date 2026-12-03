@@ -13,7 +13,7 @@ Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lig
 ### Back up or restore
 
 - **Backups → Download JSON** saves the active record names, spoken phrases, light assignments and the device mapping used by the export. Import the file on the same mapping, review the proposed replacement and confirm. To undo an import, open **History**.
-- **Backups → Download SQLite** saves a consistent copy of the complete database, including chat, records and revision history. It can be opened locally in a SQLite viewer. The app provides the editor for changes that should take effect in Assist.
+- In **Backups**, select **Prepare SQLite**. Once the file size appears, select **Save** followed by the filename to save the database to your device. It contains chat, records and revision history and can be opened in a SQLite viewer. For databases larger than 16 MiB, use **Direct SQLite download for large databases**. Both downloads use the signed-in Home Assistant session.
 - **Open Home Assistant backups** takes you to the system backup page. Include this app and the Home Assistant configuration when creating a backup for full recovery. These preserve the private database, app options and the managed automation together.
 
 ### Configuration

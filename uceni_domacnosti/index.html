@@ -8,6 +8,7 @@
   <link rel="icon" type="image/png" href="./icon.png">
   <link rel="stylesheet" href="./style.css">
   <script src="./devices.js" defer></script>
+  <script src="./database_download.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -88,7 +89,10 @@
         </div>
         <div class="storage"><h3 data-i18n="databaseHeading">Celá databáze SQLite</h3>
           <p data-i18n="databaseHelp">Pro prohlížení a archivaci stáhněte úplný soubor dat včetně rozhovoru, návrhů a historie verzí.</p>
-          <a id="download-database" class="button" href="./api/database" download data-i18n="databaseAction">Stáhnout SQLite</a></div>
+          <button type="button" id="prepare-database">Připravit SQLite</button>
+          <p id="database-status" class="meta" role="status" aria-live="polite" aria-atomic="true"></p>
+          <a id="save-database" class="button" type="application/vnd.sqlite3" target="_blank" rel="noopener" hidden></a>
+          <p><a id="download-database" class="text-link" href="./api/database" type="application/vnd.sqlite3" target="_blank" rel="noopener" download data-i18n="directDownload">Přímé stažení SQLite pro velké databáze</a></p></div>
         <div class="storage"><h3 data-i18n="haBackup">Plná záloha Home Assistantu</h3>
           <p data-i18n="haBackupHelp">Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.</p>
           <a class="text-link" href="/config/backup/overview" target="_top" data-i18n="openHaBackup">Otevřít zálohy Home Assistantu</a></div>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- Prepare a SQLite backup in the Backups tab and see its verified file size before saving. The app shows download errors and offers a retry. Large files can be downloaded directly.
+
 ## 1.1.0
 
 - Browse and search named lighting records in the app. Edit a record's name, spoken command and the action for each light.

@@ -21,4 +21,8 @@ def send_database(handler, app):
             handler.send_header("Cache-Control", "no-store")
             handler.send_header("X-Content-Type-Options", "nosniff")
             handler.end_headers()
-            copyfileobj(snapshot, handler.wfile, length=64 * 1024)
+            try:
+                copyfileobj(snapshot, handler.wfile, length=64 * 1024)
+            except (BrokenPipeError, ConnectionResetError):
+                # The browser can cancel after the headers to switch to a direct download.
+                return
