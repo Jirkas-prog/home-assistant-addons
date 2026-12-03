@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Switch between Commands, Teach, History and Backups using the mobile navigation bar. The app remembers your last section on this device.
+- Test a saved command with one tap or edit it from a linked device. The test previews the affected lights.
+- Find the on-device backup in the main view and expand the JSON, SQLite download or system backup section as needed.
+
 ## 1.1.2
 
 - Save a verified database copy directly on Home Assistant. The Backups tab shows its timestamp, size, revision and active record count, and lets you update or download the stored file.

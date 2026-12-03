@@ -1,9 +1,9 @@
 "use strict";
 
-function renderDeviceCatalog(target, state, language) {
+function renderDeviceCatalog(target, state, language, edit, canEdit) {
   const labels = language === "en"
-    ? { aliases: "Spoken aliases", on: "Turn on", off: "Turn off", unused: "No saved commands use this light." }
-    : { aliases: "Hlasové názvy", on: "Rozsvítit", off: "Zhasnout", unused: "Žádný uložený povel toto světlo nepoužívá." };
+    ? { aliases: "Spoken aliases", on: "Turn on", off: "Turn off", edit:"Edit", unused: "No saved commands use this light." }
+    : { aliases: "Hlasové názvy", on: "Rozsvítit", off: "Zhasnout", edit:"Upravit", unused: "Žádný uložený povel toto světlo nepoužívá." };
   const content = document.createDocumentFragment();
   for (const light of state?.lights || []) {
     const entry = document.createElement("article");
@@ -34,7 +34,14 @@ function renderDeviceCatalog(target, state, language) {
       const list = document.createElement("ul");
       for (const record of matches) {
         const item = document.createElement("li");
-        item.textContent = record.name;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = "edit-device-" + light.id + "-" + record.id;
+        button.className = "device-command";
+        button.textContent = labels.edit + " · " + (record.name || record.phrase);
+        button.disabled = !canEdit || !record.id;
+        button.addEventListener("click", () => edit(record, button));
+        item.append(button);
         list.append(item);
       }
       usage.append(label, list);

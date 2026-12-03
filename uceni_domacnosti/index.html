@@ -21,12 +21,12 @@
       </label>
     </header>
     <nav class="tabs" role="tablist" aria-label="Části doplňku" data-aria="sections">
-      <button type="button" id="tab-rule" role="tab" aria-selected="true" aria-controls="panel-rule" data-i18n="ruleTab">Znalosti</button>
-      <button type="button" id="tab-chat" role="tab" aria-selected="false" aria-controls="panel-chat" tabindex="-1" data-i18n="chatTab">Rozhovor</button>
-      <button type="button" id="tab-history" role="tab" aria-selected="false" aria-controls="panel-history" tabindex="-1" data-i18n="historyTab">Historie</button>
-      <button type="button" id="tab-backup" role="tab" aria-selected="false" aria-controls="panel-backup" tabindex="-1" data-i18n="backupTab">Zálohy</button>
+      <button type="button" id="tab-rule" data-section="commands" role="tab" aria-selected="true" aria-controls="panel-rule" data-i18n="ruleTab">Povely</button>
+      <button type="button" id="tab-chat" data-section="teach" role="tab" aria-selected="false" aria-controls="panel-chat" tabindex="-1" data-i18n="chatTab">Naučit</button>
+      <button type="button" id="tab-history" data-section="history" role="tab" aria-selected="false" aria-controls="panel-history" tabindex="-1" data-i18n="historyTab">Historie</button>
+      <button type="button" id="tab-backup" data-section="backups" role="tab" aria-selected="false" aria-controls="panel-backup" tabindex="-1" data-i18n="backupTab">Zálohy</button>
     </nav>
-    <div id="error" class="notice error" role="alert" hidden></div>
+    <div id="error" class="notice error" role="alert" tabindex="-1" hidden></div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <p id="setup" class="notice" hidden></p>
     <details id="review" class="card review" hidden open>
@@ -37,17 +37,17 @@
     <section id="panel-rule" role="tabpanel" aria-labelledby="tab-rule">
       <div class="columns">
         <article class="card knowledge">
-          <div class="card-head"><div><h2 data-i18n="activeHeading">Databáze znalostí</h2><p class="meta" id="library-info"></p></div>
-            <button type="button" class="primary" id="add-record"><span aria-hidden="true">＋</span> <span data-i18n="addRecord">Přidat záznam</span></button>
+          <div class="card-head"><div><h2 data-i18n="activeHeading">Uložené povely</h2><p class="meta" id="library-info"></p></div>
+            <button type="button" class="primary" id="add-record"><span aria-hidden="true">＋</span> <span data-i18n="addRecord">Přidat povel</span></button>
           </div>
-          <label class="search"><span class="sr-only" data-i18n="searchLabel">Hledat ve znalostech</span>
+          <label class="search" id="command-search" hidden><span class="sr-only" data-i18n="searchLabel">Hledat v povelech</span>
             <input id="record-search" type="search" data-placeholder="searchHint" placeholder="Hledat název, povel nebo světlo">
           </label>
           <div id="active"></div>
           <details class="device-catalog"><summary data-i18n="devices">Zařízení</summary><div id="device-catalog"></div></details>
         </article>
-        <article class="card test-card">
-          <h2 data-i18n="tryHeading">Vyzkoušet povel</h2>
+        <article class="card test-card" id="test-card" tabindex="-1" aria-labelledby="test-heading" hidden>
+          <h2 id="test-heading" data-i18n="tryHeading">Vyzkoušet povel</h2>
           <p data-i18n="testHelp">Zjistěte, jaká světla by zareagovala. Zkouška ponechá jejich stav beze změny.</p>
           <form id="test-form" autocomplete="off">
             <label for="command" data-i18n="command">Hlasový povel</label>
@@ -61,7 +61,8 @@
 
     <section id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
       <article class="card chat">
-        <h2 data-i18n="chatHeading">Opravný rozhovor</h2>
+        <h2 data-i18n="chatHeading">Naučit hlasový povel</h2>
+        <button type="button" class="review-shortcut" id="review-chat" data-i18n="reviewWaiting" hidden>Zkontrolovat návrh</button>
         <div class="message-list" id="conversation" role="log" aria-label="Zprávy v tomto rozhovoru" data-aria="conversation" aria-live="polite"></div>
         <form id="chat-form" autocomplete="off">
           <label for="message" data-i18n="question">Co chcete změnit?</label>
@@ -79,8 +80,7 @@
     </section>
     <section id="panel-backup" role="tabpanel" aria-labelledby="tab-backup" hidden>
       <article class="card backups">
-        <h2 data-i18n="backupHeading">Záloha a obnova</h2>
-        <section class="manual-storage"><h3 data-i18n="storedHeading">Ruční kopie na Home Assistantu</h3>
+        <section class="manual-storage"><h2 data-i18n="storedHeading">Ruční kopie na Home Assistantu</h2>
           <p data-i18n="storedHelp">Uložte celou databázi do soukromé složky doplňku.</p>
           <p><code>/data/backups/knowledge-manual.sqlite</code></p>
           <div id="stored-details" hidden><dl class="backup-details">
@@ -92,22 +92,22 @@
           <p id="stored-overwrite" hidden data-i18n="storedOverwrite">Aktualizací nahradíte předchozí ruční kopii. Starší systémové zálohy spravuje Home Assistant.</p>
           <button type="button" class="primary" id="store-database" disabled>Uložit zálohu na Home Assistant</button>
           <p id="stored-status" class="meta" role="status" aria-live="polite" aria-atomic="true"></p></section>
-        <div class="backup-grid">
+        <details class="backup-section" id="backup-records"><summary data-i18n="jsonGroup">Přenos povelů přes JSON</summary><div class="backup-grid">
           <section><h3 data-i18n="exportHeading">Stáhnout znalosti</h3><p data-i18n="exportHelp">Uložte aktivní záznamy do souboru JSON.</p>
             <a id="export" class="button" href="./api/export" download data-i18n="exportAction">Stáhnout JSON</a></section>
           <section><h3 data-i18n="importHeading">Obnovit ze souboru</h3><p data-i18n="importHelp">Vyberte exportované znalosti. Před nahrazením celé aktivní sady uvidíte návrh změn.</p>
             <button type="button" id="choose-import" data-i18n="chooseFile">Vybrat soubor JSON</button>
             <input id="import-file" type="file" accept=".json,application/json" hidden></section>
-        </div>
-        <div class="storage"><h3 data-i18n="databaseHeading">Celá databáze SQLite</h3>
+        </div></details>
+        <details class="backup-section" id="backup-device"><summary data-i18n="databaseHeading">Stáhnout databázi do zařízení</summary>
           <p data-i18n="databaseHelp">Pro prohlížení a archivaci stáhněte úplný soubor dat včetně rozhovoru, návrhů a historie verzí.</p>
           <button type="button" id="prepare-database">Připravit SQLite</button>
           <p id="database-status" class="meta" role="status" aria-live="polite" aria-atomic="true"></p>
           <a id="save-database" class="button" type="application/vnd.sqlite3" target="_blank" rel="noopener" hidden></a>
-          <p><a id="download-database" class="text-link" href="./api/database" type="application/vnd.sqlite3" target="_blank" rel="noopener" download data-i18n="directDownload">Přímé stažení SQLite pro velké databáze</a></p></div>
-        <div class="storage"><h3 data-i18n="haBackup">Plná záloha Home Assistantu</h3>
+          <p><a id="download-database" class="text-link" href="./api/database" type="application/vnd.sqlite3" target="_blank" rel="noopener" download data-i18n="directDownload">Přímé stažení SQLite pro velké databáze</a></p></details>
+        <details class="backup-section" id="backup-system"><summary data-i18n="haBackup">Systémové zálohy Home Assistantu</summary>
           <p data-i18n="haBackupHelp">Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.</p>
-          <a class="text-link" href="/config/backup/overview" target="_top" data-i18n="openHaBackup">Otevřít zálohy Home Assistantu</a></div>
+          <a class="text-link" href="/config/backup/overview" target="_top" data-i18n="openHaBackup">Otevřít zálohy Home Assistantu</a></details>
       </article>
     </section>
   </main>

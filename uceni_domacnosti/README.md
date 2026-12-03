@@ -1,12 +1,12 @@
 # Teach your home
 
-Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lighting commands. In **Knowledge**, each record has a display name, the Czech phrase spoken to Assist and a separate action for each configured light. Choose **Čeština** or **English** in the header.
+Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lighting commands. Choose **Čeština** or **English** in the header. On a phone the four sections stay at the bottom of the screen. The panel opens with **Commands** on a new device and remembers your last section.
 
 1. In the app settings, configure the room, its spoken names and its lights. Expose the configured lights to Assist.
-2. In **Knowledge**, add a record or open **Edit** on an existing one. For example, name it *Reading*, use the phrase *večerní čtení v pracovně* and select which lights to turn on, turn off or leave as they are. Changing just the display name keeps the spoken command.
-3. Review the proposed changes and confirm to publish them to Assist. Search by record name, phrase or light. Expand **Devices** to see a light's Home Assistant entity, spoken aliases and the records that use it.
-4. In **Chat**, use the Czech example or describe a correction, such as “Když řeknu večerní čtení v pracovně, rozsviť lampu.” A correction to an existing phrase preserves its record name. Review the proposal and confirm.
-5. Test a phrase inside the app to preview the affected lights. The preview leaves their current state intact. The native sentence parser is also available in Home Assistant under **Settings → Tools → Assist**.
+2. Open **Commands → Add command** or select **Edit** on an existing command. For example, name it *Reading*, use the phrase *večerní čtení v pracovně* and select which lights to turn on, turn off or leave as they are. Changing just the display name keeps the spoken command.
+3. Review the proposed changes and confirm to publish them to Assist. Search multiple commands by name, phrase or light. Expand **Devices** to edit a command that uses a particular light.
+4. In **Teach**, use the Czech example or describe a correction, such as “Když řeknu večerní čtení v pracovně, rozsviť lampu.” A correction to an existing phrase preserves its name. Review and confirm the proposal.
+5. Select **Test** on a saved command to preview its exact phrase and lights. You can also enter a different phrase. The preview leaves the lights in their current state.
 
 **History** shows saved versions. Restoring a version creates a new revision. Assist uses the currently confirmed records.
 
@@ -14,8 +14,8 @@ Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lig
 
 - **Save backup on Home Assistant** keeps one verified SQLite copy in the app’s private storage at `/data/backups/knowledge-manual.sqlite`. Its timestamp, size, revision and active record count remain visible when you reopen the Backups tab. **Update stored copy** replaces the previous manual copy after verification. **Download stored copy** retrieves this exact file. Home Assistant manages separate system backups.
 
-- **Backups → Download JSON** saves the active record names, spoken phrases, light assignments and the device mapping used by the export. Import the file on the same mapping, review the proposed replacement and confirm. To undo an import, open **History**.
-- In **Backups**, select **Prepare SQLite**. Once the file size appears, select **Save** followed by the filename to save the database to your device. It contains chat, records and revision history and can be opened in a SQLite viewer. For databases larger than 16 MiB, use **Direct SQLite download for large databases**. Both downloads use the signed-in Home Assistant session.
+- Expand **Transfer commands with JSON** to download the active commands and device mapping or to import a file using the same mapping. Review a proposed replacement before confirming it. To undo an import, open **History**.
+- Expand **Download the database to this device**, then select **Prepare SQLite**. Once the file size appears, select **Save** followed by the filename. The database includes chat, records and revision history. For databases larger than 16 MiB, use the direct download link.
 - **Open Home Assistant backups** takes you to the system backup page. Include this app and the Home Assistant configuration when creating a backup for full recovery. These preserve the private database, app options and the managed automation together.
 
 ### Configuration

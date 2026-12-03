@@ -3,15 +3,15 @@
 const copy = {
   cs: {
     title: "Naučit domácnost", subtitle: "Vlastní hlasové povely pro Assist",
-    language: "Jazyk", sections: "Části doplňku", chatTab: "Rozhovor", ruleTab: "Znalosti", historyTab: "Historie", backupTab: "Zálohy",
-    chatHeading: "Opravný rozhovor", conversation: "Zprávy v tomto rozhovoru", question: "Co chcete změnit?",
+    language: "Jazyk", sections: "Části doplňku", chatTab: "Naučit", ruleTab: "Povely", historyTab: "Historie", backupTab: "Zálohy",
+    chatHeading: "Naučit hlasový povel", reviewWaiting: "Zkontrolovat návrh", conversation: "Zprávy v tomto rozhovoru", question: "Co chcete změnit?",
     messageHint: "Popište, co se má rozsvítit a co má zůstat zhasnuté.", example: "Vložit příklad", prepare: "Připravit návrh",
-    proposalHeading: "Návrh ke kontrole", activeHeading: "Databáze znalostí", tryHeading: "Vyzkoušet povel",
+    proposalHeading: "Návrh ke kontrole", activeHeading: "Uložené povely", tryHeading: "Vyzkoušet povel",
     testHelp: "Podívejte se, která světla by podle uložených pravidel reagovala. Světla během zkoušky zůstanou v původním stavu.",
     command: "Hlasový povel", commandHint: "Napište přesné znění povelu.", try: "Vyzkoušet nanečisto", historyHeading: "Historie pravidel",
     setup: "V nastavení doplňku přiřaďte místnost a světla. Pak sem budete moci přidat první povel.",
     emptyDraft: "Po odeslání zprávy zde najdete návrh. Před uložením uvidíte každou frázi a její světla.",
-    emptyActive: "Zatím není uložený žádný povel.", emptyHistory: "Po prvním uložení se zde objeví verze, ke kterým se můžete vrátit.",
+    emptyActive: "Přidejte první povel a vyberte světla, která má ovládat.", teachInstead: "Naučit povel v rozhovoru", testRecord: "Vyzkoušet", emptyHistory: "Po prvním uložení se zde objeví verze, ke kterým se můžete vrátit.",
     emptyRules: "Sada bude bez pravidel.", on: "Rozsvítit", off: "Zhasnout", none: "Žádné", room: "Místnost",
     confirm: "Potvrdit a uložit", discard: "Zahodit návrh", restore: "Připravit obnovení", reset: "Připravit návrat k prázdné paměti",
     latest: "Aktivní", revision: "Verze", initial: "Výchozí prázdná paměť", from: "Obnovení z verze",
@@ -23,15 +23,15 @@ const copy = {
     unmatched: "Žádné aktivní pravidlo neodpovídá.", updated: "Načten aktuální stav.", unnamed: "Neznámé světlo",
     draftExpired: "Návrh se změnil. Zkontrolujte novou podobu před potvrzením.",
     pending: "Uložení do Home Assistantu čeká na dokončení. Dalším potvrzením můžete uložení zopakovat.",
-    addRecord: "Přidat záznam", editRecord: "Upravit záznam", edit: "Upravit", deleteRecord: "Odebrat záznam", recordName: "Název záznamu",
-    searchLabel: "Hledat ve znalostech", searchHint: "Hledat název, povel nebo světlo", noHits: "Hledání neodpovídá žádný záznam.", clearSearch: "Zrušit hledání",
+    addRecord: "Přidat povel", editRecord: "Upravit povel", edit: "Upravit", deleteRecord: "Odebrat povel", recordName: "Název povelu",
+    searchLabel: "Hledat v povelech", searchHint: "Hledat název, povel nebo světlo", noHits: "Hledání neodpovídá žádný povel.", clearSearch: "Zrušit hledání",
     commandCount: "Počet povelů", lightActions: "Co mají světla udělat?", keep: "Nezměnit", reviewChange: "Zkontrolovat změny", close: "Zavřít",
     phraseHelp: "Na konec povelu uveďte místnost", chooseAction: "Vyberte alespoň jedno světlo k rozsvícení nebo zhasnutí.",
     added: "Přidáno", removed: "Odebráno", changed: "Upraveno", before: "Před změnou", after: "Po změně", noChanges: "Návrh se shoduje s aktivními záznamy.",
-    devices: "Zařízení", backupHeading: "Záloha a obnova", exportHeading: "Stáhnout znalosti", exportHelp: "Uložte aktivní záznamy do souboru JSON.",
+    devices: "Zařízení", jsonGroup: "Přenos povelů přes JSON", exportHeading: "Export", exportHelp: "Uložte aktivní povely do souboru JSON.",
     exportAction: "Stáhnout JSON", importHeading: "Obnovit ze souboru", importHelp: "Vyberte exportované znalosti. Před nahrazením celé aktivní sady uvidíte návrh změn.",
     chooseFile: "Vybrat soubor JSON", badFile: "Soubor se nepodařilo načíst jako JSON.", largeFile: "Vyberte JSON o velikosti nejvýše 512 KiB.",
-    databaseHeading: "Celá databáze SQLite", databaseHelp: "Připravte soubor s rozhovory, návrhy a historií verzí. Potom jej uložte do zařízení.", databaseAction: "Připravit SQLite",
+    databaseHeading: "Stáhnout databázi do zařízení", databaseHelp: "Připravte soubor s rozhovory, návrhy a historií verzí. Potom jej uložte do zařízení.", databaseAction: "Připravit SQLite",
     directDownload: "Přímé stažení SQLite pro velké databáze", filePreparing: "Připravuji databázi…", fileSave: "Uložit", fileReady: "Soubor SQLite je připravený. Velikost",
     fileCancel: "Zrušit přípravu", fileCancelled: "Příprava byla zrušena.",
     storedHeading: "Ruční kopie na Home Assistantu", storedHelp: "Uložte celou databázi do soukromé složky doplňku.",
@@ -46,15 +46,15 @@ const copy = {
   },
   en: {
     title: "Teach your home", subtitle: "Custom voice commands for Assist",
-    language: "Language", sections: "App sections", chatTab: "Chat", ruleTab: "Knowledge", historyTab: "History", backupTab: "Backups",
-    chatHeading: "Correction chat", conversation: "Messages in this chat", question: "What would you like to change?",
+    language: "Language", sections: "App sections", chatTab: "Teach", ruleTab: "Commands", historyTab: "History", backupTab: "Backups",
+    chatHeading: "Teach a voice command", reviewWaiting: "Review draft", conversation: "Messages in this chat", question: "What would you like to change?",
     messageHint: "In Czech, describe which lights should turn on and which should stay off.", example: "Insert Czech example", prepare: "Prepare draft",
-    proposalHeading: "Review draft", activeHeading: "Knowledge base", tryHeading: "Try a command",
+    proposalHeading: "Review draft", activeHeading: "Saved commands", tryHeading: "Try a command",
     testHelp: "See which lights the saved rules would affect. Lights keep their current state during this check.",
     command: "Voice command", commandHint: "Enter the exact words you would say.", try: "Run a dry test", historyHeading: "Rule history",
     setup: "Choose a room and its lights in the app settings. Then you can add your first command.",
     emptyDraft: "Send a message to see a draft here. Review each phrase and its lights before saving.",
-    emptyActive: "There are no saved commands yet.", emptyHistory: "After you save a rule, previous versions will appear here.",
+    emptyActive: "Add your first command and choose the lights it should control.", teachInstead: "Teach a command in chat", testRecord: "Test", emptyHistory: "After you save a rule, previous versions will appear here.",
     emptyRules: "The set will contain no rules.", on: "Turn on", off: "Turn off", none: "None", room: "Room",
     confirm: "Confirm and save", discard: "Discard draft", restore: "Prepare restore", reset: "Prepare restore to empty memory",
     latest: "Active", revision: "Version", initial: "Initial empty memory", from: "Restore from version",
@@ -66,15 +66,15 @@ const copy = {
     unmatched: "No active rule matches.", updated: "Current state loaded.", unnamed: "Unknown light",
     draftExpired: "The draft changed. Review the new version before confirming.",
     pending: "Home Assistant is still applying this draft. Confirm again to retry saving.",
-    addRecord: "Add record", editRecord: "Edit record", edit: "Edit", deleteRecord: "Remove record", recordName: "Record name",
-    searchLabel: "Search the knowledge base", searchHint: "Search by name, phrase or light", noHits: "No records match your search.", clearSearch: "Clear search",
+    addRecord: "Add command", editRecord: "Edit command", edit: "Edit", deleteRecord: "Remove command", recordName: "Command name",
+    searchLabel: "Search commands", searchHint: "Search by name, phrase or light", noHits: "No commands match your search.", clearSearch: "Clear search",
     commandCount: "Voice commands", lightActions: "What should the lights do?", keep: "Keep as is", reviewChange: "Review changes", close: "Close",
     phraseHelp: "End your Czech phrase with the room name", chooseAction: "Choose at least one light to turn on or off.",
     added: "Added", removed: "Removed", changed: "Changed", before: "Before", after: "After", noChanges: "The draft matches the active records.",
-    devices: "Devices", backupHeading: "Backup and restore", exportHeading: "Download records", exportHelp: "Save your active records as a JSON file.",
+    devices: "Devices", jsonGroup: "Transfer commands with JSON", exportHeading: "Export", exportHelp: "Save your active commands as a JSON file.",
     exportAction: "Download JSON", importHeading: "Restore from file", importHelp: "Choose an exported file. You can review changes before replacing all active records.",
     chooseFile: "Choose JSON file", badFile: "This file could not be read as JSON.", largeFile: "Choose a JSON file of 512 KiB or less.",
-    databaseHeading: "Full SQLite database", databaseHelp: "Prepare a file with records, chat, drafts and version history, then save it to your device.", databaseAction: "Prepare SQLite",
+    databaseHeading: "Download the database to this device", databaseHelp: "Prepare a file with records, chat, drafts and version history, then save it to your device.", databaseAction: "Prepare SQLite",
     directDownload: "Direct SQLite download for large databases", filePreparing: "Preparing the database…", fileSave: "Save", fileReady: "Your SQLite file is ready. Size",
     fileCancel: "Cancel preparation", fileCancelled: "Preparation was cancelled.",
     storedHeading: "Manual copy on Home Assistant", storedHelp: "Save the full database in the app’s private folder.",
@@ -100,6 +100,7 @@ let statusKey = "";
 let problem = null;
 let testResult = null;
 let editContext = null;
+let editorReturnId = "";
 const messages = [];
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 const databaseFile = bindDatabaseDownload(byId("prepare-database"), byId("save-database"), byId("download-database"),
@@ -121,7 +122,16 @@ function action(label, handle, className = "") {
   return element;
 }
 
-function selectTab(selected, focus = false) {
+const sectionPreference = "uceni_domacnosti.section";
+function openSectionFromFragment() {
+  const fragment = location.hash.slice(1);
+  return tabs.find(tab => [tab.dataset.section,tab.id,tab.getAttribute("aria-controls")].includes(fragment));
+}
+
+function selectTab(selected, focus = false, initial = false) {
+  const next = tabs.find(tab => tab.id === selected);
+  if (!next) return;
+  const changed = next.getAttribute("aria-selected") !== "true";
   if (selected !== "tab-backup") databaseFile.clear();
   else storedDatabase.refresh();
   for (const tab of tabs) {
@@ -129,9 +139,26 @@ function selectTab(selected, focus = false) {
     tab.setAttribute("aria-selected", String(active));
     tab.tabIndex = active ? 0 : -1;
     byId(tab.getAttribute("aria-controls")).hidden = !active;
-    if (active && focus) tab.focus();
+    if (active && focus) tab.focus({preventScroll:true});
+  }
+  if (!initial) {
+    try { localStorage.setItem(sectionPreference, next.dataset.section); } catch {}
+    if (changed) byId(next.getAttribute("aria-controls")).scrollIntoView({block:"start"});
   }
 }
+
+function restoreSection() {
+  let tab = openSectionFromFragment();
+  if (!tab) {
+    try { const saved = localStorage.getItem(sectionPreference); tab = tabs.find(item => item.dataset.section === saved); } catch {}
+  }
+  selectTab(tab?.id || "tab-rule", false, true);
+}
+
+window.addEventListener("hashchange", () => {
+  const tab = openSectionFromFragment();
+  if (tab) selectTab(tab.id);
+});
 
 for (const [index, tab] of tabs.entries()) {
   tab.addEventListener("click", () => selectTab(tab.id));
@@ -253,6 +280,7 @@ function renderProposal() {
   box.replaceChildren();
   const draft = state?.proposal;
   byId("review").hidden = !draft;
+  byId("review-chat").hidden = !draft;
   if (!draft) return;
   if (draft.restored_from != null) box.append(node("p", words().from + " " + draft.restored_from, "meta"));
   if (state.pending) box.append(node("p", words().pending, "notice"));
@@ -288,11 +316,19 @@ function renderActive() {
   box.replaceChildren();
   if (!state) return;
   const records = activeRecords();
+  const searchLabel = byId("command-search");
+  if (records.length < 2 && !searchLabel.hidden) byId("record-search").value = "";
+  searchLabel.hidden = records.length < 2;
+  byId("test-card").hidden = !records.length;
   const meta = [state.room, words().commandCount + " · " + records.length];
   if (state.revision) meta.push(words().revision + " " + state.revision);
   byId("library-info").textContent = meta.filter(Boolean).join("   /   ");
   if (!records.length) {
     box.append(node("p", words().emptyActive, "empty"));
+    if (state.configured) box.append(action("teachInstead", () => {
+      selectTab("tab-chat");
+      byId("message").focus();
+    }, "example"));
     return;
   }
   const normalize = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -312,10 +348,15 @@ function renderActive() {
     const row = node("article", "", "record-row");
     const info = node("div", "", "record-copy");
     appendRecord(info, record);
-    const edit = action("edit", () => openEditor(record), "edit-button");
+    const buttons = node("div", "", "record-tools");
+    const preview = action("testRecord", () => testSavedCommand(record), "preview-button");
+    preview.setAttribute("aria-label", words().testRecord + " · " + (record.name || record.phrase));
+    const edit = action("edit", event => openEditor(record, event.currentTarget), "edit-button");
+    edit.id = "edit-command-" + record.id;
     edit.disabled = edit.disabled || state.pending || !state.configured || !record.id;
     edit.setAttribute("aria-label", words().edit + " · " + (record.name || record.phrase));
-    row.append(info, edit);
+    buttons.append(preview, edit);
+    row.append(info, buttons);
     box.append(row);
   }
 }
@@ -390,7 +431,7 @@ function render() {
   setProblem(problem);
   renderProposal();
   renderActive();
-  renderDeviceCatalog(byId("device-catalog"), state, language);
+  renderDeviceCatalog(byId("device-catalog"), state, language, openEditor, !busy && !requiresReload && state?.configured && !state?.pending);
   renderHistory();
   renderMessages();
   renderTest();
@@ -436,7 +477,7 @@ function editorProblem(text = "") {
   byId("editor-error").hidden = !text;
 }
 
-function openEditor(record) {
+function openEditor(record, opener) {
   if (record && state.proposal) {
     const proposed = state.proposal.rules.find(item => item.id === record.id);
     if (!proposed) {
@@ -446,6 +487,7 @@ function openEditor(record) {
     record = proposed;
   }
   editContext = {...proposalBase(), id: record?.id};
+  editorReturnId = opener?.id || "add-record";
   byId("editor-heading").textContent = record ? words().editRecord : words().addRecord;
   byId("record-name").value = record?.name || "";
   byId("record-phrase").value = record?.phrase || "";
@@ -478,6 +520,7 @@ function reviewRecord(operation) {
   run("sending", async () => {
     const result = await request("record", {...base, operation, record});
     state.proposal = result.proposal;
+    editorReturnId = "";
     byId("record-dialog").close();
     statusKey = "draftReady";
     showReview();
@@ -536,7 +579,10 @@ async function run(status, task) {
       retry: requiresReload,
     };
     if (editContext && byId("record-dialog").open) {
-      if (requiresReload || error.status === 409) byId("record-dialog").close();
+      if (requiresReload || error.status === 409) {
+        editorReturnId = "";
+        byId("record-dialog").close();
+      }
       else editorProblem(problem.message || words()[problem.key]);
     }
   } finally {
@@ -553,10 +599,24 @@ function load() {
 }
 
 function updateDraft(operation, draft) {
+  const origin = tabs.find(tab => tab.getAttribute("aria-selected") === "true");
+  let accepted = false;
   return run(operation === "confirm" ? "saving" : "working", async () => {
     state = await request(operation, {proposal_id: draft.id, base_revision: draft.base_revision});
     statusKey = operation === "confirm" ? "saved" : "discarded";
+    accepted = true;
+  }).then(() => {
+    if (origin?.getAttribute("aria-selected") !== "true") return;
+    if (!accepted) {
+      if (!byId("error").hidden) byId("error").focus();
+      return;
+    }
     if (operation === "confirm") selectTab("tab-rule");
+    const panel = byId(operation === "confirm" ? "panel-rule" : origin.getAttribute("aria-controls"));
+    const heading = panel.querySelector("h2");
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    panel.scrollIntoView({block:"start"});
   });
 }
 
@@ -576,9 +636,15 @@ byId("language").addEventListener("change", event => {
   applyLanguage();
 });
 byId("record-search").addEventListener("input", renderActive);
+byId("review-chat").addEventListener("click", showReview);
 byId("add-record").addEventListener("click", () => openEditor(null));
 byId("close-editor").addEventListener("click", () => byId("record-dialog").close());
-byId("record-dialog").addEventListener("close", () => { editContext = null; });
+byId("record-dialog").addEventListener("close", () => {
+  if (byId("record-dialog").open) return;
+  editContext = null;
+  if (!busy && editorReturnId) byId(editorReturnId)?.focus();
+  editorReturnId = "";
+});
 byId("record-dialog").addEventListener("cancel", event => { if (busy) event.preventDefault(); });
 byId("record-form").addEventListener("submit", event => {
   event.preventDefault();
@@ -634,6 +700,20 @@ byId("chat-form").addEventListener("submit", event => {
 });
 byId("test-form").addEventListener("submit", event => {
   event.preventDefault();
+  testCommand();
+});
+
+function testSavedCommand(record) {
+  byId("command").value = record.phrase;
+  testResult = null;
+  controls();
+  const card = byId("test-card");
+  card.focus({preventScroll:true});
+  card.scrollIntoView({block:"start"});
+  testCommand();
+}
+
+function testCommand() {
   if (byId("test").disabled) return;
   const command = byId("command").value.trim();
   run("testing", async () => {
@@ -641,7 +721,8 @@ byId("test-form").addEventListener("submit", event => {
     testResult = command === byId("command").value.trim() ? result : null;
     statusKey = "";
   });
-});
+}
 
 applyLanguage();
+restoreSection();
 load();
