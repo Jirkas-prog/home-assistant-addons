@@ -1,10 +1,13 @@
 *
 !Dockerfile
 !telemetry.py
+!model_quotas.py
+!cf_allowance.py
 !server.py
 !index.html
 !dashboard.css
 !dashboard.js
+!model-quotas.js
 !language.js
 !icon.png
 !workspace.py
