@@ -80,6 +80,18 @@
     <section id="panel-backup" role="tabpanel" aria-labelledby="tab-backup" hidden>
       <article class="card backups">
         <h2 data-i18n="backupHeading">Záloha a obnova</h2>
+        <section class="manual-storage"><h3 data-i18n="storedHeading">Ruční kopie na Home Assistantu</h3>
+          <p data-i18n="storedHelp">Uložte celou databázi do soukromé složky doplňku.</p>
+          <p><code>/data/backups/knowledge-manual.sqlite</code></p>
+          <div id="stored-details" hidden><dl class="backup-details">
+            <dt data-i18n="storedTime">Čas uložení</dt><dd id="stored-time"></dd>
+            <dt data-i18n="storedSize">Velikost</dt><dd id="stored-size"></dd>
+            <dt data-i18n="storedRevision">Revize</dt><dd id="stored-revision"></dd>
+            <dt data-i18n="storedRecords">Aktivní záznamy</dt><dd id="stored-records"></dd>
+          </dl><p><a class="text-link" href="./api/manual-backup/file" type="application/vnd.sqlite3" download="knowledge-manual.sqlite" data-i18n="storedDownload">Stáhnout uloženou kopii</a></p></div>
+          <p id="stored-overwrite" hidden data-i18n="storedOverwrite">Aktualizací nahradíte předchozí ruční kopii. Starší systémové zálohy spravuje Home Assistant.</p>
+          <button type="button" class="primary" id="store-database" disabled>Uložit zálohu na Home Assistant</button>
+          <p id="stored-status" class="meta" role="status" aria-live="polite" aria-atomic="true"></p></section>
         <div class="backup-grid">
           <section><h3 data-i18n="exportHeading">Stáhnout znalosti</h3><p data-i18n="exportHelp">Uložte aktivní záznamy do souboru JSON.</p>
             <a id="export" class="button" href="./api/export" download data-i18n="exportAction">Stáhnout JSON</a></section>

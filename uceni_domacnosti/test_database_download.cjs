@@ -135,3 +135,56 @@ test("a superseded or abandoned response cannot publish a stale link or error", 
   assert.equal(ui.status.textContent,"");
   assert.equal(ui.blobs.size,0);
 });
+
+test("manual copy is saved only by an explicit click, reviewed before replacing and restored after reload", async () => {
+  const bind=vm.runInNewContext(source+"\nbindManualBackup");
+  const requests=[];
+  let saved=null, conflict=false;
+  const request=async (path,body) => {
+    assert.equal(path,"manual-backup");
+    requests.push(body===undefined ? "GET" : body.previous);
+    if(body!==undefined){
+      if(conflict)throw Object.assign(new Error("private diagnostic detail"),{status:409});
+      assert.equal(body.previous,saved?.id??null);
+      saved={id:"test-copy-"+requests.length,created_at:"2026-01-02T03:04:05Z",size:32768,revision:7,records:2};
+    }
+    return {backup:saved};
+  };
+  function panel(){
+    const elements=new Map();
+    const byId=id=>{
+      if(!elements.has(id))elements.set(id,{addEventListener(key,fn){this[key]=fn;}});
+      return elements.get(id);
+    };
+    const labels=new Proxy({},{get:(target,key)=>key});
+    const control=bind(byId,request,()=>labels,()=>"en");
+    return {control,byId,button:byId("store-database")};
+  }
+  const ui=panel();
+  await ui.control.refresh();
+  assert.deepEqual(requests,["GET"]);
+  assert.equal(ui.button.textContent,"storedCreate");
+  assert.equal(ui.byId("stored-overwrite").hidden,true);
+  const pending=ui.button.click();
+  assert.equal(ui.button.disabled,true);
+  await ui.button.click();
+  await pending;
+  assert.deepEqual(requests,["GET",null]);
+  assert.equal(ui.byId("stored-status").textContent,"storedSuccess");
+  assert.equal(ui.byId("stored-records").textContent,"2");
+  assert.equal(ui.byId("stored-revision").textContent,"7");
+  assert.match(ui.byId("stored-size").textContent,/32,768/);
+  const reopened=panel();
+  await reopened.control.refresh();
+  assert.equal(reopened.byId("stored-overwrite").hidden,false);
+  assert.equal(reopened.button.textContent,"storedUpdate");
+  const id=saved.id;
+  conflict=true;
+  await reopened.button.click();
+  assert.equal(requests.at(-1),id);
+  assert.equal(reopened.byId("stored-status").textContent,"storedConflict");
+  assert.equal(reopened.button.textContent,"storedRefresh");
+  await reopened.button.click();
+  assert.equal(requests.at(-1),"GET");
+  assert.equal(reopened.byId("stored-overwrite").hidden,false);
+});

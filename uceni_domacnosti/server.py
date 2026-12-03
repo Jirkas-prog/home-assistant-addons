@@ -10,7 +10,7 @@ from urllib import error, request
 from urllib.parse import urlsplit
 
 from core import Core
-from db_backup import send_database
+from db_backup import ManualBackup, send_database
 from learning import Learning
 from rules import TeachingError
 
@@ -95,6 +95,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200,app.state());return
             if method=="GET" and path=="api/database":
                 send_database(self,app);return
+            if method=="GET" and path=="api/manual-backup":
+                self.send(200,self.server.manual_backup.status());return
+            if method=="GET" and path=="api/manual-backup/file":
+                self.server.manual_backup.download(self);return
             if method=="GET" and path=="api/export":
                 self.send(200,app.export(),filename="learned-home-records.json");return
             if method=="GET" and path=="api/health":
@@ -102,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
                 if app.catalog:
                     app.core.validate_exposure(app.catalog["entities"])
                 self.send(200,{"core":True,"automation_present":exists,"configured":bool(app.catalog)});return
-            if method!="POST" or path not in {"api/chat","api/restore","api/confirm","api/discard","api/preview","api/import","api/record"}:
+            if method!="POST" or path not in {"api/chat","api/restore","api/confirm","api/discard","api/preview","api/import","api/record","api/manual-backup"}:
                 self.send(404,{"error":"Not found."});return
             size=int(self.headers.get("Content-Length","0"))
             limit=512*1024 if path=="api/import" else 12000
@@ -113,6 +117,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError()
             if path=="api/chat":
                 result=app.chat(body,en)
+            elif path=="api/manual-backup":
+                result=self.server.manual_backup.save(body)
             elif path=="api/record":
                 result=app.edit_record(body,en)
             elif path=="api/import":
@@ -157,4 +163,5 @@ if __name__=="__main__":
     threading.Thread(target=recover,daemon=True).start()
     server=ThreadingHTTPServer(("0.0.0.0",8099),Handler)
     server.learning=app
+    server.manual_backup=ManualBackup(app)
     server.serve_forever()

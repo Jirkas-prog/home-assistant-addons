@@ -115,3 +115,56 @@ function bindDatabaseDownload(prepare, save, direct, status, words, locale) {
   window.addEventListener("pagehide", clear);
   return {clear, render};
 }
+
+function bindManualBackup(byId, request, words, locale) {
+  const button = byId("store-database");
+  let saved = null;
+  let loaded = false;
+  let busy = false;
+  let message = "";
+
+  function render() {
+    const text = words();
+    const status = byId("stored-status");
+    const error = message === "storedError" || message === "storedConflict";
+    status.className = error ? "notice error" : "meta";
+    status.textContent = text[message] || "";
+    button.disabled = busy || (!loaded && !error);
+    button.textContent = !loaded && error ? text.storedRefresh : saved ? text.storedUpdate : text.storedCreate;
+    byId("stored-details").hidden = !saved;
+    byId("stored-overwrite").hidden = !saved;
+    if (saved) {
+      byId("stored-time").textContent = new Intl.DateTimeFormat(locale(), {dateStyle:"medium", timeStyle:"medium"}).format(new Date(saved.created_at));
+      byId("stored-size").textContent = new Intl.NumberFormat(locale(), {style:"unit", unit:"byte"}).format(saved.size);
+      byId("stored-revision").textContent = String(saved.revision);
+      byId("stored-records").textContent = String(saved.records);
+    }
+  }
+
+  async function sync(write) {
+    if (busy) return;
+    busy = true;
+    message = write ? "storedSaving" : "storedLoading";
+    render();
+    try {
+      const result = await request("manual-backup", write ? {previous:saved?.id ?? null} : undefined);
+      if (result.backup !== null && (!result.backup || typeof result.backup.id !== "string" ||
+          !Number.isFinite(Date.parse(result.backup.created_at)) ||
+          !["size","revision","records"].every(key => Number.isSafeInteger(result.backup[key]) && result.backup[key] >= 0))) {
+        throw new Error("Invalid backup metadata");
+      }
+      saved = result.backup;
+      loaded = true;
+      message = write ? "storedSuccess" : saved ? "" : "storedNone";
+    } catch (error) {
+      loaded = false;
+      saved = null;
+      message = error.status === 409 ? "storedConflict" : "storedError";
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  button.addEventListener("click", () => sync(loaded));
+  return {render, refresh:() => sync(false)};
+}

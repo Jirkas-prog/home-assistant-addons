@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Save a verified database copy directly on Home Assistant. The Backups tab shows its timestamp, size, revision and active record count, and lets you update or download the stored file.
+
 ## 1.1.1
 
 - Prepare a SQLite backup in the Backups tab and see its verified file size before saving. The app shows download errors and offers a retry. Large files can be downloaded directly.

@@ -34,6 +34,12 @@ const copy = {
     databaseHeading: "Celá databáze SQLite", databaseHelp: "Připravte soubor s rozhovory, návrhy a historií verzí. Potom jej uložte do zařízení.", databaseAction: "Připravit SQLite",
     directDownload: "Přímé stažení SQLite pro velké databáze", filePreparing: "Připravuji databázi…", fileSave: "Uložit", fileReady: "Soubor SQLite je připravený. Velikost",
     fileCancel: "Zrušit přípravu", fileCancelled: "Příprava byla zrušena.",
+    storedHeading: "Ruční kopie na Home Assistantu", storedHelp: "Uložte celou databázi do soukromé složky doplňku.",
+    storedCreate: "Uložit zálohu na Home Assistant", storedUpdate: "Aktualizovat uloženou kopii", storedRefresh: "Znovu načíst stav",
+    storedOverwrite: "Aktualizací nahradíte předchozí ruční kopii. Starší systémové zálohy spravuje Home Assistant.",
+    storedTime: "Čas uložení", storedSize: "Velikost", storedRevision: "Revize", storedRecords: "Aktivní záznamy", storedDownload: "Stáhnout uloženou kopii",
+    storedNone: "Ruční kopie zatím neexistuje.", storedLoading: "Načítám stav kopie…", storedSaving: "Ukládám a ověřuji kopii…", storedSuccess: "Ověřená kopie je uložena na Home Assistantu.",
+    storedError: "Stav uložené kopie se nepodařilo ověřit. Načtěte jej znovu.", storedConflict: "Jiné uložení již proběhlo nebo probíhá. Načtěte aktuální stav.",
     fileDirect: "Použijte odkaz na přímé stažení níže. Databáze se uloží bez načítání celého souboru do paměti stránky.",
     fileFailed: "Databázi se nepodařilo načíst. Zkontrolujte připojení a přihlášení k Home Assistantu.", fileHttp: "Home Assistant soubor neposkytl.", fileInvalid: "Stažený soubor nemá očekávaný formát nebo velikost SQLite.", fileRetry: "Zkusit znovu",
     haBackup: "Plná záloha Home Assistantu", haBackupHelp: "Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.", openHaBackup: "Otevřít zálohy Home Assistantu",
@@ -71,6 +77,12 @@ const copy = {
     databaseHeading: "Full SQLite database", databaseHelp: "Prepare a file with records, chat, drafts and version history, then save it to your device.", databaseAction: "Prepare SQLite",
     directDownload: "Direct SQLite download for large databases", filePreparing: "Preparing the database…", fileSave: "Save", fileReady: "Your SQLite file is ready. Size",
     fileCancel: "Cancel preparation", fileCancelled: "Preparation was cancelled.",
+    storedHeading: "Manual copy on Home Assistant", storedHelp: "Save the full database in the app’s private folder.",
+    storedCreate: "Save backup on Home Assistant", storedUpdate: "Update stored copy", storedRefresh: "Refresh status",
+    storedOverwrite: "Updating replaces the previous manual copy. Home Assistant manages older system backups.",
+    storedTime: "Saved at", storedSize: "Size", storedRevision: "Revision", storedRecords: "Active records", storedDownload: "Download stored copy",
+    storedNone: "No manual copy has been saved yet.", storedLoading: "Checking the stored copy…", storedSaving: "Saving and verifying the copy…", storedSuccess: "The verified copy is stored on Home Assistant.",
+    storedError: "Could not verify the stored copy. Refresh its status.", storedConflict: "Another save has completed or is in progress. Refresh the status.",
     fileDirect: "Use the direct download link below to save the database without loading the complete file into page memory.",
     fileFailed: "Could not load the database. Check your connection and your Home Assistant sign-in.", fileHttp: "Home Assistant could not provide the file.", fileInvalid: "The download has an unexpected SQLite format or size.", fileRetry: "Try again",
     haBackup: "Full Home Assistant backup", haBackupHelp: "Include this app in a Home Assistant backup to restore the complete database and settings together.", openHaBackup: "Open Home Assistant backups",
@@ -92,6 +104,7 @@ const messages = [];
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 const databaseFile = bindDatabaseDownload(byId("prepare-database"), byId("save-database"), byId("download-database"),
   byId("database-status"), words, () => language);
+const storedDatabase = bindManualBackup(byId, request, words, () => language);
 
 function node(tag, value = "", className = "") {
   const element = document.createElement(tag);
@@ -110,6 +123,7 @@ function action(label, handle, className = "") {
 
 function selectTab(selected, focus = false) {
   if (selected !== "tab-backup") databaseFile.clear();
+  else storedDatabase.refresh();
   for (const tab of tabs) {
     const active = selected === tab.id;
     tab.setAttribute("aria-selected", String(active));
@@ -138,6 +152,7 @@ function applyLanguage() {
   for (const element of document.querySelectorAll("[data-placeholder]")) element.placeholder = text[element.dataset.placeholder];
   for (const element of document.querySelectorAll("[data-aria]")) element.setAttribute("aria-label", text[element.dataset.aria]);
   databaseFile.render();
+  storedDatabase.render();
   render();
 }
 
