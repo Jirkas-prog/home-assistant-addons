@@ -2,11 +2,11 @@
 
 const copy = {
   cs: {
-    title: "Naučit domácnost", subtitle: "Jak mají světla reagovat na váš povel?",
-    language: "Jazyk", sections: "Části doplňku", chatTab: "Rozhovor", ruleTab: "Pravidla", historyTab: "Historie",
+    title: "Naučit domácnost", subtitle: "Vlastní hlasové povely pro Assist",
+    language: "Jazyk", sections: "Části doplňku", chatTab: "Rozhovor", ruleTab: "Znalosti", historyTab: "Historie", backupTab: "Zálohy",
     chatHeading: "Opravný rozhovor", conversation: "Zprávy v tomto rozhovoru", question: "Co chcete změnit?",
     messageHint: "Popište, co se má rozsvítit a co má zůstat zhasnuté.", example: "Vložit příklad", prepare: "Připravit návrh",
-    proposalHeading: "Návrh ke kontrole", activeHeading: "Aktivní pravidla", tryHeading: "Vyzkoušet povel",
+    proposalHeading: "Návrh ke kontrole", activeHeading: "Databáze znalostí", tryHeading: "Vyzkoušet povel",
     testHelp: "Podívejte se, která světla by podle uložených pravidel reagovala. Světla během zkoušky zůstanou v původním stavu.",
     command: "Hlasový povel", commandHint: "Napište přesné znění povelu.", try: "Vyzkoušet nanečisto", historyHeading: "Historie pravidel",
     setup: "V nastavení doplňku přiřaďte místnost a světla. Pak sem budete moci přidat první povel.",
@@ -23,13 +23,23 @@ const copy = {
     unmatched: "Žádné aktivní pravidlo neodpovídá.", updated: "Načten aktuální stav.", unnamed: "Neznámé světlo",
     draftExpired: "Návrh se změnil. Zkontrolujte novou podobu před potvrzením.",
     pending: "Uložení do Home Assistantu čeká na dokončení. Dalším potvrzením můžete uložení zopakovat.",
+    addRecord: "Přidat záznam", editRecord: "Upravit záznam", edit: "Upravit", deleteRecord: "Odebrat záznam", recordName: "Název záznamu",
+    searchLabel: "Hledat ve znalostech", searchHint: "Hledat název, povel nebo světlo", noHits: "Hledání neodpovídá žádný záznam.", clearSearch: "Zrušit hledání",
+    commandCount: "Počet povelů", lightActions: "Co mají světla udělat?", keep: "Nezměnit", reviewChange: "Zkontrolovat změny", close: "Zavřít",
+    phraseHelp: "Na konec povelu uveďte místnost", chooseAction: "Vyberte alespoň jedno světlo k rozsvícení nebo zhasnutí.",
+    added: "Přidáno", removed: "Odebráno", changed: "Upraveno", before: "Před změnou", after: "Po změně", noChanges: "Návrh se shoduje s aktivními záznamy.",
+    devices: "Zařízení", backupHeading: "Záloha a obnova", exportHeading: "Stáhnout znalosti", exportHelp: "Uložte aktivní záznamy do souboru JSON.",
+    exportAction: "Stáhnout JSON", importHeading: "Obnovit ze souboru", importHelp: "Vyberte exportované znalosti. Před nahrazením celé aktivní sady uvidíte návrh změn.",
+    chooseFile: "Vybrat soubor JSON", badFile: "Soubor se nepodařilo načíst jako JSON.", largeFile: "Vyberte JSON o velikosti nejvýše 512 KiB.",
+    databaseHeading: "Celá databáze SQLite", databaseHelp: "Pro prohlížení a archivaci stáhněte úplný soubor dat včetně rozhovoru, návrhů a historie verzí.", databaseAction: "Stáhnout SQLite",
+    haBackup: "Plná záloha Home Assistantu", haBackupHelp: "Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.", openHaBackup: "Otevřít zálohy Home Assistantu",
   },
   en: {
-    title: "Teach your home", subtitle: "How should the lights respond to your command?",
-    language: "Language", sections: "App sections", chatTab: "Chat", ruleTab: "Rules", historyTab: "History",
+    title: "Teach your home", subtitle: "Custom voice commands for Assist",
+    language: "Language", sections: "App sections", chatTab: "Chat", ruleTab: "Knowledge", historyTab: "History", backupTab: "Backups",
     chatHeading: "Correction chat", conversation: "Messages in this chat", question: "What would you like to change?",
     messageHint: "In Czech, describe which lights should turn on and which should stay off.", example: "Insert Czech example", prepare: "Prepare draft",
-    proposalHeading: "Review draft", activeHeading: "Active rules", tryHeading: "Try a command",
+    proposalHeading: "Review draft", activeHeading: "Knowledge base", tryHeading: "Try a command",
     testHelp: "See which lights the saved rules would affect. Lights keep their current state during this check.",
     command: "Voice command", commandHint: "Enter the exact words you would say.", try: "Run a dry test", historyHeading: "Rule history",
     setup: "Choose a room and its lights in the app settings. Then you can add your first command.",
@@ -46,6 +56,16 @@ const copy = {
     unmatched: "No active rule matches.", updated: "Current state loaded.", unnamed: "Unknown light",
     draftExpired: "The draft changed. Review the new version before confirming.",
     pending: "Home Assistant is still applying this draft. Confirm again to retry saving.",
+    addRecord: "Add record", editRecord: "Edit record", edit: "Edit", deleteRecord: "Remove record", recordName: "Record name",
+    searchLabel: "Search the knowledge base", searchHint: "Search by name, phrase or light", noHits: "No records match your search.", clearSearch: "Clear search",
+    commandCount: "Voice commands", lightActions: "What should the lights do?", keep: "Keep as is", reviewChange: "Review changes", close: "Close",
+    phraseHelp: "End your Czech phrase with the room name", chooseAction: "Choose at least one light to turn on or off.",
+    added: "Added", removed: "Removed", changed: "Changed", before: "Before", after: "After", noChanges: "The draft matches the active records.",
+    devices: "Devices", backupHeading: "Backup and restore", exportHeading: "Download records", exportHelp: "Save your active records as a JSON file.",
+    exportAction: "Download JSON", importHeading: "Restore from file", importHelp: "Choose an exported file. You can review changes before replacing all active records.",
+    chooseFile: "Choose JSON file", badFile: "This file could not be read as JSON.", largeFile: "Choose a JSON file of 512 KiB or less.",
+    databaseHeading: "Full SQLite database", databaseHelp: "Download the complete data file to browse or archive records, chat, drafts and version history.", databaseAction: "Download SQLite",
+    haBackup: "Full Home Assistant backup", haBackupHelp: "Include this app in a Home Assistant backup to restore the complete database and settings together.", openHaBackup: "Open Home Assistant backups",
   },
 };
 
@@ -59,6 +79,7 @@ let requiresReload = false;
 let statusKey = "";
 let problem = null;
 let testResult = null;
+let editContext = null;
 const messages = [];
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
 
@@ -146,11 +167,52 @@ function renderRules(box, rules) {
   if (!rules.length) box.append(node("p", words().emptyRules, "empty"));
   for (const rule of rules) {
     const item = node("div", "", "rule-item");
-    const phrase = language === "cs" ? `„${rule.phrase}“` : `“${rule.phrase}”`;
-    item.append(node("p", words().room + " · " + rule.room, "room"), node("h3", phrase));
-    addLights(item, rule);
+    appendRecord(item, rule);
     box.append(item);
   }
+}
+
+function appendRecord(box, record) {
+  const phrase = language === "cs" ? `„${record.phrase}“` : `“${record.phrase}”`;
+  box.append(node("h3", record.name || record.phrase));
+  box.append(node("p", phrase, "voice-phrase"));
+  for (const key of ["on", "off"]) {
+    if (!record[key]?.length) continue;
+    const row = node("div", "", "record-action " + key);
+    row.append(node("span", words()[key]), node("span", lightNames(record[key])));
+    box.append(row);
+  }
+}
+
+function activeRecords() {
+  return state?.records || state?.active?.rules || [];
+}
+
+function reviewChanges(draftRules) {
+  const key = record => record.id || record.phrase;
+  const before = new Map(activeRecords().map(record => [key(record), record]));
+  const after = new Set(draftRules.map(key));
+  const changes = [];
+  function content(record) {
+    return JSON.stringify([record.name, record.phrase, record.room, [...record.on].sort(), [...record.off].sort()]);
+  }
+  for (const next of draftRules) {
+    const previous = before.get(key(next));
+    if (!previous) changes.push({kind: "added", next});
+    else if (content(previous) !== content(next)) changes.push({kind: "changed", previous, next});
+  }
+  for (const [id, previous] of before) {
+    if (!after.has(id)) changes.push({kind: "removed", previous});
+  }
+  return changes;
+}
+
+function showReview() {
+  const review = byId("review");
+  review.hidden = false;
+  review.open = true;
+  byId("proposal-title").focus();
+  review.scrollIntoView({block: "start"});
 }
 
 function versionText(version) {
@@ -163,15 +225,31 @@ function renderProposal() {
   const box = byId("proposal");
   box.replaceChildren();
   const draft = state?.proposal;
-  if (!draft) {
-    box.append(node("p", words().emptyDraft, "empty"));
-    return;
-  }
+  byId("review").hidden = !draft;
+  if (!draft) return;
   if (draft.restored_from != null) box.append(node("p", words().from + " " + draft.restored_from, "meta"));
   if (state.pending) box.append(node("p", words().pending, "notice"));
   if (draft.summary) box.append(node("p", draft.summary, "summary"));
-  box.append(node("h3", words().change));
-  renderRules(box, draft.rules);
+  const changes = reviewChanges(draft.rules);
+  if (!changes.length) box.append(node("p", words().noChanges, "empty"));
+  for (const change of changes) {
+    const item = node("div", "", "draft-change");
+    item.append(node("p", words()[change.kind], "change-kind " + change.kind));
+    if (change.kind === "changed") {
+      const old = node("details", "", "previous-rule");
+      old.append(node("summary", words().before));
+      appendRecord(old, change.previous);
+      item.append(old);
+    }
+    appendRecord(item, change.next || change.previous);
+    box.append(item);
+  }
+  if (draft.rules.length) {
+    const full = node("details", "", "full-set");
+    full.append(node("summary", words().change + " (" + draft.rules.length + ")"));
+    renderRules(full, draft.rules);
+    box.append(full);
+  }
   const controls = node("div", "", "actions");
   controls.append(action("confirm", () => updateDraft("confirm", draft), "primary"));
   controls.append(action("discard", () => updateDraft("discard", draft)));
@@ -181,12 +259,38 @@ function renderProposal() {
 function renderActive() {
   const box = byId("active");
   box.replaceChildren();
-  if (!state?.active?.rules?.length) {
+  if (!state) return;
+  const records = activeRecords();
+  const meta = [state.room, words().commandCount + " · " + records.length];
+  if (state.revision) meta.push(words().revision + " " + state.revision);
+  byId("library-info").textContent = meta.filter(Boolean).join("   /   ");
+  if (!records.length) {
     box.append(node("p", words().emptyActive, "empty"));
     return;
   }
-  box.append(node("p", versionText(state.active), "meta"));
-  renderRules(box, state.active.rules);
+  const normalize = value => String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const search = normalize(byId("record-search").value).trim();
+  const filtered = records.filter(record => normalize([record.name, record.phrase, record.room,
+    ...[record.on, record.off].filter(ids => ids.length).map(lightNames)].join(" ")).includes(search));
+  if (!filtered.length) {
+    const empty = node("div", "", "empty-search");
+    empty.append(node("p", words().noHits), action("clearSearch", () => {
+      byId("record-search").value = "";
+      renderActive();
+      byId("record-search").focus();
+    }, "example"));
+    box.append(empty);
+  }
+  for (const record of filtered) {
+    const row = node("article", "", "record-row");
+    const info = node("div", "", "record-copy");
+    appendRecord(info, record);
+    const edit = action("edit", () => openEditor(record), "edit-button");
+    edit.disabled = edit.disabled || state.pending || !state.configured || !record.id;
+    edit.setAttribute("aria-label", words().edit + " · " + (record.name || record.phrase));
+    row.append(info, edit);
+    box.append(row);
+  }
 }
 
 function renderHistory() {
@@ -247,6 +351,9 @@ function controls() {
   byId("example").disabled = locked || !state?.configured || !state?.example || Boolean(byId("message").value.trim());
   byId("test").disabled = locked || !state?.active?.rules?.length || !byId("command").value.trim();
   byId("message").readOnly = busy;
+  for (const id of ["add-record", "choose-import"]) byId(id).disabled = locked || !state?.configured || state?.pending;
+  for (const id of ["save-record", "remove-record"]) byId(id).disabled = locked || state?.pending || editorStale();
+  byId("close-editor").disabled = busy;
 }
 
 function render() {
@@ -256,10 +363,98 @@ function render() {
   setProblem(problem);
   renderProposal();
   renderActive();
+  renderDeviceCatalog(byId("device-catalog"), state, language);
   renderHistory();
   renderMessages();
   renderTest();
   controls();
+}
+
+function proposalBase() {
+  return {base_revision: state.revision, proposal_id: state.proposal?.id ?? null};
+}
+
+function editorStale() {
+  return editContext && (editContext.base_revision !== state?.revision || editContext.proposal_id !== (state?.proposal?.id ?? null));
+}
+
+function lightChoices(lights, selected) {
+  const box = byId("edit-lights");
+  box.replaceChildren();
+  for (const light of lights) {
+    const field = node("fieldset", "", "light-choice");
+    field.append(node("legend", light.name));
+    const options = node("div", "", "segments");
+    for (const key of ["keep", "on", "off"]) {
+      const label = node("label", "", "option-" + key);
+      const input = node("input");
+      input.type = "radio";
+      input.name = light.id;
+      input.value = key;
+      input.checked = (selected[light.id] || "keep") === key;
+      label.append(input, node("span", words()[key]));
+      options.append(label);
+    }
+    field.append(options);
+    box.append(field);
+  }
+}
+
+function editorSelection() {
+  return Object.fromEntries([...byId("edit-lights").querySelectorAll("input:checked")].map(input => [input.name, input.value]));
+}
+
+function editorProblem(text = "") {
+  byId("editor-error").textContent = text;
+  byId("editor-error").hidden = !text;
+}
+
+function openEditor(record) {
+  if (record && state.proposal) {
+    const proposed = state.proposal.rules.find(item => item.id === record.id);
+    if (!proposed) {
+      showReview();
+      return;
+    }
+    record = proposed;
+  }
+  editContext = {...proposalBase(), id: record?.id};
+  byId("editor-heading").textContent = record ? words().editRecord : words().addRecord;
+  byId("record-name").value = record?.name || "";
+  byId("record-phrase").value = record?.phrase || "";
+  byId("phrase-help").textContent = words().phraseHelp + (state.room ? " · " + state.room : "") + ".";
+  byId("remove-record").hidden = !record;
+  const existing = {};
+  for (const key of ["on", "off"]) for (const id of record?.[key] || []) existing[id] = key;
+  lightChoices(state.lights, existing);
+  editorProblem();
+  controls();
+  byId("record-dialog").showModal();
+  byId("record-name").focus();
+}
+
+function reviewRecord(operation) {
+  if (!editContext || busy || editorStale()) return;
+  const {id, ...base} = editContext;
+  const record = id ? {id} : {};
+  if (operation !== "delete") {
+    record.name = byId("record-name").value.trim();
+    record.phrase = byId("record-phrase").value.trim();
+    const selected = editorSelection();
+    for (const key of ["on", "off"]) record[key] = Object.keys(selected).filter(light => selected[light] === key);
+    if (!record.on.length && !record.off.length) {
+      editorProblem(words().chooseAction);
+      return;
+    }
+  }
+  editorProblem();
+  run("sending", async () => {
+    const result = await request("record", {...base, operation, record});
+    state.proposal = result.proposal;
+    byId("record-dialog").close();
+    statusKey = "draftReady";
+    showReview();
+  });
 }
 
 async function request(path, body) {
@@ -313,6 +508,10 @@ async function run(status, task) {
       key: error.status === 409 ? "draftExpired" : error.status ? "unexpected" : "noConnection",
       retry: requiresReload,
     };
+    if (editContext && byId("record-dialog").open) {
+      if (requiresReload || error.status === 409) byId("record-dialog").close();
+      else editorProblem(problem.message || words()[problem.key]);
+    }
   } finally {
     busy = false;
     render();
@@ -336,10 +535,10 @@ function updateDraft(operation, draft) {
 
 function restore(revision) {
   return run("working", async () => {
-    const result = await request("restore", {revision, base_revision: state.revision});
+    const result = await request("restore", {revision, ...proposalBase()});
     state.proposal = result.proposal;
     addMessage("assistant", result.reply);
-    selectTab("tab-chat");
+    showReview();
     statusKey = "restoredDraft";
   });
 }
@@ -348,6 +547,39 @@ byId("language").addEventListener("change", event => {
   language = event.target.value === "en" ? "en" : "cs";
   try { localStorage.setItem("uceni_domacnosti.language", language); } catch {}
   applyLanguage();
+});
+byId("record-search").addEventListener("input", renderActive);
+byId("add-record").addEventListener("click", () => openEditor(null));
+byId("close-editor").addEventListener("click", () => byId("record-dialog").close());
+byId("record-dialog").addEventListener("close", () => { editContext = null; });
+byId("record-dialog").addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+byId("record-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!byId("save-record").disabled) reviewRecord(editContext.id ? "update" : "create");
+});
+byId("remove-record").addEventListener("click", () => reviewRecord("delete"));
+byId("choose-import").addEventListener("click", () => byId("import-file").click());
+byId("import-file").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file || busy || byId("choose-import").disabled) return;
+  const base = proposalBase();
+  await run("sending", async () => {
+    let document;
+    function fileError(key) {
+      const error = new Error(words()[key]);
+      error.status = 400;
+      return error;
+    }
+    if (file.size > 512 * 1024) throw fileError("largeFile");
+    try { document = JSON.parse(await file.text()); } catch { throw fileError("badFile"); }
+    const body = {...base, document};
+    if (new Blob([JSON.stringify(body)]).size > 512 * 1024) throw fileError("largeFile");
+    const result = await request("import", body);
+    state.proposal = result.proposal;
+    statusKey = "restoredDraft";
+    showReview();
+  });
 });
 byId("message").addEventListener("input", controls);
 byId("command").addEventListener("input", () => { testResult = null; renderTest(); controls(); });
@@ -363,13 +595,14 @@ byId("chat-form").addEventListener("submit", event => {
   const input = byId("message");
   const text = input.value.trim();
   run("sending", async () => {
-    const result = await request("chat", {text, base_revision: state.revision});
+    const result = await request("chat", {text, ...proposalBase()});
     addMessage("user", text);
     addMessage("assistant", result.reply);
     input.value = "";
     // Load the message history and the currently confirmable proposal together.
     await refresh();
     statusKey = result.proposal ? "draftReady" : "";
+    if (result.proposal) showReview();
   });
 });
 byId("test-form").addEventListener("submit", event => {

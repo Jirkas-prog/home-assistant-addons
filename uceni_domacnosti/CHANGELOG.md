@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Browse and search named lighting records in the app. Edit a record's name, spoken command and the action for each light.
+- View the configured devices, their spoken aliases and the commands that use them.
+- Export the active records as JSON and review an import before applying it. Home Assistant backups include the database with its saved conversations and revision history.
+- Upgrade existing rules and revisions in place. Chat corrections keep a record's name and identity.
+
 ## 1.0.1
 
 - Accept both internal OmniRoute API base paths, `/v1` and `/api/v1`, when starting the optional model-assisted parser.

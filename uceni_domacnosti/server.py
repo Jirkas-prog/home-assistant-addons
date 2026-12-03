@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -9,13 +10,22 @@ from urllib import error, request
 from urllib.parse import urlsplit
 
 from core import Core
+from db_backup import send_database
 from learning import Learning
 from rules import TeachingError
 
 
 ROOT=Path(__file__).parent
 STATIC={"":("index.html","text/html"),"index.html":("index.html","text/html"),
-        "style.css":("style.css","text/css"),"app.js":("app.js","text/javascript"),"icon.png":("icon.png","image/png")}
+        "style.css":("style.css","text/css"),"app.js":("app.js","text/javascript"),
+        "devices.js":("devices.js","text/javascript"),"icon.png":("icon.png","image/png")}
+
+
+def unique_fields(pairs):
+    result=dict(pairs)
+    if len(result)!=len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return result
 
 
 def optional_paraphrase(options):
@@ -57,7 +67,7 @@ def optional_paraphrase(options):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self,status,data,mime="application/json"):
+    def send(self,status,data,mime="application/json",filename=None):
         if mime=="application/json":
             data=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
@@ -65,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Cache-Control","no-store")
         self.send_header("Content-Length",str(len(data)))
+        if filename:
+            self.send_header("Content-Disposition",'attachment; filename="'+filename+'"')
         self.end_headers()
         self.wfile.write(data)
 
@@ -80,21 +92,30 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200,(ROOT/file).read_bytes(),mime);return
             if method=="GET" and path=="api/state":
                 self.send(200,app.state());return
+            if method=="GET" and path=="api/database":
+                send_database(self,app);return
+            if method=="GET" and path=="api/export":
+                self.send(200,app.export(),filename="learned-home-records.json");return
             if method=="GET" and path=="api/health":
                 exists=app.core.resource() is not None
                 if app.catalog:
                     app.core.validate_exposure(app.catalog["entities"])
                 self.send(200,{"core":True,"automation_present":exists,"configured":bool(app.catalog)});return
-            if method!="POST" or path not in {"api/chat","api/restore","api/confirm","api/discard","api/preview"}:
+            if method!="POST" or path not in {"api/chat","api/restore","api/confirm","api/discard","api/preview","api/import","api/record"}:
                 self.send(404,{"error":"Not found."});return
             size=int(self.headers.get("Content-Length","0"))
-            if self.headers.get_content_type()!="application/json" or not 1<=size<=12000:
+            limit=512*1024 if path=="api/import" else 12000
+            if self.headers.get_content_type()!="application/json" or not 1<=size<=limit:
                 raise ValueError()
-            body=json.loads(self.rfile.read(size))
+            body=json.loads(self.rfile.read(size),object_pairs_hook=unique_fields)
             if not isinstance(body,dict):
                 raise ValueError()
             if path=="api/chat":
                 result=app.chat(body,en)
+            elif path=="api/record":
+                result=app.edit_record(body,en)
+            elif path=="api/import":
+                result=app.import_document(body,en)
             elif path=="api/restore":
                 result=app.restore(body,en)
             elif path=="api/confirm":
@@ -106,9 +127,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200,result)
         except TeachingError as exc:
             self.send(exc.status,{"error":exc.en if en else exc.cs})
-        except (ValueError,TypeError,UnicodeError):
+        except (ValueError,TypeError,UnicodeError,RecursionError):
             self.send(400,{"error":"Invalid request." if en else "Neplatný požadavek."})
-        except OSError:
+        except (OSError,sqlite3.Error):
             self.send(503,{"error":"Storage unavailable." if en else "Úložiště není dostupné."})
 
     def do_GET(self):
@@ -129,7 +150,7 @@ if __name__=="__main__":
         while True:
             try:
                 app.finish()
-            except TeachingError:
+            except (TeachingError,sqlite3.Error,OSError):
                 pass
             threading.Event().wait(45)
     threading.Thread(target=recover,daemon=True).start()

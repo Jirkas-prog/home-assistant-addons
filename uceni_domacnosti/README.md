@@ -1,13 +1,20 @@
 # Teach your home
 
-Open **Naučit domácnost** in the Home Assistant sidebar to teach Czech voice commands for a configured room. Choose **Čeština** or **English** in the header. The app remembers the interface language on this device.
+Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lighting commands. In **Knowledge**, each record has a display name, the Czech phrase spoken to Assist and a separate action for each configured light. Choose **Čeština** or **English** in the header.
 
 1. In the app settings, configure the room, its spoken names and its lights. Expose the configured lights to Assist.
-2. In **Chat**, choose **Insert Czech example** to start with a phrase and a light from your settings. Edit the command or describe a correction in Czech. For example, “Když řeknu večerní čtení v pracovně, rozsviť lampu.” For a draft with one phrase, you can follow up with “Ne, raději rozsviť hlavní světlo.” Use the room and light names from your configuration.
-3. Choose **Prepare draft**. Review every phrase and the lights listed under **Turn on** and **Turn off**. **Confirm and save** applies the rules to the managed Home Assistant automation.
-4. Open **Rules** and enter a phrase to see the lights it matches. This dry test leaves the lights in their current state. To check how the installed Home Assistant conversation agent interprets the same phrase, use **Settings → Tools → Assist**.
+2. In **Knowledge**, add a record or open **Edit** on an existing one. For example, name it *Reading*, use the phrase *večerní čtení v pracovně* and select which lights to turn on, turn off or leave as they are. Changing just the display name keeps the spoken command.
+3. Review the proposed changes and confirm to publish them to Assist. Search by record name, phrase or light. Expand **Devices** to see a light's Home Assistant entity, spoken aliases and the records that use it.
+4. In **Chat**, use the Czech example or describe a correction, such as “Když řeknu večerní čtení v pracovně, rozsviť lampu.” A correction to an existing phrase preserves its record name. Review the proposal and confirm.
+5. Test a phrase inside the app to preview the affected lights. The preview leaves their current state intact. The native sentence parser is also available in Home Assistant under **Settings → Tools → Assist**.
 
-**History** shows saved versions. Open one and select **Prepare restore** to review its rules. Confirm the draft to make that version's rules active again.
+**History** shows saved versions. Restoring a version creates a new revision. Assist uses the currently confirmed records.
+
+### Back up or restore
+
+- **Backups → Download JSON** saves the active record names, spoken phrases, light assignments and the device mapping used by the export. Import the file on the same mapping, review the proposed replacement and confirm. To undo an import, open **History**.
+- **Backups → Download SQLite** saves a consistent copy of the complete database, including chat, records and revision history. It can be opened locally in a SQLite viewer. The app provides the editor for changes that should take effect in Assist.
+- **Open Home Assistant backups** takes you to the system backup page. Include this app and the Home Assistant configuration when creating a backup for full recovery. These preserve the private database, app options and the managed automation together.
 
 ### Configuration
 
@@ -15,4 +22,4 @@ Set `room_name` to the room's display name and add its spoken forms under `room_
 
 By default the parser works on Home Assistant. For optional help rephrasing a single instruction, set `llm_base_url` to your OmniRoute app's internal API base URL ending in `/v1` or `/api/v1`. Copy the path used by your OmniRoute installation. Set `llm_model` to a model or routing combo and supply `llm_api_key` if required. When the local parser needs help, the selected provider receives the correction, the room and light names, and the current phrases. The model can prepare a proposal. Publication always requires confirmation.
 
-The app stores chat and rule history in its private data. Include the app in a Home Assistant backup to preserve both. Assist runs the confirmed rules through one managed automation. Restoring version 0 removes that automation and returns the phrases to ordinary Assist handling.
+The app stores its database at `/data/learning.sqlite` inside the app. Existing rules receive names and stable identifiers during upgrade. Restoring version 0 removes the managed automation and returns the phrases to ordinary Assist handling.

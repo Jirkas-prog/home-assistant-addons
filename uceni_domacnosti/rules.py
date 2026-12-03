@@ -129,8 +129,8 @@ def merge(rules, changes, catalog):
         if seen & forms:
             raise unclear()
         seen |= forms
-        amended = [r for r in amended if keys(r,catalog).isdisjoint(forms)]
-        amended.append(rule)
+        i=next((i for i,old in enumerate(amended) if keys(old,catalog) & forms),len(amended))
+        amended[i:i+1]=[rule]
     if len(amended)>100:
         raise TeachingError("Sada může mít nejvýše 100 pravidel.", "A rule set can contain at most 100 rules.")
     return amended

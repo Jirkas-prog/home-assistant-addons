@@ -16,7 +16,7 @@ AUTOMATION = CORE+"/config/automation/config/"+AUTOMATION_ID
 def catalog_from(options):
     name = options.get("room_name","").strip()
     forms = list(dict.fromkeys([name, *options.get("room_forms",[])]))
-    entities, names, aliases = {}, {}, {}
+    entities, names, aliases, display_aliases = {}, {}, {}, {}
     def safe_name(value):
         return isinstance(value,str) and 1<=len(value)<=65 and re.fullmatch(r"[^\W_]+(?: [^\W_]+)*",value) and not BLOCK.search(fold(value))
     if not all(safe_name(v) for v in forms):
@@ -29,13 +29,14 @@ def catalog_from(options):
                 or not all(safe_name(v) for v in words)):
             return None
         entities[role], names[role] = entity, words[0]
+        display_aliases[role] = list(dict.fromkeys(word for word in words[1:] if word != words[0]))
         for word in words:
             if aliases.setdefault(fold(word),role)!=role:
                 return None
     if set(entities)!=set(SLOTS):
         return None
     return {"name":name,"forms":forms,"room_pattern":"|".join(re.escape(fold(s)) for s in sorted(forms,key=len,reverse=True)),
-            "entities":entities,"names":names,"aliases":aliases}
+            "entities":entities,"names":names,"aliases":aliases,"display_aliases":display_aliases}
 
 
 class Core:
