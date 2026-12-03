@@ -1,7 +1,7 @@
 name: AI přehled
 slug: ai_prehled
-version: "1.3.2"
-description: OmniRoute accounts, quotas and token usage
+version: "1.4.0"
+description: Remaining model quotas, OmniRoute accounts and token history
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/ai_prehled
 arch: [aarch64, amd64]
 init: false

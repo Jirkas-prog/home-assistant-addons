@@ -19,6 +19,7 @@ SOURCE = Path("/sources/db21ed7f_omniroute/storage.sqlite")
 JOURNAL = Path("/sources/b498db88_paseo/opencode/usage-modes.tsv")
 FILES = {"/":("index.html","text/html"),"/dashboard.css":("dashboard.css","text/css"),
          "/dashboard.js":("dashboard.js","text/javascript"),
+         "/model-quotas.js":("model-quotas.js","text/javascript"),
          "/language.js":("language.js","text/javascript"), "/icon.png":("icon.png","image/png"),
          "/results":("results.html","text/html"), "/results.js":("results.js","text/javascript")}
 status = {"available":False}
@@ -27,20 +28,27 @@ status = {"available":False}
 def attach_project_limits(accounts, options_path=Path("/data/options.json"), now=None):
     """Attach the verified AI Studio ceilings to their specific OmniRoute connections."""
     try:
-        rows = json.loads(options_path.read_text(encoding="utf-8")).get("gemini_limits", [])
+        options = json.loads(options_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     pacific = ZoneInfo("America/Los_Angeles")
     today = (now or datetime.now(pacific)).astimezone(pacific).date()
     reset = datetime.combine(today + timedelta(days=1), day_time.min, pacific)
     by_id = {a["id"]: a for a in accounts if a["provider"] == "gemini"}
+    rows = options.get("gemini_limits") if isinstance(options,dict) else None
+    if not isinstance(rows,list):
+        return
     for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get("connection_id"),str) or not isinstance(row.get("model"),str):
+            continue
         account = by_id.get(row["connection_id"])
         if account is None:
             continue
         try:
-            observed = date.fromisoformat(row["observed_on"])
+            observed = date.fromisoformat(row.get("observed_on"))
         except (ValueError, TypeError):
+            continue
+        if not row["model"].strip() or observed>today or any(type(row.get(k)) is not int or row[k]<0 for k in ("rpm","input_tpm","rpd")):
             continue
         account.setdefault("project_limits", []).append({
             "model": row["model"], "observed": observed.isoformat(),
@@ -128,8 +136,8 @@ class Dashboard(BaseHTTPRequestHandler):
             try:
                 q=parse_qs(req.query,max_num_fields=5)
                 def arg(key,fallback): return q.get(key,[fallback])[0]
-                data=telemetry.dashboard(STORE,arg("span","week"),arg("mode","all"),arg("account",""),int(arg("page","0")),asof=arg("asof",""))
-                attach_project_limits(data["accounts"])
+                data=telemetry.dashboard(STORE,arg("span","week"),arg("mode","all"),arg("account",""),int(arg("page","0")),
+                                         asof=arg("asof",""),project_options=attach_project_limits)
                 data["available"]=status["available"]
                 self.send(200,json.dumps(data,ensure_ascii=False,allow_nan=False).encode(),"application/json")
             except ValueError:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Open directly on a searchable list of models. See the remaining percentage, the limiting window and the next known reset. Expand a model to inspect the accounts and limits behind its result.
+- Identify shared account quotas, provider readings and estimates calculated from OmniRoute traffic. Unreported, expired and ceiling-only figures have distinct states.
+- Estimate Gemini project usage from configured limits and locally recorded requests. Estimate the shared Workers AI daily allowance when local token accounting and model prices cover the current UTC day.
+- Use separate Models, Usage and Accounts views on mobile and desktop. The Usage view retains the historical token charts and period totals.
+
 ## 1.3.2
 
 - Show the published daily Workers AI free allocation and its next reset in Prague time, with links to Cloudflare pricing and account statistics. Neuron usage appears when the provider reports it.

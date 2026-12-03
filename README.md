@@ -11,7 +11,7 @@ Custom add-ons for Home Assistant: **Fakturocel**, **MyBrowser**, **Knowledge At
 
 ## AI overview
 
-[AI přehled](ai_prehled/README.md) shows OmniRoute accounts, provider quotas and token history in the Home Assistant sidebar. It includes per-model statistics, text and agentic filters, and an English/Czech interface.
+[AI přehled](ai_prehled/README.md) opens on remaining quota by model in the Home Assistant sidebar. Inspect shared limits, account readings and local estimates, or switch to token history. The interface supports English and Czech.
 
 ## Zephyr Lab
 

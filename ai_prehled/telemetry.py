@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import math
 import json
 import sqlite3
+import model_quotas
 
 PRAGUE = ZoneInfo("Europe/Prague")
 MODES = {"agent", "text", "unknown"}
@@ -53,6 +54,7 @@ def init(path):
     with closing(open_local(path)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        db.executescript(model_quotas.SCHEMA)
         columns = {row["name"] for row in db.execute("PRAGMA table_info(limits_live)")}
         for column in ("used_count", "total_count"):
             if column not in columns:
@@ -102,7 +104,7 @@ def sync_limits(src, db):
     for account, kind, remaining, reset, observed, reported, removed in snapshots:
         key = (account, kind)
         if removed:
-            retired[key] = parse_stamp(observed)
+            retired[key] = model_quotas.timestamp(observed)
             continue
         pct = None if reported == 0 else used_percentage(remaining)
         readings[key] = (pct, reset, observed, None, None)
@@ -117,30 +119,35 @@ def sync_limits(src, db):
           CASE WHEN q.key!='ai_credits' THEN json_extract(q.value,'$.total') END
         FROM provider_connections c JOIN key_value k ON k.key=c.id AND k.namespace='providerLimitsCache'
         JOIN json_each(CASE WHEN json_valid(k.value) THEN k.value END,'$.quotas') q
-        WHERE c.provider='github' AND q.type='object' AND q.key IN ('chat','completions','ai_credits')""")
+        WHERE q.type='object' AND (
+          (c.provider='github' AND q.key IN ('chat','completions','ai_credits')) OR
+          (c.provider='openrouter' AND q.key IN ('free_daily','free_rpm')) OR
+          (c.provider='cloudflare-ai' AND q.key IN ('neurons','daily_neurons','neurons_daily','neurons_per_day')))""")
     for account, kind, remaining, reported, reset, observed, used, total in cached:
         try:
             timestamp = parse_stamp(observed)
         except ValueError:
             continue
         key = (account, kind)
-        if key in retired and timestamp <= retired[key]:
+        if key in retired and (retired[key] is None or timestamp <= retired[key]):
             continue
         pct = None if reported == 0 else used_percentage(remaining)
         latest = readings.get(key)
-        if latest and timestamp <= parse_stamp(latest[2]) and (pct, reset) != latest[:2]:
+        if latest and model_quotas.timestamp(latest[2]) and timestamp <= model_quotas.timestamp(latest[2]) and (pct, reset) != latest[:2]:
             continue
         used = used if isinstance(used, (int, float)) and math.isfinite(used) and used >= 0 else None
-        total = total if isinstance(total, (int, float)) and math.isfinite(total) and total > 0 else None
+        total = model_quotas.number(total)
         readings[key] = (pct, reset, observed, used, total)
     db.execute("DELETE FROM limits_live")
     db.executemany("INSERT INTO limits_live (account,kind,pct,reset,observed,used_count,total_count) VALUES (?,?,?,?,?,?,?)",
                    ((*key, *reading) for key, reading in readings.items()))
     for account, model, used, limit, reset, seen in src.execute("""SELECT connection_id,model,
             tokens_used,token_limit,window_reset,updated_at FROM provider_quota_state WHERE token_limit>0"""):
-        if used is not None:
-            db.execute("INSERT OR IGNORE INTO limits_live (account,kind,pct,reset,observed) VALUES (?,?,?,?,?)",
-                       (account, "tokens/" + str(model), 100*used/limit, reset, seen))
+        if model_quotas.number(used) is not None and model_quotas.number(limit) and isinstance(model,str) and model:
+            db.execute("""INSERT OR IGNORE INTO limits_live
+                (account,kind,pct,reset,observed,used_count,total_count) VALUES (?,?,?,?,?,?,?)""",
+                       (account, "tokens/" + model, min(100,100*used/limit), model_quotas.iso(model_quotas.timestamp(reset)),
+                        seen, used, limit))
 
 def sync(store, source, journal, now=None):
     now=now or datetime.now(timezone.utc)
@@ -192,6 +199,7 @@ def sync(store, source, journal, now=None):
         db.executemany("INSERT INTO accounts VALUES (?,?,?,?)",src.execute(
             "SELECT id,provider,COALESCE(NULLIF(name,''),provider),is_active FROM provider_connections"))
         sync_limits(src, db)
+        model_quotas.sync_source(src, db)
         db.execute("DELETE FROM caps")
         db.executemany("INSERT OR REPLACE INTO caps VALUES (?,?,?)",src.execute(
             "SELECT provider,model_id,tool_call FROM model_capabilities WHERE tool_call IN (0,1)"))
@@ -239,10 +247,11 @@ SUMS="""COALESCE(SUM(tin),0) AS input, COALESCE(SUM(tout),0) AS output, COUNT(*)
  SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) AS errors,
  SUM(CASE WHEN tin IS NULL OR tout IS NULL THEN 1 ELSE 0 END) AS incomplete"""
 
-def dashboard(store, span="week", mode="all", account="", page=0, now=None, asof=""):
+def dashboard(store, span="week", mode="all", account="", page=0, now=None, asof="", project_options=None):
     if span not in SPAN or mode not in MODES|{"all"} or page<0 or page>1000000:
         raise ValueError("Invalid filter")
     now=now or datetime.now(timezone.utc)
+    quota_now=now
     if asof:
         day=datetime.strptime(asof,"%Y-%m-%d").date()
         if day.isoformat()!=asof or day>now.astimezone(PRAGUE).date():
@@ -277,13 +286,19 @@ def dashboard(store, span="week", mode="all", account="", page=0, now=None, asof
             quotas[row["account"]].append(row)
         for a in accounts:
             a["quota"]=quotas[a["id"]]
+            for q in a["quota"]:
+                if a["provider"]=="openrouter" and q["kind"] in {"free_daily","free_rpm"}:
+                    q["source"]="local_usage"
             a["usage"]=usage.get(a["id"],{"input":0,"output":0,"requests":0})
         recent=select(f"""SELECT stamp,provider,model,mode,tin,tout,ok FROM facts {selected}
              ORDER BY stamp DESC,source_id DESC LIMIT 25 OFFSET ?""",params+[25*page])
         first=db.execute("SELECT min(stamp) FROM facts").fetchone()[0]
         series=chart_buckets(span,series,first,now)
         catalog=select("SELECT id,name,tools FROM catalog ORDER BY name",[])
+        if project_options:
+            project_options(accounts,now=quota_now)
+        quota_catalog=model_quotas.report(db,accounts,catalog,quota_now)
         return dict(updated=meta(db,"updated"),first=first,timezone="Europe/Prague",totals=totals,series=series,catalog=catalog,
-                    accounts=accounts,models=models,recent=recent,page=page,span=span)
+                    accounts=accounts,models=models,recent=recent,page=page,span=span,model_quotas=quota_catalog)
     finally:
         db.close()

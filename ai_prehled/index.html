@@ -1,20 +1,45 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark">
 <title>AI overview · OmniRoute</title><link rel="icon" href="./icon.png"><link rel="stylesheet" href="./dashboard.css">
-<script defer src="./language.js"></script><script defer src="./dashboard.js"></script></head><body>
-<main><header><div class="identity"><img src="./icon.png" alt="" width="58" height="58"><div><span class="brand">OmniRoute</span><h1 data-i18n>AI overview</h1></div></div>
-<div class="sync"><span id="status" role="status" data-i18n>Loading statistics…</span><button id="refresh" data-i18n>Refresh</button>
-<label><span data-i18n>Language</span><select id="language"><option value="cs" lang="cs">Čeština</option><option value="en" lang="en">English</option></select></label></div></header>
-<section class="filters" aria-label="Filters" data-i18n-label><label><span data-i18n>Mode</span><select id="mode">
-<option value="all" data-i18n>All modes</option><option value="agent" data-i18n>Agentic</option><option value="text" data-i18n>Text</option><option value="unknown" data-i18n>Unclassified</option>
-</select></label><label><span data-i18n>Account</span><select id="account"><option value="" data-i18n>All accounts</option></select></label></section>
-<nav class="links" aria-label="Applications" data-i18n-label><a href="/b498db88_paseo" target="_top" data-i18n>Open chat</a><a href="./results" data-i18n>Task results</a><a href="/db21ed7f_omniroute" target="_top" data-i18n>Manage connections</a></nav>
-<nav id="totals" aria-label="Token usage by period" data-i18n-label></nav>
-<div class="filters"><label><span data-i18n>History through</span><input id="asof" type="date"></label><button id="today" hidden data-i18n>Back to today</button></div>
-<section class="panel"><div class="top"><div><h2 data-i18n>Token usage</h2><p id="range"></p></div><div class="legend"><span data-i18n>Input</span><span data-i18n>Output</span></div></div><div id="chart" class="chart"></div><div id="summary" class="summary"></div></section>
-<section><div class="top"><h2 data-i18n>Accounts and quotas</h2><span id="accountCount"></span></div><div id="accounts" class="accounts"></div></section>
-<section class="panel"><div class="top"><h2 data-i18n>Model usage</h2><span data-i18n>Input + output</span></div><div id="models"></div></section>
-<section class="panel"><details><summary data-i18n>Model catalog by tool support</summary><div id="catalog"></div></details></section>
-<section class="panel"><div class="top"><h2 data-i18n>Request history</h2><span id="rows"></span></div><div id="history" class="scroll"></div><div class="pager"><button id="prev" data-i18n>Newer</button><button id="next" data-i18n>Older</button></div></section>
-<footer id="coverage"></footer></main></body></html>
+<script defer src="./language.js"></script><script defer src="./model-quotas.js"></script><script defer src="./dashboard.js"></script></head>
+<body class="dashboard-page"><main>
+<header class="mast"><div class="identity"><img src="./icon.png" alt="" width="44" height="44"><div><span class="brand">OmniRoute</span><h1 data-i18n>AI overview</h1></div></div>
+  <div class="header-actions"><a class="open-chat" href="/b498db88_paseo" target="_top" data-i18n>Open chat</a>
+  <label class="locale"><span class="sr-only" data-i18n>Language</span><select id="language"><option value="cs" lang="cs">Čeština</option><option value="en" lang="en">English</option></select></label></div>
+</header>
+<div class="view-strip"><nav class="view-tabs" role="tablist" aria-label="Dashboard sections" data-i18n-label>
+  <button type="button" role="tab" id="view-models" aria-controls="quota-view" aria-selected="true" data-i18n>Models</button>
+  <button type="button" role="tab" id="view-usage" aria-controls="usage-view" aria-selected="false" tabindex="-1" data-i18n>Usage</button>
+  <button type="button" role="tab" id="view-accounts" aria-controls="accounts-view" aria-selected="false" tabindex="-1" data-i18n>Accounts</button>
+</nav><a href="./results" class="results-link" data-i18n>Task results</a></div>
+<div class="update-line"><span id="status" role="status" data-i18n>Loading statistics…</span><button type="button" id="refresh" data-i18n>Refresh</button></div>
+<section id="quota-view" role="tabpanel" aria-labelledby="view-models">
+  <div class="quota-heading"><h2 data-i18n>Remaining quota</h2><p data-i18n>Current limits by model and account</p></div>
+  <div class="quota-controls">
+    <label class="quota-search"><span data-i18n>Find a model</span><input id="quota-search" type="search" autocomplete="off" placeholder="Name, provider or account" data-i18n-placeholder></label>
+    <label><span data-i18n>Quota status</span><select id="quota-filter"><option value="all" data-i18n>All statuses</option><option value="remaining" data-i18n>Quota remaining</option><option value="exhausted" data-i18n>Exhausted quota</option><option value="estimated" data-i18n>Estimates</option><option value="cooldown" data-i18n>Waiting for reset</option><option value="unknown" data-i18n>Unknown balance</option><option value="paused" data-i18n>Paused accounts</option></select></label>
+    <label><span data-i18n>Mode</span><select id="quota-mode"><option value="all" data-i18n>All modes</option><option value="agent" data-i18n>Agentic</option><option value="text" data-i18n>Text</option><option value="unknown" data-i18n>Unclassified</option></select></label>
+    <label><span data-i18n>Provider</span><select id="quota-provider"><option value="" data-i18n>All providers</option></select></label>
+  </div>
+  <div class="list-tools"><span id="quota-count" role="status"></span><label><span data-i18n>Sort by</span><select id="quota-sort"><option value="coverage" data-i18n>Quota coverage</option><option value="balance" data-i18n>Remaining percentage</option><option value="name" data-i18n>Model name</option></select></label></div>
+  <div class="model-directory" id="quota-list"></div>
+  <div class="list-footer" id="quota-pager" hidden><span id="quota-position"></span><div><button type="button" id="quota-prev" data-i18n>Previous page</button><button type="button" id="quota-next" data-i18n>Next page</button></div></div>
+</section>
+<section id="usage-view" role="tabpanel" aria-labelledby="view-usage" hidden>
+  <div class="quota-heading"><h2 data-i18n>Token usage</h2><p data-i18n>Historical usage for the selected period</p></div>
+  <div class="filters"><label><span data-i18n>Mode</span><select id="mode"><option value="all" data-i18n>All modes</option><option value="agent" data-i18n>Agentic</option><option value="text" data-i18n>Text</option><option value="unknown" data-i18n>Unclassified</option></select></label>
+  <label><span data-i18n>Account</span><select id="account"><option value="" data-i18n>All accounts</option></select></label>
+  <label><span data-i18n>History through</span><input id="asof" type="date"></label><button id="today" hidden data-i18n>Back to today</button></div>
+  <nav id="totals" aria-label="Token usage by period" data-i18n-label></nav>
+  <section class="panel"><div class="top"><div><h3 data-i18n>Token history</h3><p id="range"></p></div><div class="legend"><span data-i18n>Input</span><span data-i18n>Output</span></div></div><div id="chart" class="chart"></div><div id="summary" class="summary"></div></section>
+  <section class="panel"><div class="top"><h3 data-i18n>Model usage</h3><span data-i18n>Input + output</span></div><div id="models"></div></section>
+  <section class="panel"><details id="usage-catalog"><summary data-i18n>Model catalog by tool support</summary><div id="catalog"></div></details></section>
+  <section class="panel"><div class="top"><h3 data-i18n>Request history</h3><span id="rows"></span></div><div id="history" class="scroll"></div><div class="pager"><button id="prev" data-i18n>Newer</button><button id="next" data-i18n>Older</button></div></section><footer id="coverage"></footer>
+</section>
+<section id="accounts-view" role="tabpanel" aria-labelledby="view-accounts" hidden>
+  <div class="account-heading"><div class="quota-heading"><h2 data-i18n>Accounts and quotas</h2><p id="accountCount"></p></div><a class="tools-link" href="/db21ed7f_omniroute" target="_top" data-i18n>Manage connections</a></div>
+  <label class="account-choice"><span data-i18n>Account</span><select id="account-card-filter"><option value="" data-i18n>All accounts</option></select></label>
+  <div id="accounts" class="accounts"></div>
+</section>
+</main></body></html>

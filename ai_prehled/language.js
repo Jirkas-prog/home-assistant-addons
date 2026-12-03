@@ -1,5 +1,31 @@
 "use strict";
 const messages = {
+  "Low balance":"Nízký zůstatek","Another limit has an unknown balance.":"Další limit je neznámý.",
+  "No quota allocated":"Žádná přidělená kvóta",
+  "Cloudflare has not reported Neuron usage.":"Cloudflare neposkytl údaj o čerpání v jednotkách Neurons.",
+  "Connection cooling down":"Připojení čeká na obnovení",
+  "Waiting for reset":"Čeká na obnovení","Temporary connection limit":"Dočasné omezení připojení",
+  "Usage outside OmniRoute can reduce the balance. The estimate is an upper bound.":"Spotřeba mimo OmniRoute může zůstatek snížit. Odhad udává jeho horní mez.",
+  "Dashboard sections":"Sekce přehledu","Models":"Modely","Usage":"Spotřeba","Accounts":"Účty",
+  "Remaining quota":"Zbývající kvóta","Current limits by model and account":"Aktuální limity podle modelu a účtu",
+  "Find a model":"Hledat model","Name, provider or account":"Název, poskytovatel nebo účet",
+  "Quota status":"Stav kvóty","All statuses":"Všechny stavy","Quota remaining":"S rezervou","Exhausted quota":"Vyčerpaný limit",
+  "Estimates":"Odhady","Unknown balance":"Neznámý zůstatek","Paused accounts":"Pozastavené účty","Provider":"Poskytovatel","All providers":"Všichni poskytovatelé",
+  "Sort by":"Řazení","Quota coverage":"Podle dostupných údajů","Remaining percentage":"Podle zbývajících %","Model name":"Podle názvu",
+  "Previous page":"Předchozí strana","Next page":"Další strana","Historical usage for the selected period":"Historická spotřeba ve vybraném období","Token history":"Historie tokenů",
+  "Model limit":"Limit modelu","Shared account limit":"Sdílený limit účtu","Project limit":"Limit projektu","Scope unreported":"Rozsah neuveden",
+  "Provider reading":"Měření poskytovatele","OmniRoute budget":"Rozpočet OmniRoute","Estimated from OmniRoute usage":"Odhad podle spotřeby v OmniRoute","Configured ceiling":"Nastavený strop","Source unreported":"Zdroj neuveden",
+  "Measured":"Naměřeno","Upper estimate":"Horní odhad","Older reading":"Starší měření","Previous window":"Předchozí období","Ceiling only":"Pouze strop",
+  "input tokens":"vstupních tokenů","credits":"kreditů","completions":"doplnění","per minute":"za minutu","per hour":"za hodinu","per day":"za den","per week":"za týden","per month":"za měsíc","per year":"za rok",
+  "Input tokens per minute":"Vstupní tokeny za minutu","Credits":"Kredity","Tokens":"Tokeny","Requests":"Požadavky","Neurons per day":"Neurons za den","Units":"jednotek",
+  "Model allowance":"Příděl modelu","Cooldown":"Dočasné omezení",
+  "Balance unknown":"Zůstatek neznámý","Estimated at most {value} remaining":"Odhadem zbývá nejvýše {value}","Estimated below 1% remaining":"Odhadem zbývá méně než 1 %","Local estimate above 99.9% remaining":"Podle místního odhadu zbývá přes 99,9 %","{value} remaining":"Zbývá {value}","Remaining units":"Zbývá","Limit":"Limit",
+  "Last reset":"Poslední obnova","Resets at":"Obnova","Last observed":"Naměřeno","Ceiling verified":"Strop ověřen",
+  "No account association reported.":"U modelu zatím není znám přiřazený účet.","Unidentified account":"Neurčený účet",
+  "Account association confirmed":"Přiřazení k účtu potvrzeno","Provider catalog · account access unconfirmed":"Katalog poskytovatele · přístup účtu nepotvrzen",
+  "No quota reported for this account.":"U tohoto účtu není kvóta uvedena.","Other clients can use this project. The estimate is an upper bound.":"Stejný projekt mohou využívat další aplikace. Odhad udává horní mez zůstatku.",
+  "Provider catalog":"Katalog poskytovatele","Account access unconfirmed":"Přístup účtu nepotvrzen","No quota reported":"Kvóta neuvedena",
+  "No matching models. Change the filters or search.":"Žádný model neodpovídá. Změňte výběr nebo hledaný výraz.","No models reported yet.":"Zatím nebyly načteny žádné modely.",
   "Today": "Dnes",
   "This week": "Tento týden",
   "This month": "Tento měsíc",
@@ -127,6 +153,7 @@ document.documentElement.lang = language;
 document.title = t("AI overview") + " · OmniRoute";
 for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.textContent);
 for (const node of document.querySelectorAll("[data-i18n-label]")) node.setAttribute("aria-label", t(node.getAttribute("aria-label")));
+for (const node of document.querySelectorAll("[data-i18n-placeholder]")) node.placeholder = t(node.placeholder);
 const languageSelect = document.getElementById("language");
 languageSelect.value = language;
 languageSelect.onchange = () => {

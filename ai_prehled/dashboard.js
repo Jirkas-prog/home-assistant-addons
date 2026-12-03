@@ -6,9 +6,9 @@ const spans={day:t("Today"),week:t("This week"),month:t("This month"),year:t("Th
 const modes={text:t("Text"),agent:t("Agentic"),unknown:t("Unclassified")};
 const labels={free_daily:t("Requests per day"),free_rpm:t("Requests per minute"),rpm:t("Requests per minute"),tpm:t("Tokens per minute")};
 const copilotLabels={chat:t("Chat requests"),completions:t("Code completions"),ai_credits:t("AI credits")};
-const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/dashboard",openrouter:"https://openrouter.ai/workspaces/default/activity",github:"https://github.com/settings/copilot","cloudflare-ai":"https://dash.cloudflare.com/?to=/:account/ai/workers-ai"};
+const consoles={gemini:"https://aistudio.google.com/rate-limit",groq:"https://console.groq.com/settings/limits",openrouter:"https://openrouter.ai/workspaces/default/activity",github:"https://github.com/settings/copilot","cloudflare-ai":"https://dash.cloudflare.com/?to=/:account/ai/workers-ai"};
 const state={span:"week",mode:"all",account:"",page:0,asof:""};
-let generation=0,last=null;
+let generation=0,last=null,quotaSourceAvailable=false,currentView="quota-view";
 const fmt=n=>numbers.format(n??0);
 const amount=r=>(r?.input??0)+(r?.output??0);
 function timestamp(v){if(v==null||v==="")return NaN;return new Date(typeof v==="number"&&v<1e12?v*1000:v).getTime()}
@@ -58,7 +58,7 @@ function workersAllocation(quotas,now=new Date()){
   const section=el("section",null,"quota");
   section.append(el("h4",t("Workers AI free allocation")),el("div",fmt(10000)+" "+t("Neurons per day (Free and Paid plans)")));
   const neurons=quotas.filter(q=>["neurons","daily_neurons","neurons_daily","neurons_per_day"].includes(q.kind.toLowerCase()));
-  if(!neurons.some(q=>q.pct!=null || q.used_count!=null))section.append(el("small",t("Neuron usage is unavailable.")));
+  if(!neurons.some(q=>q.pct!=null || q.used_count!=null))section.append(el("small",t("Cloudflare has not reported Neuron usage.")));
   const next=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1);
   if(!neurons.some(q=>timestamp(q.reset)>now.getTime()) && !quotas.some(q=>timestamp(q.reset)===next)){
     section.append(el("small",t("Next daily reset ")+dateTime(next)+" · Europe/Prague"));
@@ -69,6 +69,8 @@ function workersAllocation(quotas,now=new Date()){
 function accounts(data){
   $("accountCount").textContent=fmt(data.accounts.length)+t(" configured accounts");
   const list=$("account");const options=[new Option(t("All accounts"),""),...data.accounts.map(a=>new Option(a.name,a.id))];list.replaceChildren(...options);list.value=state.account;
+  const cards=$("account-card-filter");
+  cards.replaceChildren(new Option(t("All accounts"),""),...data.accounts.map(a=>new Option(a.name,a.id)));cards.value=state.account;
   const visible=data.accounts.filter(a=>!state.account||a.id===state.account);
   $("accounts").replaceChildren(...visible.map(a=>{
     const card=el("article",null,"account");card.append(el("h3",a.name),el("p",a.provider+" · "+(a.active?t("active"):t("paused"))),el("p",fmt(amount(a.usage))+t(" tokens in this period")));
@@ -77,11 +79,12 @@ function accounts(data){
       const row=el("div",null,"quota"),past=timestamp(q.reset)<=Date.now();
       const label=(a.provider==="github" && copilotLabels[q.kind]) || labels[q.kind] || q.kind;
       const stats=[label];
+      if(q.source==="local_usage")stats.push(t("Estimated from OmniRoute usage"));
       if(q.used_count!=null){
         const counts=q.total_count==null?fmt(q.used_count):fmt(q.used_count)+" / "+fmt(q.total_count);
         stats.push(t("Used")+" "+counts);
       }
-      stats.push(q.pct==null?t("Percentage not reported"):numbers.format(Math.round(q.pct*10)/10)+" %");
+      stats.push(q.pct==null?t("Percentage not reported"):t("Used")+" "+percentText(q.pct));
       row.append(el("div",stats.join(" · ")));
       if(q.pct!=null)row.append(bar(q.pct));
       row.append(el("small",(past?t("Last reported reset "):t("Resets "))+dateTime(q.reset)),el("small",t("Observed ")+dateTime(q.observed)));card.append(row);
@@ -92,7 +95,9 @@ function accounts(data){
       limits.append(el("h4",t("Project limits from Google AI Studio")));
       for(const row of a.project_limits){
         const model=el("div",null,"project-limit");
-        model.append(el("b",row.model),el("small",fmt(row.rpm)+" "+t("requests/min")+" · "+fmt(row.input_tpm)+" "+t("input tokens/min")+" · "+fmt(row.rpd)+" "+t("requests/day")),el("small",t("Verified on ")+row.observed));
+        const values=[["rpm","requests/min"],["input_tpm","input tokens/min"],["rpd","requests/day"]]
+          .filter(([key])=>positiveNumber(row[key])).map(([key,unit])=>fmt(row[key])+" "+t(unit));
+        model.append(el("b",row.model),el("small",values.join(" · ") || t("not reported")),el("small",t("Verified on ")+row.observed));
         limits.append(model);
       }
       limits.append(el("small",t("Next daily reset ")+dateTime(a.project_daily_reset)));
@@ -104,7 +109,8 @@ function accounts(data){
   if(!visible.length)$("accounts").append(empty(t("No accounts have been loaded yet.")));
 }
 function render(data){
-  last=data;const total=data.totals[state.span];totals(data);plot(data);accounts(data);
+  last=data;quotaSourceAvailable=data.available!==false;const total=data.totals[state.span];totals(data);if(currentView==="usage-view")plot(data);accounts(data);
+  drawModelQuotas(data,quotaSourceAvailable);
   $("range").textContent=(state.asof?t("Through ")+state.asof:spans[state.span])+" · Europe/Prague";
   $("status").textContent=(data.available?t("Updated "):t("Last data · source unavailable "))+dateTime(data.updated);
   $("summary").replaceChildren(...[[fmt(total.input),t("input")],[fmt(total.output),t("output")],[fmt(total.requests),t("requests")],[fmt(total.errors),t("errors")]].map(([n,s])=>{const item=el("span");item.append(el("strong",n),document.createTextNode(" "+s));return item}));
@@ -115,31 +121,64 @@ function render(data){
     row.append(title,bar(100*amount(r)/max),el("div",r.provider+" · "+(modes[r.mode]||r.mode)+" · "+fmt(r.requests)+t(" requests · input ")+fmt(r.input)+t(" / output ")+fmt(r.output)+(r.tools===1?t(" · supports tools"):r.tools===0?t(" · text calls only"):""),"modelMeta"));return row;
   }));
   if(!data.models.length)$("models").append(empty(t("No model usage for this selection yet.")));
-  $("catalog").replaceChildren();
-  for(const [ability,label] of [[1,t("Agentic and text")],[0,t("Text")],[null,t("Tool support unreported")]]){
-    const members=(data.catalog||[]).filter(r=>r.tools===ability);
-    if(!members.length)continue;
-    const section=el("section");section.append(el("h3",label+" · "+members.length));
-    const list=el("ul");for(const r of members){const li=el("li",r.name);li.title=r.id;list.append(li)}section.append(list);$("catalog").append(section);
-  }
-  if(!data.catalog?.length)$("catalog").append(empty(t("Start OpenCode in Paseo to load the catalog.")));
+  if ($("usage-catalog").open) renderUsageCatalog(data);
   $("history").replaceChildren(data.recent.length?table([t("Time"),"Model",t("Mode"),t("Input"),t("Output"),t("Status")],data.recent.map(r=>[dateTime(r.stamp),r.model,modes[r.mode],r.tin==null?"—":fmt(r.tin),r.tout==null?"—":fmt(r.tout),r.ok?"OK":t("Error")]),[1]):empty(t("No requests in this selection.")));
   const start=25*state.page;$("rows").textContent=data.recent.length?(start+1)+"–"+(start+data.recent.length)+t(" of ")+fmt(total.requests):"";
   $("prev").disabled=state.page===0;$("next").disabled=start+25>=total.requests;
 }
+function renderUsageCatalog(data){
+  const catalog=$("catalog");catalog.replaceChildren();
+  for(const [ability,label] of [[1,t("Agentic and text")],[0,t("Text")],[null,t("Tool support unreported")]]){
+    const members=(data.catalog||[]).filter(r=>r.tools===ability);
+    if(!members.length)continue;
+    const section=el("section");section.append(el("h3",label+" · "+members.length));
+    const list=el("ul");for(const r of members){const li=el("li",r.name);li.title=r.id;list.append(li)}section.append(list);catalog.append(section);
+  }
+  if(!data.catalog?.length)catalog.append(empty(t("Start OpenCode in Paseo to load the catalog.")));
+}
+$("usage-catalog").ontoggle=()=>{if(last && $("usage-catalog").open)renderUsageCatalog(last)};
 async function refresh(){
   const rev=++generation;
   try{
     const res=await fetch("./api/report?"+new URLSearchParams(state),{cache:"no-store"});
     if(!res.ok)throw Error(String(res.status));const data=await res.json();
     if(rev===generation)render(data);
-  }catch{if(rev===generation)$("status").textContent=t("Unable to load statistics. Try Refresh.")}
+  }catch{if(rev===generation){
+    $("status").textContent=t("Unable to load statistics. Try Refresh.");
+    quotaSourceAvailable=false;
+    if(last)drawModelQuotas(last,false);
+  }}
 }
+const views=Array.from(document.querySelectorAll(".view-tabs [role=tab]"));
+function changeView(tab,focus=false){
+  currentView=tab.getAttribute("aria-controls");
+  for(const item of views){
+    const active=item===tab;
+    item.setAttribute("aria-selected",String(active));item.tabIndex=active?0:-1;
+    $(item.getAttribute("aria-controls")).hidden=!active;
+  }
+  if(focus)tab.focus();
+  if(last && currentView==="usage-view")plot(last);
+}
+views.forEach((tab,i)=>{
+  tab.onclick=()=>changeView(tab);
+  tab.onkeydown=event=>{
+    const next={Home:0,End:views.length-1,ArrowRight:(i+1)%views.length,ArrowLeft:(i+views.length-1)%views.length}[event.key];
+    if(next!==undefined){event.preventDefault();changeView(views[next],true);}
+  };
+});
+function refilter(){quotaFilter.page=0;if(last)drawModelQuotas(last,quotaSourceAvailable);}
+$("quota-search").oninput=e=>{quotaFilter.search=e.target.value;refilter();};
+for(const [id,key] of [["quota-filter","state"],["quota-provider","provider"],["quota-mode","mode"],["quota-sort","sort"]])
+  $(id).onchange=e=>{quotaFilter[key]=e.target.value;refilter();};
+function quotaPage(delta){if(last){quotaFilter.page+=delta;drawModelQuotas(last,quotaSourceAvailable);$("quota-count").scrollIntoView({block:"start"});}}
+$("quota-prev").onclick=()=>quotaPage(-1);$("quota-next").onclick=()=>quotaPage(1);
+$("account-card-filter").onchange=e=>{state.account=e.target.value;state.page=0;refresh();};
 for(const id of ["mode","account"])$(id).onchange=e=>{state[id]=e.target.value;state.page=0;refresh()};
 $("asof").max=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 $("asof").onchange=e=>{if(!e.target.validity.valid)return;state.asof=e.target.value;state.page=0;$("today").hidden=!state.asof;refresh()};
 $("today").onclick=()=>{$("asof").value="";$("asof").onchange({target:$("asof")})};
 $("refresh").onclick=refresh;$("prev").onclick=()=>{state.page--;refresh()};$("next").onclick=()=>{state.page++;refresh()};
-let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(last)plot(last)},150)});
+let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(last && currentView==="usage-view")plot(last)},150)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);
