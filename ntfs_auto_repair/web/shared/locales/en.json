@@ -49,6 +49,8 @@
   "clean": "Ready for read/write",
   "dirty": "Unclean shutdown",
   "repaired": "Repaired",
+  "mirror_difference": "NTFS volume record mirror differs",
+  "mirror_repaired": "NTFS volume record mirror repaired",
   "in_use": "In use · skipped",
   "access": "Device access unavailable",
   "identity": "Device identity changed",

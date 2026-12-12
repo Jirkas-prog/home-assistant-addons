@@ -90,11 +90,38 @@ class DiskTest(unittest.TestCase):
         metadata.return_value = Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(8,1))
         for probe, write, outcome, expected in [(14, True, "hibernated", False),
                  (15, False, "dirty", False), (15, True, "repaired", True), (13, True, "check_error", False)]:
-            responses = [Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1"), Mock(returncode=probe)]
-            responses.extend([Mock(returncode=0), Mock(returncode=0)])
+            responses = [Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1"),
+                         Mock(returncode=probe, stdout="", stderr="")]
+            responses.extend([Mock(returncode=0), Mock(returncode=0), Mock(returncode=0, stdout="Volume Flags: 0x0000")])
             with patch("disks.command", side_effect=responses) as cmd:
                 self.assertEqual(disks.inspect_volume(row(1), write), outcome)
                 self.assertEqual(any(c.args[0] == "ntfsfix" for c in cmd.call_args_list), expected)
+
+    @patch("disks.inventory", return_value=[row(1)])
+    @patch("disks.device_access_error", return_value=None)
+    def test_isolated_volume_mirror_recovery(self, access, inventory):
+        probe = Mock(returncode=13, stdout="", stderr=disks.MIRROR_MESSAGE)
+        preview = ("Mounting volume... FAILED\nAttempting to correct errors... \nProcessing $MFT and $MFTMirr...\n"
+                   "Reading $MFT... OK\nReading $MFTMirr... OK\nComparing $MFTMirr to $MFT... FAILED\n"
+                   "Correcting differences in $MFTMirr record 3...OK\n"
+                   "Processing of $MFT and $MFTMirr completed successfully.\n"
+                   "Setting required flags on partition... OK\nGoing to empty the journal ($LogFile)... OK\n")
+        errors = "\n".join([disks.MIRROR_MESSAGE] * 2 + ["Remount failed: I/O error"])
+        cases = [(False, "", None, 0, "mirror_difference", False),
+                 (True, "", None, 0, "mirror_repaired", True),
+                 (True, "", "in_use", 0, "in_use", False),
+                 (True, "\nFailed to read block", None, 0, "check_error", False),
+                 (True, "", None, 1, "repair_error", True)]
+        for repair, extra, busy, flags, expected, writes in cases:
+            with self.subTest(expected=expected):
+                access.side_effect = [None, busy]
+                responses = [Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1"), probe,
+                             Mock(returncode=1, stdout=preview + extra, stderr=errors),
+                             Mock(returncode=0), Mock(returncode=0),
+                             Mock(returncode=0, stdout=f"Volume Flags: {flags:#x}")]
+                with patch("disks.command", side_effect=responses) as cmd:
+                    self.assertEqual(disks.inspect_volume(row(1), repair), expected)
+                    self.assertEqual(any(c.args[:2] == ("ntfsfix", "-d") for c in cmd.call_args_list), writes)
 
 
 if __name__ == "__main__":

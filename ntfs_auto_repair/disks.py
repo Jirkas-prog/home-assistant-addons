@@ -43,8 +43,7 @@ def command(*args):
     return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=180)
 
 
-def inspect_volume(item, allow_repair):
-    """The NTFS library also takes an exclusive block-device open during repair."""
+def device_access_error(item):
     path = item["device"]
     try:
         # Check the kernel device number before opening. Recheck identity before repair.
@@ -59,25 +58,73 @@ def inspect_volume(item, allow_repair):
         if exc.errno in (errno.ENOENT, errno.ENODEV):
             return "offline"
         return "access"
+    return None
+
+
+MIRROR_MESSAGE = "$MFTMirr does not match $MFT (record 3)."
+
+
+def confirmed_mirror_difference(path, probe):
+    """Only recognize a readable primary and a simulated correction to mirror record 3."""
+    if (probe.stdout + probe.stderr).strip() != MIRROR_MESSAGE:
+        return False
+    preview = command("ntfsfix", "-n", path)
+    # libntfs logs progress and diagnostics on separate streams. With -n the
+    # correction is simulated, so trying to reopen sees the original mismatch.
+    expected = [
+        "Mounting volume... FAILED", "Attempting to correct errors...",
+        "Processing $MFT and $MFTMirr...", "Reading $MFT... OK", "Reading $MFTMirr... OK",
+        "Comparing $MFTMirr to $MFT... FAILED", "Correcting differences in $MFTMirr record 3...OK",
+        "Processing of $MFT and $MFTMirr completed successfully.",
+        "Setting required flags on partition... OK", "Going to empty the journal ($LogFile)... OK",
+    ]
+    progress = [line.strip() for line in preview.stdout.splitlines()]
+    errors = preview.stderr.strip().splitlines()
+    return (preview.returncode == 1 and progress == expected and errors[:2] == [MIRROR_MESSAGE] * 2
+            and errors[2:] in (["Remount failed: I/O error"], ["Remount failed: Input/output error"]))
+
+
+def volume_flags(path):
+    details = command("ntfsinfo", "-m", path)
+    flags = re.search(r"Volume Flags:\s*(0x[0-9a-f]+)", details.stdout, re.I)
+    return int(flags[1], 16) if details.returncode == 0 and flags else None
+
+
+def inspect_volume(item, allow_repair):
+    """The NTFS library also takes an exclusive block-device open during repair."""
+    path = item["device"]
+    error = device_access_error(item)
+    if error:
+        return error
     info = command("blkid", "-p", "-o", "export", path)
     props = dict(line.split("=", 1) for line in info.stdout.splitlines() if "=" in line)
     if info.returncode or props.get("TYPE") != "ntfs" or props.get("UUID", "").upper() != item["uuid"]:
         return "identity"
     probe = command("ntfs-3g.probe", "--readwrite", path)
+    condition = "dirty"
     if probe.returncode == 0:
-        details = command("ntfsinfo", "-m", path)
-        flags = re.search(r"Volume Flags:\s*(0x[0-9a-f]+)", details.stdout, re.I)
-        if details.returncode or not flags:
+        flags = volume_flags(path)
+        if flags is None:
             return "check_error"
-        if not int(flags[1], 16) & 1:
+        if not flags & 1:
             return "clean"
+    elif probe.returncode == 13 and confirmed_mirror_difference(path, probe):
+        condition = "mirror_difference"
     elif probe.returncode != 15:
         return {14: "hibernated", 16: "in_use", 19: "access"}.get(probe.returncode, "check_error")
     if not allow_repair:
-        return "dirty"
+        return condition
     if not any(all(row[k] == item[k] for k in ("device", "uuid", "generation", "number")) for row in inventory()):
         return "identity"
+    error = device_access_error(item)
+    if error:
+        return error
     fixed = command("ntfsfix", "-d", path)
     if fixed.returncode:
         return "repair_error"
-    return "repaired" if command("ntfs-3g.probe", "--readwrite", path).returncode == 0 else "repair_error"
+    if command("ntfs-3g.probe", "--readwrite", path).returncode != 0:
+        return "repair_error"
+    flags = volume_flags(path)
+    if flags is None or flags & 1:
+        return "repair_error"
+    return "mirror_repaired" if condition == "mirror_difference" else "repaired"

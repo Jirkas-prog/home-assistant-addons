@@ -11,6 +11,8 @@ With Start on boot enabled, the app starts in the Supervisor initialization phas
 
 An unclean NTFS shutdown or a dirty flag can trigger `ntfsfix -d`. This may reset the NTFS journal. The app checks read/write mountability again and records the result. Hardware faults and extensive filesystem corruption may require Windows disk checking or recovery. A successful basic check cannot verify the contents of every file.
 
+The app also recognizes an isolated difference in the mirror of NTFS volume record 3. It first runs a read-only simulation and requires both tables to be readable. An unknown diagnostic stops the repair. After writing, the app verifies read/write mountability and checks that the dirty flag is clear.
+
 Configure network shares and mounting in your storage manager, such as Samba NAS 2. This app handles disk checks and repairs only. If the storage manager already has the disk mounted, the history shows **In use · skipped**.
 
 ## Migrating a local installation

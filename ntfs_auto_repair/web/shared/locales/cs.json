@@ -49,6 +49,8 @@
   "clean": "Připraveno pro zápis",
   "dirty": "Nečisté ukončení",
   "repaired": "Opraveno",
+  "mirror_difference": "Záložní kopie záznamu svazku NTFS se liší",
+  "mirror_repaired": "Záložní kopie záznamu svazku NTFS opravena",
   "in_use": "Používá se · přeskočeno",
   "access": "Chybí přístup k zařízení",
   "identity": "Identita zařízení se změnila",
