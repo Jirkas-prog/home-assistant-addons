@@ -13,7 +13,19 @@
 </section>
 <nav><button data-tab="apps" data-i="apps"></button><button data-tab="host" data-i="host"></button></nav>
 <p id="setup" hidden></p><p id="status" role="status" hidden></p>
-<section id="apps"><div class="filters"><input id="filter" type="search" data-placeholder="find"><label><input id="managedOnly" type="checkbox"> <span data-i="managedOnly"></span></label></div><div class="scroll"><table><thead><tr><th data-i="application"></th><th data-i="ramLimit"></th><th data-i="swapLimit"></th><th data-i="rule"></th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="apps">
+  <div class="filters">
+    <input id="filter" type="search" data-placeholder="find">
+    <label><span data-i="sortBy"></span> <select id="sort">
+      <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
+    </select></label>
+    <label><input id="managedOnly" type="checkbox"> <span data-i="managedOnly"></span></label>
+  </div>
+  <p id="sampleTime"></p>
+  <div class="scroll"><table><thead><tr>
+    <th data-i="application"></th><th data-i="chargedRam"></th><th data-i="ramLimit"></th><th data-i="swapLimit"></th><th data-i="rule"></th><th></th>
+  </tr></thead><tbody id="rows"></tbody></table></div>
+</section>
 <section id="host" hidden><h2 data-i="host"></h2><form id="hostForm"><label><span data-i="size"></span><input id="size" type="number" step="1" min="0" required></label><p data-i="reboot"></p><button class="primary" data-i="save"></button></form></section>
 <dialog id="detail"><header><h2 id="appName"></h2><button id="close" type="button" aria-label="Close">×</button></header><form id="ruleForm">
 <small id="appId"></small><p id="usage"></p><label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required></label>

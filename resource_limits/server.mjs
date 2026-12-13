@@ -4,13 +4,15 @@ import { basename } from 'node:path';
 import * as engine from './engine.mjs';
 import { Policies } from './policies.mjs';
 import { SwapHistory, collectSwap } from './swap-activity.mjs';
+import { AppMemory, memoryReading } from './app-memory.mjs';
 
 const policies = new Policies('/data/memory-policies.json');
 const swapHistory = new SwapHistory();
+const appMemory = new AppMemory();
 const assets = new Map([
   ['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']],
   ['/style.css',['style.css','text/css']], ['/strings.js',['strings.js','text/javascript']],
-  ['/activity.js',['activity.js','text/javascript']]
+  ['/activity.js',['activity.js','text/javascript']], ['/ranking.js',['ranking.js','text/javascript']]
 ]);
 
 async function editors() {
@@ -42,7 +44,7 @@ async function list() {
   // Bound requests to the Docker daemon on smaller boards.
   for (let i=0; i<installed.length; i+=4) {
     const rows = await Promise.all(installed.slice(i,i+4).map(async app => {
-      const row = { slug:app.slug, name:app.name, state:app.state, rule:policies.rules.get(app.slug),
+      const row = { slug:app.slug, instance:app.id, name:app.name, state:app.state, rule:policies.rules.get(app.slug),
         error:policies.errors.get(app.slug) };
       try {
         const info = await engine.inspect(app.id);
@@ -72,12 +74,13 @@ async function handler(req,res) {
     return send(res,200,{host, activity:swapHistory.snapshot(),
       configured:config?.swap_size ?? null, apps,dockerError,writable,user});
   }
+  if (req.method === 'GET' && path === '/api/memory') {
+    return send(res,200,await appMemory.snapshot());
+  }
   if (req.method === 'GET' && path.startsWith('/api/usage/')) {
     const app = (await engine.apps()).find(a => a.slug === basename(path));
     if (!app || app.state !== 'running') throw engine.problem('missing',404);
-    const mem = (await engine.stats(app.id)).memory_stats || {};
-    const swap = mem.stats?.total_swap ?? mem.stats?.swap;
-    return send(res,200,{usage:mem.usage ?? null,swap:swap ?? null});
+    return send(res,200,memoryReading(await engine.stats(app.id)));
   }
   if (req.method !== 'POST') throw engine.problem('missing',404);
   if (!writable) throw engine.problem('denied',403);

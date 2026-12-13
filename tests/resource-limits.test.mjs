@@ -7,6 +7,8 @@ import { Policies, validate } from '../resource_limits/policies.mjs';
 import { MiB, limits } from '../resource_limits/engine.mjs';
 import { strings } from '../resource_limits/web/strings.js';
 import { counters, kernelPageSize, SwapHistory } from '../resource_limits/swap-activity.mjs';
+import { AppMemory, memoryReading } from '../resource_limits/app-memory.mjs';
+import { rankedApps } from '../resource_limits/web/ranking.js';
 
 const rule = { ram: 1024, swap: 512 };
 async function fixture(t) {
@@ -76,6 +78,49 @@ test('invalid saved file fails closed',async t=>{
 });
 test('both interface languages include all actions and errors',()=>{
   assert.deepEqual(Object.keys(strings.cs).sort(),Object.keys(strings.en).sort());
+});
+
+test('container usage includes cache and zero is a valid sample',()=>{
+  assert.deepEqual(memoryReading({memory_stats:{usage:500,stats:{inactive_file:120}}}),
+    {usage:500,inactiveFile:120,swap:null});
+  assert.deepEqual(memoryReading({memory_stats:{usage:0,stats:{total_inactive_file:0,total_swap:0}}}),
+    {usage:0,inactiveFile:0,swap:0});
+  assert.deepEqual(memoryReading({}),{usage:null,inactiveFile:null,swap:null});
+  assert.equal(memoryReading({memory_stats:{usage:2,stats:{inactive_file:3}}}).inactiveFile,null);
+});
+
+test('concurrent viewers share a bounded batch, including individual failures',async()=>{
+  let time=0, statsCalls=0, ongoing=0, peak=0;
+  const apps=['a','b','c','d'].map(id=>({slug:id,id,state:id==='d'?'exited':'running'}));
+  const data=new AppMemory({
+    apps:async()=>apps,
+    stats:async id=>{
+      ++statsCalls; ++ongoing; peak=Math.max(peak,ongoing);
+      await new Promise(resolve=>setImmediate(resolve)); --ongoing;
+      if (id==='b') throw Error('stopped');
+      return {memory_stats:{usage:42}};
+    }
+  },()=>time);
+  const [first,second]=await Promise.all([data.snapshot(),data.snapshot()]);
+  assert.equal(first,second);assert.equal(peak,2);assert.equal(statsCalls,3);
+  assert.equal(first.apps.length,3);assert.equal(first.apps.find(row=>row.slug==='b').usage,null);
+  time=11999;assert.equal(await data.snapshot(),first);
+  time=12000;assert.notEqual(await data.snapshot(),first);assert.equal(statsCalls,6);
+});
+
+test('rank by actual bytes or configured ceiling, excluding stale container readings',()=>{
+  const apps=['a','b','c','d'].map(slug=>({slug,name:slug,instance:slug,state:'running',actual:{ram:slug==='a'?100:4}}));
+  const samples=new Map([
+    ['a',{instance:'a',usage:30*MiB}],['b',{instance:'b',usage:3*MiB}],
+    ['c',{instance:'old',usage:100*MiB}],['d',{instance:'d',usage:0}]
+  ]);
+  const byUse=rankedApps(apps,samples,'used');
+  assert.deepEqual(byUse.map(row=>row.app.slug),['a','b','d','c']);
+  const byLimit=rankedApps(apps,samples,'ratio');
+  assert.equal(byLimit[0].app.slug,'b');assert.equal(byLimit[0].ratio,.75);
+  assert.equal(byLimit.at(-1).used,null);
+  apps[0].actual.ram=null;
+  assert.equal(rankedApps(apps,samples,'name')[0].ratio,null);
 });
 
 test('host swap rates use the kernel page size and actual elapsed time',()=>{

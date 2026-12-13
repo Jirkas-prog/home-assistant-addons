@@ -18,3 +18,7 @@ dialog,#host{border:1px solid var(--line);background:var(--panel);color:var(--fg
 .plot{margin-top:8px}.plot canvas{display:block;width:100%;height:62px}.axis,#chartScale{font-size:.77rem;color:var(--muted)}
 .axis{flex-wrap:nowrap}.axis span:last-child{text-align:right}.metrics{margin-bottom:10px}
 .filters{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-bottom:12px}.filters #filter{margin:0}.filters label{font-size:.9rem}
+#sampleTime{font-size:.82rem;margin:.5rem 0;color:var(--muted)}
+.memory-cell{min-width:9rem;font-variant-numeric:tabular-nums}.memory-cell strong{font-weight:650}
+.memory-cell small{display:block;color:var(--muted);font-size:.78rem}
+.memory-cell progress{display:block;max-width:8rem;width:100%;height:.3rem;accent-color:var(--accent);margin:.2rem 0}

@@ -1,5 +1,9 @@
 export const strings = {
   en: {
+    sortBy:'Sort by',sortRam:'Highest RAM usage',sortRatio:'Highest share of limit',sortName:'App name',
+    chargedRam:'RAM incl. cache',headroom:'to limit',ramSample:'RAM measured at',readingApps:'Measuring app memory…',
+    sampleFailed:'Could not read application memory.',inactiveFile:'Inactive file cache',stopped:'Stopped',
+    sampleDuration:'Sampling duration',managerCpu:'Manager CPU time',
     activityTitle:'System swap activity',swapRead:'Read',swapWrite:'Written',tenAgo:'10 min ago',now:'Now',
     activityMissing:'System counters unavailable',firstSample:'Collecting the first interval…',
     afterRestart:'After host restart',managedOnly:'Saved rules only',
@@ -23,6 +27,10 @@ export const strings = {
     lastOom:'Docker recorded an out-of-memory termination for this container.',closed:'Close'
   },
   cs: {
+    sortBy:'Řadit podle',sortRam:'Nejvyšší spotřeby RAM',sortRatio:'Nejvyššího využití limitu',sortName:'Názvu aplikace',
+    chargedRam:'RAM vč. cache',headroom:'do limitu',ramSample:'RAM změřena v',readingApps:'Měřím spotřebu aplikací…',
+    sampleFailed:'Spotřebu aplikací se nepodařilo načíst.',inactiveFile:'Neaktivní souborová cache',stopped:'Zastaveno',
+    sampleDuration:'Doba měření',managerCpu:'Čas CPU správce',
     activityTitle:'Aktivita systémového swapu',swapRead:'Čtení',swapWrite:'Zápis',tenAgo:'Před 10 min',now:'Teď',
     activityMissing:'Systémové čítače nejsou dostupné',firstSample:'Čeká se na první měření…',
     afterRestart:'Po restartu zařízení',managedOnly:'Jen uložená pravidla',

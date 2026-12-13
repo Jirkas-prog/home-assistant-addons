@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Rank running apps by measured RAM or by the percentage of their memory limit. Show remaining headroom and the last batch time.
+- Share on-demand readings between viewers and display inactive file cache in app details.
+
 ## 1.1.0
 
 - Show system-wide swap-in and swap-out rates and the last ten minutes of activity, sampled every fifteen seconds.

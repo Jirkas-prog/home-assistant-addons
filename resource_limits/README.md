@@ -10,6 +10,10 @@ The Docker socket grants broad control over the host. This app restricts its API
 
 ## Use
 
+The Applications table initially sorts by measured RAM, including cache charged to each container. Sort by share of the RAM limit to find apps closest to their configured ceiling, or by name. With an explicit limit the row shows the percentage used and remaining headroom. Headroom is the difference between the limit and the sampled usage; Linux can reclaim some of the file cache. The detail view also shows inactive file cache when Docker reports it. Missing measurements appear as a dash and sort below measured apps.
+
+The running-app RAM inventory is collected on demand while viewing the table. Browsers share a short-lived snapshot, with at most two one-shot Docker stats requests running at once per batch. The graph of host swap activity continues to sample independently.
+
 The swap activity graph shows system-wide swap reads and writes in bytes per second. It samples the Linux VM counters every 15 seconds and retains ten minutes in memory, even when the panel is closed. A new measurement needs two consecutive samples. Restarting the manager clears the graph. Use the individual application details to check its current memory use. A full host swap file can coexist with very low transfer rates.
 
 Use **Saved rules only** to show the apps you manage. This filter is remembered in the current browser. The open app detail refreshes usage every 15 seconds while preserving unsaved edits.
