@@ -1,4 +1,5 @@
 import {strings} from './strings.js';
+import {drawActivity} from './activity.js';
 const $ = id => document.getElementById(id);
 let lang = localStorage.getItem('memoryManagerLanguage') || (navigator.language.startsWith('cs') ? 'cs':'en');
 if (!strings[lang]) lang = 'en';
@@ -37,13 +38,18 @@ function render() {
   $('ram').textContent=format(state.host.available)+' / '+format(state.host.ram);
   $('swap').textContent=format(state.host.swapUsed)+' / '+format(state.host.swap);
   const target=configuredMiB(state.configured);
+  const pendingBoot = target !== null && Math.abs(state.host.swap / 1024**2 - target) >= 1;
+  document.querySelector('[data-i="hostTarget"]').textContent=t(pendingBoot ? 'afterRestart':'hostTarget');
   $('configured').textContent=state.configured===null?t('omitted'):target===null?t('automatic'):limit(target);
+  drawActivity(state.activity,lang,t);
   $('hostForm').querySelector('button').disabled=busy || !state.writable;
   if (document.activeElement!==$('size') && !$('size').dataset.dirty) $('size').value=target ?? Math.round(state.host.swap / 1024**2);
   notice('setup',state.writable?'':t('setup')+' '+(state.user || '—'));
   const term=$('filter').value.toLocaleLowerCase();
   const frag=document.createDocumentFragment();
-  for (const app of state.apps.filter(a=>(a.name+' '+a.slug).toLocaleLowerCase().includes(term))) {
+  const visible = state.apps.filter(app => (!$('managedOnly').checked || app.rule)
+    && (app.name+' '+app.slug).toLocaleLowerCase().includes(term));
+  for (const app of visible) {
     const row=document.createElement('tr');
     const status=app.rule ? (app.error || app.rule.ram!==app.actual?.ram || app.rule.swap!==app.actual?.swap ? t('pending'):t('managed')) : t('none');
     for (const val of [app.name,app.actual?limit(app.actual.ram):'—',app.actual?limit(app.actual.swap):'—',status]) {
@@ -59,19 +65,31 @@ function render() {
 async function refresh() {
   if (loading) return;
   loading=true;
-  try {state=await request('state');render();} catch(e) {notice('status',t(e.message));} finally {loading=false;}
+  try {
+    state=await request('state');render();
+    if (active) await refreshUsage(active);
+  } catch(e) {
+    if (state) {state.activity={status:'unavailable',points:[]};drawActivity(state.activity,lang,t);}
+    notice('status',t(e.message));
+  } finally {loading=false;}
 }
 async function openApp(app) {
   active=app.slug; $('appName').textContent=app.name;
+  $('appId').textContent=app.slug;
   $('appRam').value=app.rule?.ram ?? app.actual?.ram ?? '';
   $('appSwap').value=app.rule?.swap ?? app.actual?.swap ?? '';
   $('saveRule').disabled=!state.writable || app.state==='absent';$('forget').hidden=!app.rule || !state.writable;
   notice('ruleError',app.error?t(app.error):'');$('usage').textContent='';
   $('detail').showModal();
+  await refreshUsage(app.slug);
+}
+async function refreshUsage(slug) {
   try {
-    const live=await request('usage/'+app.slug);
-    if (active===app.slug) $('usage').textContent=t('usage')+' · '+format(live.usage)+' / '+format(live.swap)+(app.oom?' · '+t('lastOom'):'');
-  } catch { if(active===app.slug) $('usage').textContent=t('usage')+' · '+t('omitted'); }
+    const live=await request('usage/'+slug);
+    if (active!==slug) return;
+    const app = state.apps.find(item=>item.slug===slug);
+    $('usage').textContent=t('usage')+' · '+format(live.usage)+' / '+format(live.swap)+(app?.oom?' · '+t('lastOom'):'');
+  } catch { if(active===slug) $('usage').textContent=t('usage')+' · '+t('omitted'); }
 }
 async function act(action, dialog=false) {
   if (busy) return;
@@ -88,6 +106,12 @@ $('detail').addEventListener('close',()=>{active=null;});
 $('close').onclick=()=>$('detail').close();
 $('lang').onchange=()=>{lang=$('lang').value;localStorage.setItem('memoryManagerLanguage',lang);render();};
 $('filter').oninput=render; $('size').oninput=()=>{$('size').dataset.dirty='1';};
+$('managedOnly').checked=localStorage.getItem('memoryManagerRulesOnly')==='true';
+$('managedOnly').onchange=()=>{
+  localStorage.setItem('memoryManagerRulesOnly',String($('managedOnly').checked));render();
+};
+new ResizeObserver(()=>{if(state) drawActivity(state.activity,lang,t);}).observe($('swapChart'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden && !busy)void refresh();});
 document.querySelectorAll('[data-tab]').forEach(el => el.onclick=()=>{selectedTab=el.dataset.tab;render();});
 $('ruleForm').onsubmit=e=>{e.preventDefault();void act(()=>request('rule/'+active,{ram:$('appRam').valueAsNumber, swap:$('appSwap').valueAsNumber}),true);};
 $('forget').onclick=()=>{if(confirm(t('forgetAsk')))void act(()=>request('forget/'+active,{}),true);};

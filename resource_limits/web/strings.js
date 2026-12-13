@@ -1,5 +1,8 @@
 export const strings = {
   en: {
+    activityTitle:'System swap activity',swapRead:'Read',swapWrite:'Written',tenAgo:'10 min ago',now:'Now',
+    activityMissing:'System counters unavailable',firstSample:'Collecting the first interval…',
+    afterRestart:'After host restart',managedOnly:'Saved rules only',
     saved_pending:'Rule saved. Docker has not confirmed the change. The manager will retry.',
     title:'App Memory Manager', apps:'Applications', host:'System swap', ramFree:'Available / total RAM',
     swapUsed:'Used / total swap',hostTarget:'Configured system swap',application:'Application',ramLimit:'RAM limit',
@@ -20,6 +23,9 @@ export const strings = {
     lastOom:'Docker recorded an out-of-memory termination for this container.',closed:'Close'
   },
   cs: {
+    activityTitle:'Aktivita systémového swapu',swapRead:'Čtení',swapWrite:'Zápis',tenAgo:'Před 10 min',now:'Teď',
+    activityMissing:'Systémové čítače nejsou dostupné',firstSample:'Čeká se na první měření…',
+    afterRestart:'Po restartu zařízení',managedOnly:'Jen uložená pravidla',
     saved_pending:'Pravidlo je uloženo. Docker změnu zatím nepotvrdil. Správce pokus zopakuje.',
     title:'Správce paměti',apps:'Aplikace',host:'Systémový swap',ramFree:'Dostupná / celková RAM',
     swapUsed:'Využitý / celkový swap',hostTarget:'Nastavený systémový swap',application:'Aplikace',ramLimit:'Limit RAM',

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Policies, validate } from '../resource_limits/policies.mjs';
 import { MiB, limits } from '../resource_limits/engine.mjs';
 import { strings } from '../resource_limits/web/strings.js';
+import { counters, kernelPageSize, SwapHistory } from '../resource_limits/swap-activity.mjs';
 
 const rule = { ram: 1024, swap: 512 };
 async function fixture(t) {
@@ -75,4 +76,33 @@ test('invalid saved file fails closed',async t=>{
 });
 test('both interface languages include all actions and errors',()=>{
   assert.deepEqual(Object.keys(strings.cs).sort(),Object.keys(strings.en).sort());
+});
+
+test('host swap rates use the kernel page size and actual elapsed time',()=>{
+  const auxv=Buffer.alloc(32);
+  auxv.writeBigUInt64LE(6n);auxv.writeBigUInt64LE(16384n,8);
+  const size=kernelPageSize(auxv);
+  assert.equal(size,16384);
+  assert.throws(()=>kernelPageSize(Buffer.alloc(16)));
+  assert.throws(()=>counters('pswpin 1'));
+  const series=new SwapHistory();
+  series.record(counters('pswpin 12\npswpout 2\n'),1000,size);
+  assert.equal(series.snapshot(1000).status,'sampling');
+  series.record(counters('pswpin 16\npswpout 2\n'),17000,size);
+  assert.deepEqual(series.snapshot(17000).points,[{ageMs:0,read:4096,write:0}]);
+});
+
+test('missing samples, long gaps and counter resets never produce a false rate',()=>{
+  const series=new SwapHistory();
+  const sample=(n,time)=>series.record({read:n,write:n},time,4096);
+  sample(0,0);sample(15,15000);
+  series.record(null,30000,4096);
+  assert.equal(series.snapshot(30000).status,'unavailable');
+  sample(17,45000); sample(2,60000);
+  assert.equal(series.snapshot(60000).status,'sampling');
+  sample(20,100000);
+  assert.equal(series.snapshot(100000).points.length,1);
+  sample(21,115000);
+  assert.equal(series.snapshot(115000).points.length,2);
+  assert.equal(series.snapshot(720000).points.length,0);
 });

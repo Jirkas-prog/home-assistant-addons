@@ -10,6 +10,10 @@ The Docker socket grants broad control over the host. This app restricts its API
 
 ## Use
 
+The swap activity graph shows system-wide swap reads and writes in bytes per second. It samples the Linux VM counters every 15 seconds and retains ten minutes in memory, even when the panel is closed. A new measurement needs two consecutive samples. Restarting the manager clears the graph. Use the individual application details to check its current memory use. A full host swap file can coexist with very low transfer rates.
+
+Use **Saved rules only** to show the apps you manage. This filter is remembered in the current browser. The open app detail refreshes usage every 15 seconds while preserving unsaved edits.
+
 Select an application and enter a RAM limit and an additional swap allowance. Enter zero swap to disable swap for that application. The manager checks the applied settings. A rule is matched by the installed app identifier, including the repository prefix. Rules live in persistent app data and are checked every ten seconds, including after a container is replaced or an app is updated. A stopped app may not have a container until its next start. Stop enforcing removes the rule and leaves the current container configuration intact.
 
 The System swap tab changes the swap file size on the Home Assistant OS data disk. A host reboot activates the new size. Swappiness is preserved. The dashboard shows active capacity and the configured target separately.

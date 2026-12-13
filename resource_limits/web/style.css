@@ -9,3 +9,12 @@ nav button[aria-current=page]{font-weight:750;font-size:1.12em;color:var(--accen
 #filter{width:min(360px,100%);margin:2px 0 16px}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:var(--panel)}td,th{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-size:.875rem}td:nth-child(2),td:nth-child(3){font-variant-numeric:tabular-nums}
 dialog,#host{border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:20px}dialog{width:min(470px,94vw)}dialog::backdrop{background:#0007}form label{display:grid;gap:5px;margin:12px 0}form input{max-width:260px}footer{margin-top:20px;flex-wrap:wrap}
 #setup,#status,#ruleError{border-left:3px solid var(--accent);padding:8px 12px;background:var(--panel);overflow-wrap:anywhere}button:hover:enabled{border-color:var(--accent)}p{color:var(--muted)}[hidden]{display:none!important}
+.activity{--chart-read:#008373;--chart-write:#a95314;--chart-grid:#d0dadd;border:1px solid var(--line);background:var(--panel);padding:14px 18px;margin:0 0 20px}
+@media(prefers-color-scheme:dark){.activity{--chart-read:#72dbc2;--chart-write:#f5ae6c;--chart-grid:#34434a}}
+.activity-head,.plot-legend,.axis{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.activity h2{margin:0;font-size:1.04rem}.plot-legend{justify-content:flex-start;font-size:.86rem}
+.plot-legend i{display:inline-block;width:15px;margin-right:5px;border-top:2px solid var(--chart-read);vertical-align:middle}
+.plot-legend i.write{border-color:var(--chart-write);border-top-style:dashed}.plot-legend b{font-variant-numeric:tabular-nums}
+.plot{margin-top:8px}.plot canvas{display:block;width:100%;height:62px}.axis,#chartScale{font-size:.77rem;color:var(--muted)}
+.axis{flex-wrap:nowrap}.axis span:last-child{text-align:right}.metrics{margin-bottom:10px}
+.filters{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-bottom:12px}.filters #filter{margin:0}.filters label{font-size:.9rem}

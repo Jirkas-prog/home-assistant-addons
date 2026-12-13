@@ -3,11 +3,14 @@ import { readFile, statfs } from 'node:fs/promises';
 import { basename } from 'node:path';
 import * as engine from './engine.mjs';
 import { Policies } from './policies.mjs';
+import { SwapHistory, collectSwap } from './swap-activity.mjs';
 
 const policies = new Policies('/data/memory-policies.json');
+const swapHistory = new SwapHistory();
 const assets = new Map([
   ['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']],
-  ['/style.css',['style.css','text/css']], ['/strings.js',['strings.js','text/javascript']]
+  ['/style.css',['style.css','text/css']], ['/strings.js',['strings.js','text/javascript']],
+  ['/activity.js',['activity.js','text/javascript']]
 ]);
 
 async function editors() {
@@ -66,7 +69,8 @@ async function handler(req,res) {
     const [host, config] = await Promise.all([engine.hostMemory(),engine.hostSwap().catch(() => null)]);
     let apps = [], dockerError = false;
     try { apps = await list(); } catch { dockerError = true; }
-    return send(res,200,{host, configured:config?.swap_size ?? null, apps,dockerError,writable,user});
+    return send(res,200,{host, activity:swapHistory.snapshot(),
+      configured:config?.swap_size ?? null, apps,dockerError,writable,user});
   }
   if (req.method === 'GET' && path.startsWith('/api/usage/')) {
     const app = (await engine.apps()).find(a => a.slug === basename(path));
@@ -95,6 +99,7 @@ async function handler(req,res) {
 }
 
 await policies.load();
+void collectSwap(swapHistory);
 async function maintain() {
   try { await policies.reconcile(); }
   catch { console.warn('Docker is unavailable. Saved rules will be retried.'); }
