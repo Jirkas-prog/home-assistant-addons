@@ -1,0 +1,42 @@
+export const strings = {
+  en: {
+    saved_pending:'Rule saved. Docker has not confirmed the change. The manager will retry.',
+    title:'App Memory Manager', apps:'Applications', host:'System swap', ramFree:'Available / total RAM',
+    swapUsed:'Used / total swap',hostTarget:'Configured system swap',application:'Application',ramLimit:'RAM limit',
+    swapLimit:'Swap limit',rule:'Saved rule',find:'Find an application',size:'System swap size (MiB)',
+    reboot:'The new size takes effect after a host reboot. Enter 0 to turn system swap off.', save:'Save for next boot',
+    ramMiB:'RAM limit (MiB)',swapMiB:'Additional swap limit (MiB)',apply:'Apply and save',forget:'Stop enforcing',
+    forgetAsk:'Remove the saved rule? The running container keeps its current limits until it is recreated.',
+    hostAsk:'Save this system swap size for the next host boot?', default:'System default',none:'—', managed:'Applied',
+    pending:'Pending',edit:'Open',empty:'No matching applications.', saved:'Saved.', omitted:'Unavailable',
+    noDocker:'Docker is unavailable. Check protection mode and the app log.',automatic:'Automatic',
+    setup:'Read-only. To enable editing, an administrator must add this Home Assistant user ID to editor_user_ids in the app configuration:',
+    unavailable:'Service unavailable.',upstream:'The system rejected the request. Check the app log and limits.',
+    denied:'This account cannot edit these settings.',invalid:'Enter valid whole numbers in MiB.',
+    disk_space:'There is not enough space on the data disk.',unverified:'Docker did not confirm both requested limits.',
+    in_use:'The requested RAM limit is below current usage. Try again when usage falls.',
+    no_usage:'Current usage could not be verified. Try again later.',missing:'The app is currently unavailable.',
+    internal:'Could not complete the operation. Check the app log.',usage:'Current RAM / swap',
+    lastOom:'Docker recorded an out-of-memory termination for this container.',closed:'Close'
+  },
+  cs: {
+    saved_pending:'Pravidlo je uloženo. Docker změnu zatím nepotvrdil. Správce pokus zopakuje.',
+    title:'Správce paměti',apps:'Aplikace',host:'Systémový swap',ramFree:'Dostupná / celková RAM',
+    swapUsed:'Využitý / celkový swap',hostTarget:'Nastavený systémový swap',application:'Aplikace',ramLimit:'Limit RAM',
+    swapLimit:'Limit swapu',rule:'Uložené pravidlo',find:'Vyhledat aplikaci',size:'Velikost systémového swapu (MiB)',
+    reboot:'Nová velikost se použije po restartu celého zařízení. Hodnota 0 systémový swap vypne.',save:'Uložit pro příští start',
+    ramMiB:'Limit RAM (MiB)',swapMiB:'Povolený swap navíc (MiB)',apply:'Použít a uložit',forget:'Přestat vynucovat',
+    forgetAsk:'Odebrat uložené pravidlo? Běžící kontejner si ponechá limity do svého nahrazení.',
+    hostAsk:'Uložit tuto velikost systémového swapu pro příští start zařízení?',default:'Výchozí',none:'—',managed:'Použito',
+    pending:'Čeká',edit:'Otevřít',empty:'Žádná odpovídající aplikace.',saved:'Uloženo.',omitted:'Nedostupné',
+    noDocker:'Docker je nedostupný. Zkontroluj ochranný režim a protokol doplňku.',automatic:'Automaticky',
+    setup:'Pouze pro čtení. Pro úpravy přidej v konfiguraci doplňku do editor_user_ids toto ID účtu Home Assistantu:',
+    unavailable:'Služba není dostupná.',upstream:'Systém požadavek odmítl. Zkontroluj limity a protokol doplňku.',
+    denied:'Tento účet nemá oprávnění měnit nastavení.',invalid:'Zadej platná celá čísla v MiB.',
+    disk_space:'Na datovém disku není dost místa.',unverified:'Docker nepotvrdil oba požadované limity.',
+    in_use:'Požadovaný limit RAM je nižší než aktuální využití. Zkus to po poklesu spotřeby.',
+    no_usage:'Aktuální spotřebu se nepodařilo ověřit. Zkus to později.',missing:'Aplikace nyní není dostupná.',
+    internal:'Operaci se nepodařilo dokončit. Zkontroluj protokol doplňku.',usage:'Aktuální RAM / swap',
+    lastOom:'Docker u tohoto kontejneru zaznamenal ukončení kvůli nedostatku paměti.',closed:'Zavřít'
+  }
+};
