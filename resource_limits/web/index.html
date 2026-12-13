@@ -1,34 +1,102 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>App Memory Manager</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script></head>
-<body><main>
-<header><h1 data-i="title">App Memory Manager</h1><label><select id="lang" aria-label="Language"><option value="cs">Čeština</option><option value="en">English</option></select></label></header>
-<section class="metrics" aria-live="off"><div><small data-i="ramFree"></small><strong id="ram"></strong></div><div><small data-i="swapUsed"></small><strong id="swap"></strong></div><div><small data-i="hostTarget"></small><strong id="configured"></strong></div></section>
-<section class="activity" aria-labelledby="activityTitle">
-  <div class="activity-head"><h2 id="activityTitle" data-i="activityTitle"></h2>
-    <div class="plot-legend"><span><i class="read"></i><span data-i="swapRead"></span> <b id="readRate">—</b></span>
-      <span><i class="write"></i><span data-i="swapWrite"></span> <b id="writeRate">—</b></span></div></div>
-  <div class="plot"><span id="chartScale"></span><canvas id="swapChart" aria-hidden="true"></canvas></div>
-  <div class="axis"><span data-i="tenAgo"></span><span id="activityStatus" role="status"></span><span data-i="now"></span></div>
-</section>
-<nav><button data-tab="apps" data-i="apps"></button><button data-tab="host" data-i="host"></button></nav>
-<p id="setup" hidden></p><p id="status" role="status" hidden></p>
-<section id="apps">
-  <div class="filters">
-    <input id="filter" type="search" data-placeholder="find">
-    <label><span data-i="sortBy"></span> <select id="sort">
-      <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
-    </select></label>
-    <label><input id="managedOnly" type="checkbox"> <span data-i="managedOnly"></span></label>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>App Memory Manager</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="#dashboard"><span class="chip" aria-hidden="true"></span><span data-i="title">App Memory Manager</span></a>
+      <nav class="tabs" aria-label="Main navigation" data-aria="mainNav">
+        <a href="#dashboard" data-section="dashboard" data-i="dashboard" aria-current="page">Dashboard</a>
+        <a id="appsTab" href="#apps/all" data-section="apps" data-i="apps">Applications</a>
+        <a href="#settings/general" data-section="settings" data-i="settings">App settings</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap workspace">
+    <nav id="branches" data-aria="sectionNav" aria-label="Section navigation" hidden>
+      <div id="branchTitle" class="branch-title"></div>
+      <ul class="tree">
+        <li data-branch="apps"><a href="#apps/all" data-i="allApps"></a></li>
+        <li data-branch="apps"><a href="#apps/rules" data-i="savedRules"></a></li>
+        <li data-branch="settings"><a href="#settings/general" data-i="general"></a></li>
+        <li data-branch="settings"><a href="#settings/swap" data-i="host"></a></li>
+      </ul>
+    </nav>
+    <main>
+      <header class="page-head"><h1 id="pageTitle" tabindex="-1">Dashboard</h1></header>
+      <p class="notice" id="status" role="status" hidden></p>
+      <section id="dashboard" data-view>
+        <div class="metrics">
+          <div class="metric"><h2 data-i="availableRam"></h2><strong id="ram">—</strong><span id="ramTotal"></span><progress id="ramMeter" max="1"></progress></div>
+          <div class="metric"><h2 data-i="usedSwap"></h2><strong id="swap">—</strong><span id="swapTotal"></span><progress id="swapMeter" max="1"></progress></div>
+        </div>
+        <section class="panel activity" aria-labelledby="activityTitle">
+          <div class="activity-head"><h2 id="activityTitle" data-i="activityTitle"></h2>
+            <div class="plot-legend"><span><i></i><span data-i="swapRead"></span> <b id="readRate">—</b></span>
+              <span><i class="write"></i><span data-i="swapWrite"></span> <b id="writeRate">—</b></span></div></div>
+          <div class="plot"><span id="chartScale"></span><canvas id="swapChart" aria-hidden="true"></canvas></div>
+          <div class="axis"><span data-i="tenAgo"></span><span id="activityStatus" role="status"></span><span data-i="now"></span></div>
+        </section>
+        <a class="text-link" href="#apps/all"><span data-i="viewApps"></span> <span aria-hidden="true">→</span></a>
+      </section>
+      <section id="apps" data-view hidden>
+        <div class="filters">
+          <label><span data-i="find"></span><input id="filter" type="search"></label>
+          <label><span data-i="sortBy"></span><select id="sort">
+            <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
+          </select></label>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th data-i="application"></th><th data-i="chargedRam"></th><th class="extra" data-i="ramLimit"></th><th class="extra" data-i="swapLimit"></th></tr></thead><tbody id="rows"></tbody></table>
+        </div>
+        <p id="sampleTime" class="footnote"></p>
+      </section>
+      <section id="detail" data-view hidden>
+        <a id="backList" class="text-link back" href="#apps/all"><span aria-hidden="true">←</span> <span data-i="backList"></span></a>
+        <p id="missing" role="status" hidden></p>
+        <div id="detailBody" hidden>
+          <section class="panel"><h2 data-i="consumption"></h2>
+            <dl class="facts">
+              <div><dt data-i="chargedRam"></dt><dd id="usageRam">—</dd></div>
+              <div><dt data-i="usedSwap"></dt><dd id="usageSwap">—</dd></div>
+              <div id="cacheRow" hidden><dt data-i="inactiveFile"></dt><dd id="cache"></dd></div>
+            </dl>
+            <p id="oom" class="notice" data-i="lastOom" hidden></p>
+          </section>
+          <section class="panel"><h2 data-i="limits"></h2>
+            <dl class="facts"><div><dt data-i="actualLimits"></dt><dd id="actualLimits"></dd></div><div><dt data-i="rule"></dt><dd id="policyStatus"></dd></div></dl>
+            <form id="ruleForm"><div class="form-grid">
+              <label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required></label>
+              <label><span data-i="swapMiB"></span><input type="number" min="0" step="1" id="appSwap" required></label></div>
+              <p id="ruleError" class="notice" role="status" hidden></p>
+              <footer><button id="saveRule" class="primary" data-i="apply" disabled></button><button type="button" id="forget" data-i="forget" hidden></button></footer>
+            </form>
+          </section>
+          <p class="footnote"><span data-i="identifier"></span> <code id="appId"></code></p>
+        </div>
+      </section>
+      <section id="general" data-view hidden>
+        <section class="panel"><h2 data-i="display"></h2>
+          <label class="field"><span data-i="language"></span><select id="lang"><option value="cs">Čeština</option><option value="en">English</option></select></label>
+        </section>
+        <section class="panel"><h2 data-i="access"></h2><p id="accessMode">—</p></section>
+      </section>
+      <section id="host" data-view hidden>
+        <section class="panel"><h2 data-i="capacity"></h2>
+          <dl class="facts"><div><dt data-i="activeSwap"></dt><dd id="activeSwap">—</dd></div><div><dt id="targetLabel" data-i="hostTarget"></dt><dd id="configured">—</dd></div></dl>
+        </section>
+        <section class="panel"><h2 data-i="nextBoot"></h2><form id="hostForm">
+          <label class="field"><span data-i="size"></span><input id="size" type="number" min="0" step="1" required></label>
+          <p class="hint" data-i="reboot"></p><button class="primary" data-i="save" disabled></button>
+        </form></section>
+      </section>
+      <p id="readonly" class="notice" hidden><span data-i="readOnly"></span> <a href="#settings/general" data-i="access"></a></p>
+    </main>
   </div>
-  <p id="sampleTime"></p>
-  <div class="scroll"><table><thead><tr>
-    <th data-i="application"></th><th data-i="chargedRam"></th><th data-i="ramLimit"></th><th data-i="swapLimit"></th><th data-i="rule"></th><th></th>
-  </tr></thead><tbody id="rows"></tbody></table></div>
-</section>
-<section id="host" hidden><h2 data-i="host"></h2><form id="hostForm"><label><span data-i="size"></span><input id="size" type="number" step="1" min="0" required></label><p data-i="reboot"></p><button class="primary" data-i="save"></button></form></section>
-<dialog id="detail"><header><h2 id="appName"></h2><button id="close" type="button" aria-label="Close">×</button></header><form id="ruleForm">
-<small id="appId"></small><p id="usage"></p><label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required></label>
-<label><span data-i="swapMiB"></span><input type="number" min="0" step="1" id="appSwap" required></label>
-<p id="ruleError" role="status" hidden></p><footer><button type="button" id="forget" data-i="forget"></button><button id="saveRule" class="primary" data-i="apply"></button></footer></form></dialog>
-</main></body></html>
+</body></html>

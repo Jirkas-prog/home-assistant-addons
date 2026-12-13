@@ -1,5 +1,11 @@
 export const strings = {
   en: {
+    dashboard:'Dashboard',settings:'App settings',general:'General',allApps:'All applications',savedRules:'Saved rules',
+    mainNav:'Main navigation',sectionNav:'Section navigation',backList:'Back to list',viewApps:'View application memory',
+    availableRam:'Available RAM',usedSwap:'Used swap',ofTotal:'of',display:'Display',language:'Interface language',
+    access:'Editing permissions',canEdit:'Your account can change memory limits.',readOnly:'This account has read-only access.',
+    consumption:'Current usage',limits:'Memory limits',actualLimits:'Active RAM / swap limits',identifier:'Application ID',
+    capacity:'System swap capacity',activeSwap:'Active capacity',nextBoot:'Size for next boot',loading:'Loading…',noRule:'No saved rule',
     sortBy:'Sort by',sortRam:'Highest RAM usage',sortRatio:'Highest share of limit',sortName:'App name',
     chargedRam:'RAM incl. cache',headroom:'to limit',ramSample:'RAM measured at',readingApps:'Measuring app memory…',
     sampleFailed:'Could not read application memory.',inactiveFile:'Inactive file cache',stopped:'Stopped',
@@ -27,6 +33,12 @@ export const strings = {
     lastOom:'Docker recorded an out-of-memory termination for this container.',closed:'Close'
   },
   cs: {
+    dashboard:'Dashboard',settings:'Nastavení doplňku',general:'Obecné',allApps:'Všechny aplikace',savedRules:'Uložená pravidla',
+    mainNav:'Hlavní navigace',sectionNav:'Navigace v sekci',backList:'Zpět na seznam',viewApps:'Zobrazit spotřebu aplikací',
+    availableRam:'Dostupná RAM',usedSwap:'Využitý swap',ofTotal:'z',display:'Zobrazení',language:'Jazyk rozhraní',
+    access:'Oprávnění k úpravám',canEdit:'Tvůj účet může měnit paměťové limity.',readOnly:'Tento účet má přístup pouze pro čtení.',
+    consumption:'Aktuální spotřeba',limits:'Paměťové limity',actualLimits:'Aktivní limity RAM / swapu',identifier:'ID aplikace',
+    capacity:'Kapacita systémového swapu',activeSwap:'Aktivní kapacita',nextBoot:'Velikost pro příští start',loading:'Načítání…',noRule:'Bez uloženého pravidla',
     sortBy:'Řadit podle',sortRam:'Nejvyšší spotřeby RAM',sortRatio:'Nejvyššího využití limitu',sortName:'Názvu aplikace',
     chargedRam:'RAM vč. cache',headroom:'do limitu',ramSample:'RAM změřena v',readingApps:'Měřím spotřebu aplikací…',
     sampleFailed:'Spotřebu aplikací se nepodařilo načíst.',inactiveFile:'Neaktivní souborová cache',stopped:'Zastaveno',

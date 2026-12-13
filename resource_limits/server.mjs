@@ -12,7 +12,8 @@ const appMemory = new AppMemory();
 const assets = new Map([
   ['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']],
   ['/style.css',['style.css','text/css']], ['/strings.js',['strings.js','text/javascript']],
-  ['/activity.js',['activity.js','text/javascript']], ['/ranking.js',['ranking.js','text/javascript']]
+  ['/activity.js',['activity.js','text/javascript']], ['/ranking.js',['ranking.js','text/javascript']],
+  ['/navigation.js',['navigation.js','text/javascript']]
 ]);
 
 async function editors() {

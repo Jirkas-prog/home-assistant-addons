@@ -9,6 +9,18 @@ import { strings } from '../resource_limits/web/strings.js';
 import { counters, kernelPageSize, SwapHistory } from '../resource_limits/swap-activity.mjs';
 import { AppMemory, memoryReading } from '../resource_limits/app-memory.mjs';
 import { rankedApps } from '../resource_limits/web/ranking.js';
+import { readRoute } from '../resource_limits/web/navigation.js';
+
+test('links preserve the app list branch and address each settings page independently',()=>{
+  assert.equal(readRoute('').view,'dashboard');
+  assert.equal(readRoute('#apps/all').view,'apps');
+  assert.equal(readRoute('#apps/rules').list,'rules');
+  assert.deepEqual(readRoute('#apps/rules/example_app'),{section:'apps',view:'detail',list:'rules',slug:'example_app'});
+  assert.equal(readRoute('#settings/general').view,'general');
+  assert.equal(readRoute('#settings/swap').view,'host');
+  assert.equal(readRoute('#unrecognized').view,'dashboard');
+  assert.equal(readRoute('#apps/all/invalid%2Fname').view,'apps');
+});
 
 const rule = { ram: 1024, swap: 512 };
 async function fixture(t) {

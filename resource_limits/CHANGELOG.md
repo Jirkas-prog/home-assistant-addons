@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Open on a dedicated host dashboard with RAM, swap and a ten-minute swap activity chart.
+- Navigate between all applications, saved rules and individual application pages using the section tree. Application details have their own usage and limit sections.
+- Group language, editing permissions and system swap under App settings. Narrow screens retain the same navigation and show the full limits on the detail page.
+
 ## 1.2.0
 
 - Rank running apps by measured RAM or by the percentage of their memory limit. Show remaining headroom and the last batch time.
