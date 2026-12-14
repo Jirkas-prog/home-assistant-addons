@@ -1,3 +1,8 @@
+# 0.2.0
+
+- Confine each encoding session to two file descriptors on Home Assistant OS.
+- Prepare local processing before the notebook joins the home network.
+
 # 0.1.1
 
 - Keep the managed directory clean after remote encoding.

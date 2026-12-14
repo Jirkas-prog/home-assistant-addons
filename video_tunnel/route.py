@@ -75,22 +75,20 @@ def main(args):
             host, port = config["address"].rsplit(":", 1)
             with socket.create_connection((host, int(port)), timeout=1.5):
                 pass
-            from isolation import restrict
             dest = Path(args[-1])
             source = Path(args[args.index("-i")+1]).resolve(strict=True)
             with tempfile.NamedTemporaryFile(dir=dest.parent, suffix=".mp4", prefix=".video-tunnel-", delete=False) as out:
                 stage = Path(out.name)
-            translated[translated.index("-i")+1] = str(source)
-            translated[-1] = str(stage.resolve())
+            translated[translated.index("-i")+1] = "/input.mp4"
+            translated[-1] = "/output.mp4"
             binary = ROOT / "client"
             env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent",
                    "FFMPEG_OVER_IP_CLIENT_ADDRESS":config["address"],
                    "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":config["secret"]}
-            # Grant read only to the clip and runtime libraries. No /config, /media or directory write grants.
-            reads = [(source,4),(binary,5),("/lib",13),("/usr/lib",13),
-                     ("/etc/ld.so.cache",4),("/dev/urandom",4),("/dev/null",4)]
-            process = subprocess.Popen([binary, *translated], env=env,
-                                       preexec_fn=lambda: restrict(reads, stage))
+            with source.open("rb") as input_file, stage.open("r+b") as output_file:
+                fds = input_file.fileno(), output_file.fileno()
+                env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]), VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
+                process = subprocess.Popen([binary, *translated], env=env, pass_fds=fds)
             lost = 0
             while True:
                 try:

@@ -76,10 +76,10 @@ def pairing(code):
 
 def action(form):
     choice = form["action"]
-    if choice == "setup":
-        peer = pairing(form["code"].strip())
+    if choice in ("setup", "local"):
+        peer = pairing(form["code"].strip()) if choice == "setup" else {"enabled": False}
         target = managed(form["slug"], True)
-        for name in ("route.py","isolation.py","client"):
+        for name in ("route.py","client"):
             atomic(target/name,(BUNDLE/name).read_bytes(),0o700)
         atomic(target/"peer.json",json.dumps(peer).encode(),0o600)
         return "Tunel je připravený. Dokonči krok 3 v nastavení Immichu."
