@@ -10,6 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent
 LOCAL = "/usr/bin/ffmpeg"
 PRESETS = dict(zip("ultrafast superfast veryfast faster fast medium slow slower veryslow".split(),
