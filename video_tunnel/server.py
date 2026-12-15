@@ -20,7 +20,7 @@ MARKER = "video-tunnel-managed-v1"
 NAME = "video-tunnel"
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
-KNOWN = {".owner", "route.py", "isolation.py", "client", "peer.json", "last.json", "activity.py", "monitor.py", "activity.sqlite3", "activity.sqlite3-journal"}
+KNOWN = {".owner", "route.py", "isolation.py", "client", "peer.json", "last.json", "activity.py", "monitor.py", "capacity.py", "capacity.lock", "activity.sqlite3", "activity.sqlite3-journal"}
 
 def targets():
     return sorted(p.name for p in APPS.glob("*_immich") if not p.is_symlink() and p.is_dir()

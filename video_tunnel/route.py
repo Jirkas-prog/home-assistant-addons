@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import contextmanager, closing, nullcontext
 
 sys.dont_write_bytecode = True
 try:
@@ -366,40 +366,83 @@ def main(args):
         return route_video(args, source, location)
 
 
+def slots(args, retry_after):
+    """Keep the reservation until the caller finishes or abandons this attempt."""
+    while True:
+        try:
+            cfg=json.loads((ROOT/"peer.json").read_text())
+        except FileNotFoundError:
+            if (ROOT/"capacity.lock").exists():
+                raise
+            cfg={}
+        managed=cfg.get("version",1)>=3
+        if managed:
+            from capacity import reserve
+        def claim(key, limit):
+            return reserve(ROOT/"capacity.lock",key,limit) if managed else nullcontext(True)
+
+        supported=args[args.index("-c:v")+1] in ("h264","libx264")
+        peers=cfg.get("peers",[cfg]) if cfg.get("enabled") and supported else []
+        can_retry=False
+        for peer in peers:
+            key=peer.get("id","legacy")
+            command=remote_args(args,peer.get("codec","nvenc"))
+            if not command or retry_after.get(key)==float("inf"):
+                continue
+            can_retry=True
+            if retry_after.get(key,0)>time.monotonic():
+                continue
+            with claim(key,peer.get("limit",1)) as available:
+                if available:
+                    yield peer,command
+        if cfg.get("localLimit",1)>0:
+            with claim("@local",cfg.get("localLimit",1)) as available:
+                if available:
+                    yield None,None
+                    return
+        elif not can_retry:
+            raise RuntimeError("No compatible encoder: local encoding has zero slots")
+        time.sleep(1)
+
+
 def route_video(args, source, location):
     dest=Path(args[-1])
     original_size=file_size(source)
     started=time.monotonic()
     failures=[]
-    reason="Disabled"
-    try:
-        cfg=json.loads((ROOT/"peer.json").read_text())
-        if args[args.index("-c:v")+1] not in ("h264","libx264"):
-            reason="LocalCodec"
-        elif cfg.get("enabled"):
-            reason="NoPeers"
-            for peer in cfg.get("peers",[cfg]):
-                try:
-                    codec=peer.get("codec","nvenc")
-                    command=remote_args(args,codec)
-                    reason=encode_peer(peer,command,args,location) if command else "LocalCodec"
-                except Skipped:
-                    activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Skipped",failures,location())
-                    return skip_result(dest)
-                except SystemExit:
-                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures,location())
-                    raise
-                except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
-                    reason=type(err).__name__
-                if reason is None:
-                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,file_size(dest),"Done",failures,location())
-                    report("Notebook",started,codec.upper(),peer.get("id"),peer.get("name","Notebook"),failures)
-                    return
-                failures.append({"id":peer.get("id"),"name":peer.get("name","Notebook"),"reason":reason})
-    except (OSError,ValueError,KeyError,TypeError) as err:
-        reason=type(err).__name__
+    retry_after={}
+    with closing(slots(args,retry_after)) as candidates:
+        for peer,command in candidates:
+            if peer is None:
+                reason=failures[-1]["reason"] if failures else "Local"
+                return finish_local(args,source,location,started,original_size,failures,reason)
+            peer_id=peer.get("id")
+            name=peer.get("name","Notebook")
+            try:
+                reason=encode_peer(peer,command,args,location)
+            except Skipped:
+                if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Skipped",failures,location())
+                return skip_result(dest)
+            except SystemExit:
+                if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Cancelled",failures,location())
+                raise
+            except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
+                reason=type(err).__name__
+            if reason is None:
+                if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,file_size(dest),"Done",failures,location())
+                report("Notebook",started,peer.get("codec","nvenc").upper(),peer_id,name,failures)
+                return
+            failures[:]=[entry for entry in failures if entry["id"]!=peer_id]
+            failures.append({"id":peer_id,"name":name,"reason":reason})
+            retry_after[peer.get("id","legacy")]=(time.monotonic()+10 if reason in (
+                "Offline","NotAccepting","Draining","TimeoutError","ConnectionRefusedError","ConnectionLost"
+            ) else float("inf"))
+
+
+def finish_local(args,source,location,started,original_size,failures,reason):
+    dest=Path(args[-1])
     report("Raspberry",started,reason,None,None,failures)
-    if not activity: return local(args)
+    if not activity: return subprocess.call([LOCAL,*args])
     attempts=failures or [{"name":"Immich","reason":reason}]
     result="Cancelled"
     try:

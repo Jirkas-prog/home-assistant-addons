@@ -1,10 +1,29 @@
 """Named paired computers and the per-installation video routing plan."""
 import json
+import os
 import secrets
 import socket
 import subprocess
 import studio
 import monitor
+import queue_limit
+from capacity import MAX_SLOTS
+
+def total_slots(plan, peers):
+    remote = sum(peers[key].get("limit", 1) for key in plan["order"]) if plan["enabled"] else 0
+    return plan.get("localLimit", 1) + remote
+
+def install_lock(core, folder):
+    # Hard links expose the same kernel locks in each add-on's private /config.
+    anchor = core.APPS / ".immich-expander-capacity.lock"
+    fd = os.open(anchor, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    os.close(fd)
+    target = folder / "capacity.lock"
+    try:
+        os.link(anchor, target)
+    except FileExistsError:
+        if not target.samefile(anchor):
+            raise ValueError("Unexpected encoder reservation file")
 
 def registry():
     return studio.read("computers",{"peers":{},"plans":{}})
@@ -19,12 +38,13 @@ def apply(core,slug,book):
     folder=core.managed(slug,True)
     peers=[dict(id=k,**book["peers"][k]) for k in plan["order"]]
     # The first address also remains readable by the previous single-peer router.
-    config=dict(version=2,enabled=plan["enabled"],peers=peers)
+    install_lock(core,folder)
+    config=dict(version=3,enabled=plan["enabled"],peers=peers,localLimit=plan.get("localLimit",1))
     if peers:
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])
     if not (folder/"client").is_file():
         core.atomic(folder/"client",(core.BUNDLE/"client").read_bytes(),0o700)
-    for name in ("monitor.py", "activity.py", "route.py"):
+    for name in ("monitor.py", "activity.py", "capacity.py", "route.py"):
         content=(core.BUNDLE/name).read_bytes()
         if not (folder/name).exists() or (folder/name).read_bytes()!=content:
             core.atomic(folder/name,content,0o700)
@@ -52,7 +72,7 @@ def initialize(core):
                 apply(core,slug,book)
 
 def public(book):
-    return {k:{"name":p["name"],"address":p["address"],"codec":p.get("codec","nvenc"),"drain":p.get("drain",False)} for k,p in book["peers"].items()}
+    return {k:{"name":p["name"],"address":p["address"],"codec":p.get("codec","nvenc"),"drain":p.get("drain",False),"limit":p.get("limit",1)} for k,p in book["peers"].items()}
 
 def probe(core,peer):
     reading=monitor.poll(peer)
@@ -103,7 +123,8 @@ def change(core,req):
             if not key and len(peers)>=32: raise ValueError("invalid")
             key=key or secrets.token_hex(8)
             peers[key]=dict(name=name,address=incoming["address"],secret=incoming["secret"],
-                            codec=incoming["codec"],drain=peers.get(key,{}).get("drain",False))
+                            codec=incoming["codec"],drain=peers.get(key,{}).get("drain",False),
+                            limit=studio.number(req.get("limit",peers.get(key,{}).get("limit",1)),1,MAX_SLOTS))
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
         elif op=="setDrain":
             if key not in peers: raise ValueError("invalid")
@@ -115,6 +136,7 @@ def change(core,req):
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
             if op=="renamePeer":
                 peers[key]["name"]=label(req.get("name"))
+                peers[key]["limit"]=studio.number(req.get("limit",peers[key].get("limit",1)),1,MAX_SLOTS)
             elif dirty:
                 raise ValueError("peerInUse")
             else:
@@ -125,10 +147,14 @@ def change(core,req):
             enabled=studio.boolean(req.get("enabled"))
             if slug not in core.targets() or not isinstance(order,list) or len(order)>32 or any(not isinstance(k,str) or k not in peers for k in order) or len(order)!=len(set(order)) or enabled and not order:
                 raise ValueError("routingInvalid")
-            book["plans"][slug]={"order":order,"enabled":enabled}
+            local_limit=studio.number(req.get("localLimit",book["plans"].get(slug,{}).get("localLimit",1)),0 if enabled else 1,MAX_SLOTS)
+            book["plans"][slug]={"order":order,"enabled":enabled,"localLimit":local_limit}
             dirty=[slug]
         elif op=="remove":
             slug=req["slug"]
+            if req.get("restored")!="yes" or book["plans"].get(slug,{}).get("enabled"):
+                raise ValueError("invalid")
+            queue_limit.disconnect(slug)
             core.action(req)
             book["plans"].pop(slug,None)
         else:
@@ -137,4 +163,5 @@ def change(core,req):
         studio.write("computers",book)
         for slug in dirty:
             if slug in core.targets(): apply(core,slug,book)
+        queue_limit.WAKE.set()
         return {"message":"removeDone" if op=="remove" else "saved"}

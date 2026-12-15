@@ -2,6 +2,12 @@
 
 Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion supports NVIDIA H.264 NVENC. The [Linux terminal companion](../video_tunnel_linux) supports VA-API and libx264. Both use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
+## Parallel video encoding
+
+Under **Pairing → Edit**, set the maximum simultaneous videos per computer (1–8, initially 1). In **Offloading → Video encoding**, set the local Raspberry Pi limit (initially 1). Zero disables local encoding while offloading is enabled. A file requiring local encoding then fails if no assigned encoder supports it. A paused or offline computer keeps its configured slots in the sum and accepts no work. When eligible encoders are occupied, videos wait and recheck availability. Lowering a limit lets existing transfers finish.
+
+Open **Immich queue connection** and enter the installed app's internal HTTP port and an administrator API key restricted to `adminConfig.read` and `adminConfig.update` (Immich 3.2+). Expander synchronizes the video queue's visible concurrency to the sum of assigned limits, verifies the server setting, and retries after connectivity failures. If offloading is disabled, only local slots count. **Disconnect** restores the pre-link concurrency if the queue still uses the last synchronized value.
+
 ## Live computer status
 
 **Pairing** shows a live card per computer. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a successful local NVENC check. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.

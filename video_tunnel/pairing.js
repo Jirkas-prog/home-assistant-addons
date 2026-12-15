@@ -9,6 +9,7 @@ function pairing(){
  const p=model.peers[peerEditor];
  out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('Copy the pairing code from the Windows client or run sudo immich-expander pair on Linux.','Zkopíruj párovací údaj z aplikace pro Windows nebo v Linuxu spusť sudo immich-expander pair.'))+'</p>'+
  field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+
+ field(t('Maximum simultaneous videos','Maximum současných videí'),'<input id="p-limit" type="number" min="1" max="8" value="'+(p?.limit??1)+'">')+
  field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+
  field(t('Or load a pairing code from a file','Nebo načíst párovací údaj ze souboru'),'<input type="file" id="p-file" accept=".txt,text/plain">')+
  '<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
@@ -25,10 +26,15 @@ function routeDetail(row){
  const slug=row.slug, at=idAttr(slug), order=drafts.get(slug)||row.order, last=row.last;
  const selected=last?.engine==='Notebook'?(last.peer_name||t('Notebook','Notebook')):last?.engine==='Raspberry'?'Raspberry Pi':'—';
  let body=stats([[t('Last selected encoder','Naposledy vybraný kodér'),selected],[t('Last routing decision','Poslední volba kodéru'),dt(last?.at)],[t('Local fallback','Místní záloha'),'Raspberry Pi']]);
- body+='<h3>'+safe(t('Computer priority','Pořadí počítačů'))+'</h3><p>'+safe(t('For each new video, Immich tries these computers from top to bottom. If no computer completes the encode, the Raspberry Pi encodes the original locally.','U každého nového videa zkouší Immich počítače shora dolů. Pokud převod nedokončí žádný, Raspberry Pi zakóduje originál místně.'))+'</p>';
+ body+='<h3>'+safe(t('Parallel video encoding','Souběžné kódování videí'))+'</h3><p>'+safe(t('Each video goes to the first available encoder with a free slot. Computers can work at the same time. Change computer limits in Pairing.','Každé video dostane první dostupný kodér s volným místem. Počítače mohou pracovat současně. Jejich limity změníš v sekci Párování.'))+'</p>';
+ const sync=row.queueSync||{}, syncText=sync.status==='synced'?String(sync.actual):sync.status==='error'?t('Sync failed','Synchronizace selhala')+' · '+sync.error:sync.status==='pending'?t('Verifying','Ověřuje se'):t('API key required','Je potřeba API klíč');
+ body+=stats([[t('Sum of configured limits','Součet nastavených limitů'),row.totalLimit],[t('Verified Immich queue limit','Ověřený limit fronty v Immichu'),syncText]]);
+ body+='<div class="row">'+field(t('Raspberry Pi simultaneous videos','Současná videa na Raspberry Pi'),'<input class="local-limit" type="number" min="'+(row.enabled?0:1)+'" max="8" value="'+row.localLimit+'">')+btn('saveLocal',t('Save Pi limit','Uložit limit Raspberry Pi'),'',at)+btn('reloadLimits',t('Refresh status','Obnovit stav'),'',at)+'</div>';
+ if(row.installed)body+='<details><summary>'+safe(t('Immich queue connection','Propojení s frontou Immichu'))+'</summary><p>'+safe(t('Use the internal HTTP port and an Immich API key with adminConfig.read and adminConfig.update. Expander synchronizes the video queue with the sum above. Disconnecting restores the previous limit.','Zadej vnitřní HTTP port a klíč Immichu s oprávněními adminConfig.read a adminConfig.update. Expander nastaví frontu videí podle součtu výše. Odpojením obnovíš předchozí limit.'))+'</p><div class="row">'+field(t('Internal port','Vnitřní port'),'<input class="api-port" type="number" value="2283" min="1" max="65535">')+field(t('Immich API key','API klíč Immichu'),'<input class="api-key" type="password" autocomplete="off">')+btn('connectQueue',t('Connect','Propojit'),'',at)+(sync.status!=='unlinked'?btn('disconnectQueue',t('Disconnect','Odpojit'),'',at):'')+'</div></details>';
+ body+='<h3>'+safe(t('Computer priority','Pořadí počítačů'))+'</h3>';
  for(const [i,id] of order.entries()){
  const args=at+' data-peer="'+safe(id)+'"';
- body+='<div class="priority"><span class="rank">'+(i+1)+'</span><span class="hostname"><b>'+safe(hostLabel(id))+'</b><small>'+safe(model.peers[id]?.address)+'</small></span><div class="orderbuttons">'+btn('routeUp','↑','',args+' aria-label="'+safe(t('Move up','Posunout nahoru')+' '+hostLabel(id))+'"'+(i===0?' disabled':''))+btn('routeDown','↓','',args+' aria-label="'+safe(t('Move down','Posunout dolů')+' '+hostLabel(id))+'"'+(i===order.length-1?' disabled':''))+btn('routeDrop','×','',args+' aria-label="'+safe(t('Remove from task','Odebrat z úlohy')+' '+hostLabel(id))+'"')+'</div></div>';
+ body+='<div class="priority"><span class="rank">'+(i+1)+'</span><span class="hostname"><b>'+safe(hostLabel(id))+'</b><small>'+safe(model.peers[id]?.address)+' · '+safe(t('Max videos','Max. videí'))+' '+(model.peers[id]?.limit??1)+'</small></span><div class="orderbuttons">'+btn('routeUp','↑','',args+' aria-label="'+safe(t('Move up','Posunout nahoru')+' '+hostLabel(id))+'"'+(i===0?' disabled':''))+btn('routeDown','↓','',args+' aria-label="'+safe(t('Move down','Posunout dolů')+' '+hostLabel(id))+'"'+(i===order.length-1?' disabled':''))+btn('routeDrop','×','',args+' aria-label="'+safe(t('Remove from task','Odebrat z úlohy')+' '+hostLabel(id))+'"')+'</div></div>';
  }
  body+='<div class="priority fallback"><span class="rank">'+(order.length+1)+'</span><span class="hostname"><b>Raspberry Pi</b><small>'+safe(t('Local FFmpeg','Místní FFmpeg'))+'</small></span></div>';
  const available=Object.keys(model.peers).filter(id=>!order.includes(id));
@@ -48,7 +54,7 @@ function offload(){
  }return out;
 }
 function pairError(code){
- return ({peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
+ return ({queueConnectFailed:t('Could not read the Immich configuration. Check the internal port and API permissions.','Konfiguraci Immichu se nepodařilo načíst. Ověř vnitřní port a oprávnění klíče.'),queueRestoreFailed:t('Could not restore the queue limit. Check the connection and try again.','Původní limit fronty se nepodařilo obnovit. Ověř spojení a opakuj akci.'),peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
  if(a==='copyPath'){
@@ -69,7 +75,8 @@ async function pairingClick(b,a,id,article){
   catch(err){toast(err.message==='videoFinished'?t('This transfer has already ended.','Tento převod už skončil.'):pairError(err.message));b.disabled=false;}
   return true;
  }
- if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
+ if(a==='reloadLimits'){await load();render();return true;}
+ if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave','saveLocal','connectQueue','disconnectQueue'].includes(a))return false;
  if(a==='goPair'){section='pairing';history.replaceState(null,'','#pairing');render();return true;}
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
  if(['routeUp','routeDown','routeDrop','routeAdd'].includes(a)){
@@ -88,6 +95,13 @@ async function pairingClick(b,a,id,article){
  if(file && (file.size>512 || $('#p-code').value.trim()))throw Error('invalid');
  const code=file?(await file.text()).trim():$('#p-code').value.trim();
  data=peerEditor&&!code?{action:'renamePeer',id:peerEditor,name}:{action:'pair',id:peerEditor,name,code};
+ data.limit=$('#p-limit').valueAsNumber;
+ }else if(a==='connectQueue'||a==='disconnectQueue'){
+ data={action:a,slug:id};
+ if(a==='connectQueue'){
+ data.port=article.querySelector('.api-port').valueAsNumber;
+ data.key=article.querySelector('.api-key').value.trim();
+ }
  }else if(a==='setDrain'){
  data={action:a,id,drain:!model.peers[id].drain};
  }else if(a==='forgetPeer'||a==='probePeer'||a==='samplePeer'){
@@ -96,6 +110,7 @@ async function pairingClick(b,a,id,article){
  }else{
  const row=model.encoders.find(x=>x.slug===id), order=a==='routeSave'?(drafts.get(id)||row.order):row.order;
  data={action:'routing',slug:id,order,enabled:a==='routeSwitch'?!row.enabled:row.enabled&&!!order.length};
+ if(a==='saveLocal')data.localLimit=article.querySelector('.local-limit').valueAsNumber;
  }
  const result=await post(data);
  if(a==='savePeer')peerEditor=null;

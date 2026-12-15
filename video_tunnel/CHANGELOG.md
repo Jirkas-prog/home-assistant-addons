@@ -1,3 +1,8 @@
+# 0.12.0
+
+- Set simultaneous video limits in Pairing and set the Raspberry Pi limit in Offloading. Multiple devices can encode together. A busy encoder passes work to the next available one.
+- Link the Immich administrator configuration API to set and verify the video queue concurrency from the sum of assigned limits.
+
 # 0.11.0
 
 - Show and copy the original video path for live conversions and newly recorded history. Configure Windows drive or share mappings in the add-on options. Desktop 0.6.0 shows the same paths.

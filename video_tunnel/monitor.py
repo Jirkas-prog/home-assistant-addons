@@ -148,6 +148,7 @@ class Monitor:
                             if activity is None:
                                 activity = readings(book)
                             progress = dict(activity.get(key) or {"videos":[],"averages":[],"coverage":0},protocol=2,skipProtocol=1,drain=bool(peer.get("drain")))
+                            progress["maxJobs"] = peer.get("limit", 1)
                             pending[key] = (identity, pool.submit(poll, peer, progress), progress)
                 time.sleep(0.5)
 

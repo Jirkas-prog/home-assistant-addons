@@ -7,6 +7,7 @@ import studio
 import computers
 import monitor
 import activity
+import queue_limit
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
@@ -21,9 +22,13 @@ def path_mappings(options):
 
 def encoders(core):
     out=[]
-    plans=computers.registry()["plans"]
+    book=computers.registry()
+    plans=book["plans"]
     for slug in core.targets():
         row=dict(slug=slug,paired=False,enabled=False,address=None,last=None,installed=False,order=plans.get(slug,{}).get("order",[]))
+        plan=plans.get(slug,{"order":[],"enabled":False})
+        row.update(localLimit=plan.get("localLimit",1),totalLimit=computers.total_slots(plan,book["peers"]),
+                   queueSync=queue_limit.states.get(slug,{"status":"unlinked"}))
         try:
             root=core.managed(slug)
             if root and (root/"peer.json").exists():
@@ -46,6 +51,15 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
+    if op in ("connectQueue","disconnectQueue"):
+        slug=req.get("slug")
+        if slug not in core.targets() or slug not in computers.registry()["plans"]:
+            raise ValueError("invalid")
+        if op=="connectQueue":
+            queue_limit.connect(slug,req.get("port"),req.get("key"))
+        else:
+            queue_limit.disconnect(slug)
+        return {"message":"saved"}
     if op=="skipVideo":
         folders=[core.managed(slug) for slug in computers.registry()["plans"]]
         if not activity.request_skip(filter(None,folders),req.get("id")):
@@ -109,7 +123,7 @@ def serve(core):
                 self.json(200,handle(core,req))
             except (ValueError,KeyError,TypeError,OSError,sqlite3.Error) as exc:
                 code=str(exc)
-                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished"):
+                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished","queueConnectFailed","queueRestoreFailed"):
                     code="actionFailed"
                 self.json(400,{"error":code})
 
@@ -125,6 +139,7 @@ def serve(core):
         return activity.snapshots(folders, book["peers"], mappings=mappings)
 
     computers.initialize(core)
+    threading.Thread(target=queue_limit.run,args=(core,),daemon=True).start()
     def peer_skip(book,key,job):
         folders=(core.managed(slug) for slug,plan in book["plans"].items() if key in plan["order"])
         activity.request_skip(filter(None,folders),job,peer=key)
