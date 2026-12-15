@@ -5,7 +5,7 @@ Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion
 ## Pair and install
 
 1. Install Video Tunnel from this Home Assistant repository and open its web interface as an administrator.
-2. On the Windows NVIDIA notebook, install the [tray application](../video_tunnel_windows). Select the home network, enable encoding and copy the pairing credential.
+2. On the Windows NVIDIA notebook, install the [tray application](../video_tunnel_windows). Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
 3. In the app, select the Immich installation and submit the credential. The web interface installs the architecture-specific client and router into its own managed directory inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
 5. Process an H.264 video using software transcoding in Immich. Refresh the overview to see where the last eligible encode went. With the notebook disabled, the next video uses the local software encoder. An interrupted remote attempt retries locally with the original arguments.
@@ -14,4 +14,4 @@ The router uses the original FFmpeg for thumbnails, FFprobe is unchanged, and un
 
 ## Remove
 
-Use Disconnect to erase the peer credential and route new work locally. Wait for the current video to finish. Restore the original environment value (remove the entry if it was absent), save and restart Immich. Test a video, confirm the restore in Video Tunnel and remove its managed files. Then uninstall the Home Assistant app. Uninstalling the app alone does not run the removal wizard.
+Pause the tunnel to route new work locally while retaining the credential. Resume at any time, or complete removal to erase the credential. Wait for the current video to finish. Restore the original environment value (remove the entry if it was absent), save and restart Immich. Test a video, confirm the restore in Video Tunnel and remove its managed files. Then uninstall the Home Assistant app. Uninstalling the app alone does not run the removal wizard.

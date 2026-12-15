@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import socket
+import subprocess
 import tempfile
 import threading
 from http import HTTPStatus
@@ -60,15 +61,18 @@ def atomic(path, content, mode):
         tmp.unlink(missing_ok=True)
 
 def pairing(code):
-    if not code.startswith("VT1."):
+    if not code.startswith(("VT1.", "VT2.")):
         raise ValueError("Vlož celý párovací údaj z aplikace.")
     try:
         address, secret = base64.b64decode(code[4:],validate=True).decode("ascii").split("|")
         host, port = address.rsplit(":",1)
         ip = ipaddress.IPv4Address(host)
-        if not any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):
+        networks = ("100.64.0.0/10",) if code.startswith("VT2.") else ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")
+        if not any(ip in ipaddress.ip_network(n) for n in networks):
             raise ValueError()
         if not 1024 <= int(port) <= 65535 or not re.fullmatch(r"[A-Za-z0-9+/=]{40,64}",secret):
+            raise ValueError()
+        if code.startswith("VT2.") and len(base64.b64decode(secret,validate=True)) != 32:
             raise ValueError()
         return dict(address=f"{ip}:{int(port)}",secret=secret,enabled=True)
     except (ValueError, UnicodeError) as error:
@@ -86,9 +90,28 @@ def action(form):
     target = managed(form["slug"])
     if not target:
         raise ValueError("Tento Immich zatím není spárovaný.")
-    if choice == "disable":
-        atomic(target/"peer.json",b'{"enabled":false}',0o600)
-        return "Nová videa převezme místní FFmpeg. Párovací klíč byl odstraněn."
+    if choice in ("disable", "resume", "probe"):
+        peer = json.loads((target/"peer.json").read_text())
+        if choice != "disable" and not peer.get("secret"):
+            raise ValueError("Nejdřív vlož párovací údaj z notebooku.")
+        if choice == "probe":
+            host, port = peer["address"].rsplit(":",1)
+            try:
+                with socket.create_connection((host,int(port)),timeout=1.5):
+                    pass
+                result = subprocess.run([target/"client", "-version"], env={
+                    "PATH": "/usr/bin:/bin", "HOME": "/nonexistent",
+                    "FFMPEG_OVER_IP_CLIENT_ADDRESS":peer["address"],
+                    "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":peer["secret"]},
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=6)
+            except (OSError,subprocess.TimeoutExpired):
+                return "Notebook nyní neodpovídá. Raspberry může kódovat místně."
+            if result.returncode == 0 and b"ffmpeg version" in result.stdout.lower():
+                return "Spojení i párovací klíč ověřeny. FFmpeg na notebooku odpověděl."
+            return "Ověření na notebooku selhalo. Zkontroluj párovací údaj a dostupnost kodéru."
+        peer["enabled"] = choice == "resume"
+        atomic(target/"peer.json", json.dumps(peer).encode(), 0o600)
+        return "Tunel povolen." if peer["enabled"] else "Tunel pozastaven. Párování je uloženo."
     if choice == "remove":
         if form.get("restored") != "yes" or json.loads((target/"peer.json").read_text()).get("enabled"):
             raise ValueError("Nejdřív odpoj tunel a potvrď obnovení původního nastavení.")
@@ -110,7 +133,7 @@ def page(message=""):
         state = "Čeká na párování"
         if root and (root/"peer.json").exists():
             peer = json.loads((root/"peer.json").read_text())
-            state = "Připraveno pro " + peer["address"] if peer.get("enabled") else "Pouze místní FFmpeg"
+            state = ("Spárováno · " + peer["address"] + (" · povoleno" if peer.get("enabled") else " · pozastaveno")) if peer.get("secret") else "Pouze místní FFmpeg"
             if (root/"last.json").exists():
                 result = json.loads((root/"last.json").read_text())
                 from datetime import datetime, timezone

@@ -37,7 +37,11 @@ class Wizard(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("remove",restored="yes")
         self.call("disable")
-        self.assertNotIn("secret",json.loads((target/"peer.json").read_text()))
+        paused=json.loads((target/"peer.json").read_text())
+        self.assertFalse(paused["enabled"])
+        self.call("resume")
+        self.assertEqual(json.loads((target/"peer.json").read_text())["secret"],paused["secret"])
+        self.call("disable")
         self.call("remove",restored="yes")
         self.assertFalse(target.exists())
         self.assertEqual(sibling.read_bytes(),b"existing")
@@ -57,6 +61,17 @@ class Wizard(unittest.TestCase):
     def test_invalid_peer(self):
         with self.assertRaises(ValueError):
             self.call("setup",code="VT1."+base64.b64encode(b"8.8.8.8:5050|"+b"a"*44).decode())
+
+    def test_tail_pair(self):
+        key=base64.b64encode(os.urandom(32))
+        def code(host):
+            return "VT2."+base64.b64encode(host+b":5050|"+key).decode()
+        self.call("setup",code=code(b"100.64.0.12"))
+        with patch("server.socket.create_connection",side_effect=TimeoutError):
+            self.assertIn("neodpovídá",self.call("probe"))
+        for invalid in (b"192.168.0.5", b"100.128.0.1", b"127.0.0.1"):
+            with self.assertRaises(ValueError):
+                self.call("setup", code=code(invalid))
 
 class Router(unittest.TestCase):
     def test_conversion(self):

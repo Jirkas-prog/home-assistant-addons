@@ -1,3 +1,8 @@
+# 0.3.0
+
+- Pair an offline notebook using its stable Tailscale address.
+- Verify the remote FFmpeg credential, and pause or resume without pairing again.
+
 # 0.2.0
 
 - Confine each encoding session to two file descriptors on Home Assistant OS.
