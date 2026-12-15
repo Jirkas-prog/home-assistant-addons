@@ -6,7 +6,9 @@ Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion
 
 Under **Pairing → Edit**, set the maximum simultaneous videos per computer (1–8, initially 1). In **Offloading → Video encoding**, set the local Raspberry Pi limit (initially 1). Zero disables local encoding while offloading is enabled. A file requiring local encoding then fails if no assigned encoder supports it. A paused or offline computer keeps its configured slots in the sum and accepts no work. When eligible encoders are occupied, videos wait and recheck availability. Lowering a limit lets existing transfers finish.
 
-Open **Immich queue connection** and enter the installed app's internal HTTP port and an administrator API key restricted to `adminConfig.read` and `adminConfig.update` (Immich 3.2+). Expander synchronizes the video queue's visible concurrency to the sum of assigned limits, verifies the server setting, and retries after connectivity failures. If offloading is disabled, only local slots count. **Disconnect** restores the pre-link concurrency if the queue still uses the last synchronized value.
+Open **API key setup wizard** (Immich 3.2+). Generate a restricted key using a temporary Immich sign-in, or import a key created under Immich Account settings. Select exactly `adminConfig.read` and `adminConfig.update`. The wizard verifies the key. Automatic renewal verifies its replacement and revokes the preceding key. When importing a replacement manually, retire the old key in Immich.
+
+**Allow Expander to change the Immich video queue** controls automatic configuration writes. With writes enabled, Expander synchronizes the visible concurrency to the sum of assigned limits, verifies the result, and retries after connectivity failures. With writes disabled, it reads the actual queue limit and warns when internal routing settings change. If offloading is disabled, only local slots count. **Disconnect** restores the pre-link concurrency only when writes are allowed and the queue still uses the last synchronized value.
 
 ## Live computer status
 

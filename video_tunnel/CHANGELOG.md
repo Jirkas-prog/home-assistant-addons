@@ -1,3 +1,8 @@
+# 0.13.0
+
+- Allow or block Expander writes to the Immich video queue per installation. A read-only installation reports its actual limit and warns after changes to assigned capacity.
+- Generate, replace or import a restricted API key in the setup wizard. Rotation checks the replacement before retiring the previous key.
+
 # 0.12.0
 
 - Set simultaneous video limits in Pairing and set the Raspberry Pi limit in Offloading. Multiple devices can encode together. A busy encoder passes work to the next available one.

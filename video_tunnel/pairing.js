@@ -1,6 +1,30 @@
 'use strict';
 let peerEditor=null;
 const drafts=new Map();
+const keyWizard=new Map();
+function warningText(w){
+ const current=w.actual??t('unknown','nezjištěn');
+ return t('Expander may not change Immich. Configured slots: ','Expander nesmí měnit nastavení Immichu. Součet limitů zařízení: ')+w.desired+t('. Last verified queue limit: ','. Poslední ověřený limit fronty: ')+current+
+  (w.actual==null||w.actual<w.desired?t('. The Immich queue can restrict parallel encoding.','. Fronta Immichu může omezit souběžné kódování.'):'');
+}
+function keyPanel(row){
+ const id=row.slug, at=idAttr(id), linked=row.queueSync?.status!=='unlinked', mode=keyWizard.get(id);
+ let html='<div class="key-panel"><div class="policy-switch"><b>'+safe(t('Allow Expander to change the Immich video queue','Povolit Expanderu měnit frontu videí v Immichu'))+'</b>'+sw('queueWrites',id,row.queueWrites,t('Allow changes to Immich','Povolit změny v Immichu'))+'</div>';
+ if(!row.queueWrites)html+='<p class="queue-notice" role="status">'+safe(warningText({desired:row.totalLimit,actual:row.queueSync?.actual}))+'</p>';
+ if(!mode)return html+'<div class="actions">'+btn('keyWizard',linked?t('Renew or replace API key','Obnovit nebo vyměnit API klíč'):t('API key setup wizard','Průvodce vytvořením API klíče'),'',at)+(linked?btn('disconnectQueue',t('Disconnect API','Odpojit API'),'',at):'')+'</div></div>';
+ html+='<h3>'+safe(t('Immich API key wizard','Průvodce API klíčem Immichu'))+'</h3>';
+ if(mode==='choose'){
+  html+='<p>'+safe(t('Generate a restricted key with an Immich administrator account, or import a key created in Immich.','Vytvoř omezený klíč pomocí správcovského účtu Immichu nebo vlož klíč vytvořený přímo v Immichu.'))+'</p><div class="actions">'+btn('keyGenerate',t('Generate in wizard','Vytvořit v průvodci'),'primary',at)+btn('keyImport',t('Import existing key','Vložit existující klíč'),'',at);
+ }else{
+  html+='<p>'+safe(mode==='generate'?t('Sign in to the selected Immich installation. The wizard creates a key with adminConfig.read and adminConfig.update and signs out this temporary session. During renewal it verifies the new key before retiring the old one.','Přihlas se ke zvolené instalaci Immichu. Průvodce vytvoří klíč s právy adminConfig.read a adminConfig.update a dočasnou relaci odhlásí. Při obnově ověří nový klíč před zrušením původního.'):t('In Immich, open Account settings → API keys and create a key with exactly adminConfig.read and adminConfig.update. Paste it below. After replacement, revoke the previous key in Immich.','V Immichu otevři Nastavení účtu → API klíče a vytvoř klíč pouze s právy adminConfig.read a adminConfig.update. Vlož ho níže. Po úspěšné výměně můžeš původní klíč v Immichu zrušit.'))+'</p>';
+  html+=field(t('Internal Immich HTTP port','Vnitřní HTTP port Immichu'),'<input class="api-port" type="number" value="'+(row.queuePort||8080)+'" min="1" max="65535">');
+  if(mode==='generate'){
+   html+=field(t('Immich administrator email','E-mail správce Immichu'),'<input class="api-email" type="email" autocomplete="off">')+field(t('Immich password','Heslo do Immichu'),'<input class="api-password" type="password" autocomplete="off">');
+  }else html+=field(t('Immich API key','API klíč Immichu'),'<input class="api-key" type="password" autocomplete="off">');
+  html+='<div class="actions">'+btn(mode==='generate'?'generateKey':'connectQueue',mode==='generate'?t('Generate and verify','Vytvořit a ověřit'):t('Verify and save','Ověřit a uložit'),'primary',at);
+ }
+ return html+btn('keyCancel',t('Cancel','Zrušit'),'',at)+'</div></div>';
+}
 const assignedTo=id=>model.encoders.filter(x=>x.order.includes(id)).map(x=>x.slug);
 const hostLabel=id=>model.peers[id]?.name||id;
 function pairing(){
@@ -27,10 +51,10 @@ function routeDetail(row){
  const selected=last?.engine==='Notebook'?(last.peer_name||t('Notebook','Notebook')):last?.engine==='Raspberry'?'Raspberry Pi':'—';
  let body=stats([[t('Last selected encoder','Naposledy vybraný kodér'),selected],[t('Last routing decision','Poslední volba kodéru'),dt(last?.at)],[t('Local fallback','Místní záloha'),'Raspberry Pi']]);
  body+='<h3>'+safe(t('Parallel video encoding','Souběžné kódování videí'))+'</h3><p>'+safe(t('Each video goes to the first available encoder with a free slot. Computers can work at the same time. Change computer limits in Pairing.','Každé video dostane první dostupný kodér s volným místem. Počítače mohou pracovat současně. Jejich limity změníš v sekci Párování.'))+'</p>';
- const sync=row.queueSync||{}, syncText=sync.status==='synced'?String(sync.actual):sync.status==='error'?t('Sync failed','Synchronizace selhala')+' · '+sync.error:sync.status==='pending'?t('Verifying','Ověřuje se'):t('API key required','Je potřeba API klíč');
+ const sync=row.queueSync||{}, syncText=sync.actual!=null?String(sync.actual):sync.status==='error'?t('Sync failed','Synchronizace selhala')+' · '+sync.error:sync.status==='pending'?t('Verifying','Ověřuje se'):t('API key required','Je potřeba API klíč');
  body+=stats([[t('Sum of configured limits','Součet nastavených limitů'),row.totalLimit],[t('Verified Immich queue limit','Ověřený limit fronty v Immichu'),syncText]]);
  body+='<div class="row">'+field(t('Raspberry Pi simultaneous videos','Současná videa na Raspberry Pi'),'<input class="local-limit" type="number" min="'+(row.enabled?0:1)+'" max="8" value="'+row.localLimit+'">')+btn('saveLocal',t('Save Pi limit','Uložit limit Raspberry Pi'),'',at)+btn('reloadLimits',t('Refresh status','Obnovit stav'),'',at)+'</div>';
- if(row.installed)body+='<details><summary>'+safe(t('Immich queue connection','Propojení s frontou Immichu'))+'</summary><p>'+safe(t('Use the internal HTTP port and an Immich API key with adminConfig.read and adminConfig.update. Expander synchronizes the video queue with the sum above. Disconnecting restores the previous limit.','Zadej vnitřní HTTP port a klíč Immichu s oprávněními adminConfig.read a adminConfig.update. Expander nastaví frontu videí podle součtu výše. Odpojením obnovíš předchozí limit.'))+'</p><div class="row">'+field(t('Internal port','Vnitřní port'),'<input class="api-port" type="number" value="2283" min="1" max="65535">')+field(t('Immich API key','API klíč Immichu'),'<input class="api-key" type="password" autocomplete="off">')+btn('connectQueue',t('Connect','Propojit'),'',at)+(sync.status!=='unlinked'?btn('disconnectQueue',t('Disconnect','Odpojit'),'',at):'')+'</div></details>';
+ if(row.installed)body+=keyPanel(row);
  body+='<h3>'+safe(t('Computer priority','Pořadí počítačů'))+'</h3>';
  for(const [i,id] of order.entries()){
  const args=at+' data-peer="'+safe(id)+'"';
@@ -54,9 +78,29 @@ function offload(){
  }return out;
 }
 function pairError(code){
+ if(code==='queuePermissions')return t('Select exactly adminConfig.read and adminConfig.update.','Vyber přesně adminConfig.read a adminConfig.update.');
  return ({queueConnectFailed:t('Could not read the Immich configuration. Check the internal port and API permissions.','Konfiguraci Immichu se nepodařilo načíst. Ověř vnitřní port a oprávnění klíče.'),queueRestoreFailed:t('Could not restore the queue limit. Check the connection and try again.','Původní limit fronty se nepodařilo obnovit. Ověř spojení a opakuj akci.'),peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
+ if(['keyWizard','keyGenerate','keyImport','keyCancel'].includes(a)){
+  if(a==='keyCancel')keyWizard.delete(id);
+  else keyWizard.set(id,{keyWizard:'choose',keyGenerate:'generate',keyImport:'import'}[a]);
+  render();return true;
+ }
+ if(a==='queueWrites'||a==='generateKey'){
+  b.disabled=true;
+  try{
+   const row=model.encoders.find(v=>v.slug===id);
+   const data=a==='queueWrites'?{action:a,slug:id,enabled:!row.queueWrites}:{
+    action:a,slug:id,port:article.querySelector('.api-port').valueAsNumber,email:article.querySelector('.api-email').value.trim(),password:article.querySelector('.api-password').value};
+   const result=await post(data);
+   if(a==='generateKey')keyWizard.delete(id);
+   await load(); render();
+   toast(result.message==='queueOldKey'?t('New key verified. Revoke the old key in Immich.','Nový klíč ověřen. Starý klíč zruš v Immichu.'):a==='generateKey'?t('Restricted key verified and saved.','Omezený klíč ověřen a uložen.'):message('saved'));
+  }catch(err){toast(err.message==='queueLoginFailed'?t('Immich sign-in failed. Check the port and administrator credentials, or import a key.','Přihlášení do Immichu selhalo. Zkontroluj port a údaje správce nebo vlož klíč.'):pairError(err.message));}
+  finally{b.disabled=false;const password=article.querySelector('.api-password');if(password)password.value='';}
+  return true;
+ }
  if(a==='copyPath'){
   const code=b.parentElement.querySelector('code'), value=code.textContent;
   try{
@@ -113,10 +157,13 @@ async function pairingClick(b,a,id,article){
  if(a==='saveLocal')data.localLimit=article.querySelector('.local-limit').valueAsNumber;
  }
  const result=await post(data);
+ if(a==='connectQueue')keyWizard.delete(id);
  if(a==='savePeer')peerEditor=null;
  if(a==='routeSave')drafts.delete(id);
  const check={sampleOK:t('Test video returned and all 12 frames decoded.','Testovací video se vrátilo a všech 12 snímků se podařilo dekódovat.'),sampleEncodeFailed:t('Test video encoding failed.','Převod testovacího videa selhal.'),sampleDecodeFailed:t('Could not decode the returned test video.','Vrácené testovací video se nepodařilo dekódovat.')};
- await load();render();toast(check[result.message]||message(result.message||'saved'));
+ await load();render();
+ const warnings=result.warnings||[];
+ toast(warnings.length?warnings.map(w=>w.slug+' · '+warningText(w)).join(' / '):check[result.message]||message(result.message||'saved'));
  }catch(err){toast(pairError(err.message));}finally{pending=false;b.disabled=false;}
  return true;
 }

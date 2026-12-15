@@ -27,7 +27,8 @@ def encoders(core):
     for slug in core.targets():
         row=dict(slug=slug,paired=False,enabled=False,address=None,last=None,installed=False,order=plans.get(slug,{}).get("order",[]))
         plan=plans.get(slug,{"order":[],"enabled":False})
-        row.update(localLimit=plan.get("localLimit",1),totalLimit=computers.total_slots(plan,book["peers"]),
+        row.update(localLimit=plan.get("localLimit",1),totalLimit=computers.total_slots(plan,book["peers"]),queueWrites=queue_limit.writable(slug),
+                   queuePort=studio.read("queue-connections",{}).get(slug,{}).get("port",8080),
                    queueSync=queue_limit.states.get(slug,{"status":"unlinked"}))
         try:
             root=core.managed(slug)
@@ -51,12 +52,16 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
-    if op in ("connectQueue","disconnectQueue"):
+    if op in ("connectQueue","disconnectQueue","generateKey","queueWrites"):
         slug=req.get("slug")
         if slug not in core.targets() or slug not in computers.registry()["plans"]:
             raise ValueError("invalid")
         if op=="connectQueue":
             queue_limit.connect(slug,req.get("port"),req.get("key"))
+        elif op=="generateKey":
+            return {"message":queue_limit.generate(slug,req.get("port"),req.get("email"),req.get("password"))}
+        elif op=="queueWrites":
+            queue_limit.allow(slug,req.get("enabled"))
         else:
             queue_limit.disconnect(slug)
         return {"message":"saved"}
@@ -123,7 +128,7 @@ def serve(core):
                 self.json(200,handle(core,req))
             except (ValueError,KeyError,TypeError,OSError,sqlite3.Error) as exc:
                 code=str(exc)
-                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished","queueConnectFailed","queueRestoreFailed"):
+                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished","queueConnectFailed","queueRestoreFailed","queueLoginFailed","queuePermissions"):
                     code="actionFailed"
                 self.json(400,{"error":code})
 

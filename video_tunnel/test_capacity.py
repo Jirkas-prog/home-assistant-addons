@@ -7,11 +7,14 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
+import threading
 
 import capacity
 import computers
 import queue_limit
 import route
+import studio
 
 
 class ParallelEncoders(unittest.TestCase):
@@ -85,3 +88,45 @@ with reserve(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])) as got:
             request.reset_mock()
             queue_limit.update("instance",{},cfg,6)
             request.assert_not_called()
+
+    def test_readonly_persists_across_sync_and_disconnect(self):
+        slug="example_immich"
+        core=SimpleNamespace(LOCK=threading.Lock(),targets=lambda:[slug])
+        cfg={"job":{"videoConversion":{"concurrency":7}}}
+        with patch.object(studio,"ROOT",self.root), patch.object(queue_limit,"request",return_value=cfg) as api:
+            studio.write("computers",{"peers":{},"plans":{slug:{"order":[],"enabled":False,"localLimit":3}}})
+            studio.write("queue-connections",{slug:{"port":8080,"key":"fixture","original":1,"last":7}})
+            queue_limit.allow(slug,False)
+            queue_limit.sync(core)
+            self.assertEqual(queue_limit.states[slug]["actual"],7)
+            self.assertEqual(queue_limit.states[slug]["status"],"readonly")
+            api.assert_called_once()
+            api.reset_mock()
+            queue_limit.disconnect(slug)
+            api.assert_not_called()
+
+    def test_invalid_replacement_preserves_key_and_scope(self):
+        slug="example_immich"
+        prior={slug:{"key":"previous-fixture","port":8080,"original":2}}
+        with patch.object(studio,"ROOT",self.root), patch.object(queue_limit,"request",return_value={"permissions":["all"]}):
+            studio.write("queue-connections",prior)
+            with self.assertRaisesRegex(ValueError,"queuePermissions"):
+                queue_limit.connect(slug,8080,"replacement-fixture")
+            self.assertEqual(studio.read("queue-connections",{}),prior)
+
+    def test_wizard_verifies_replacement_before_retiring_old_key_and_logs_out(self):
+        slug="example_immich"
+        old="00000000-0000-4000-8000-000000000001"
+        new="00000000-0000-4000-8000-000000000002"
+        calls=[]
+        def fake_api(slug,port,headers,method,path,body=None):
+            calls.append((method,path))
+            if path=="auth/login": return {"accessToken":"session"}
+            if path=="api-keys": return {"id":new,"secret":"replacement-fixture"}
+            if path=="api-keys/me": return {"id":new,"permissions":sorted(queue_limit.PERMISSIONS)}
+            if path=="admin/config": return {"job":{"videoConversion":{"concurrency":3}}}
+        with patch.object(studio,"ROOT",self.root),patch.object(queue_limit,"api",side_effect=fake_api):
+            studio.write("queue-connections",{slug:{"id":old,"original":1,"last":3}})
+            self.assertEqual(queue_limit.generate(slug,8080,"user","credential"),"queueKeyReady")
+            self.assertEqual(calls[-3:],[("GET","admin/config"),("DELETE","api-keys/"+old),("POST","auth/logout")])
+            self.assertEqual(studio.read("queue-connections",{})[slug]["id"],new)

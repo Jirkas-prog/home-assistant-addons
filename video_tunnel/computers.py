@@ -164,4 +164,7 @@ def change(core,req):
         for slug in dirty:
             if slug in core.targets(): apply(core,slug,book)
         queue_limit.WAKE.set()
-        return {"message":"removeDone" if op=="remove" else "saved"}
+        warnings=[{"slug":slug,"desired":total_slots(book["plans"][slug],peers),
+                   "actual":queue_limit.states.get(slug,{}).get("actual")}
+                  for slug in dirty if not queue_limit.writable(slug)]
+        return {"message":"removeDone" if op=="remove" else "saved","warnings":warnings}
