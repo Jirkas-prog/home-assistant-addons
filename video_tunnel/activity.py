@@ -1,4 +1,6 @@
 """One hour of per-computer encoding activity, recorded by the Immich router."""
+import json
+from collections import deque
 import sqlite3
 import time
 import uuid
@@ -13,7 +15,33 @@ CREATE TABLE IF NOT EXISTS running (
  position REAL NOT NULL, seen REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS work (peer TEXT, start REAL, end REAL, media REAL, completed INTEGER);
 CREATE INDEX IF NOT EXISTS work_end ON work(end);
+CREATE TABLE IF NOT EXISTS timing (id TEXT PRIMARY KEY, started REAL, eta REAL, advanced REAL);
+CREATE TABLE IF NOT EXISTS history (
+ id INTEGER PRIMARY KEY, name TEXT, engine TEXT, peer TEXT, ended REAL, elapsed REAL,
+ input_bytes INTEGER, output_bytes INTEGER, result TEXT, attempts TEXT);
 """
+
+
+def save_result(folder, source, engine, peer, started, input_bytes, output_bytes, result, attempts):
+    try:
+        with closing(sqlite3.connect(folder / DB, timeout=1)) as db:
+            db.executescript(SCHEMA)
+            with db:
+                db.execute("INSERT INTO history VALUES (NULL,?,?,?,?,?,?,?,?,?)", (
+                    source[:200], engine, peer, time.time(), max(0, time.monotonic() - started),
+                    input_bytes, output_bytes, result, json.dumps(attempts)))
+                db.execute("DELETE FROM history WHERE id <= (SELECT max(id) - 200 FROM history)")
+    except (OSError, sqlite3.Error):
+        pass
+
+
+def history_rows(db):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='history'").fetchone():
+        return []
+    rows = db.execute("SELECT name,engine,peer,ended,elapsed,input_bytes,output_bytes,result,attempts FROM history ORDER BY id DESC LIMIT 200")
+    return [dict(name=name,engine=engine,peer=peer,ended=ended,elapsed=elapsed,input_bytes=src,
+                 output_bytes=dst,result=result,attempts=json.loads(attempts))
+            for name,engine,peer,ended,elapsed,src,dst,result,attempts in rows]
 
 
 class Recording:
@@ -24,6 +52,9 @@ class Recording:
         self.peer = peer
         self.at = time.time()
         self.position = 0.0
+        self.duration = duration
+        self.advanced = self.at
+        self.points = deque([(self.at, 0.)])
         self.pruned = self.at
         try:
             self.db = sqlite3.connect(folder / DB, timeout=.5)
@@ -33,12 +64,14 @@ class Recording:
                 self.db.execute("INSERT OR IGNORE INTO peers VALUES (?,?)", (peer, self.at))
                 self.db.execute("INSERT INTO running VALUES (?,?,?,?,?,?)",
                                 (self.id, peer, name[:200], duration, 0, self.at))
+                self.db.execute("INSERT INTO timing VALUES (?,?,NULL,?)",(self.id,self.at,self.at))
         except (OSError, sqlite3.Error):
             self.close()
 
     def prune(self, now):
         self.db.execute("DELETE FROM work WHERE end <= ?", (now - 3600,))
         self.db.execute("DELETE FROM running WHERE seen < ?", (now - 120,))
+        self.db.execute("DELETE FROM timing WHERE id NOT IN (SELECT id FROM running)")
         self.pruned = now
 
     def update(self, position, outcome=None):
@@ -46,6 +79,15 @@ class Recording:
             return
         now = time.time()
         position = max(self.position, position)
+        if position > self.position:
+            self.advanced = now
+        self.points.append((now, position))
+        while len(self.points) > 1 and self.points[1][0] <= now - 30:
+            self.points.popleft()
+        first, baseline = self.points[0]
+        eta = None
+        if self.duration and self.duration > position > baseline and now-first >= 4 and now-self.advanced < 10:
+            eta = (self.duration-position)*(now-first)/(position-baseline)
         try:
             with self.db:
                 if position > self.position or outcome == "done":
@@ -54,7 +96,9 @@ class Recording:
                                      int(outcome == "done")))
                 if outcome:
                     self.db.execute("DELETE FROM running WHERE id=?", (self.id,))
+                    self.db.execute("DELETE FROM timing WHERE id=?", (self.id,))
                 else:
+                    self.db.execute("UPDATE timing SET eta=?,advanced=? WHERE id=?", (eta,self.advanced,self.id))
                     self.db.execute("UPDATE running SET position=?,seen=? WHERE id=?",
                                     (position, now, self.id))
                 if now - self.pruned > 300:
@@ -71,7 +115,7 @@ class Recording:
 
 def snapshots(folders, peers, now=None):
     now = time.time() if now is None else now
-    result = {key: {"videos": [], "averages": [], "coverage": 0} for key in peers}
+    result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
     since = {}
     for folder in folders:
@@ -84,10 +128,20 @@ def snapshots(folders, peers, now=None):
                 for key, first in db.execute("SELECT id,since FROM peers"):
                     if key in result:
                         since[key] = min(since.get(key, now), first)
+                for item in history_rows(db):
+                    viewers = {item["peer"], *(a.get("id") for a in item["attempts"])}
+                    for key in result:
+                        if key == "@local" or key in viewers:
+                            result[key]["history"].append(item)
+                timings = {}
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='timing'").fetchone():
+                    timings = {job:(max(0,now-started),eta if now-advanced < 10 else None)
+                               for job,started,eta,advanced in db.execute("SELECT id,started,eta,advanced FROM timing")}
                 rows = db.execute("SELECT peer,id,name,duration,position FROM running WHERE seen >= ? ORDER BY id", (now - 45,))
                 for key, job, name, duration, position in rows:
                     if key in result:
-                        result[key]["videos"].append(dict(id=job, name=name, duration=duration, position=position))
+                        elapsed,eta = timings.get(job,(None,None))
+                        result[key]["videos"].append(dict(id=job, name=name, duration=duration, position=position,elapsed=elapsed,eta=eta))
                 for key, start, end, media, done in db.execute(
                     "SELECT peer,start,end,media,completed FROM work WHERE end > ? AND end <= ?", (now - 3600, now)
                 ):
@@ -102,6 +156,8 @@ def snapshots(folders, peers, now=None):
         except (OSError, sqlite3.Error):
             # Report a gap rather than a zero rate from an unreadable history.
             return {}
+    for key, data in result.items():
+        data["history"] = sorted(data["history"],key=lambda row:row["ended"],reverse=True)[:200 if key == "@local" else 15]
     for key, first in since.items():
         coverage = max(0., now - first)
         result[key]["coverage"] = int(coverage)

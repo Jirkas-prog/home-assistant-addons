@@ -15,6 +15,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 try:
     import activity
+    import monitor
 except ImportError:
     activity = None  # Encoding also works on Python builds without SQLite.
 
@@ -48,6 +49,13 @@ def remote_args(args):
             return None
         del converted[pos:pos+2]
     return converted
+
+def file_size(path):
+    try:
+        return path.stat().st_size
+    except OSError:
+        return None
+
 
 def local(args):
     os.execv(LOCAL, [LOCAL, *args])
@@ -117,6 +125,16 @@ class Progress:
 
 
 def encode_peer(peer, translated, args):
+    if peer.get("drain"):
+        return "Draining"
+    if activity:
+        status = monitor.poll(peer)
+        if status["state"] == "offline":
+            return "Offline"
+        if status["state"] == "connected" and not status["ready"]:
+            return "NotAccepting"
+        if status["state"] == "unverified":
+            return "AuthenticationFailed"
     host,port=peer["address"].rsplit(":",1)
     with socket.create_connection((host,int(port)), timeout=1.5):
         pass
@@ -190,29 +208,92 @@ def encode_peer(peer, translated, args):
         if stage: stage.unlink(missing_ok=True)
         for sig,handler in handlers.items(): signal.signal(sig,handler)
 
+def local_video(args, recording_source):
+    argv = list(args)
+    progress = Progress(argv)
+    pipes = {progress.stream: subprocess.PIPE} if progress.stream else {}
+    rec = activity.Recording(ROOT, "@local", recording_source.name, video_duration(recording_source, args))
+    process = None
+    outcome = "aborted"
+    handlers = {}
+    def cancel(signum, frame):
+        if process and process.poll() is None:
+            process.send_signal(signum)
+        raise SystemExit(128+signum)
+    try:
+        process = subprocess.Popen([LOCAL, *argv], close_fds=False, **pipes)
+        for sig in (signal.SIGTERM,signal.SIGINT) + ((signal.SIGHUP,) if hasattr(signal,"SIGHUP") else ()):
+            handlers[sig] = signal.signal(sig,cancel)
+        progress.start(process)
+        while True:
+            try:
+                code = process.wait(2)
+                break
+            except subprocess.TimeoutExpired:
+                rec.update(progress.position)
+        outcome = "done" if code == 0 else "failed"
+        return code
+    finally:
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if progress.reader:
+            progress.reader.join(timeout=2)
+        rec.update(progress.position,outcome)
+        rec.close()
+        for sig, previous in handlers.items():
+            signal.signal(sig,previous)
+
+
 def main(args):
     translated=remote_args(args)
-    if not translated: return local(args)
+    is_video = args and args.count("-i")==1 and "-c:v" in args and Path(args[-1]).suffix.lower()==".mp4" and "encoded-video" in Path(args[-1]).parts
+    if not translated and not is_video: return local(args)
+    source=Path(args[args.index("-i")+1])
+    dest=Path(args[-1])
+    original_size=file_size(source)
     started=time.monotonic()
     failures=[]
     reason="Disabled"
     try:
         cfg=json.loads((ROOT/"peer.json").read_text())
-        if cfg.get("enabled"):
+        if not translated:
+            reason="LocalCodec"
+        elif cfg.get("enabled"):
             reason="NoPeers"
             for peer in cfg.get("peers",[cfg]):
                 try:
                     reason=encode_peer(peer,translated,args)
+                except SystemExit:
+                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures)
+                    raise
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
                     reason=type(err).__name__
                 if reason is None:
+                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,file_size(dest),"Done",failures)
                     report("Notebook",started,"NVENC",peer.get("id"),peer.get("name","Notebook"),failures)
                     return
-                failures.append({"name":peer.get("name","Notebook"),"reason":reason})
+                failures.append({"id":peer.get("id"),"name":peer.get("name","Notebook"),"reason":reason})
     except (OSError,ValueError,KeyError,TypeError) as err:
         reason=type(err).__name__
     report("Raspberry",started,reason,None,None,failures)
-    return local(args)
+    if not activity: return local(args)
+    attempts=failures or [{"name":"Immich","reason":reason}]
+    result="Cancelled"
+    try:
+        code=local_video(args,source)
+        result="Done" if code == 0 else "EncoderExit:"+str(code)
+        return code if code>=0 else 128-code
+    except OSError as err:
+        result=type(err).__name__
+        raise
+    finally:
+        activity.save_result(ROOT,source.name,"Raspberry Pi","@local",started,original_size,
+                             file_size(dest) if result=="Done" else None,result,attempts)
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

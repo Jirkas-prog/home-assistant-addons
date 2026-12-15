@@ -1,3 +1,9 @@
+# 0.8.0
+
+- Show elapsed time and a remaining-time estimate using each video's latest progress.
+- Finish active transfers before pausing a computer. Pairing displays when the desktop confirms it can shut down.
+- Keep the latest 200 conversion results per installation, including Raspberry Pi fallback reasons, elapsed time, and original and output sizes. The desktop receives its latest 15 relevant results.
+
 # 0.7.0
 
 - Show per-video progress and rolling 1, 5, 10, 30 and 60 minute encoding speeds in Pairing and in the Windows 0.3.0 encoder.

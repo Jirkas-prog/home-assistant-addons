@@ -54,9 +54,16 @@ def poll(peer, activity=None):
             ready, jobs, pc_rx, pc_tx = PAYLOAD.unpack(data)
             if ready not in (0, 1):
                 return {"state": "unverified"}
+            admission = {}
             if activity is not None:
                 # The desktop has proved its identity before it receives any video names.
-                body = json.dumps(activity, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+                view = dict(activity)
+                if "history" in view:
+                    view["history"] = list(view["history"])
+                while True:
+                    body = json.dumps(view, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode()
+                    if len(body) <= 32768 or not view.get("history"): break
+                    view["history"].pop()
                 if len(body) <= 32768:
                     verifier = secrets.token_bytes(32)
                     try:
@@ -67,10 +74,16 @@ def poll(peer, activity=None):
                             return {"state": "unverified"}
                         proof = hmac.digest(key, b"expander/activity/v1" + challenge + verifier + body, "sha256")
                         sock.sendall(struct.pack("!I",len(body)) + body + proof)
+                        if view.get("protocol")==2:
+                            reply = read_exact(sock, 2, deadline)
+                            tag = read_exact(sock, 32, deadline)
+                            expected = hmac.digest(key,b"expander/admission/v1"+challenge+verifier+reply,"sha256")
+                            if hmac.compare_digest(expected,tag) and reply[0]<=3:
+                                admission={"localDrain":bool(reply[0]&1),"remoteDrain":bool(reply[0]&2),"streams":reply[1]}
                     except (EOFError, OSError):
                         pass  # Desktop 0.2 closes after its normal status response.
             return {"state": "connected", "ready": bool(ready), "jobs": jobs,
-                    "send": pc_rx, "receive": pc_tx}
+                    "send": pc_rx, "receive": pc_tx, **admission}
         except (OSError, EOFError):
             return {"state": "unverified" if supported else "unsupported"}
 
@@ -120,7 +133,7 @@ class Monitor:
                         if key not in pending and (not previous or previous[0] != identity or now - previous[1] >= INTERVAL):
                             if activity is None:
                                 activity = readings(book)
-                            progress = activity.get(key)
+                            progress = dict(activity.get(key) or {"videos":[],"averages":[],"coverage":0},protocol=2,drain=bool(peer.get("drain")))
                             pending[key] = (identity, pool.submit(poll, peer, progress), progress)
                 time.sleep(0.5)
 

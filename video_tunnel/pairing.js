@@ -12,7 +12,8 @@ function pairing(){
  if(!Object.keys(model.peers).length&&peerEditor===null)return out+'<div class="empty"><span class="glyph">'+icon('offload')+'</span><h3>'+safe(t('No paired computers','Žádné spárované počítače'))+'</h3></div>';
  for(const [id,p] of Object.entries(model.peers)){
  const uses=assignedTo(id);
- out+=card('peer-'+id,p.name,p.address,'offload','', '',()=>stats([[t('Address','Adresa'),p.address],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>',peerPanel(id));
+ const pause=btn('setDrain',p.drain?t('Resume this computer','Obnovit příjem z Home Assistantu'):t('Finish jobs and pause','Dokončit převody a pozastavit'),'secondary',idAttr(id));
+ out+=card('peer-'+id,p.name,p.address,'offload','', pause,()=>stats([[t('Address','Adresa'),p.address],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>',peerPanel(id));
  }
  return out;
 }
@@ -39,14 +40,14 @@ function offload(){
  if(!model.encoders.length)return out+'<div class="empty">'+safe(t('No Immich add-on configuration found.','Konfigurace doplňku Immich nebyla nalezena.'))+'</div>';
  for(const r of model.encoders){
  const title=t('Video encoding','Kódování videí'), status=r.issue?t('Configuration needs attention','Zkontroluj konfiguraci'):r.enabled?t('Enabled','Zapnuto'):t('Off','Vypnuto');
- out+=card(r.slug,title,status+' · '+r.slug,'video','',sw('routeSwitch',r.slug,r.enabled,title),()=>routeDetail(r));
+ out+=card(r.slug,title,status+' · '+r.slug,'video','',sw('routeSwitch',r.slug,r.enabled,title),()=>'<section class="video-activity" data-global="'+safe(r.slug)+'"></section>'+routeDetail(r));
  }return out;
 }
 function pairError(code){
  return ({peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
- if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
+ if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
  if(a==='goPair'){section='pairing';history.replaceState(null,'','#pairing');render();return true;}
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
  if(['routeUp','routeDown','routeDrop','routeAdd'].includes(a)){
@@ -63,6 +64,8 @@ async function pairingClick(b,a,id,article){
  if(a==='savePeer'){
  const name=$('#p-name').value.trim(),code=$('#p-code').value.trim();
  data=peerEditor&&!code?{action:'renamePeer',id:peerEditor,name}:{action:'pair',id:peerEditor,name,code};
+ }else if(a==='setDrain'){
+ data={action:a,id,drain:!model.peers[id].drain};
  }else if(a==='forgetPeer'||a==='probePeer'){
  if(a==='forgetPeer'){if(assignedTo(id).length)throw Error('peerInUse');if(!confirm(t('Unpair this computer?','Zrušit párování počítače?')))return true;}
  data={action:a,id};
@@ -101,7 +104,24 @@ function rateText(bytes){
 function clockTime(seconds){
  return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 }
-function activityPanel(activity,online){
+function reasonText(value){
+ const labels={Done:['Completed','Dokončeno'],Offline:['Computer offline','Počítač je nedostupný'],Draining:['New jobs paused','Příjem úloh je pozastaven'],NotAccepting:['Encoder not accepting work','Kodér nepřijímá úlohy'],LocalCodec:['Local codec or options','Místní kodek nebo parametry'],Disabled:['Offloading disabled','Offloading je vypnutý'],ConnectionLost:['Connection lost','Ztráta spojení'],AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],Cancelled:['Cancelled','Zrušeno'],InvalidOutput:['Invalid output','Neplatný výstup']};
+ return labels[value]?t(...labels[value]):value;
+}
+function conversionHistory(rows){
+ let out='<details class="conversions"><summary>'+safe(t('Conversion history','Historie převodů'))+' ('+rows.length+')</summary>';
+ if(!rows.length)out+='<p>'+safe(t('No recorded conversions yet.','Zatím žádné zaznamenané převody.'))+'</p>';
+ const size=v=>new Intl.NumberFormat(lang(),{maximumFractionDigits:2}).format(v/1048576)+' MiB';
+ for(const item of rows){
+  out+='<section><b>'+safe(item.name)+'</b><small>'+safe([dt(item.ended),item.engine,reasonText(item.result),clockTime(item.elapsed)].join(' · '))+'</small>';
+  if(item.input_bytes!=null){let sizes=size(item.input_bytes);
+   if(item.output_bytes!=null){sizes+=' → '+size(item.output_bytes);if(item.input_bytes>0)sizes+=' · '+size(Math.abs(item.output_bytes-item.input_bytes))+' '+(item.output_bytes<=item.input_bytes?t('smaller','méně'):t('larger','více'))+' ('+new Intl.NumberFormat(lang(),{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(item.output_bytes/item.input_bytes-1)+')';}
+   out+='<small>'+safe(sizes)+'</small>';}
+  for(const a of item.attempts)out+='<small>'+safe(a.name+' · '+reasonText(a.reason))+'</small>';
+  out+='</section>';
+ }return out+'</details>';
+}
+function activityPanel(activity,online,global=false){
  if(!activity)return '<p>'+safe(t('Waiting for processing data.','Čeká na údaje o zpracování.'))+'</p>';
  const n=new Intl.NumberFormat(lang(),{minimumFractionDigits:2,maximumFractionDigits:2});
  let html='<h4>'+safe(t('Video progress','Průběh převodu'))+'</h4>';
@@ -113,8 +133,10 @@ function activityPanel(activity,online){
    const ratio=Math.min(1,Math.max(0,v.position/v.duration));
    html+='<span>'+Math.floor(100*ratio)+' % · '+clockTime(v.position)+' / '+clockTime(v.duration)+'</span><progress aria-label="'+safe(v.name)+'" max="1" value="'+ratio+'"></progress>';
   }else html+='<span>'+clockTime(v.position)+' · '+safe(t('Duration unknown','Délka neznámá'))+'</span>';
-  html+='</div>';
+  const passed=v.elapsed==null?'—':clockTime(v.elapsed),left=v.eta==null?'—':clockTime(Math.ceil(v.eta));
+  html+='<small>'+safe(t('Elapsed','Běží')+' '+passed+' · '+t('Est. remaining','Zbývá asi')+' '+left)+'</small></div>';
  }
+ if(global)return '<h4>'+safe(t('Raspberry Pi','Raspberry Pi'))+'</h4>'+html+conversionHistory(activity.history||[]);
  html+='<table><caption>'+safe(t('Processing averages','Průměrná rychlost zpracování'))+'</caption><thead><tr>'+
  [t('Window','Období'),t('Videos/min','Videa/min'),t('Realtime speed','Rychlost vůči přehrávání')].map(v=>'<th scope="col">'+safe(v)+'</th>').join('')+'</tr></thead><tbody>';
  for(const m of [1,5,10,30,60]){
@@ -124,7 +146,13 @@ function activityPanel(activity,online){
  html+='</tbody></table>';
  if(!activity.averages.length)html+='<p>'+safe(t('History starts with the first remote conversion.','Historie začíná prvním vzdáleným převodem.'))+'</p>';
  else if(activity.coverage<3600)html+='<p>'+safe(t('Available history','Dostupná historie'))+' '+clockTime(activity.coverage)+'</p>';
- return html;
+ return html+conversionHistory(activity.history||[]);
+}
+function updateActivity(panel,html){
+ if(panel._rendered===html)return;
+ const opened=panel.querySelector('.conversions')?.open;
+ panel.innerHTML=html;panel._rendered=html;
+ if(opened&&panel.querySelector('.conversions'))panel.querySelector('.conversions').open=true;
 }
 function paintPeers(values,missing){
  for(const panel of document.querySelectorAll('[data-live]')){
@@ -135,23 +163,28 @@ function paintPeers(values,missing){
   const detail=panel.nextElementSibling;
   if(detail?.hasAttribute("data-activity")){
    const html=activityPanel(s.activity,online);
-   if(detail._rendered!==html){detail.innerHTML=html;detail._rendered=html;}
+   updateActivity(detail,html);
   }
   const display={state:connectionLabel(s.state),ready:online?(s.ready?t('Ready','Připraven'):t('Not ready','Nepřipraven')):'—',
    jobs:online?String(s.jobs):'—',send:online?rateText(s.send):'—',receive:online?rateText(s.receive):'—'};
+  if(online&&(s.localDrain||s.remoteDrain))display.ready=s.streams?t('Finishing active transfers','Dokončuje převody'):t('Paused · safe to shut down','Pozastaveno · lze vypnout');
+  else if(model.peers[panel.dataset.live]?.drain)display.ready=t('Pause requested','Vyžádáno pozastavení');
   for(const field of panel.querySelectorAll('[data-metric]')){
    const text=display[field.dataset.metric];if(field.textContent!==text)field.textContent=text;
   }
  }
 }
 async function refreshPeers(){
- if(peerRefreshPending||document.hidden||section!=='pairing'||!model)return;
+ const globals=[...document.querySelectorAll('[data-global]')];
+ if(peerRefreshPending||document.hidden||!model||(section!=='pairing'&&!globals.length))return;
  peerRefreshPending=true;
  try{
-  const response=await fetch('api/live',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+  const response=await fetch(globals.length?'api/conversions':'api/live',{cache:'no-store',signal:AbortSignal.timeout(5000)});
   if(!response.ok)throw Error('network');
-  paintPeers(await response.json(),'checking');
- }catch{paintPeers({},'stale');}finally{peerRefreshPending=false;}
+  const readings=await response.json();
+  if(globals.length){for(const p of globals)updateActivity(p,activityPanel(readings[p.dataset.global],true,true));}
+  else paintPeers(readings,'checking');
+ }catch{for(const p of globals)updateActivity(p,activityPanel(null,false));paintPeers({},'stale');}finally{peerRefreshPending=false;}
 }
 setInterval(refreshPeers,3000);
 document.addEventListener('visibilitychange',refreshPeers);

@@ -21,7 +21,7 @@ class Pairing(unittest.TestCase):
         root=Path(temp.name)
         self.slug="example_immich"
         (root/"apps"/self.slug).mkdir(parents=True)
-        for file in ("route.py","activity.py","client"): (root/file).write_text(file)
+        for file in ("route.py","activity.py","monitor.py","client"): (root/file).write_text(file)
         for obj,key,value in ((server,"APPS",root/"apps"),(server,"BUNDLE",root),(studio,"ROOT",root/"data")):
             ctx=patch.object(obj,key,value);ctx.start();self.addCleanup(ctx.stop)
     def change(self,op,**kwargs):
@@ -68,12 +68,12 @@ class Failover(unittest.TestCase):
         args=["-i","original.mp4","-c:v","h264","/data/encoded-video/out.mp4"]
         peers=[{"name":"PC "+str(i+1),"id":str(i+1)} for i in range(3)]
         with tempfile.TemporaryDirectory() as temp,patch.object(route,"ROOT",Path(temp)), \
-             patch.object(route,"encode_peer",side_effect=outcomes) as encode,patch.object(route,"local") as local:
+             patch.object(route,"encode_peer",side_effect=outcomes) as encode,patch.object(route,"local_video",return_value=0) as local:
             (Path(temp)/"peer.json").write_text(json.dumps(dict(enabled=enabled,peers=peers)))
             route.main(args)
             result=json.loads((Path(temp)/"last.json").read_text())
             self.assertTrue(all(c.args[2]==args for c in encode.call_args_list))
-            if local.called:local.assert_called_once_with(args)
+            if local.called:local.assert_called_once_with(args,Path("original.mp4"))
             return [c.args[0]["id"] for c in encode.call_args_list],local.called,result
 
     def test_first_wins(self):

@@ -16,7 +16,7 @@ class Wizard(unittest.TestCase):
         root = Path(self.temp.name)
         self.apps = root / "apps"
         (self.apps/"example_immich").mkdir(parents=True)
-        for name in ("client","route.py","isolation.py","activity.py"):
+        for name in ("client","route.py","isolation.py","activity.py","monitor.py"):
             (root/name).write_text("test")
         for key,value in (("APPS",self.apps),("BUNDLE",root)):
             mock = patch.object(server,key,value)

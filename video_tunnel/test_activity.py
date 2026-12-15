@@ -1,4 +1,6 @@
 import io
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +47,45 @@ class ActivityTests(unittest.TestCase):
         self.assertAlmostEqual(last_minute["realtime"], (100+10)*.6/60)
         self.assertAlmostEqual(read["averages"][1]["per_min"], 60/130)
         self.assertEqual(activity.snapshots([self.folder], ["pc"], 4700)["pc"]["averages"][-1]["realtime"], 0)
+
+    def test_elapsed_eta_are_per_job_and_expire_on_stall(self):
+        slow=self.start("pc","slow.mp4",120,100)
+        fast=self.start("pc","fast.mp4",120,100)
+        self.write(slow,5,105)
+        self.write(fast,20,105)
+        read={v["name"]:v for v in activity.snapshots([self.folder],["pc"],105)["pc"]["videos"]}
+        self.assertEqual(read["slow.mp4"]["elapsed"],5)
+        self.assertEqual(read["slow.mp4"]["eta"],115)
+        self.assertEqual(read["fast.mp4"]["eta"],25)
+        self.assertIsNone(activity.snapshots([self.folder],["pc"],116)["pc"]["videos"][0]["eta"])
+
+    def test_history_is_persistent_and_only_shared_with_involved_computers(self):
+        with patch("activity.time.monotonic",return_value=125):
+            activity.save_result(self.folder,"family.mp4","Raspberry Pi","@local",100,500,125,
+                                 "Done",[{"name":"Notebook","id":"pc","reason":"Offline"}])
+        read=activity.snapshots([self.folder],["pc","other","@local"])
+        result=read["pc"]["history"][0]
+        self.assertEqual((result["engine"],result["elapsed"],result["input_bytes"],result["output_bytes"]),
+                         ("Raspberry Pi",25,500,125))
+        self.assertEqual(read["other"]["history"],[])
+        self.assertEqual(result,read["@local"]["history"][0])
+
+    @unittest.skipUnless(os.environ.get("EXPANDER_TEST_FFMPEG"), "set EXPANDER_TEST_FFMPEG to test the real local encoder")
+    def test_local_fallback_records_actual_mp4_size_and_reason(self):
+        ffmpeg=os.environ["EXPANDER_TEST_FFMPEG"]
+        source=self.folder/"clip.mp4"
+        out=self.folder/"encoded-video"/"web.mp4"
+        out.parent.mkdir()
+        (self.folder/"peer.json").write_text('{"enabled":true,"peers":[{"id":"pc","name":"Notebook","drain":true}]}')
+        subprocess.run([ffmpeg,"-v","error","-f","lavfi","-i","color=size=64x64:rate=5","-t","1",str(source)],check=True)
+        with patch.object(route,"LOCAL",ffmpeg),patch.object(route,"ROOT",self.folder):
+            self.assertEqual(route.main(["-v","error","-i",str(source),"-c:v","libx264",str(out)]),0)
+        row=activity.snapshots([self.folder],["pc"])["pc"]["history"][0]
+        self.assertEqual(row["engine"],"Raspberry Pi")
+        self.assertEqual(row["attempts"][0]["reason"],"Draining")
+        self.assertEqual(row["input_bytes"],source.stat().st_size)
+        self.assertEqual(row["output_bytes"],out.stat().st_size)
+        self.assertGreater(row["output_bytes"],32)
 
     def test_failed_or_stale_job_never_counts_as_complete(self):
         job = self.start("pc", "unreadable.mkv", None, 10)

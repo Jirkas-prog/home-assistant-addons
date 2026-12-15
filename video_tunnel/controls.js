@@ -21,7 +21,7 @@ function settings(){
 function render(){
  document.documentElement.lang=lang(); $('#nav').innerHTML=Object.entries(names()).map(([k,v])=>'<button data-section="'+k+'" '+(section===k?'aria-current="page"':'')+'>'+icon(k)+safe(v)+'</button>').join('');
  $('#main').innerHTML=({pairing,offload,guards,scripts,settings})[section]();
- if(section==='pairing')refreshPeers();
+ if(section==='pairing'||section==='offload')refreshPeers();
  if(!model.language&&!$('#welcome').open)$('#welcome').showModal();
  if(model.language&&$('#welcome').open)$('#welcome').close();
 }

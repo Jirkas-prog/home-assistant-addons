@@ -24,7 +24,7 @@ def apply(core,slug,book):
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])
     if not (folder/"client").is_file():
         core.atomic(folder/"client",(core.BUNDLE/"client").read_bytes(),0o700)
-    for name in ("activity.py", "route.py"):
+    for name in ("monitor.py", "activity.py", "route.py"):
         content=(core.BUNDLE/name).read_bytes()
         if not (folder/name).exists() or (folder/name).read_bytes()!=content:
             core.atomic(folder/name,content,0o700)
@@ -52,7 +52,7 @@ def initialize(core):
                 apply(core,slug,book)
 
 def public(book):
-    return {k:{"name":p["name"],"address":p["address"]} for k,p in book["peers"].items()}
+    return {k:{"name":p["name"],"address":p["address"],"drain":p.get("drain",False)} for k,p in book["peers"].items()}
 
 def probe(core,peer):
     reading=monitor.poll(peer)
@@ -90,6 +90,10 @@ def change(core,req):
             if not key and len(peers)>=32: raise ValueError("invalid")
             key=key or secrets.token_hex(8)
             peers[key]=dict(name=name,address=incoming["address"],secret=incoming["secret"])
+            dirty=[s for s,p in book["plans"].items() if key in p["order"]]
+        elif op=="setDrain":
+            if key not in peers: raise ValueError("invalid")
+            peers[key]["drain"]=studio.boolean(req.get("drain"))
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
         elif op in ("renamePeer","forgetPeer","probePeer"):
             if key not in peers: raise ValueError("invalid")

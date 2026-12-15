@@ -12,6 +12,14 @@ Each computer card shows the source filename, encoded playback time and, where t
 
 The router keeps its measurements in `activity.sqlite3` inside the managed configuration folder. The desktop receives its own readings over the existing authenticated pairing. History survives restarting either application. The new router measures conversions started after the update.
 
+### Progress, history and pausing
+
+Pairing and the Windows encoder show elapsed time and estimate the remaining encode time from that video's last 30 seconds. The estimate appears after four seconds of observations and clears after ten seconds without progress. Final output transfer or container finalization can add time.
+
+Open **Offloading → Video encoding → Conversion history** for the last 200 results per Immich installation. Each entry shows the final encoder, total wall time including fallback attempts, result, input/output sizes and reasons for routing to another computer or the Raspberry Pi. The size difference describes the web copy and potential playback transfer savings. Immich keeps its original. The paired desktop also sees the last 15 results in which it was involved. Earlier versions' aggregate measurements cannot be converted into a per-file history.
+
+**Finish jobs and pause** on a computer's card excludes it from subsequent routing decisions while its existing streams finish. The desktop reports when the last transfer has closed. Its own encoder tab and tray implement a separate local pause. Resume at the place that requested the pause. The router can send new videos to the next assigned computer or the Raspberry Pi during the pause.
+
 ## Pair and install
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.

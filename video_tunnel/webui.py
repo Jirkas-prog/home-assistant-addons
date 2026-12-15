@@ -34,7 +34,7 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
-    if op in ("pair","renamePeer","forgetPeer","probePeer","routing","remove"):
+    if op in ("pair","renamePeer","forgetPeer","probePeer","setDrain","routing","remove"):
         return computers.change(core,req)
     if op=="run":
         return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}
@@ -62,6 +62,15 @@ def serve(core):
             path=self.path.partition("?")[0]
             if path=="/api/live":
                 return self.json(200,monitor.live.snapshot(computers.registry()["peers"]))
+            if path=="/api/conversions":
+                data={}
+                for slug in computers.registry()["plans"]:
+                    try:
+                        folder=core.managed(slug)
+                        if folder: data[slug]=activity.snapshots([folder],["@local"]).get("@local",{})
+                    except (OSError,ValueError):
+                        continue
+                return self.json(200,data)
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             if path not in files: return self.send_error(404)

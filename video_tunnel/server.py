@@ -20,7 +20,7 @@ MARKER = "video-tunnel-managed-v1"
 NAME = "video-tunnel"
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
-KNOWN = {".owner", "route.py", "isolation.py", "client", "peer.json", "last.json", "activity.py", "activity.sqlite3", "activity.sqlite3-journal"}
+KNOWN = {".owner", "route.py", "isolation.py", "client", "peer.json", "last.json", "activity.py", "monitor.py", "activity.sqlite3", "activity.sqlite3-journal"}
 
 def targets():
     return sorted(p.name for p in APPS.glob("*_immich") if not p.is_symlink() and p.is_dir()
@@ -94,7 +94,7 @@ def action(form):
             path = target/"peer.json"
             peer = json.loads(path.read_text()) if path.exists() else {}
             peer["enabled"] = False
-        for name in ("activity.py","route.py","client"):
+        for name in ("monitor.py","activity.py","route.py","client"):
             atomic(target/name,(BUNDLE/name).read_bytes(),0o700)
         atomic(target/"peer.json",json.dumps(peer).encode(),0o600)
         return "Tunel je připravený. Dokonči krok 3 v nastavení Immichu."
