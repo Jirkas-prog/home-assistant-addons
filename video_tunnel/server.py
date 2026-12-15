@@ -81,8 +81,12 @@ def pairing(code):
 def action(form):
     choice = form["action"]
     if choice in ("setup", "local"):
-        peer = pairing(form["code"].strip()) if choice == "setup" else {"enabled": False}
+        peer = pairing(form["code"].strip()) if choice == "setup" else None
         target = managed(form["slug"], True)
+        if peer is None:
+            path = target/"peer.json"
+            peer = json.loads(path.read_text()) if path.exists() else {}
+            peer["enabled"] = False
         for name in ("route.py","client"):
             atomic(target/name,(BUNDLE/name).read_bytes(),0o700)
         atomic(target/"peer.json",json.dumps(peer).encode(),0o600)
@@ -138,7 +142,10 @@ def page(message=""):
                 result = json.loads((root/"last.json").read_text())
                 from datetime import datetime, timezone
                 when = datetime.fromtimestamp(result["at"],timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-                state += f' · {when} · {result["engine"]} · {result["reason"]}'
+                reason = result["reason"]
+                if result["engine"] == "Raspberry" and reason in ("TimeoutError","ConnectionRefusedError","ConnectionResetError"):
+                    reason = "Notebook byl nedostupný"
+                state += f' · {when} · {result["engine"]} · {reason}'
                 if result["engine"]=="Notebook":
                     state += f' · {result["seconds"]} s'
         states.append("<li>"+html.escape(slug+" · "+state)+"</li>")

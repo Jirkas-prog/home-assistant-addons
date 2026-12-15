@@ -51,6 +51,15 @@ class Wizard(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("setup",code=self.code)
 
+    def test_prepare_local_preserves_paired_notebook(self):
+        self.call("setup",code=self.code)
+        path=server.managed("example_immich")/"peer.json"
+        original=json.loads(path.read_text())
+        self.call("local")
+        self.assertFalse(json.loads(path.read_text())["enabled"])
+        self.call("resume")
+        self.assertEqual(json.loads(path.read_text()),original)
+
     def test_unknown_files_survive(self):
         self.call("setup",code=self.code)
         (server.managed("example_immich")/"custom").touch()

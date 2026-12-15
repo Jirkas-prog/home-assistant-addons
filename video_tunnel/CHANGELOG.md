@@ -1,3 +1,8 @@
+# 0.3.1
+
+- Preserve the saved notebook when switching an existing installation to local processing.
+- Explain normal offline fallback in the last-encode status.
+
 # 0.3.0
 
 - Pair an offline notebook using its stable Tailscale address.
