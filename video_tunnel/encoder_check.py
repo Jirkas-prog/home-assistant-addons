@@ -8,9 +8,9 @@ from route import remote_args
 
 def verify(client, peer):
     with tempfile.TemporaryFile() as frames, tempfile.TemporaryFile() as encoded:
-        frames.write(b"YUV4MPEG2 W160 H96 F12:1 Ip A1:1 C420jpeg\n")
+        frames.write(b"YUV4MPEG2 W320 H180 F12:1 Ip A1:1 C420jpeg\n")
         for i in range(12):
-            frames.write(b"FRAME\n" + bytes([32+i*12]) * (160*96) + bytes([128]) * (160*96//2))
+            frames.write(b"FRAME\n" + bytes([32+i*12]) * (320*180) + bytes([128]) * (320*180//2))
         frames.flush()
 
         def run(args, source, dest):
@@ -23,7 +23,7 @@ def verify(client, peer):
             return subprocess.run([client,*args],env=env,pass_fds=fds,capture_output=True,timeout=35)
 
         args = remote_args(["-nostdin","-hide_banner","-loglevel","error","-y","-f","yuv4mpegpipe",
-                            "-i","/input.mp4","-c:v","h264","-maxrate","2500k","-bufsize","5000k",
+                            "-i","/input.mp4","-vf","scale=1280:720","-c:v","h264","-maxrate","2500k","-bufsize","5000k",
                             "-movflags","+faststart","/encoded-video/check.mp4"], peer.get("codec","nvenc"))
         args[-1] = "/output.mp4"
         result = run(args,frames,encoded)

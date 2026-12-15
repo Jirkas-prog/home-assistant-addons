@@ -1,3 +1,7 @@
+# 0.9.1
+
+- Verify the remote video round trip at 1280 × 720, including on VA-API devices that require a minimum height of 128 pixels.
+
 # 0.9.0
 
 - Pair the Linux terminal client and use its selected H.264 encoder (VA-API, NVENC or libx264) in the existing computer priority list.
