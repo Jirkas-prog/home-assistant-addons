@@ -45,80 +45,94 @@ def remote_args(args):
 def local(args):
     os.execv(LOCAL, [LOCAL, *args])
 
-def report(where, started, reason):
+def report(where, started, reason, peer_id=None, peer_name=None, attempts=None):
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=ROOT, delete=False) as out:
             json.dump(dict(engine=where, seconds=round(time.monotonic()-started, 2),
-                           reason=reason, at=int(time.time())), out)
+                           reason=reason, at=int(time.time()),peer_id=peer_id,peer_name=peer_name,attempts=attempts or []), out)
         os.replace(out.name, ROOT / "last.json")
     except OSError:
         pass
 
-def main(args):
-    translated = remote_args(args)
-    if not translated:
-        local(args)
-    started = time.monotonic()
-    stage = None
-    process = None
+def encode_peer(peer, translated, args):
+    host,port=peer["address"].rsplit(":",1)
+    with socket.create_connection((host,int(port)), timeout=1.5):
+        pass
+    dest=Path(args[-1])
+    source=Path(args[args.index("-i")+1]).resolve(strict=True)
+    stage=None
+    process=None
     def cancel(signum, frame):
         if process and process.poll() is None:
             process.kill()
             process.wait()
         raise SystemExit(128+signum)
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, cancel)
-    reason = "Tunel vypnut"
+    handlers={sig:signal.signal(sig,cancel) for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP)}
     try:
-        config = json.loads((ROOT / "peer.json").read_text())
-        if config.get("enabled"):
-            host, port = config["address"].rsplit(":", 1)
-            with socket.create_connection((host, int(port)), timeout=1.5):
-                pass
-            dest = Path(args[-1])
-            source = Path(args[args.index("-i")+1]).resolve(strict=True)
-            with tempfile.NamedTemporaryFile(dir=dest.parent, suffix=".mp4", prefix=".video-tunnel-", delete=False) as out:
-                stage = Path(out.name)
-            translated[translated.index("-i")+1] = "/input.mp4"
-            translated[-1] = "/output.mp4"
-            binary = ROOT / "client"
-            env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent",
-                   "FFMPEG_OVER_IP_CLIENT_ADDRESS":config["address"],
-                   "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":config["secret"]}
-            with source.open("rb") as input_file, stage.open("r+b") as output_file:
-                fds = input_file.fileno(), output_file.fileno()
-                env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]), VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
-                process = subprocess.Popen([binary, *translated], env=env, pass_fds=fds)
-            lost = 0
-            while True:
+        with tempfile.NamedTemporaryFile(dir=dest.parent,suffix=".mp4",prefix=".video-tunnel-",delete=False) as out:
+            stage=Path(out.name)
+        argv=list(translated)
+        argv[argv.index("-i")+1]="/input.mp4"
+        argv[-1]="/output.mp4"
+        env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","FFMPEG_OVER_IP_CLIENT_ADDRESS":peer["address"],
+             "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":peer["secret"]}
+        with source.open("rb") as input_file,stage.open("r+b") as output_file:
+            fds=(input_file.fileno(),output_file.fileno())
+            env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]),VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
+            process=subprocess.Popen([ROOT/"client",*argv],env=env,pass_fds=fds)
+        lost=0
+        while True:
+            try:
+                code=process.wait(timeout=15)
+                break
+            except subprocess.TimeoutExpired:
                 try:
-                    code = process.wait(timeout=15)
-                    break
-                except subprocess.TimeoutExpired:
-                    try:
-                        with socket.create_connection((host, int(port)), timeout=2):
-                            lost = 0
-                    except OSError:
-                        lost += 1
-                        if lost >= 2:
-                            process.kill()
-                            code = process.wait()
-                            break
-            if code == 0 and stage.stat().st_size > 32:
-                with stage.open("rb") as stream:
-                    valid = stream.read(8)[4:] == b"ftyp"
-                if valid:
-                    os.replace(stage, dest)
-                    report("Notebook", started, "NVENC")
-                    return
-            reason = f"Vzdálený kodér ukončen ({code})"
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        reason = type(error).__name__
+                    with socket.create_connection((host,int(port)),timeout=2):
+                        lost=0
+                except OSError:
+                    lost+=1
+                    if lost>=2:
+                        process.kill()
+                        process.wait()
+                        return "ConnectionLost"
+        if code!=0: return "EncoderExit:"+str(code)
+        if stage.stat().st_size>32:
+            with stage.open("rb") as stream:
+                valid=stream.read(8)[4:]==b"ftyp"
+            if valid:
+                os.replace(stage,dest)
+                return None
+        return "InvalidOutput"
     finally:
-        if stage:
-            stage.unlink(missing_ok=True)
-    report("Raspberry", started, reason)
-    local(args)
+        if process and process.poll() is None:
+            process.kill()
+            process.wait()
+        if stage: stage.unlink(missing_ok=True)
+        for sig,handler in handlers.items(): signal.signal(sig,handler)
+
+def main(args):
+    translated=remote_args(args)
+    if not translated: return local(args)
+    started=time.monotonic()
+    failures=[]
+    reason="Disabled"
+    try:
+        cfg=json.loads((ROOT/"peer.json").read_text())
+        if cfg.get("enabled"):
+            reason="NoPeers"
+            for peer in cfg.get("peers",[cfg]):
+                try:
+                    reason=encode_peer(peer,translated,args)
+                except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
+                    reason=type(err).__name__
+                if reason is None:
+                    report("Notebook",started,"NVENC",peer.get("id"),peer.get("name","Notebook"),failures)
+                    return
+                failures.append({"name":peer.get("name","Notebook"),"reason":reason})
+    except (OSError,ValueError,KeyError,TypeError) as err:
+        reason=type(err).__name__
+    report("Raspberry",started,reason,None,None,failures)
+    return local(args)
 
 if __name__ == "__main__":
     main(sys.argv[1:])

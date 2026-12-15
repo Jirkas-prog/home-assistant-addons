@@ -1,3 +1,10 @@
+# 0.5.0
+
+- Pair and name multiple computers independently of any task.
+- Assign an ordered list of computers to video encoding for each Immich installation.
+- Try each assigned computer in order and fall back to local FFmpeg after remote failures.
+- Import the current notebook and its enabled state automatically on upgrade.
+
 # 0.4.0
 
 - Rename Video Tunnel to Immich Expander and retain existing pairings.

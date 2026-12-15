@@ -5,8 +5,9 @@ let model, section='offload', editor=null, openCards=new Set(), pending=false, t
 const lang=()=>model?.language || 'en';
 const t=(en,cs)=>lang()==='cs'?cs:en;
 const icons={offload:'M4 5h16v11H4z M8 20h8 M12 16v4',guards:'M12 3l8 3v6c0 5-5 8-8 9-3-1-8-4-8-9V6z M8 12l3 3 5-6',scripts:'M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',settings:'M4 6h7m4 0h5 M4 12h2m4 0h10 M4 18h10m4 0h2 M11 3v6 M7 9v6 M15 15v6',retry:'M4 10a8 8 0 1 1 1 8 M4 4v6h6',video:'M3 5h13v14H3z M16 10l5-3v10l-5-3',status:'M3 12h5l2-6 4 12 2-6h5'};
+icons.pairing='M9 15l6-6 M8 17l-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0 M14 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-2 2';
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
-const names=()=>({offload:'Offloading',guards:t('Watchdog','Hlídač'),scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku')});
+const names=()=>({pairing:t('Pairing','Párování'),offload:'Offloading',guards:t('Watchdog','Hlídač'),scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku')});
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+safe(label)+'</button>';
 const idAttr=id=>'data-id="'+safe(id)+'"';
 const dt=sec=>sec?new Intl.DateTimeFormat(lang(),{dateStyle:'short',timeStyle:'medium'}).format(new Date(sec*1000)):'—';
@@ -24,20 +25,7 @@ function card(id,title,summary,glyph,tint,toggle,body){
 }
 function sw(action,id,on,label){return '<button type="button" role="switch" class="toggle" aria-checked="'+!!on+'" aria-label="'+safe(label)+'" data-act="'+action+'" '+idAttr(id)+'></button>';}
 const field=(label,control)=>'<label class="field">'+safe(label)+control+'</label>';
-function offload(){
- let out=head('Offloading',t('Route Immich video encoding to your paired computer.','Přesměruj kódování videí z Immichu na spárovaný počítač.'));
- if(!model.encoders.length)return out+'<div class="empty">'+safe(t('No Immich add-on configuration found.','Konfigurace doplňku Immich nebyla nalezena.'))+'</div>';
- for(const row of model.encoders){
- const id=row.slug, at=idAttr(id), title=t('Video encoding','Kódování videí'), status=row.issue?t('Configuration needs attention','Zkontroluj konfiguraci'):row.paired?(row.enabled?t('Enabled','Zapnuto'):t('Paused','Pozastaveno')):t('Awaiting pairing','Čeká na párování');
- out+=card(id,title,status+' · '+id,'video','',row.paired?sw('tunnelSwitch',id,row.enabled,title):'',()=>{
- const last=row.last;
- const details=stats([[t('Paired encoder','Spárovaný kodér'),row.address||'—'],[t('Last routing decision','Poslední volba kodéru'),dt(last?.at)],[t('Selected encoder','Vybraný kodér'),last?.engine==='Notebook'?t('Notebook','Notebook'):last?.engine==='Raspberry'?'Raspberry Pi':'—']]);
- return '<h3>'+safe(t('Encoder connection','Spojení s kodérem'))+'</h3>'+details+(row.paired?btn('probe',t('Test connection','Ověřit spojení'),'primary',at):'')+
- '<details '+(!row.paired?'open':'')+'><summary>'+safe(t('Pair a computer','Spárovat počítač'))+'</summary><ol><li>'+safe(t('Open Video Tunnel on the notebook. Choose the home network, enter the Raspberry Pi address and copy the pairing code.','Na notebooku otevři Video Tunnel. Vyber domácí síť, zadej adresu Raspberry Pi a zkopíruj párovací údaj.'))+'</li><li>'+safe(t('Paste the code below and prepare the tunnel.','Vlož párovací údaj níže a připrav tunel.'))+'</li><li>'+safe(t('In the Immich add-on configuration, save the previous FFMPEG_PATH value and set it to /config/video-tunnel/route.py under env_vars. After active encodes finish, save and restart Immich.','V konfiguraci doplňku Immich si ulož původní hodnotu FFMPEG_PATH a v env_vars nastav /config/video-tunnel/route.py. Po dokončení aktivních převodů konfiguraci ulož a restartuj Immich.'))+'</li></ol>'+field(t('Pairing code','Párovací údaj'),'<input class="paircode" type="password" autocomplete="off">')+'<div class="actions">'+btn('setup',t('Prepare tunnel','Připravit tunel'),'primary',at)+btn('local',t('Use local encoding','Použít místní kódování'),'',at)+'</div></details>'+
- (row.paired?'<details><summary>'+safe(t('Remove tunnel','Odebrat tunel'))+'</summary><p>'+safe(t('Turn off offloading, wait for the current video, restore the original FFMPEG_PATH and restart Immich. Then remove the tunnel files.','Vypni offloading, počkej na dokončení videa, obnov původní FFMPEG_PATH a restartuj Immich. Potom odeber soubory tunelu.'))+'</p><label><input type="checkbox" class="restored"> '+safe(t('I restored the configuration and restarted Immich.','Obnovil jsem konfiguraci a restartoval Immich.'))+'</label><div class="actions">'+btn('remove',t('Remove tunnel files','Odebrat soubory tunelu'),'danger',at+(row.enabled?' disabled':''))+'</div></details>':'');
- });
- }return out;
-}
+// Pairing and ordered video routes are rendered by pairing.js.
 function guards(){
  let out=head(names().guards,t('Control automatic recovery and inspect the checks behind each action.','Nastav automatickou obnovu a prohlédni si kontroly, podle kterých hlídač zasahuje.'));
  for(const [id,title] of Object.entries(guardNames())){

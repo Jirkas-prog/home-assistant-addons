@@ -1,0 +1,112 @@
+"""Named paired computers and the per-installation video routing plan."""
+import json
+import secrets
+import socket
+import subprocess
+import studio
+
+def registry():
+    return studio.read("computers",{"peers":{},"plans":{}})
+
+def label(value):
+    if not isinstance(value,str) or not 1<=len(value.strip())<=64 or not value.isprintable():
+        raise ValueError("peerName")
+    return value.strip()
+
+def apply(core,slug,book):
+    plan=book["plans"][slug]
+    folder=core.managed(slug,True)
+    peers=[dict(id=k,**book["peers"][k]) for k in plan["order"]]
+    # The first address also remains readable by the previous single-peer router.
+    config=dict(version=2,enabled=plan["enabled"],peers=peers)
+    if peers:
+        config.update(address=peers[0]["address"],secret=peers[0]["secret"])
+    if not (folder/"client").is_file():
+        core.atomic(folder/"client",(core.BUNDLE/"client").read_bytes(),0o700)
+    router=(core.BUNDLE/"route.py").read_bytes()
+    if not (folder/"route.py").exists() or (folder/"route.py").read_bytes()!=router:
+        core.atomic(folder/"route.py",router,0o700)
+    payload=json.dumps(config).encode()
+    if not (folder/"peer.json").exists() or (folder/"peer.json").read_bytes()!=payload:
+        core.atomic(folder/"peer.json",payload,0o600)
+
+def initialize(core):
+    with core.LOCK:
+        book=registry()
+        for slug in core.targets():
+            folder=core.managed(slug)
+            if slug not in book["plans"] and folder and (folder/"peer.json").exists():
+                old=json.loads((folder/"peer.json").read_text())
+                order=[]
+                if old.get("secret"):
+                    peer_id=next((k for k,p in book["peers"].items() if p["address"]==old["address"] and p["secret"]==old["secret"]),None)
+                    if peer_id is None:
+                        peer_id=secrets.token_hex(8)
+                        book["peers"][peer_id]=dict(name="Notebook",address=old["address"],secret=old["secret"])
+                    order=[peer_id]
+                book["plans"][slug]=dict(order=order,enabled=bool(order and old.get("enabled")))
+                studio.write("computers",book)
+            if slug in book["plans"]:
+                apply(core,slug,book)
+
+def public(book):
+    return {k:{"name":p["name"],"address":p["address"]} for k,p in book["peers"].items()}
+
+def probe(core,peer):
+    host,port=peer["address"].rsplit(":",1)
+    try:
+        with socket.create_connection((host,int(port)),timeout=1.5):
+            pass
+        result=subprocess.run([core.BUNDLE/"client","-version"],env={
+            "PATH":"/usr/bin:/bin","HOME":"/nonexistent","FFMPEG_OVER_IP_CLIENT_ADDRESS":peer["address"],
+            "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":peer["secret"]},capture_output=True,timeout=6)
+    except (OSError,subprocess.TimeoutExpired):
+        return "offline"
+    return "reachable" if result.returncode==0 and b"ffmpeg version" in (result.stdout+result.stderr).lower() else "probeFail"
+
+def change(core,req):
+    with core.LOCK:
+        book=registry()
+        op=req["action"]
+        peers=book["peers"]
+        key=req.get("id")
+        dirty=[]
+        if op=="pair":
+            name=label(req.get("name"))
+            incoming=core.pairing(req.get("code","").strip())
+            if key and key not in peers: raise ValueError("invalid")
+            if any(k!=key and p["address"]==incoming["address"] for k,p in peers.items()):
+                raise ValueError("peerDuplicate")
+            if not key and len(peers)>=32: raise ValueError("invalid")
+            key=key or secrets.token_hex(8)
+            peers[key]=dict(name=name,address=incoming["address"],secret=incoming["secret"])
+            dirty=[s for s,p in book["plans"].items() if key in p["order"]]
+        elif op in ("renamePeer","forgetPeer","probePeer"):
+            if key not in peers: raise ValueError("invalid")
+            if op=="probePeer": return {"message":probe(core,peers[key])}
+            dirty=[s for s,p in book["plans"].items() if key in p["order"]]
+            if op=="renamePeer":
+                peers[key]["name"]=label(req.get("name"))
+            elif dirty:
+                raise ValueError("peerInUse")
+            else:
+                del peers[key]
+        elif op=="routing":
+            slug=req.get("slug")
+            order=req.get("order")
+            enabled=studio.boolean(req.get("enabled"))
+            if slug not in core.targets() or not isinstance(order,list) or len(order)>32 or any(not isinstance(k,str) or k not in peers for k in order) or len(order)!=len(set(order)) or enabled and not order:
+                raise ValueError("routingInvalid")
+            book["plans"][slug]={"order":order,"enabled":enabled}
+            dirty=[slug]
+        elif op=="remove":
+            slug=req["slug"]
+            core.action(req)
+            book["plans"].pop(slug,None)
+        else:
+            raise ValueError("invalid")
+        # Save the desired plan first; startup re-applies it after any interrupted write.
+        studio.write("computers",book)
+        for slug in dirty:
+            if slug in core.targets(): apply(core,slug,book)
+        return {"message":"removeDone" if op=="remove" else "saved"}

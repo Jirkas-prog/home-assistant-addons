@@ -3,19 +3,21 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import studio
+import computers
 
 def encoders(core):
     out=[]
+    plans=computers.registry()["plans"]
     for slug in core.targets():
-        row=dict(slug=slug,paired=False,enabled=False,address=None,last=None)
+        row=dict(slug=slug,paired=False,enabled=False,address=None,last=None,installed=False,order=plans.get(slug,{}).get("order",[]))
         try:
             root=core.managed(slug)
             if root and (root/"peer.json").exists():
                 peer=json.loads((root/"peer.json").read_text())
-                row.update(paired=bool(peer.get("secret")),enabled=bool(peer.get("enabled")),address=peer.get("address"))
+                row.update(installed=True,paired=bool(peer.get("secret")),enabled=bool(peer.get("enabled")),address=peer.get("address"))
                 if (root/"last.json").exists():
                     last=json.loads((root/"last.json").read_text())
-                    row["last"]={k:last.get(k) for k in ("at","engine","reason","seconds")}
+                    row["last"]={k:last.get(k) for k in ("at","engine","reason","seconds","peer_name","attempts")}
         except (OSError,ValueError,KeyError):
             row["issue"]=True
         out.append(row)
@@ -26,18 +28,12 @@ def snapshot(core):
 
 def state(core):
     with studio.LOCK:
-        return dict(studio.config(),**snapshot(core),results=studio.read("results",{}))
+        return dict(studio.config(),**snapshot(core),results=studio.read("results",{}),peers=computers.public(computers.registry()))
 
 def handle(core,req):
     op=req["action"]
-    if op in ("setup","local","disable","resume","remove","probe"):
-        with core.LOCK:
-            message=core.action(req)
-        if op=="probe":
-            if message.startswith("Notebook nyní"): return {"message":"offline"}
-            if message.startswith("Spojení i"): return {"message":"reachable"}
-            return {"message":"probeFail"}
-        return {"message":op+"Done"}
+    if op in ("pair","renamePeer","forgetPeer","probePeer","routing","remove"):
+        return computers.change(core,req)
     if op=="run":
         return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}
     return {"id":studio.change(op,req)}
@@ -63,7 +59,7 @@ def serve(core):
             if not self.allowed(): return self.send_error(403)
             path=self.path.partition("?")[0]
             if path=="/api/state": return self.json(200,state(core))
-            files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
+            files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             if path not in files: return self.send_error(404)
             name,mime=files[path]
             body=(core.BUNDLE/name).read_bytes()
@@ -81,9 +77,10 @@ def serve(core):
                 self.json(200,handle(core,req))
             except (ValueError,KeyError,TypeError,OSError) as exc:
                 code=str(exc)
-                if code not in ("busy","params","invalid"):
+                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid"):
                     code="actionFailed"
                 self.json(400,{"error":code})
 
+    computers.initialize(core)
     threading.Thread(target=studio.scheduler,args=(lambda:snapshot(core),),daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()

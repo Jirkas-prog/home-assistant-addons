@@ -48,6 +48,13 @@ def atomic(path, content, mode):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         tmp = Path(out.name)
         try:
+            try:
+                current=path.lstat()
+            except FileNotFoundError:
+                current=None
+            if current and hasattr(os,"fchown"):
+                os.fchown(out.fileno(),current.st_uid,current.st_gid)
+                mode=current.st_mode & 0o777
             os.chmod(tmp, mode)
             out.write(content)
             out.flush()
