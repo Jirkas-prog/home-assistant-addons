@@ -1,3 +1,7 @@
+# 0.9.0
+
+- Pair the Linux terminal client and use its selected H.264 encoder (VA-API, NVENC or libx264) in the existing computer priority list.
+
 # 0.8.0
 
 - Show elapsed time and a remaining-time estimate using each video's latest progress.

@@ -7,13 +7,17 @@ function pairing(){
  let out=head(names().pairing,t('Pair computers here, then assign them to tasks under Offloading.','Tady spáruješ počítače. Ke konkrétní úloze je pak přiřadíš v sekci Offloading.'),btn('newPeer',t('Pair computer','Spárovat počítač'),'primary'));
  if(peerEditor!==null){
  const p=model.peers[peerEditor];
- out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('On the computer, open the Immich Expander desktop client, choose its network, save and copy its pairing code.','Na počítači otevři Immich Expander v oznamovací oblasti, vyber síť, ulož nastavení a zkopíruj párovací údaj.'))+'</p>'+field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+'<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
+ out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('Copy the pairing code from the Windows client or run sudo immich-expander pair on Linux.','Zkopíruj párovací údaj z aplikace pro Windows nebo v Linuxu spusť sudo immich-expander pair.'))+'</p>'+
+ field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+
+ field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+
+ field(t('Or load a pairing code from a file','Nebo načíst párovací údaj ze souboru'),'<input type="file" id="p-file" accept=".txt,text/plain">')+
+ '<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
  }
  if(!Object.keys(model.peers).length&&peerEditor===null)return out+'<div class="empty"><span class="glyph">'+icon('offload')+'</span><h3>'+safe(t('No paired computers','Žádné spárované počítače'))+'</h3></div>';
  for(const [id,p] of Object.entries(model.peers)){
  const uses=assignedTo(id);
  const pause=btn('setDrain',p.drain?t('Resume this computer','Obnovit příjem z Home Assistantu'):t('Finish jobs and pause','Dokončit převody a pozastavit'),'secondary',idAttr(id));
- out+=card('peer-'+id,p.name,p.address,'offload','', pause,()=>stats([[t('Address','Adresa'),p.address],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>',peerPanel(id));
+ out+=card('peer-'+id,p.name,p.address,'offload','', pause,()=>stats([[t('Address','Adresa'),p.address],[t('Encoder','Kodér'),p.codec?.toUpperCase()||'NVENC'],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('samplePeer',t('Test video','Otestovat video'),'',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>',peerPanel(id));
  }
  return out;
 }
@@ -47,7 +51,7 @@ function pairError(code){
  return ({peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
- if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
+ if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
  if(a==='goPair'){section='pairing';history.replaceState(null,'','#pairing');render();return true;}
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
  if(['routeUp','routeDown','routeDrop','routeAdd'].includes(a)){
@@ -62,11 +66,13 @@ async function pairingClick(b,a,id,article){
  try{
  let data;
  if(a==='savePeer'){
- const name=$('#p-name').value.trim(),code=$('#p-code').value.trim();
+ const name=$('#p-name').value.trim(), file=$('#p-file').files[0];
+ if(file && (file.size>512 || $('#p-code').value.trim()))throw Error('invalid');
+ const code=file?(await file.text()).trim():$('#p-code').value.trim();
  data=peerEditor&&!code?{action:'renamePeer',id:peerEditor,name}:{action:'pair',id:peerEditor,name,code};
  }else if(a==='setDrain'){
  data={action:a,id,drain:!model.peers[id].drain};
- }else if(a==='forgetPeer'||a==='probePeer'){
+ }else if(a==='forgetPeer'||a==='probePeer'||a==='samplePeer'){
  if(a==='forgetPeer'){if(assignedTo(id).length)throw Error('peerInUse');if(!confirm(t('Unpair this computer?','Zrušit párování počítače?')))return true;}
  data={action:a,id};
  }else{
@@ -76,7 +82,8 @@ async function pairingClick(b,a,id,article){
  const result=await post(data);
  if(a==='savePeer')peerEditor=null;
  if(a==='routeSave')drafts.delete(id);
- await load();render();toast(message(result.message||'saved'));
+ const check={sampleOK:t('Test video returned and all 12 frames decoded.','Testovací video se vrátilo a všech 12 snímků se podařilo dekódovat.'),sampleEncodeFailed:t('Test video encoding failed.','Převod testovacího videa selhal.'),sampleDecodeFailed:t('Could not decode the returned test video.','Vrácené testovací video se nepodařilo dekódovat.')};
+ await load();render();toast(check[result.message]||message(result.message||'saved'));
  }catch(err){toast(pairError(err.message));}finally{pending=false;b.disabled=false;}
  return true;
 }

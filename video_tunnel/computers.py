@@ -52,7 +52,7 @@ def initialize(core):
                 apply(core,slug,book)
 
 def public(book):
-    return {k:{"name":p["name"],"address":p["address"],"drain":p.get("drain",False)} for k,p in book["peers"].items()}
+    return {k:{"name":p["name"],"address":p["address"],"codec":p.get("codec","nvenc"),"drain":p.get("drain",False)} for k,p in book["peers"].items()}
 
 def probe(core,peer):
     reading=monitor.poll(peer)
@@ -75,6 +75,19 @@ def probe(core,peer):
     return "reachable" if result.returncode==0 and b"ffmpeg version" in (result.stdout+result.stderr).lower() else "probeFail"
 
 def change(core,req):
+    if req["action"] == "samplePeer":
+        from encoder_check import verify
+        with core.LOCK:
+            peer = dict(registry()["peers"][req["id"]])
+        reading = monitor.poll(peer)
+        if reading["state"] != "connected":
+            return {"message":"offline" if reading["state"]=="offline" else "probeFail"}
+        if peer.get("drain") or not reading.get("ready"):
+            return {"message":"reachablePaused"}
+        try:
+            return {"message":verify(core.BUNDLE/"client",peer)}
+        except (OSError,subprocess.TimeoutExpired):
+            return {"message":"sampleEncodeFailed"}
     with core.LOCK:
         book=registry()
         op=req["action"]
@@ -89,7 +102,8 @@ def change(core,req):
                 raise ValueError("peerDuplicate")
             if not key and len(peers)>=32: raise ValueError("invalid")
             key=key or secrets.token_hex(8)
-            peers[key]=dict(name=name,address=incoming["address"],secret=incoming["secret"])
+            peers[key]=dict(name=name,address=incoming["address"],secret=incoming["secret"],
+                            codec=incoming["codec"],drain=peers.get(key,{}).get("drain",False))
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
         elif op=="setDrain":
             if key not in peers: raise ValueError("invalid")

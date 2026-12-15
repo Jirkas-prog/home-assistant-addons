@@ -1,6 +1,6 @@
 # Immich Expander
 
-Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion uses ffmpeg-over-ip 7.0.0 and NVIDIA H.264 NVENC. It transfers the selected input and returns the encoded MP4 over the LAN. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
+Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion supports NVIDIA H.264 NVENC. The [Linux terminal companion](../video_tunnel_linux) supports VA-API and libx264. Both use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
 ## Live computer status
 

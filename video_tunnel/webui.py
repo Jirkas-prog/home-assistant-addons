@@ -34,7 +34,7 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
-    if op in ("pair","renamePeer","forgetPeer","probePeer","setDrain","routing","remove"):
+    if op in ("pair","renamePeer","forgetPeer","probePeer","samplePeer","setDrain","routing","remove"):
         return computers.change(core,req)
     if op=="run":
         return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}

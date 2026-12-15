@@ -63,6 +63,19 @@ class Pairing(unittest.TestCase):
         for order in ([],["unknown"]):
             with self.assertRaises(ValueError):self.change("routing",slug=self.slug,order=order,enabled=True)
 
+    def test_linux_pairing_preserves_the_encoder_and_validates_the_address(self):
+        secret=base64.b64encode(secrets.token_bytes(32)).decode()
+        def linux(host,kind):
+            return "VT3."+base64.b64encode(f"{host}:5050|{secret}|{kind}".encode()).decode()
+        self.change("pair",name="Linux",code=linux("10.0.0.3","vaapi"))
+        book=computers.registry()
+        key=next(iter(book["peers"]))
+        self.change("routing",slug=self.slug,order=[key],enabled=True)
+        peer=json.loads((server.managed(self.slug)/"peer.json").read_text())["peers"][0]
+        self.assertEqual(peer["codec"],"vaapi")
+        for invalid in [linux("8.8.8.8","vaapi"),linux("10.0.0.4","unknown")]:
+            with self.assertRaises(ValueError): self.change("pair",name="Linux",code=invalid)
+
 class Failover(unittest.TestCase):
     def route_case(self,outcomes,enabled=True):
         args=["-i","original.mp4","-c:v","h264","/data/encoded-video/out.mp4"]

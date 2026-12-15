@@ -24,7 +24,7 @@ LOCAL = "/usr/bin/ffmpeg"
 PRESETS = dict(zip("ultrafast superfast veryfast faster fast medium slow slower veryslow".split(),
                    "p1 p1 p2 p3 p4 p4 p5 p6 p7".split()))
 
-def remote_args(args):
+def remote_args(args, codec="nvenc"):
     if not args or args.count("-i") != 1 or "-c:v" not in args:
         return None
     output = Path(args[-1])
@@ -34,6 +34,31 @@ def remote_args(args):
     if args[pos] not in ("h264", "libx264"):
         return None
     converted = list(args)
+    if codec == "x264":
+        converted[pos] = "libx264"
+        return converted
+    if codec == "vaapi":
+        converted[pos] = "h264_vaapi"
+        if "-filter_complex" in converted:
+            return None
+        # VA-API takes hardware frames. Preserve Immich's scaling and orientation filters.
+        if "-vf" in converted:
+            f = converted.index("-vf") + 1
+            converted[f] += ",format=nv12,hwupload"
+        else:
+            converted[-1:-1] = ["-vf","format=nv12,hwupload"]
+        for flag in ("-preset","-crf","-x264-params","-pix_fmt"):
+            if flag in converted:
+                i = converted.index(flag)
+                del converted[i:i+2]
+        if "-maxrate" in args:
+            if "-b:v" not in converted:
+                converted[-1:-1] = ["-b:v",args[args.index("-maxrate")+1]]
+        elif "-b:v" not in converted and "-crf" in args:
+            converted[-1:-1] = ["-qp",args[args.index("-crf")+1]]
+        return ["-vaapi_device","/dev/dri/renderD128",*converted]
+    if codec != "nvenc":
+        return None
     converted[pos] = "h264_nvenc"
     if "-preset" in converted:
         pos = converted.index("-preset") + 1
@@ -250,9 +275,8 @@ def local_video(args, recording_source):
 
 
 def main(args):
-    translated=remote_args(args)
     is_video = args and args.count("-i")==1 and "-c:v" in args and Path(args[-1]).suffix.lower()==".mp4" and "encoded-video" in Path(args[-1]).parts
-    if not translated and not is_video: return local(args)
+    if not is_video: return local(args)
     source=Path(args[args.index("-i")+1])
     dest=Path(args[-1])
     original_size=file_size(source)
@@ -261,13 +285,15 @@ def main(args):
     reason="Disabled"
     try:
         cfg=json.loads((ROOT/"peer.json").read_text())
-        if not translated:
+        if args[args.index("-c:v")+1] not in ("h264","libx264"):
             reason="LocalCodec"
         elif cfg.get("enabled"):
             reason="NoPeers"
             for peer in cfg.get("peers",[cfg]):
                 try:
-                    reason=encode_peer(peer,translated,args)
+                    codec=peer.get("codec","nvenc")
+                    command=remote_args(args,codec)
+                    reason=encode_peer(peer,command,args) if command else "LocalCodec"
                 except SystemExit:
                     if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures)
                     raise
@@ -275,7 +301,7 @@ def main(args):
                     reason=type(err).__name__
                 if reason is None:
                     if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,file_size(dest),"Done",failures)
-                    report("Notebook",started,"NVENC",peer.get("id"),peer.get("name","Notebook"),failures)
+                    report("Notebook",started,codec.upper(),peer.get("id"),peer.get("name","Notebook"),failures)
                     return
                 failures.append({"id":peer.get("id"),"name":peer.get("name","Notebook"),"reason":reason})
     except (OSError,ValueError,KeyError,TypeError) as err:

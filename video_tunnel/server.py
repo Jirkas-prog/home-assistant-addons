@@ -68,10 +68,17 @@ def atomic(path, content, mode):
         tmp.unlink(missing_ok=True)
 
 def pairing(code):
-    if not code.startswith(("VT1.", "VT2.")):
+    if not code.startswith(("VT1.", "VT2.", "VT3.")):
         raise ValueError("Vlož celý párovací údaj z aplikace.")
     try:
-        address, secret = base64.b64decode(code[4:],validate=True).decode("ascii").split("|")
+        fields = base64.b64decode(code[4:],validate=True).decode("ascii").split("|")
+        codec = "nvenc"
+        if code.startswith("VT3."):
+            address, secret, codec = fields
+            if codec not in ("vaapi", "nvenc", "x264"):
+                raise ValueError()
+        else:
+            address, secret = fields
         host, port = address.rsplit(":",1)
         ip = ipaddress.IPv4Address(host)
         networks = ("100.64.0.0/10",) if code.startswith("VT2.") else ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")
@@ -79,9 +86,9 @@ def pairing(code):
             raise ValueError()
         if not 1024 <= int(port) <= 65535 or not re.fullmatch(r"[A-Za-z0-9+/=]{40,64}",secret):
             raise ValueError()
-        if code.startswith("VT2.") and len(base64.b64decode(secret,validate=True)) != 32:
+        if code.startswith(("VT2.","VT3.")) and len(base64.b64decode(secret,validate=True)) != 32:
             raise ValueError()
-        return dict(address=f"{ip}:{int(port)}",secret=secret,enabled=True)
+        return dict(address=f"{ip}:{int(port)}",secret=secret,codec=codec,enabled=True)
     except (ValueError, UnicodeError) as error:
         raise ValueError("Neplatná adresa nebo párovací údaj.") from error
 

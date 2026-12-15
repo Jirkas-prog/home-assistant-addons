@@ -83,6 +83,17 @@ class Wizard(unittest.TestCase):
                 self.call("setup", code=code(invalid))
 
 class Router(unittest.TestCase):
+    def test_vaapi_preserves_size_and_rate(self):
+        argv = ["-i","video.mp4","-c:v","h264","-vf","scale=-2:720","-preset","veryfast",
+                "-crf","23","-maxrate","2500k","-bufsize","5000k","/media/encoded-video/out.mp4"]
+        va = route.remote_args(argv,"vaapi")
+        self.assertIn("scale=-2:720,format=nv12,hwupload",va)
+        self.assertEqual(va[va.index("-b:v")+1],"2500k")
+        self.assertIn("h264_vaapi",va)
+        self.assertNotIn("-crf",va)
+        self.assertIn("libx264",route.remote_args(argv,"x264"))
+        self.assertIn("h264_nvenc",route.remote_args(argv))
+
     def test_conversion(self):
         args = ["-i","video.mp4","-c:v","h264","-preset","veryfast","-crf","23","-maxrate","2500k",
                 "-x264-params","frame-threads=1:pools=none","/media/encoded-video/file.mp4"]
