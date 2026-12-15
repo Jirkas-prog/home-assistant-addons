@@ -1,5 +1,6 @@
 """One hour of per-computer encoding activity, recorded by the Immich router."""
 import json
+import re
 from collections import deque
 import sqlite3
 import time
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS running (
 CREATE TABLE IF NOT EXISTS work (peer TEXT, start REAL, end REAL, media REAL, completed INTEGER);
 CREATE INDEX IF NOT EXISTS work_end ON work(end);
 CREATE TABLE IF NOT EXISTS timing (id TEXT PRIMARY KEY, started REAL, eta REAL, advanced REAL);
+CREATE TABLE IF NOT EXISTS skip_control (id TEXT PRIMARY KEY, requested INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, name TEXT, engine TEXT, peer TEXT, ended REAL, elapsed REAL,
  input_bytes INTEGER, output_bytes INTEGER, result TEXT, attempts TEXT);
@@ -44,6 +46,26 @@ def history_rows(db):
             for name,engine,peer,ended,elapsed,src,dst,result,attempts in rows]
 
 
+def request_skip(folders, job, peer=None):
+    """Only a live, explicitly controllable transfer can receive a request."""
+    if not isinstance(job, str) or not re.fullmatch(r"[a-f0-9]{32}", job):
+        raise ValueError("invalid")
+    for folder in folders:
+        path = folder / DB
+        if path.is_symlink() or not path.is_file():
+            continue
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, timeout=1)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='skip_control'").fetchone():
+                continue
+            with db:
+                changed = db.execute("""UPDATE skip_control SET requested=1 WHERE id=? AND EXISTS
+                    (SELECT 1 FROM running WHERE id=? AND seen>=? AND (? IS NULL OR peer=?))""",
+                    (job, job, time.time()-45, peer, peer)).rowcount
+                if changed:
+                    return True
+    return False
+
+
 class Recording:
     """A monitoring failure must never change the result of encoding a video."""
     def __init__(self, folder, peer, name, duration):
@@ -65,6 +87,7 @@ class Recording:
                 self.db.execute("INSERT INTO running VALUES (?,?,?,?,?,?)",
                                 (self.id, peer, name[:200], duration, 0, self.at))
                 self.db.execute("INSERT INTO timing VALUES (?,?,NULL,?)",(self.id,self.at,self.at))
+                self.db.execute("INSERT INTO skip_control(id) VALUES (?)", (self.id,))
         except (OSError, sqlite3.Error):
             self.close()
 
@@ -72,7 +95,19 @@ class Recording:
         self.db.execute("DELETE FROM work WHERE end <= ?", (now - 3600,))
         self.db.execute("DELETE FROM running WHERE seen < ?", (now - 120,))
         self.db.execute("DELETE FROM timing WHERE id NOT IN (SELECT id FROM running)")
+        self.db.execute("DELETE FROM skip_control WHERE id NOT IN (SELECT id FROM running)")
         self.pruned = now
+
+    def skipped(self, finish=False):
+        if self.db is None:
+            return False
+        with self.db:
+            if finish:
+                # Close admission atomically before committing an output or trying another encoder.
+                row = self.db.execute("DELETE FROM skip_control WHERE id=? RETURNING requested", (self.id,)).fetchone()
+            else:
+                row = self.db.execute("SELECT requested FROM skip_control WHERE id=?", (self.id,)).fetchone()
+        return bool(row and row[0])
 
     def update(self, position, outcome=None):
         if self.db is None:
@@ -95,6 +130,7 @@ class Recording:
                                     (self.peer, min(now, self.at), now, position - self.position,
                                      int(outcome == "done")))
                 if outcome:
+                    self.db.execute("DELETE FROM skip_control WHERE id=?", (self.id,))
                     self.db.execute("DELETE FROM running WHERE id=?", (self.id,))
                     self.db.execute("DELETE FROM timing WHERE id=?", (self.id,))
                 else:
@@ -113,7 +149,7 @@ class Recording:
             self.db = None
 
 
-def snapshots(folders, peers, now=None):
+def snapshots(folders, peers, now=None, all_videos=False):
     now = time.time() if now is None else now
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
@@ -137,11 +173,16 @@ def snapshots(folders, peers, now=None):
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name='timing'").fetchone():
                     timings = {job:(max(0,now-started),eta if now-advanced < 10 else None)
                                for job,started,eta,advanced in db.execute("SELECT id,started,eta,advanced FROM timing")}
+                controls = {}
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='skip_control'").fetchone():
+                    controls = dict(db.execute("SELECT id,requested FROM skip_control"))
                 rows = db.execute("SELECT peer,id,name,duration,position FROM running WHERE seen >= ? ORDER BY id", (now - 45,))
                 for key, job, name, duration, position in rows:
-                    if key in result:
+                    target = "@local" if all_videos else key
+                    if target in result:
                         elapsed,eta = timings.get(job,(None,None))
-                        result[key]["videos"].append(dict(id=job, name=name, duration=duration, position=position,elapsed=elapsed,eta=eta))
+                        result[target]["videos"].append(dict(id=job, name=name, duration=duration, position=position,
+                            elapsed=elapsed,eta=eta,peer=key,canSkip=job in controls,skipping=bool(controls.get(job))))
                 for key, start, end, media, done in db.execute(
                     "SELECT peer,start,end,media,completed FROM work WHERE end > ? AND end <= ?", (now - 3600, now)
                 ):

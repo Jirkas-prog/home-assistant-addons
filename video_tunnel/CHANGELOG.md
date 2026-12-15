@@ -1,3 +1,8 @@
+# 0.10.0
+
+- Skip an individual live video from Offloading, Pairing, the Windows 0.5.0 client, or the Linux client. The router discards the partial encode and records the skip in history.
+- Offloading now lists live videos on remote computers alongside local conversions.
+
 # 0.9.1
 
 - Verify the remote video round trip at 1280 × 720, including on VA-API devices that require a minimum height of 128 pixels.

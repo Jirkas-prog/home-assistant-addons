@@ -4,6 +4,7 @@ import json
 import math
 import threading
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -80,6 +81,40 @@ def file_size(path):
         return path.stat().st_size
     except OSError:
         return None
+
+
+class Skipped(Exception):
+    """A user intentionally ended this transfer, including its fallback chain."""
+
+
+def check_skip(recording, finish=False):
+    if recording and recording.skipped(finish):
+        raise Skipped()
+
+
+def skip_result(dest):
+    # The retry watchdog ignores jobs carrying this field. Match the exact active
+    # AssetEncodeVideo, even when multiple videos are processing concurrently.
+    if re.fullmatch(r"[a-f0-9-]{36}", dest.stem):
+        script = """
+        local ids=redis.call('LRANGE',KEYS[1]..'active',0,-1)
+        local matches={}
+        for _,id in ipairs(ids) do
+          local job=KEYS[1]..id
+          local meta=redis.call('HMGET',job,'name','data')
+          if meta[1]=='AssetEncodeVideo' and meta[2] and cjson.decode(meta[2]).id==ARGV[1] then
+            table.insert(matches,job)
+          end
+        end
+        if #matches==1 then redis.call('HSET',matches[1],'haImmichRetriedOnce','skipped') end
+        """
+        try:
+            subprocess.run(["redis-cli","--raw","EVAL",script,"1","immich_bull:videoConversion:",dest.stem],
+                           capture_output=True,timeout=3,check=True)
+        except (OSError,subprocess.SubprocessError) as err:
+            print("Skip retry marker:",err,file=sys.stderr)
+    print("IMMICH_EXPANDER_SKIPPED", file=sys.stderr)
+    return 125
 
 
 def local(args):
@@ -201,6 +236,7 @@ def encode_peer(peer, translated, args):
                 code=process.wait(timeout=2)
                 break
             except subprocess.TimeoutExpired:
+                check_skip(recording)
                 if recording: recording.update(progress.position)
                 if time.monotonic()<next_check: continue
                 next_check=time.monotonic()+15
@@ -213,6 +249,7 @@ def encode_peer(peer, translated, args):
                         process.kill()
                         process.wait()
                         return "ConnectionLost"
+        check_skip(recording, finish=True)
         if code!=0: return "EncoderExit:"+str(code)
         if stage.stat().st_size>32:
             with stage.open("rb") as stream:
@@ -227,13 +264,30 @@ def encode_peer(peer, translated, args):
             process.kill()
             process.wait()
         if progress and progress.reader: progress.reader.join(timeout=2)
-        if recording:
-            recording.update(progress.position,outcome)
-            recording.close()
-        if stage: stage.unlink(missing_ok=True)
-        for sig,handler in handlers.items(): signal.signal(sig,handler)
+        try:
+            if recording:
+                try:
+                    check_skip(recording, finish=True)
+                finally:
+                    recording.update(progress.position,outcome)
+                    recording.close()
+        finally:
+            if stage: stage.unlink(missing_ok=True)
+            for sig,handler in handlers.items(): signal.signal(sig,handler)
 
 def local_video(args, recording_source):
+    dest = Path(args[-1])
+    if "-n" in args and dest.exists():
+        return 1
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".video-tunnel-") as tmp:
+        staged = Path(tmp) / "output.mp4"
+        code = local_staged([*args[:-1], str(staged)], recording_source)
+        if code == 0:
+            os.replace(staged, dest)
+        return code
+
+
+def local_staged(args, recording_source):
     argv = list(args)
     progress = Progress(argv)
     pipes = {progress.stream: subprocess.PIPE} if progress.stream else {}
@@ -255,7 +309,9 @@ def local_video(args, recording_source):
                 code = process.wait(2)
                 break
             except subprocess.TimeoutExpired:
+                check_skip(rec)
                 rec.update(progress.position)
+        check_skip(rec, finish=True)
         outcome = "done" if code == 0 else "failed"
         return code
     finally:
@@ -294,6 +350,9 @@ def main(args):
                     codec=peer.get("codec","nvenc")
                     command=remote_args(args,codec)
                     reason=encode_peer(peer,command,args) if command else "LocalCodec"
+                except Skipped:
+                    activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Skipped",failures)
+                    return skip_result(dest)
                 except SystemExit:
                     if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures)
                     raise
@@ -314,6 +373,9 @@ def main(args):
         code=local_video(args,source)
         result="Done" if code == 0 else "EncoderExit:"+str(code)
         return code if code>=0 else 128-code
+    except Skipped:
+        result="Skipped"
+        return skip_result(dest)
     except OSError as err:
         result=type(err).__name__
         raise

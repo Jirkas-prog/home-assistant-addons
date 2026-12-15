@@ -2,6 +2,8 @@ import io
 import os
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -48,6 +50,41 @@ class ActivityTests(unittest.TestCase):
         self.assertAlmostEqual(read["averages"][1]["per_min"], 60/130)
         self.assertEqual(activity.snapshots([self.folder], ["pc"], 4700)["pc"]["averages"][-1]["realtime"], 0)
 
+    def test_skip_is_scoped_to_one_live_recording(self):
+        a = self.start("first", "same.mp4", 10, 100)
+        b = self.start("second", "same.mp4", 10, 100)
+        with patch("activity.time.time", return_value=101):
+            self.assertFalse(activity.request_skip([self.folder], a.id, peer="second"))
+            self.assertTrue(activity.request_skip([self.folder], a.id, peer="first"))
+            self.assertTrue(activity.request_skip([self.folder], a.id))
+            videos = activity.snapshots([self.folder], ["@local"], all_videos=True)["@local"]["videos"]
+            self.assertEqual({v["peer"]:v["skipping"] for v in videos}, {"first":True,"second":False})
+            self.assertTrue(a.skipped(finish=True))
+            self.assertFalse(activity.request_skip([self.folder], a.id))
+            self.assertFalse(b.skipped())
+        with patch("activity.time.time", return_value=200):
+            self.assertFalse(activity.request_skip([self.folder], b.id))
+
+    def test_skip_does_not_try_another_encoder_or_publish_local_partial(self):
+        src, dest = self.folder/"source.mp4", self.folder/"encoded-video"/"output.mp4"
+        dest.parent.mkdir()
+        src.write_bytes(b"original")
+        dest.write_bytes(b"prior output")
+        args = ["-i",str(src),"-c:v","libx264",str(dest)]
+        def skipped_local(argv, source):
+            Path(argv[-1]).write_bytes(b"partial")
+            raise route.Skipped()
+        with patch.object(route,"ROOT",self.folder), patch.object(route,"local_staged",side_effect=skipped_local) as local:
+            self.assertEqual(route.main(args),125)
+            (self.folder/"peer.json").write_text('{"enabled":true,"peers":[{"id":"pc"},{"id":"other"}]}')
+            with patch.object(route,"encode_peer",side_effect=route.Skipped) as remote:
+                self.assertEqual(route.main(args),125)
+                self.assertEqual(remote.call_count,1)
+            self.assertEqual(local.call_count,1)
+        self.assertEqual(list(dest.parent.iterdir()),[dest])
+        self.assertEqual((src.read_bytes(),dest.read_bytes()),(b"original",b"prior output"))
+        self.assertTrue(all(row["result"]=="Skipped" for row in activity.snapshots([self.folder],["@local"])["@local"]["history"]))
+
     def test_elapsed_eta_are_per_job_and_expire_on_stall(self):
         slow=self.start("pc","slow.mp4",120,100)
         fast=self.start("pc","fast.mp4",120,100)
@@ -86,6 +123,39 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(row["input_bytes"],source.stat().st_size)
         self.assertEqual(row["output_bytes"],out.stat().st_size)
         self.assertGreater(row["output_bytes"],32)
+
+    @unittest.skipUnless(os.environ.get("EXPANDER_TEST_FFMPEG"), "requires FFmpeg")
+    def test_skip_live_ffmpeg_and_encode_next_clip(self):
+        ffmpeg=os.environ["EXPANDER_TEST_FFMPEG"]
+        source=self.folder/"source.mp4"
+        dest=self.folder/"encoded-video"/"first.mp4"
+        dest.parent.mkdir()
+        subprocess.run([ffmpeg,"-v","error","-f","lavfi","-i","color=size=64x64:rate=5",
+                        "-t","10","-c:v","libx264",str(source)],check=True)
+        accepted=threading.Event()
+        def click():
+            end=time.monotonic()+8
+            while time.monotonic()<end:
+                view=activity.snapshots([self.folder],["@local"])
+                videos=view.get("@local",{}).get("videos",[])
+                if videos and activity.request_skip([self.folder],videos[0]["id"]):
+                    accepted.set()
+                    break
+                time.sleep(.05)
+        user=threading.Thread(target=click)
+        user.start()
+        args=["-v","error","-i",str(source),"-c:v","libx264"]
+        with patch.object(route,"LOCAL",ffmpeg),patch.object(route,"ROOT",self.folder):
+            try:
+                self.assertEqual(route.main(["-re",*args,str(dest)]),125)
+            finally:
+                user.join()
+            self.assertTrue(accepted.is_set())
+            self.assertFalse(dest.exists())
+            following=dest.with_name("next.mp4")
+            self.assertEqual(route.main([*args,str(following)]),0)
+            self.assertGreater(following.stat().st_size,32)
+        self.assertEqual([x["result"] for x in activity.snapshots([self.folder],["@local"])["@local"]["history"]],["Done","Skipped"])
 
     def test_failed_or_stale_job_never_counts_as_complete(self):
         job = self.start("pc", "unreadable.mkv", None, 10)

@@ -51,6 +51,12 @@ function pairError(code){
  return ({peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
+ if(a==='skipVideo'){
+  b.disabled=true;
+  try{await post({action:a,id});toast(t('Skip requested','Přeskočení vyžádáno'));}
+  catch(err){toast(err.message==='videoFinished'?t('This transfer has already ended.','Tento převod už skončil.'):pairError(err.message));b.disabled=false;}
+  return true;
+ }
  if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave'].includes(a))return false;
  if(a==='goPair'){section='pairing';history.replaceState(null,'','#pairing');render();return true;}
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
@@ -112,6 +118,7 @@ function clockTime(seconds){
  return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 }
 function reasonText(value){
+ if(value==='Skipped')return t('Skipped','Přeskočeno');
  const labels={Done:['Completed','Dokončeno'],Offline:['Computer offline','Počítač je nedostupný'],Draining:['New jobs paused','Příjem úloh je pozastaven'],NotAccepting:['Encoder not accepting work','Kodér nepřijímá úlohy'],LocalCodec:['Local codec or options','Místní kodek nebo parametry'],Disabled:['Offloading disabled','Offloading je vypnutý'],ConnectionLost:['Connection lost','Ztráta spojení'],AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],Cancelled:['Cancelled','Zrušeno'],InvalidOutput:['Invalid output','Neplatný výstup']};
  return labels[value]?t(...labels[value]):value;
 }
@@ -141,9 +148,12 @@ function activityPanel(activity,online,global=false){
    html+='<span>'+Math.floor(100*ratio)+' % · '+clockTime(v.position)+' / '+clockTime(v.duration)+'</span><progress aria-label="'+safe(v.name)+'" max="1" value="'+ratio+'"></progress>';
   }else html+='<span>'+clockTime(v.position)+' · '+safe(t('Duration unknown','Délka neznámá'))+'</span>';
   const passed=v.elapsed==null?'—':clockTime(v.elapsed),left=v.eta==null?'—':clockTime(Math.ceil(v.eta));
-  html+='<small>'+safe(t('Elapsed','Běží')+' '+passed+' · '+t('Est. remaining','Zbývá asi')+' '+left)+'</small></div>';
+  html+='<small>'+safe(t('Elapsed','Běží')+' '+passed+' · '+t('Est. remaining','Zbývá asi')+' '+left)+'</small>';
+  if(global)html+='<small>'+safe(v.peer==='@local'?'Raspberry Pi':hostLabel(v.peer))+'</small>';
+  if(v.canSkip)html+=btn('skipVideo',v.skipping?t('Skipping…','Přeskakuji…'):t('Skip video','Přeskočit video'),'secondary',idAttr(v.id)+(v.skipping?' disabled':''));
+  html+='</div>';
  }
- if(global)return '<h4>'+safe(t('Raspberry Pi','Raspberry Pi'))+'</h4>'+html+conversionHistory(activity.history||[]);
+ if(global)return html+conversionHistory(activity.history||[]);
  html+='<table><caption>'+safe(t('Processing averages','Průměrná rychlost zpracování'))+'</caption><thead><tr>'+
  [t('Window','Období'),t('Videos/min','Videa/min'),t('Realtime speed','Rychlost vůči přehrávání')].map(v=>'<th scope="col">'+safe(v)+'</th>').join('')+'</tr></thead><tbody>';
  for(const m of [1,5,10,30,60]){

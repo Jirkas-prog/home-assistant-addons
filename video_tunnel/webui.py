@@ -1,5 +1,6 @@
 import json
 import secrets
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import studio
@@ -34,6 +35,11 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
+    if op=="skipVideo":
+        folders=[core.managed(slug) for slug in computers.registry()["plans"]]
+        if not activity.request_skip(filter(None,folders),req.get("id")):
+            raise ValueError("videoFinished")
+        return {"message":"skipRequested"}
     if op in ("pair","renamePeer","forgetPeer","probePeer","samplePeer","setDrain","routing","remove"):
         return computers.change(core,req)
     if op=="run":
@@ -67,7 +73,7 @@ def serve(core):
                 for slug in computers.registry()["plans"]:
                     try:
                         folder=core.managed(slug)
-                        if folder: data[slug]=activity.snapshots([folder],["@local"]).get("@local",{})
+                        if folder: data[slug]=activity.snapshots([folder],["@local"],all_videos=True).get("@local",{})
                     except (OSError,ValueError):
                         continue
                 return self.json(200,data)
@@ -88,9 +94,9 @@ def serve(core):
                 req=json.loads(self.rfile.read(size))
                 if not isinstance(req,dict): raise ValueError("invalid")
                 self.json(200,handle(core,req))
-            except (ValueError,KeyError,TypeError,OSError) as exc:
+            except (ValueError,KeyError,TypeError,OSError,sqlite3.Error) as exc:
                 code=str(exc)
-                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid"):
+                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished"):
                     code="actionFailed"
                 self.json(400,{"error":code})
 
@@ -106,6 +112,10 @@ def serve(core):
         return activity.snapshots(folders, book["peers"])
 
     computers.initialize(core)
-    threading.Thread(target=monitor.live.run,args=(computers.registry,readings),daemon=True).start()
+    def peer_skip(book,key,job):
+        folders=(core.managed(slug) for slug,plan in book["plans"].items() if key in plan["order"])
+        activity.request_skip(filter(None,folders),job,peer=key)
+
+    threading.Thread(target=monitor.live.run,args=(computers.registry,readings,peer_skip),daemon=True).start()
     threading.Thread(target=studio.scheduler,args=(lambda:snapshot(core),),daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()

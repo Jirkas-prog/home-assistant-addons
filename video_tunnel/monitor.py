@@ -5,6 +5,7 @@ import json
 import secrets
 import socket
 import struct
+import sqlite3
 import threading
 import time
 
@@ -78,8 +79,15 @@ def poll(peer, activity=None):
                             reply = read_exact(sock, 2, deadline)
                             tag = read_exact(sock, 32, deadline)
                             expected = hmac.digest(key,b"expander/admission/v1"+challenge+verifier+reply,"sha256")
-                            if hmac.compare_digest(expected,tag) and reply[0]<=3:
+                            if hmac.compare_digest(expected,tag) and reply[0]<=7:
                                 admission={"localDrain":bool(reply[0]&1),"remoteDrain":bool(reply[0]&2),"streams":reply[1]}
+                                if view.get("skipProtocol")==1 and reply[0]&4:
+                                    job = read_exact(sock,16,deadline)
+                                    tag = read_exact(sock,32,deadline)
+                                    proof = hmac.digest(key,b"expander/skip/v1"+challenge+verifier+job,"sha256")
+                                    offered = {v["id"] for v in view["videos"] if v.get("canSkip")}
+                                    if hmac.compare_digest(proof,tag) and job.hex() in offered:
+                                        admission["skipJob"]=job.hex()
                     except (EOFError, OSError):
                         pass  # Desktop 0.2 closes after its normal status response.
             return {"state": "connected", "ready": bool(ready), "jobs": jobs,
@@ -107,7 +115,7 @@ class Monitor:
                     result[key] = dict(sample[2])
             return result
 
-    def run(self, registry, readings):
+    def run(self, registry, readings, peer_skip):
         pending = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             while True:
@@ -124,6 +132,12 @@ class Monitor:
                             except (OSError, ValueError, KeyError):
                                 data = {"state": "unverified"}
                             if key in peers and (peers[key]["address"], peers[key]["secret"]) == identity:
+                                job=data.pop("skipJob",None)
+                                if job:
+                                    try:
+                                        peer_skip(book,key,job)
+                                    except (OSError,ValueError,sqlite3.Error):
+                                        pass  # The paired client repeats a live request on the next poll.
                                 self.samples[key] = (identity, now, dict(data, activity=progress))
                             del pending[key]
                     activity = None
@@ -133,7 +147,7 @@ class Monitor:
                         if key not in pending and (not previous or previous[0] != identity or now - previous[1] >= INTERVAL):
                             if activity is None:
                                 activity = readings(book)
-                            progress = dict(activity.get(key) or {"videos":[],"averages":[],"coverage":0},protocol=2,drain=bool(peer.get("drain")))
+                            progress = dict(activity.get(key) or {"videos":[],"averages":[],"coverage":0},protocol=2,skipProtocol=1,drain=bool(peer.get("drain")))
                             pending[key] = (identity, pool.submit(poll, peer, progress), progress)
                 time.sleep(0.5)
 
