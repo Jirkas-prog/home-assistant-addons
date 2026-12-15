@@ -92,11 +92,39 @@ function peerPanel(id){
  ];
  return '<dl class="live" data-live="'+safe(id)+'">'+metrics.map(([key,glyph,label])=>
   '<div class="live-item '+key+'"><dt><span class="live-icon">'+icon(glyph)+'</span>'+safe(label)+'</dt><dd data-metric="'+key+'">'+(key==='state'?safe(connectionLabel('checking')):'—')+'</dd></div>'
- ).join('')+'</dl>';
+ ).join('')+'</dl><div class="video-activity" data-activity="'+safe(id)+'"></div>';
 }
 function rateText(bytes){
  const divisor=bytes>=1048576?1048576:bytes>=1024?1024:1;
  return new Intl.NumberFormat(lang(),{maximumFractionDigits:divisor===1?0:1}).format(bytes/divisor)+' '+({1:'B/s',1024:'KiB/s',1048576:'MiB/s'})[divisor];
+}
+function clockTime(seconds){
+ return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+}
+function activityPanel(activity,online){
+ if(!activity)return '<p>'+safe(t('Waiting for processing data.','Čeká na údaje o zpracování.'))+'</p>';
+ const n=new Intl.NumberFormat(lang(),{minimumFractionDigits:2,maximumFractionDigits:2});
+ let html='<h4>'+safe(t('Video progress','Průběh převodu'))+'</h4>';
+ const videos=online?activity.videos:[];
+ if(!videos.length)html+='<p>'+safe(online?t('No video currently reporting progress.','Právě žádné video nehlásí průběh.'):t('Computer offline.','Počítač je odpojený.'))+'</p>';
+ for(const v of videos){
+  html+='<div class="video-progress"><b>'+safe(v.name)+'</b>';
+  if(v.duration>0){
+   const ratio=Math.min(1,Math.max(0,v.position/v.duration));
+   html+='<span>'+Math.floor(100*ratio)+' % · '+clockTime(v.position)+' / '+clockTime(v.duration)+'</span><progress aria-label="'+safe(v.name)+'" max="1" value="'+ratio+'"></progress>';
+  }else html+='<span>'+clockTime(v.position)+' · '+safe(t('Duration unknown','Délka neznámá'))+'</span>';
+  html+='</div>';
+ }
+ html+='<table><caption>'+safe(t('Processing averages','Průměrná rychlost zpracování'))+'</caption><thead><tr>'+
+ [t('Window','Období'),t('Videos/min','Videa/min'),t('Realtime speed','Rychlost vůči přehrávání')].map(v=>'<th scope="col">'+safe(v)+'</th>').join('')+'</tr></thead><tbody>';
+ for(const m of [1,5,10,30,60]){
+  const r=activity.averages.find(item=>item.minutes===m);
+  html+='<tr><th scope="row">'+m+' min</th><td>'+(r?n.format(r.per_min):'—')+'</td><td>'+(r?n.format(r.realtime)+'×':'—')+'</td></tr>';
+ }
+ html+='</tbody></table>';
+ if(!activity.averages.length)html+='<p>'+safe(t('History starts with the first remote conversion.','Historie začíná prvním vzdáleným převodem.'))+'</p>';
+ else if(activity.coverage<3600)html+='<p>'+safe(t('Available history','Dostupná historie'))+' '+clockTime(activity.coverage)+'</p>';
+ return html;
 }
 function paintPeers(values,missing){
  for(const panel of document.querySelectorAll('[data-live]')){
@@ -104,6 +132,11 @@ function paintPeers(values,missing){
   const online=s.state==='connected';
   panel.dataset.connection=s.state;
   panel.dataset.ready=online&&s.ready?'yes':'no';
+  const detail=panel.nextElementSibling;
+  if(detail?.hasAttribute("data-activity")){
+   const html=activityPanel(s.activity,online);
+   if(detail._rendered!==html){detail.innerHTML=html;detail._rendered=html;}
+  }
   const display={state:connectionLabel(s.state),ready:online?(s.ready?t('Ready','Připraven'):t('Not ready','Nepřipraven')):'—',
    jobs:online?String(s.jobs):'—',send:online?rateText(s.send):'—',receive:online?rateText(s.receive):'—'};
   for(const field of panel.querySelectorAll('[data-metric]')){

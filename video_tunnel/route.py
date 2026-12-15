@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """FFMPEG_PATH entry point. All unsupported operations go straight to local FFmpeg."""
 import json
+import math
+import threading
 import os
 import signal
 import socket
@@ -11,6 +13,11 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+try:
+    import activity
+except ImportError:
+    activity = None  # Encoding also works on Python builds without SQLite.
+
 ROOT = Path(__file__).resolve().parent
 LOCAL = "/usr/bin/ffmpeg"
 PRESETS = dict(zip("ultrafast superfast veryfast faster fast medium slow slower veryslow".split(),
@@ -54,6 +61,61 @@ def report(where, started, reason, peer_id=None, peer_name=None, attempts=None):
     except OSError:
         pass
 
+def video_duration(path, args):
+    # For clipped or retimed sources the container duration is not the output duration.
+    if any(flag in args for flag in ("-t", "-to", "-ss", "-sseof", "-shortest")) or any("setpts" in arg for arg in args):
+        return None
+    try:
+        value = subprocess.check_output(
+            ["/usr/bin/ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", str(path)], timeout=5, stderr=subprocess.DEVNULL)
+        duration = float(value)
+        return duration if math.isfinite(duration) and duration > 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+class Progress:
+    def __init__(self, args):
+        self.position = 0.
+        self.reader = None
+        self.forward = None
+        self.stream = "stdout"
+        if "-progress" in args:
+            destination = args[args.index("-progress") + 1]
+            if destination not in ("pipe:1", "pipe:", "pipe:2", "-"):
+                self.stream = None
+            else:
+                self.stream = "stderr" if destination == "pipe:2" else "stdout"
+                self.forward = getattr(sys, self.stream).buffer
+        else:
+            args[:0] = ["-progress", "pipe:1"]
+
+    def start(self, process):
+        if self.stream:
+            self.reader = threading.Thread(target=self.read, args=(getattr(process, self.stream),), daemon=True)
+            self.reader.start()
+
+    def read(self, stream):
+        partial = b""
+        with stream:
+            while chunk := stream.read1(8192):
+                if self.forward:
+                    try:
+                        self.forward.write(chunk)
+                        self.forward.flush()
+                    except OSError:
+                        self.forward = None
+                lines = (partial + chunk).split(b"\n")
+                partial = lines.pop()[-256:]
+                for line in lines:
+                    if line.startswith(b"out_time_us="):
+                        try:
+                            self.position = max(self.position, int(line[12:]) / 1_000_000)
+                        except (ValueError, OverflowError):
+                            pass
+
+
 def encode_peer(peer, translated, args):
     host,port=peer["address"].rsplit(":",1)
     with socket.create_connection((host,int(port)), timeout=1.5):
@@ -62,6 +124,9 @@ def encode_peer(peer, translated, args):
     source=Path(args[args.index("-i")+1]).resolve(strict=True)
     stage=None
     process=None
+    recording=None
+    progress=None
+    outcome="aborted"
     def cancel(signum, frame):
         if process and process.poll() is None:
             process.kill()
@@ -76,16 +141,26 @@ def encode_peer(peer, translated, args):
         argv[-1]="/output.mp4"
         env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","FFMPEG_OVER_IP_CLIENT_ADDRESS":peer["address"],
              "FFMPEG_OVER_IP_CLIENT_AUTH_SECRET":peer["secret"]}
+        progress=Progress(argv)
+        duration=video_duration(source,args) if activity else None
         with source.open("rb") as input_file,stage.open("r+b") as output_file:
             fds=(input_file.fileno(),output_file.fileno())
             env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]),VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
-            process=subprocess.Popen([ROOT/"client",*argv],env=env,pass_fds=fds)
+            pipes={progress.stream:subprocess.PIPE} if progress.stream else {}
+            process=subprocess.Popen([ROOT/"client",*argv],env=env,pass_fds=fds,**pipes)
+        progress.start(process)
+        if activity:
+            recording=activity.Recording(ROOT,peer.get("id",""),source.name,duration)
+        next_check=time.monotonic()+15
         lost=0
         while True:
             try:
-                code=process.wait(timeout=15)
+                code=process.wait(timeout=2)
                 break
             except subprocess.TimeoutExpired:
+                if recording: recording.update(progress.position)
+                if time.monotonic()<next_check: continue
+                next_check=time.monotonic()+15
                 try:
                     with socket.create_connection((host,int(port)),timeout=2):
                         lost=0
@@ -101,12 +176,17 @@ def encode_peer(peer, translated, args):
                 valid=stream.read(8)[4:]==b"ftyp"
             if valid:
                 os.replace(stage,dest)
+                outcome="done"
                 return None
         return "InvalidOutput"
     finally:
         if process and process.poll() is None:
             process.kill()
             process.wait()
+        if progress and progress.reader: progress.reader.join(timeout=2)
+        if recording:
+            recording.update(progress.position,outcome)
+            recording.close()
         if stage: stage.unlink(missing_ok=True)
         for sig,handler in handlers.items(): signal.signal(sig,handler)
 

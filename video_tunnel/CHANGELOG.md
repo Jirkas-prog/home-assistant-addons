@@ -1,3 +1,8 @@
+# 0.7.0
+
+- Show per-video progress and rolling 1, 5, 10, 30 and 60 minute encoding speeds in Pairing and in the Windows 0.3.0 encoder.
+- Keep one hour of processing measurements across app restarts and count completed videos after the returned MP4 is accepted.
+
 # 0.6.0
 
 - Show authenticated live connection, encoder readiness, active conversions and bidirectional tunnel rates for each paired computer.

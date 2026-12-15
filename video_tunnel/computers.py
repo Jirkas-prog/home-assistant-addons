@@ -24,9 +24,10 @@ def apply(core,slug,book):
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])
     if not (folder/"client").is_file():
         core.atomic(folder/"client",(core.BUNDLE/"client").read_bytes(),0o700)
-    router=(core.BUNDLE/"route.py").read_bytes()
-    if not (folder/"route.py").exists() or (folder/"route.py").read_bytes()!=router:
-        core.atomic(folder/"route.py",router,0o700)
+    for name in ("activity.py", "route.py"):
+        content=(core.BUNDLE/name).read_bytes()
+        if not (folder/name).exists() or (folder/name).read_bytes()!=content:
+            core.atomic(folder/name,content,0o700)
     payload=json.dumps(config).encode()
     if not (folder/"peer.json").exists() or (folder/"peer.json").read_bytes()!=payload:
         core.atomic(folder/"peer.json",payload,0o600)

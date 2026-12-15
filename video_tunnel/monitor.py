@@ -1,6 +1,8 @@
 """Authenticated live readings from paired desktop encoders, held only in memory."""
 import concurrent.futures
 import hmac
+import json
+import secrets
 import socket
 import struct
 import threading
@@ -28,7 +30,7 @@ def read_exact(sock, size, deadline):
     return bytes(data)
 
 
-def poll(peer):
+def poll(peer, activity=None):
     host, port = peer["address"].rsplit(":", 1)
     key = peer["secret"].encode("ascii")
     try:
@@ -52,6 +54,21 @@ def poll(peer):
             ready, jobs, pc_rx, pc_tx = PAYLOAD.unpack(data)
             if ready not in (0, 1):
                 return {"state": "unverified"}
+            if activity is not None:
+                # The desktop has proved its identity before it receives any video names.
+                body = json.dumps(activity, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+                if len(body) <= 32768:
+                    verifier = secrets.token_bytes(32)
+                    try:
+                        sock.sendall(verifier)
+                        confirmation = read_exact(sock, 32, deadline)
+                        expected = hmac.digest(key, b"expander/activity/accept" + challenge + verifier, "sha256")
+                        if not hmac.compare_digest(confirmation, expected):
+                            return {"state": "unverified"}
+                        proof = hmac.digest(key, b"expander/activity/v1" + challenge + verifier + body, "sha256")
+                        sock.sendall(struct.pack("!I",len(body)) + body + proof)
+                    except (EOFError, OSError):
+                        pass  # Desktop 0.2 closes after its normal status response.
             return {"state": "connected", "ready": bool(ready), "jobs": jobs,
                     "send": pc_rx, "receive": pc_tx}
         except (OSError, EOFError):
@@ -77,29 +94,34 @@ class Monitor:
                     result[key] = dict(sample[2])
             return result
 
-    def run(self, registry):
+    def run(self, registry, readings):
         pending = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             while True:
-                peers = registry()["peers"]
+                book = registry()
+                peers = book["peers"]
                 now = time.monotonic()
                 with self.lock:
                     for key in list(self.samples.keys() - peers.keys()):
                         del self.samples[key]
-                    for key, (identity, task) in list(pending.items()):
+                    for key, (identity, task, progress) in list(pending.items()):
                         if task.done():
                             try:
                                 data = task.result()
                             except (OSError, ValueError, KeyError):
                                 data = {"state": "unverified"}
                             if key in peers and (peers[key]["address"], peers[key]["secret"]) == identity:
-                                self.samples[key] = (identity, now, data)
+                                self.samples[key] = (identity, now, dict(data, activity=progress))
                             del pending[key]
+                    activity = None
                     for key, peer in peers.items():
                         identity = (peer["address"], peer["secret"])
                         previous = self.samples.get(key)
                         if key not in pending and (not previous or previous[0] != identity or now - previous[1] >= INTERVAL):
-                            pending[key] = (identity, pool.submit(poll, peer))
+                            if activity is None:
+                                activity = readings(book)
+                            progress = activity.get(key)
+                            pending[key] = (identity, pool.submit(poll, peer, progress), progress)
                 time.sleep(0.5)
 
 

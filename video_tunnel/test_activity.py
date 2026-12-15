@@ -1,0 +1,67 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import activity
+import route
+
+
+class ActivityTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+
+    def start(self, pc, name, duration, at):
+        with patch("activity.time.time", return_value=at):
+            job = activity.Recording(self.folder, pc, name, duration)
+        self.assertIsNotNone(job.db)
+        self.addCleanup(job.close)
+        return job
+
+    def write(self, job, position, at, outcome=None):
+        with patch("activity.time.time", return_value=at):
+            job.update(position, outcome)
+
+    def test_per_video_and_window_edges(self):
+        a = self.start("pc", "First.mp4", 300, 1000)
+        b = self.start("pc", "Second.mp4", None, 1000)
+        self.write(a, 100, 1050)
+        self.write(b, 40, 1050)
+        read = activity.snapshots([self.folder], ["pc", "other"], 1050)
+        self.assertEqual(len(read["pc"]["videos"]), 2)
+        self.assertEqual(read["other"]["averages"], [])
+        self.write(a, 200, 1100, "done")
+        self.write(b, 50, 1100, "aborted")
+        a.close()
+        b.close()
+        read = activity.snapshots([self.folder], ["pc"], 1130)["pc"]
+        self.assertEqual(read["videos"], [])
+        self.assertEqual([r["minutes"] for r in read["averages"]], [1,5,10,30,60])
+        last_minute = read["averages"][0]
+        self.assertEqual(last_minute["per_min"], 1.)
+        self.assertAlmostEqual(last_minute["realtime"], (100+10)*.6/60)
+        self.assertAlmostEqual(read["averages"][1]["per_min"], 60/130)
+        self.assertEqual(activity.snapshots([self.folder], ["pc"], 4700)["pc"]["averages"][-1]["realtime"], 0)
+
+    def test_failed_or_stale_job_never_counts_as_complete(self):
+        job = self.start("pc", "unreadable.mkv", None, 10)
+        self.write(job, 0, 20)
+        read = activity.snapshots([self.folder], ["pc"], 80)["pc"]
+        self.assertEqual(read["videos"], [])
+        self.assertEqual(read["averages"][0]["per_min"], 0)
+
+    def test_keep_existing_progress_destination_and_forward_exact_bytes(self):
+        args = ["-progress", "pipe:2", "-i", "/input.mp4"]
+        p = route.Progress(args)
+        self.assertEqual(p.stream, "stderr")
+        p.forward = io.BytesIO()
+        data = b"out_time_us=N/A\nout_time_us=2250000\nout_time_us=1700000\nprogress=end\n"
+        p.read(io.BufferedReader(io.BytesIO(data)))
+        self.assertEqual(p.position, 2.25)
+        self.assertEqual(p.forward.getvalue(), data)
+        args = []
+        self.assertEqual(route.Progress(args).stream, "stdout")
+        self.assertEqual(args, ["-progress", "pipe:1"])

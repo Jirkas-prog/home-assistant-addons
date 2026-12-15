@@ -21,7 +21,7 @@ class Pairing(unittest.TestCase):
         root=Path(temp.name)
         self.slug="example_immich"
         (root/"apps"/self.slug).mkdir(parents=True)
-        for file in ("route.py","client"): (root/file).write_text(file)
+        for file in ("route.py","activity.py","client"): (root/file).write_text(file)
         for obj,key,value in ((server,"APPS",root/"apps"),(server,"BUNDLE",root),(studio,"ROOT",root/"data")):
             ctx=patch.object(obj,key,value);ctx.start();self.addCleanup(ctx.stop)
     def change(self,op,**kwargs):

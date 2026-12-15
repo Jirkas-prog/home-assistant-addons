@@ -8,6 +8,10 @@ Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion
 
 The add-on polls paired computers about every three seconds, including while its page is closed. Monitoring uses the configured TCP port. Desktop 0.2.0 or later provides the measurements. Offline, unsupported and expired readings display without numeric values.
 
+Each computer card shows the source filename, encoded playback time and, where the duration is known, a percentage. Both views use the same router measurements. The table shows completed videos per minute and seconds of video encoded per wall-clock second for the last 1, 5, 10, 30 and 60 minutes. Overlapping conversions contribute independently. Idle time is included. A failed attempt can contribute processing time but never a completion. Early averages use the available time since the first measured remote attempt. Raspberry Pi fallback conversions are outside the computer's statistics.
+
+The router keeps its measurements in `activity.sqlite3` inside the managed configuration folder. The desktop receives its own readings over the existing authenticated pairing. History survives restarting either application. The new router measures conversions started after the update.
+
 ## Pair and install
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.

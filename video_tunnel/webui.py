@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import studio
 import computers
 import monitor
+import activity
 
 def encoders(core):
     out=[]
@@ -84,7 +85,18 @@ def serve(core):
                     code="actionFailed"
                 self.json(400,{"error":code})
 
+    def readings(book):
+        folders = []
+        for slug in book["plans"]:
+            try:
+                folder = core.managed(slug)
+            except (OSError,ValueError):
+                continue
+            if folder:
+                folders.append(folder)
+        return activity.snapshots(folders, book["peers"])
+
     computers.initialize(core)
-    threading.Thread(target=monitor.live.run,args=(computers.registry,),daemon=True).start()
+    threading.Thread(target=monitor.live.run,args=(computers.registry,readings),daemon=True).start()
     threading.Thread(target=studio.scheduler,args=(lambda:snapshot(core),),daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()
