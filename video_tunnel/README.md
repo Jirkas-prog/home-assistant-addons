@@ -2,6 +2,12 @@
 
 Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion uses ffmpeg-over-ip 7.0.0 and NVIDIA H.264 NVENC. It transfers the selected input and returns the encoded MP4 over the LAN. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
+## Live computer status
+
+**Pairing** shows a live card per computer. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a successful local NVENC check. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.
+
+The add-on polls paired computers about every three seconds, including while its page is closed. Monitoring uses the configured TCP port. Desktop 0.2.0 or later provides the measurements. Offline, unsupported and expired readings display without numeric values.
+
 ## Pair and install
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.

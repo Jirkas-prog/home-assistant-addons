@@ -4,6 +4,7 @@ import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import studio
 import computers
+import monitor
 
 def encoders(core):
     out=[]
@@ -58,6 +59,8 @@ def serve(core):
         def do_GET(self):
             if not self.allowed(): return self.send_error(403)
             path=self.path.partition("?")[0]
+            if path=="/api/live":
+                return self.json(200,monitor.live.snapshot(computers.registry()["peers"]))
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             if path not in files: return self.send_error(404)
@@ -82,5 +85,6 @@ def serve(core):
                 self.json(400,{"error":code})
 
     computers.initialize(core)
+    threading.Thread(target=monitor.live.run,args=(computers.registry,),daemon=True).start()
     threading.Thread(target=studio.scheduler,args=(lambda:snapshot(core),),daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()

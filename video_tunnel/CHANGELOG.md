@@ -1,3 +1,8 @@
+# 0.6.0
+
+- Show authenticated live connection, encoder readiness, active conversions and bidirectional tunnel rates for each paired computer.
+- Show a distinct state for unavailable readings and older desktop clients. Desktop 0.2.0 supplies the live measurements.
+
 # 0.5.0
 
 - Pair and name multiple computers independently of any task.

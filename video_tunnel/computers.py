@@ -4,6 +4,7 @@ import secrets
 import socket
 import subprocess
 import studio
+import monitor
 
 def registry():
     return studio.read("computers",{"peers":{},"plans":{}})
@@ -53,6 +54,14 @@ def public(book):
     return {k:{"name":p["name"],"address":p["address"]} for k,p in book["peers"].items()}
 
 def probe(core,peer):
+    reading=monitor.poll(peer)
+    if reading["state"]=="connected":
+        return "reachable" if reading["ready"] else "reachablePaused"
+    if reading["state"]=="offline":
+        return "offline"
+    if reading["state"]=="unverified":
+        return "probeFail"
+    # Older companions still support the authenticated FFmpeg version check.
     host,port=peer["address"].rsplit(":",1)
     try:
         with socket.create_connection((host,int(port)),timeout=1.5):

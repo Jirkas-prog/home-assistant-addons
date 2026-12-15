@@ -7,12 +7,12 @@ function pairing(){
  let out=head(names().pairing,t('Pair computers here, then assign them to tasks under Offloading.','Tady spáruješ počítače. Ke konkrétní úloze je pak přiřadíš v sekci Offloading.'),btn('newPeer',t('Pair computer','Spárovat počítač'),'primary'));
  if(peerEditor!==null){
  const p=model.peers[peerEditor];
- out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('On the computer, open the Video Tunnel tray application, choose its network, save and copy its pairing code.','Na počítači otevři Video Tunnel v oznamovací oblasti, vyber síť, ulož nastavení a zkopíruj párovací údaj.'))+'</p>'+field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+'<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
+ out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('On the computer, open the Immich Expander desktop client, choose its network, save and copy its pairing code.','Na počítači otevři Immich Expander v oznamovací oblasti, vyber síť, ulož nastavení a zkopíruj párovací údaj.'))+'</p>'+field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+'<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
  }
  if(!Object.keys(model.peers).length&&peerEditor===null)return out+'<div class="empty"><span class="glyph">'+icon('offload')+'</span><h3>'+safe(t('No paired computers','Žádné spárované počítače'))+'</h3></div>';
  for(const [id,p] of Object.entries(model.peers)){
  const uses=assignedTo(id);
- out+=card('peer-'+id,p.name,p.address,'offload','', '',()=>stats([[t('Address','Adresa'),p.address],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>');
+ out+=card('peer-'+id,p.name,p.address,'offload','', '',()=>stats([[t('Address','Adresa'),p.address],[t('Video encoding assignments','Přiřazení ke kódování videí'),uses.join(', ')||'—']])+'<div class="actions">'+btn('probePeer',t('Test connection','Ověřit spojení'),'primary',idAttr(id))+btn('editPeer',t('Edit','Upravit'),'',idAttr(id))+btn('forgetPeer',t('Unpair','Zrušit párování'),'danger',idAttr(id))+'</div>',peerPanel(id));
  }
  return out;
 }
@@ -77,3 +77,48 @@ async function pairingClick(b,a,id,article){
  }catch(err){toast(pairError(err.message));}finally{pending=false;b.disabled=false;}
  return true;
 }
+let peerRefreshPending=false;
+const connectionLabel=state=>({
+ connected:t('Connected','Připojeno'),offline:t('Offline','Nedostupný'),
+ checking:t('Checking…','Ověřuji…'),unsupported:t('Update desktop client','Aktualizuj PC aplikaci'),
+ unverified:t('Unverified','Neověřeno'),stale:t('No recent data','Bez aktuálních dat')
+})[state]||t('No recent data','Bez aktuálních dat');
+
+function peerPanel(id){
+ const metrics=[
+  ['state','link',t('Connection','Spojení')],['ready','chip',t('Encoder','Kodér')],
+  ['jobs','film',t('Encoding now','Aktivní převody')],['send','upload',t('To computer','Odesílání do PC')],
+  ['receive','download',t('From computer','Příjem z PC')]
+ ];
+ return '<dl class="live" data-live="'+safe(id)+'">'+metrics.map(([key,glyph,label])=>
+  '<div class="live-item '+key+'"><dt><span class="live-icon">'+icon(glyph)+'</span>'+safe(label)+'</dt><dd data-metric="'+key+'">'+(key==='state'?safe(connectionLabel('checking')):'—')+'</dd></div>'
+ ).join('')+'</dl>';
+}
+function rateText(bytes){
+ const divisor=bytes>=1048576?1048576:bytes>=1024?1024:1;
+ return new Intl.NumberFormat(lang(),{maximumFractionDigits:divisor===1?0:1}).format(bytes/divisor)+' '+({1:'B/s',1024:'KiB/s',1048576:'MiB/s'})[divisor];
+}
+function paintPeers(values,missing){
+ for(const panel of document.querySelectorAll('[data-live]')){
+  const s=values[panel.dataset.live]||{state:missing};
+  const online=s.state==='connected';
+  panel.dataset.connection=s.state;
+  panel.dataset.ready=online&&s.ready?'yes':'no';
+  const display={state:connectionLabel(s.state),ready:online?(s.ready?t('Ready','Připraven'):t('Not ready','Nepřipraven')):'—',
+   jobs:online?String(s.jobs):'—',send:online?rateText(s.send):'—',receive:online?rateText(s.receive):'—'};
+  for(const field of panel.querySelectorAll('[data-metric]')){
+   const text=display[field.dataset.metric];if(field.textContent!==text)field.textContent=text;
+  }
+ }
+}
+async function refreshPeers(){
+ if(peerRefreshPending||document.hidden||section!=='pairing'||!model)return;
+ peerRefreshPending=true;
+ try{
+  const response=await fetch('api/live',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+  if(!response.ok)throw Error('network');
+  paintPeers(await response.json(),'checking');
+ }catch{paintPeers({},'stale');}finally{peerRefreshPending=false;}
+}
+setInterval(refreshPeers,3000);
+document.addEventListener('visibilitychange',refreshPeers);
