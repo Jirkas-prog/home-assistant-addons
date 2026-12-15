@@ -1,0 +1,70 @@
+function scripts(){
+ let out=head(names().scripts,t('Write Lua scripts that read encoder and watchdog status. Run them on a schedule or test them here.','Piš skripty v Lua, které čtou stav kodéru a hlídačů. Spouštěj je podle rozvrhu nebo je tady otestuj.'),btn('new',t('Add script','Přidat skript'),'primary'));
+ if(editor!==null){
+ const item=model.scripts[editor]||{name:'',description:'',interval:5,params:{},code:'for _, encoder in ipairs(context.encoders) do\n  print(encoder.slug, encoder.enabled)\nend'};
+ out+='<article class="card editor"><div class="detail"><h3>'+safe(editor?t('Edit script','Upravit skript'):t('New script','Nový skript'))+'</h3>'+field(t('Name','Název'),'<input id="s-name" maxlength="120" value="'+safe(item.name)+'">')+field(t('Description','Popis'),'<textarea id="s-desc" rows="2">'+safe(item.description)+'</textarea>')+
+ '<div class="split">'+field(t('Parameters (JSON object)','Parametry (objekt JSON)'),'<textarea class="code" id="s-params" rows="3">'+safe(JSON.stringify(item.params,null,2))+'</textarea>')+field(t('Run every (minutes)','Interval spuštění (minuty)'),'<input type="number" id="s-interval" min="1" max="1440" value="'+item.interval+'">')+'</div>'+
+ field(t('Lua source','Zdrojový kód Lua'),'<textarea spellcheck="false" class="code" id="s-code" rows="9">'+safe(item.code)+'</textarea>')+
+ '<details><summary>'+safe(t('Script inputs and output','Vstupy a výstupy skriptu'))+'</summary><p>'+safe(t('Read params, context.encoders and context.watchdogs. Use print() or return a value to display the result. Each run has one second of CPU time and 4 KB of output. Scripts have no file, shell or network access.','Čti params, context.encoders a context.watchdogs. Výsledek zobrazíš pomocí print() nebo return. Jeden běh má sekundu času CPU a 4 KB výstupu. Přístup k souborům, shellu a síti je vypnutý.'))+'</p></details><div class="actions">'+btn('save',t('Save script','Uložit skript'),'primary')+btn('cancel',t('Cancel','Zrušit'))+'</div></div></article>';
+ }
+ if(!Object.keys(model.scripts).length && editor===null)return out+'<div class="empty"><span class="glyph">'+icon('scripts')+'</span><h3>'+safe(t('No scripts yet','Zatím žádné skripty'))+'</h3><p>'+safe(t('Add your first script to set its parameters and schedule.','Přidej první skript a nastav mu parametry a interval.'))+'</p></div>';
+ for(const [id,item] of Object.entries(model.scripts)){
+ const res=model.results[id];
+ out+=card(id,item.name,item.description||t('No description','Bez popisu'),'scripts','',sw('scriptSwitch',id,item.enabled,item.name),()=>{
+ return stats([[t('Schedule','Interval'),item.interval+' min'],[t('Last run','Poslední spuštění'),dt(res?.at)],[t('Result','Výsledek'),res?(res.ok?t('Success','Úspěch'):t('Error','Chyba')):'—']])+'<h3>'+safe(t('Parameters','Parametry'))+'</h3><pre>'+safe(JSON.stringify(item.params,null,2))+'</pre><h3>Lua</h3><pre>'+safe(item.code)+'</pre>'+(res?'<h3>'+safe(t('Output','Výstup'))+'</h3><pre>'+safe(res.output||t('(empty)','(prázdný)'))+'</pre>':'')+'<div class="actions">'+btn('run',t('Test run','Otestovat'),'primary',idAttr(id))+btn('edit',t('Edit','Upravit'),'',idAttr(id))+btn('delete',t('Delete','Smazat'),'danger',idAttr(id))+'</div>';
+ });
+ }return out;
+}
+function settings(){
+ return head(names().settings,t('Preferences for this Immich Expander installation.','Předvolby této instalace Immich Expanderu.'))+'<article class="card"><div class="detail"><h3>'+safe(t('Interface language','Jazyk rozhraní'))+'</h3><p>'+safe(t('Applies to everyone who opens this add-on.','Platí pro všechny, kdo tento doplněk otevřou.'))+'</p><div class="choices">'+['en','cs'].map(l=>btn('language',l==='en'?'English':'Čeština',lang()===l?'primary':'','data-lang="'+l+'" aria-pressed="'+(l===lang())+'"')).join('')+'</div></div></article>';
+}
+function render(){
+ document.documentElement.lang=lang(); $('#nav').innerHTML=Object.entries(names()).map(([k,v])=>'<button data-section="'+k+'" '+(section===k?'aria-current="page"':'')+'>'+icon(k)+safe(v)+'</button>').join('');
+ $('#main').innerHTML=({offload,guards,scripts,settings})[section]();
+ if(!model.language&&!$('#welcome').open)$('#welcome').showModal();
+ if(model.language&&$('#welcome').open)$('#welcome').close();
+}
+async function load(){
+ const r=await fetch('api/state',{cache:'no-store'}); if(!r.ok)throw Error('network');model=await r.json();
+}
+async function post(data){
+ const r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json','X-Expander-Token':$('meta[name=expander-token]').content},body:JSON.stringify(data)});
+ const value=await r.json();if(!r.ok)throw Error(value.error||'network');return value;
+}
+function mayLeave(){return editor===null||confirm(t('Discard your unsaved edits?','Zahodit neuložené úpravy?'));}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button'); if(!b||!model||pending)return;
+ if(b.dataset.section){if(!mayLeave())return;editor=null;section=b.dataset.section;history.replaceState(null,'','#'+section);render();return;}
+ const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
+ if(a==='expand'){if(!mayLeave())return;editor=null;if(openCards.has(id))openCards.delete(id);else openCards.add(id);render();return;}
+ if(a==='edit'||a==='new'){if(!mayLeave())return;editor=a==='new'?'':id;render();$('#s-name').focus();return;}
+ if(a==='cancel'){editor=null;render();return;}
+ pending=true;b.disabled=true;
+ try{
+ let data;
+ if(b.dataset.language||a==='language')data={action:'language',language:b.dataset.language||b.dataset.lang};
+ else if(a==='guardSwitch')data={action:'guard',id,enabled:!model.guards[id].enabled};
+ else if(a==='guardSave')data={action:'guard',id,minutes:Number(cardEl.querySelector('.minutes').value)};
+ else if(a==='scriptSwitch')data={action:'toggle',id,enabled:!model.scripts[id].enabled};
+ else if(a==='tunnelSwitch')data={action:model.encoders.find(v=>v.slug===id).enabled?'disable':'resume',slug:id};
+ else if(a==='save'){
+ let params;try{params=JSON.parse($('#s-params').value);}catch{throw Error('params');}
+ data={action:a,id:editor,name:$('#s-name').value,description:$('#s-desc').value,code:$('#s-code').value,interval:Number($('#s-interval').value),params};
+ }else if(a==='run'||a==='delete'){if(a==='delete'&&!confirm(t('Delete this script and its result?','Smazat tento skript a jeho výsledek?')))return;data={action:a,id};}
+ else if(['probe','setup','local','remove'].includes(a)){data={action:a,slug:id}; if(a==='setup')data.code=cardEl.querySelector('.paircode').value;if(a==='remove'){if(!cardEl.querySelector('.restored').checked)throw Error('invalid');data.restored='yes';}}
+ if(!data)return;
+ const result=await post(data);if(a==='save'){editor=null;openCards.add(result.id);}
+ await load(); render();toast(result.result?(result.result.ok?t('Script completed','Skript dokončen'):t('Script failed. See output.','Skript selhal. Podívej se na výstup.')):message(result.message||'saved'));
+ }catch(err){const m=message(err.message);toast(m);if($('#welcome').open)$('#welcome-error').textContent=m;}finally{pending=false;b.disabled=false;}
+});
+$('#welcome').addEventListener('cancel',e=>e.preventDefault());
+async function start(){
+ try{await load();const hash=location.hash.slice(1);if(Object.hasOwn(names(),hash))section=hash;
+ if(model.encoders[0])openCards.add(model.encoders[0].slug);
+ render();}catch{$('#main').textContent=message('network');}
+}
+start();
+setInterval(async()=>{
+ if(document.hidden||pending||editor!==null||section!=='guards'||$('#welcome').open||$('#main details[open]')||$('#main').contains(document.activeElement))return;
+ try{await load();render();}catch{toast(message('network'));}
+},30000);

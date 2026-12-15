@@ -1,3 +1,10 @@
+# 0.4.0
+
+- Rename Video Tunnel to Immich Expander and retain existing pairings.
+- Add first-run English and Czech language selection and persistent language settings.
+- Add watchdog policies, live agent reports and activity history.
+- Add a Lua editor with parameters, manual runs and scheduled execution.
+
 # 0.3.1
 
 - Preserve the saved notebook when switching an existing installation to local processing.

@@ -1,10 +1,10 @@
-# Video Tunnel
+# Immich Expander
 
 Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion uses ffmpeg-over-ip 7.0.0 and NVIDIA H.264 NVENC. It transfers the selected input and returns the encoded MP4 over the LAN. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
 ## Pair and install
 
-1. Install Video Tunnel from this Home Assistant repository and open its web interface as an administrator.
+1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.
 2. On the Windows NVIDIA notebook, install the [tray application](../video_tunnel_windows). Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
 3. In the app, select the Immich installation and submit the credential. The web interface installs the architecture-specific client and router into its own managed directory inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
@@ -14,4 +14,34 @@ The router uses the original FFmpeg for thumbnails, FFprobe is unchanged, and un
 
 ## Remove
 
-Pause the tunnel to route new work locally while retaining the credential. Resume at any time, or complete removal to erase the credential. Wait for the current video to finish. Restore the original environment value (remove the entry if it was absent), save and restart Immich. Test a video, confirm the restore in Video Tunnel and remove its managed files. Then uninstall the Home Assistant app. Uninstalling the app alone does not run the removal wizard.
+Pause the tunnel to route new work locally while retaining the credential. Resume at any time, or complete removal to erase the credential. Wait for the current video to finish. Restore the original environment value (remove the entry if it was absent), save and restart Immich. Test a video, confirm the restore in Immich Expander and remove its managed files. Then uninstall the Home Assistant app. Uninstalling the app alone does not run the removal wizard.
+
+## Language
+
+Choose English or Czech on first open. Add-on settings changes the language for this installation. The existing Video Tunnel slug, pairing and Immich router path are preserved on upgrade.
+
+## Watchdog
+
+Expand a card for its policy, last heartbeat, recent events and settings. The switch controls actions independently of the card. Thumbnail recovery verifies a stalled batch across a PostgreSQL restart and permits a single worker recovery per database start. Retry failed jobs requeues eligible jobs once after the cooldown. Queue concurrency is read from Immich. Both actions default to off for a new installation.
+
+The optional execution agent runs in Advanced SSH & Web Terminal on installations where the administrator has already granted terminal access to Docker. The web add-on has no Docker socket. Agent reports and settings live in the Expander's persistent private data. If the Expander is unavailable, the agent skips new actions. One Immich, PostgreSQL and Expander instance must be identifiable on the host. For this integration the PostgreSQL app slug ends in `_postgres_latest`. The current recovery check supports Immich's BullMQ queues and the `svc-microservices` service.
+
+From Advanced SSH, copy the packaged agent into a private persistent directory and test it:
+
+```sh
+unit=$(docker ps --format '{{.Names}}' | grep -E '^(app|addon)_[a-z0-9_]+_video_tunnel$')
+mkdir -p -m 700 /data/immich-expander
+docker cp "$unit:/app/agent/." /data/immich-expander/
+python3 /data/immich-expander/postgres-recovery.py --inspect
+```
+
+Start the following two commands from the terminal add-on's startup configuration. When migrating existing watchers, replace their launch commands and preserve the recovery receipt in the same agent directory. Keep a single running instance of each watcher. Enable the desired policies in Watchdog and verify the heartbeat shown on each card.
+
+```sh
+nohup python3 -u /data/immich-expander/postgres-recovery.py </dev/null >>/data/immich-expander/recovery.log 2>&1 &
+nohup flock -n /tmp/immich-retry-once.lock python3 -u /data/immich-expander/retry.py </dev/null >>/data/immich-expander/retry.log 2>&1 &
+```
+
+## Custom scripts
+
+Scripts run in Lua 5.4 and have access to `params`, `context.encoders` and `context.watchdogs`. Use `print` or return a value for the output shown on the card. Set the interval in minutes and turn on the card for automatic runs. **Test run** runs the saved version once. Execution is isolated from the filesystem, network, shell and pairing credentials. CPU time is limited to one second and output to 4 KB per run. Settings, source and the latest result survive add-on updates.

@@ -128,69 +128,7 @@ def action(form):
         return "Soubory tunelu byly odebrány."
     raise ValueError("Neznámá akce.")
 
-def page(message=""):
-    slugs = targets()
-    options = "".join(f"<option>{html.escape(s)}</option>" for s in slugs)
-    states = []
-    for slug in slugs:
-        root = managed(slug)
-        state = "Čeká na párování"
-        if root and (root/"peer.json").exists():
-            peer = json.loads((root/"peer.json").read_text())
-            state = ("Spárováno · " + peer["address"] + (" · povoleno" if peer.get("enabled") else " · pozastaveno")) if peer.get("secret") else "Pouze místní FFmpeg"
-            if (root/"last.json").exists():
-                result = json.loads((root/"last.json").read_text())
-                from datetime import datetime, timezone
-                when = datetime.fromtimestamp(result["at"],timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-                reason = result["reason"]
-                if result["engine"] == "Raspberry" and reason in ("TimeoutError","ConnectionRefusedError","ConnectionResetError"):
-                    reason = "Notebook byl nedostupný"
-                state += f' · {when} · {result["engine"]} · {reason}'
-                if result["engine"]=="Notebook":
-                    state += f' · {result["seconds"]} s'
-        states.append("<li>"+html.escape(slug+" · "+state)+"</li>")
-    return ((BUNDLE/"index.html").read_text().replace("@@TOKEN@@",TOKEN).replace("@@SLUGS@@",options)
-            .replace("@@STATES@@","".join(states) or "<li>Konfigurační složka doplňku Immich nebyla nalezena.</li>")
-            .replace("@@MESSAGE@@",html.escape(message)))
-
-class Handler(BaseHTTPRequestHandler):
-    def allowed(self):
-        # Supervisor ingress proxy is the only supported entry point.
-        return self.client_address[0] == "172.30.32.2"
-
-    def send_page(self,message="",status=200):
-        body = page(message).encode()
-        self.send_response(status)
-        self.send_header("Content-Type","text/html; charset=utf-8")
-        self.send_header("Cache-Control","no-store")
-        self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'")
-        self.send_header("Content-Length",str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        if not self.allowed():
-            return self.send_error(403)
-        if self.path.split("?")[0] != "/":
-            return self.send_error(404)
-        with LOCK:
-            self.send_page()
-
-    def do_POST(self):
-        if not self.allowed() or self.path != "/":
-            return self.send_error(403)
-        try:
-            size = int(self.headers.get("Content-Length",0))
-            if not 0 < size <= 4096:
-                return self.send_error(413)
-            form = {k:v[0] for k,v in parse_qs(self.rfile.read(size).decode(),max_num_fields=8).items()}
-            if not secrets.compare_digest(TOKEN,form.get("csrf","")):
-                return self.send_error(403)
-            with LOCK:
-                self.send_page(action(form))
-        except (ValueError,KeyError,OSError) as exc:
-            self.send_page(str(exc),HTTPStatus.BAD_REQUEST)
-
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()
+    import sys
+    import webui
+    webui.serve(sys.modules[__name__])

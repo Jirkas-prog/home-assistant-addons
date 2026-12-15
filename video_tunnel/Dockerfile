@@ -12,5 +12,8 @@ WORKDIR /app
 COPY --from=build /client ./client
 COPY --from=build /src/LICENSE.md ./LICENSE.client
 COPY --from=build /src/vendor/github.com/tidwall/jsonc/LICENSE ./LICENSE.jsonc
-COPY server.py route.py index.html ./
+RUN apk add --no-cache lua5.4
+COPY server.py route.py index.html app.js controls.js style.css webui.py studio.py bridge.py lua_runner.py sandbox.lua ./
+COPY agent/*.py agent/*.cjs /app/agent/
+RUN python -m unittest discover -s /app/agent -p 'test_*.py' && echo 'return {}, {}, "return 42"' | python -I /app/lua_runner.py | grep -qx 42
 CMD ["python", "-u", "server.py"]

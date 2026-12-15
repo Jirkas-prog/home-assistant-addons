@@ -1,0 +1,89 @@
+import json
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import studio
+
+def encoders(core):
+    out=[]
+    for slug in core.targets():
+        row=dict(slug=slug,paired=False,enabled=False,address=None,last=None)
+        try:
+            root=core.managed(slug)
+            if root and (root/"peer.json").exists():
+                peer=json.loads((root/"peer.json").read_text())
+                row.update(paired=bool(peer.get("secret")),enabled=bool(peer.get("enabled")),address=peer.get("address"))
+                if (root/"last.json").exists():
+                    last=json.loads((root/"last.json").read_text())
+                    row["last"]={k:last.get(k) for k in ("at","engine","reason","seconds")}
+        except (OSError,ValueError,KeyError):
+            row["issue"]=True
+        out.append(row)
+    return out
+
+def snapshot(core):
+    return {"encoders":encoders(core),"watchdogs":{k:studio.read("agent-"+k,{}) for k in studio.GUARDS}}
+
+def state(core):
+    with studio.LOCK:
+        return dict(studio.config(),**snapshot(core),results=studio.read("results",{}))
+
+def handle(core,req):
+    op=req["action"]
+    if op in ("setup","local","disable","resume","remove","probe"):
+        with core.LOCK:
+            message=core.action(req)
+        if op=="probe":
+            if message.startswith("Notebook nyní"): return {"message":"offline"}
+            if message.startswith("Spojení i"): return {"message":"reachable"}
+            return {"message":"probeFail"}
+        return {"message":op+"Done"}
+    if op=="run":
+        return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}
+    return {"id":studio.change(op,req)}
+
+def serve(core):
+    class Handler(BaseHTTPRequestHandler):
+        def allowed(self):
+            return self.client_address[0]=="172.30.32.2"
+
+        def reply(self,status,content,mime):
+            self.send_response(status)
+            for key,val in {"Content-Type":mime,"Content-Length":str(len(content)),"Cache-Control":"no-store",
+                            "Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff",
+                            "Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"} .items():
+                self.send_header(key,val)
+            self.end_headers()
+            self.wfile.write(content)
+
+        def json(self,status,value):
+            self.reply(status,json.dumps(value,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+
+        def do_GET(self):
+            if not self.allowed(): return self.send_error(403)
+            path=self.path.partition("?")[0]
+            if path=="/api/state": return self.json(200,state(core))
+            files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
+            if path not in files: return self.send_error(404)
+            name,mime=files[path]
+            body=(core.BUNDLE/name).read_bytes()
+            if path=="/": body=body.replace(b"@@TOKEN@@",core.TOKEN.encode())
+            self.reply(200,body,mime+"; charset=utf-8")
+
+        def do_POST(self):
+            if not self.allowed() or self.path!="/api/action" or not secrets.compare_digest(core.TOKEN,self.headers.get("X-Expander-Token","")):
+                return self.send_error(403)
+            try:
+                size=int(self.headers.get("Content-Length",0))
+                if not 0<size<=65536: return self.send_error(413)
+                req=json.loads(self.rfile.read(size))
+                if not isinstance(req,dict): raise ValueError("invalid")
+                self.json(200,handle(core,req))
+            except (ValueError,KeyError,TypeError,OSError) as exc:
+                code=str(exc)
+                if code not in ("busy","params","invalid"):
+                    code="actionFailed"
+                self.json(400,{"error":code})
+
+    threading.Thread(target=studio.scheduler,args=(lambda:snapshot(core),),daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0",8099),Handler).serve_forever()
