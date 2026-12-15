@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from contextlib import contextmanager
 
 sys.dont_write_bytecode = True
 try:
@@ -81,6 +82,33 @@ def file_size(path):
         return path.stat().st_size
     except OSError:
         return None
+
+
+@contextmanager
+def original_location(source):
+    """Keep the original inode identifiable if it is renamed during a long transfer."""
+    fd = None
+    try:
+        if hasattr(os, "O_PATH"):
+            try:
+                fd = os.open(source, os.O_PATH | os.O_CLOEXEC)
+            except OSError:
+                pass
+
+        def current():
+            try:
+                if fd is None:
+                    return str(source.resolve(strict=True))
+                if os.fstat(fd).st_nlink == 0:
+                    return None
+                return os.readlink(f"/proc/self/fd/{fd}")
+            except (OSError,RuntimeError):
+                return None
+
+        yield current
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 class Skipped(Exception):
@@ -184,7 +212,7 @@ class Progress:
                             pass
 
 
-def encode_peer(peer, translated, args):
+def encode_peer(peer, translated, args, location):
     if peer.get("drain"):
         return "Draining"
     if activity:
@@ -228,7 +256,7 @@ def encode_peer(peer, translated, args):
             process=subprocess.Popen([ROOT/"client",*argv],env=env,pass_fds=fds,**pipes)
         progress.start(process)
         if activity:
-            recording=activity.Recording(ROOT,peer.get("id",""),source.name,duration)
+            recording=activity.Recording(ROOT,peer.get("id",""),source.name,duration,location)
         next_check=time.monotonic()+15
         lost=0
         while True:
@@ -275,23 +303,23 @@ def encode_peer(peer, translated, args):
             if stage: stage.unlink(missing_ok=True)
             for sig,handler in handlers.items(): signal.signal(sig,handler)
 
-def local_video(args, recording_source):
+def local_video(args, recording_source, location):
     dest = Path(args[-1])
     if "-n" in args and dest.exists():
         return 1
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".video-tunnel-") as tmp:
         staged = Path(tmp) / "output.mp4"
-        code = local_staged([*args[:-1], str(staged)], recording_source)
+        code = local_staged([*args[:-1], str(staged)], recording_source, location)
         if code == 0:
             os.replace(staged, dest)
         return code
 
 
-def local_staged(args, recording_source):
+def local_staged(args, recording_source, location):
     argv = list(args)
     progress = Progress(argv)
     pipes = {progress.stream: subprocess.PIPE} if progress.stream else {}
-    rec = activity.Recording(ROOT, "@local", recording_source.name, video_duration(recording_source, args))
+    rec = activity.Recording(ROOT, "@local", recording_source.name, video_duration(recording_source, args),location)
     process = None
     outcome = "aborted"
     handlers = {}
@@ -334,6 +362,11 @@ def main(args):
     is_video = args and args.count("-i")==1 and "-c:v" in args and Path(args[-1]).suffix.lower()==".mp4" and "encoded-video" in Path(args[-1]).parts
     if not is_video: return local(args)
     source=Path(args[args.index("-i")+1])
+    with original_location(source) as location:
+        return route_video(args, source, location)
+
+
+def route_video(args, source, location):
     dest=Path(args[-1])
     original_size=file_size(source)
     started=time.monotonic()
@@ -349,17 +382,17 @@ def main(args):
                 try:
                     codec=peer.get("codec","nvenc")
                     command=remote_args(args,codec)
-                    reason=encode_peer(peer,command,args) if command else "LocalCodec"
+                    reason=encode_peer(peer,command,args,location) if command else "LocalCodec"
                 except Skipped:
-                    activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Skipped",failures)
+                    activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Skipped",failures,location())
                     return skip_result(dest)
                 except SystemExit:
-                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures)
+                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,None,"Cancelled",failures,location())
                     raise
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
                     reason=type(err).__name__
                 if reason is None:
-                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,file_size(dest),"Done",failures)
+                    if activity: activity.save_result(ROOT,source.name,peer.get("name","Notebook"),peer.get("id"),started,original_size,file_size(dest),"Done",failures,location())
                     report("Notebook",started,codec.upper(),peer.get("id"),peer.get("name","Notebook"),failures)
                     return
                 failures.append({"id":peer.get("id"),"name":peer.get("name","Notebook"),"reason":reason})
@@ -370,7 +403,7 @@ def main(args):
     attempts=failures or [{"name":"Immich","reason":reason}]
     result="Cancelled"
     try:
-        code=local_video(args,source)
+        code=local_video(args,source,location)
         result="Done" if code == 0 else "EncoderExit:"+str(code)
         return code if code>=0 else 128-code
     except Skipped:
@@ -381,7 +414,7 @@ def main(args):
         raise
     finally:
         activity.save_result(ROOT,source.name,"Raspberry Pi","@local",started,original_size,
-                             file_size(dest) if result=="Done" else None,result,attempts)
+                             file_size(dest) if result=="Done" else None,result,attempts,location())
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

@@ -6,6 +6,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import closing
+from pathlib import PurePosixPath, PureWindowsPath
 
 WINDOWS = (1, 5, 10, 30, 60)
 DB = "activity.sqlite3"
@@ -21,29 +22,52 @@ CREATE TABLE IF NOT EXISTS skip_control (id TEXT PRIMARY KEY, requested INTEGER 
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, name TEXT, engine TEXT, peer TEXT, ended REAL, elapsed REAL,
  input_bytes INTEGER, output_bytes INTEGER, result TEXT, attempts TEXT);
+CREATE TABLE IF NOT EXISTS source_paths (id TEXT PRIMARY KEY, path TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS remove_running_path AFTER DELETE ON running
+ BEGIN DELETE FROM source_paths WHERE id=OLD.id; END;
+CREATE TRIGGER IF NOT EXISTS remove_history_path AFTER DELETE ON history
+ BEGIN DELETE FROM source_paths WHERE id='history:'||OLD.id; END;
 """
 
 
-def save_result(folder, source, engine, peer, started, input_bytes, output_bytes, result, attempts):
+def save_result(folder, source, engine, peer, started, input_bytes, output_bytes, result, attempts, source_path=None):
     try:
         with closing(sqlite3.connect(folder / DB, timeout=1)) as db:
             db.executescript(SCHEMA)
             with db:
-                db.execute("INSERT INTO history VALUES (NULL,?,?,?,?,?,?,?,?,?)", (
+                row = db.execute("INSERT INTO history VALUES (NULL,?,?,?,?,?,?,?,?,?)", (
                     source[:200], engine, peer, time.time(), max(0, time.monotonic() - started),
                     input_bytes, output_bytes, result, json.dumps(attempts)))
+                if source_path:
+                    db.execute("INSERT INTO source_paths VALUES (?,?)", (f"history:{row.lastrowid}",source_path))
                 db.execute("DELETE FROM history WHERE id <= (SELECT max(id) - 200 FROM history)")
     except (OSError, sqlite3.Error):
         pass
 
 
-def history_rows(db):
+def history_rows(db, paths):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='history'").fetchone():
         return []
-    rows = db.execute("SELECT name,engine,peer,ended,elapsed,input_bytes,output_bytes,result,attempts FROM history ORDER BY id DESC LIMIT 200")
-    return [dict(name=name,engine=engine,peer=peer,ended=ended,elapsed=elapsed,input_bytes=src,
+    rows = db.execute("SELECT id,name,engine,peer,ended,elapsed,input_bytes,output_bytes,result,attempts FROM history ORDER BY id DESC LIMIT 200")
+    return [dict(name=name,source_path=paths.get(f"history:{row_id}"),engine=engine,peer=peer,ended=ended,elapsed=elapsed,input_bytes=src,
                  output_bytes=dst,result=result,attempts=json.loads(attempts))
-            for name,engine,peer,ended,elapsed,src,dst,result,attempts in rows]
+            for row_id,name,engine,peer,ended,elapsed,src,dst,result,attempts in rows]
+
+
+def windows_path(path, mappings):
+    if not path or not PurePosixPath(path).is_absolute():
+        return None
+    source = PurePosixPath(path)
+    if ".." in source.parts:
+        return None
+    for root, target in mappings:
+        if source.is_relative_to(root):
+            parts = source.relative_to(root).parts
+            if not parts or any(re.search(r'[<>:"/\\|?*\x00-\x1f]', part) or part.endswith((".", " "))
+                                or PureWindowsPath(part).is_reserved() for part in parts):
+                return None
+            return str(target.joinpath(*parts))
+    return None
 
 
 def request_skip(folders, job, peer=None):
@@ -68,13 +92,15 @@ def request_skip(folders, job, peer=None):
 
 class Recording:
     """A monitoring failure must never change the result of encoding a video."""
-    def __init__(self, folder, peer, name, duration):
+    def __init__(self, folder, peer, name, duration, location=None):
         self.db = None
         self.id = uuid.uuid4().hex
         self.peer = peer
         self.at = time.time()
         self.position = 0.0
         self.duration = duration
+        self.location = location
+        self.last_path = None
         self.advanced = self.at
         self.points = deque([(self.at, 0.)])
         self.pruned = self.at
@@ -88,6 +114,7 @@ class Recording:
                                 (self.id, peer, name[:200], duration, 0, self.at))
                 self.db.execute("INSERT INTO timing VALUES (?,?,NULL,?)",(self.id,self.at,self.at))
                 self.db.execute("INSERT INTO skip_control(id) VALUES (?)", (self.id,))
+                self.record_path()
         except (OSError, sqlite3.Error):
             self.close()
 
@@ -97,6 +124,17 @@ class Recording:
         self.db.execute("DELETE FROM timing WHERE id NOT IN (SELECT id FROM running)")
         self.db.execute("DELETE FROM skip_control WHERE id NOT IN (SELECT id FROM running)")
         self.pruned = now
+
+    def record_path(self):
+        if not self.location:
+            return
+        path = self.location()
+        if path != self.last_path:
+            if path:
+                self.db.execute("INSERT OR REPLACE INTO source_paths VALUES (?,?)", (self.id,path))
+            else:
+                self.db.execute("DELETE FROM source_paths WHERE id=?", (self.id,))
+            self.last_path = path
 
     def skipped(self, finish=False):
         if self.db is None:
@@ -134,6 +172,7 @@ class Recording:
                     self.db.execute("DELETE FROM running WHERE id=?", (self.id,))
                     self.db.execute("DELETE FROM timing WHERE id=?", (self.id,))
                 else:
+                    self.record_path()
                     self.db.execute("UPDATE timing SET eta=?,advanced=? WHERE id=?", (eta,self.advanced,self.id))
                     self.db.execute("UPDATE running SET position=?,seen=? WHERE id=?",
                                     (position, now, self.id))
@@ -149,7 +188,7 @@ class Recording:
             self.db = None
 
 
-def snapshots(folders, peers, now=None, all_videos=False):
+def snapshots(folders, peers, now=None, all_videos=False, mappings=()):
     now = time.time() if now is None else now
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
@@ -164,11 +203,16 @@ def snapshots(folders, peers, now=None, all_videos=False):
                 for key, first in db.execute("SELECT id,since FROM peers"):
                     if key in result:
                         since[key] = min(since.get(key, now), first)
-                for item in history_rows(db):
+                paths = {}
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='source_paths'").fetchone():
+                    paths = dict(db.execute("SELECT id,path FROM source_paths"))
+                for item in history_rows(db, paths):
+                    item["windows_path"] = windows_path(item["source_path"], mappings)
                     viewers = {item["peer"], *(a.get("id") for a in item["attempts"])}
                     for key in result:
                         if key == "@local" or key in viewers:
-                            result[key]["history"].append(item)
+                            result[key]["history"].append(item if key in ("@local",item["peer"])
+                                else dict(item,source_path=None,windows_path=None))
                 timings = {}
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name='timing'").fetchone():
                     timings = {job:(max(0,now-started),eta if now-advanced < 10 else None)
@@ -182,6 +226,7 @@ def snapshots(folders, peers, now=None, all_videos=False):
                     if target in result:
                         elapsed,eta = timings.get(job,(None,None))
                         result[target]["videos"].append(dict(id=job, name=name, duration=duration, position=position,
+                            source_path=paths.get(job),windows_path=windows_path(paths.get(job),mappings),
                             elapsed=elapsed,eta=eta,peer=key,canSkip=job in controls,skipping=bool(controls.get(job))))
                 for key, start, end, media, done in db.execute(
                     "SELECT peer,start,end,media,completed FROM work WHERE end > ? AND end <= ?", (now - 3600, now)

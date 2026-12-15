@@ -1,3 +1,7 @@
+# 0.11.0
+
+- Show and copy the original video path for live conversions and newly recorded history. Configure Windows drive or share mappings in the add-on options. Desktop 0.6.0 shows the same paths.
+
 # 0.10.0
 
 - Skip an individual live video from Offloading, Pairing, the Windows 0.5.0 client, or the Linux client. The router discards the partial encode and records the skip in history.

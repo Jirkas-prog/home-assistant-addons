@@ -4,7 +4,7 @@ import secrets
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 import computers
 import route
 import server
@@ -86,7 +86,7 @@ class Failover(unittest.TestCase):
             route.main(args)
             result=json.loads((Path(temp)/"last.json").read_text())
             self.assertTrue(all(c.args[2]==args for c in encode.call_args_list))
-            if local.called:local.assert_called_once_with(args,Path("original.mp4"))
+            if local.called:local.assert_called_once_with(args,Path("original.mp4"),ANY)
             return [c.args[0]["id"] for c in encode.call_args_list],local.called,result
 
     def test_first_wins(self):

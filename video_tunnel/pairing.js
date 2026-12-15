@@ -51,6 +51,18 @@ function pairError(code){
  return ({peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
+ if(a==='copyPath'){
+  const code=b.parentElement.querySelector('code'), value=code.textContent;
+  try{
+   if(!navigator.clipboard)throw Error();
+   await navigator.clipboard.writeText(value);
+  }catch{
+   const range=document.createRange(),selection=window.getSelection();
+   range.selectNodeContents(code);selection.removeAllRanges();selection.addRange(range);
+   if(!document.execCommand('copy')){toast(t('Press Ctrl+C to copy the selected path.','Stiskni Ctrl+C pro zkopírování označené cesty.'));return true;}
+  }
+  toast(t('Path copied','Cesta zkopírována'));return true;
+ }
  if(a==='skipVideo'){
   b.disabled=true;
   try{await post({action:a,id});toast(t('Skip requested','Přeskočení vyžádáno'));}
@@ -122,12 +134,20 @@ function reasonText(value){
  const labels={Done:['Completed','Dokončeno'],Offline:['Computer offline','Počítač je nedostupný'],Draining:['New jobs paused','Příjem úloh je pozastaven'],NotAccepting:['Encoder not accepting work','Kodér nepřijímá úlohy'],LocalCodec:['Local codec or options','Místní kodek nebo parametry'],Disabled:['Offloading disabled','Offloading je vypnutý'],ConnectionLost:['Connection lost','Ztráta spojení'],AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],Cancelled:['Cancelled','Zrušeno'],InvalidOutput:['Invalid output','Neplatný výstup']};
  return labels[value]?t(...labels[value]):value;
 }
+function originalPath(item){
+ const path=item.windows_path||item.source_path;
+ if(!path)return '<small>'+safe(t('Original path unavailable','Cesta k originálu není dostupná'))+'</small>';
+ const label=item.windows_path?t('Original in Windows','Originál ve Windows'):t('Original in Immich','Originál v Immichu');
+ return '<div class="original-path"><small>'+safe(label)+'</small><code dir="auto">'+safe(path)+'</code>'+
+  btn('copyPath',t('Copy path','Kopírovat cestu'),'secondary')+'</div>';
+}
 function conversionHistory(rows){
  let out='<details class="conversions"><summary>'+safe(t('Conversion history','Historie převodů'))+' ('+rows.length+')</summary>';
  if(!rows.length)out+='<p>'+safe(t('No recorded conversions yet.','Zatím žádné zaznamenané převody.'))+'</p>';
  const size=v=>new Intl.NumberFormat(lang(),{maximumFractionDigits:2}).format(v/1048576)+' MiB';
  for(const item of rows){
   out+='<section><b>'+safe(item.name)+'</b><small>'+safe([dt(item.ended),item.engine,reasonText(item.result),clockTime(item.elapsed)].join(' · '))+'</small>';
+  out+=originalPath(item);
   if(item.input_bytes!=null){let sizes=size(item.input_bytes);
    if(item.output_bytes!=null){sizes+=' → '+size(item.output_bytes);if(item.input_bytes>0)sizes+=' · '+size(Math.abs(item.output_bytes-item.input_bytes))+' '+(item.output_bytes<=item.input_bytes?t('smaller','méně'):t('larger','více'))+' ('+new Intl.NumberFormat(lang(),{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(item.output_bytes/item.input_bytes-1)+')';}
    out+='<small>'+safe(sizes)+'</small>';}
@@ -150,6 +170,7 @@ function activityPanel(activity,online,global=false){
   const passed=v.elapsed==null?'—':clockTime(v.elapsed),left=v.eta==null?'—':clockTime(Math.ceil(v.eta));
   html+='<small>'+safe(t('Elapsed','Běží')+' '+passed+' · '+t('Est. remaining','Zbývá asi')+' '+left)+'</small>';
   if(global)html+='<small>'+safe(v.peer==='@local'?'Raspberry Pi':hostLabel(v.peer))+'</small>';
+  html+=originalPath(v);
   if(v.canSkip)html+=btn('skipVideo',v.skipping?t('Skipping…','Přeskakuji…'):t('Skip video','Přeskočit video'),'secondary',idAttr(v.id)+(v.skipping?' disabled':''));
   html+='</div>';
  }

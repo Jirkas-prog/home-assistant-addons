@@ -65,3 +65,6 @@ nohup flock -n /tmp/immich-retry-once.lock python3 -u /data/immich-expander/retr
 ## Custom scripts
 
 Scripts run in Lua 5.4 and have access to `params`, `context.encoders` and `context.watchdogs`. Use `print` or return a value for the output shown on the card. Set the interval in minutes and turn on the card for automatic runs. **Test run** runs the saved version once. Execution is isolated from the filesystem, network, shell and pairing credentials. CPU time is limited to one second and output to 4 KB per run. Settings, source and the latest result survive add-on updates.
+## Original video paths
+
+Live progress and new history entries show the original media file. Use **Copy path** to locate it. To display Windows paths, set `windows_paths` in the Home Assistant app configuration. Each entry maps an absolute `source` directory visible to Immich to a Windows `destination`, such as `M:\` or a UNC share. The most specific matching directory wins. History records the location at the end of the conversion.

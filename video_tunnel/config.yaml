@@ -1,6 +1,6 @@
 name: Immich Expander
 slug: video_tunnel
-version: "0.10.0"
+version: "0.11.0"
 description: Manage video offloading, queue recovery and custom monitoring scripts for Immich.
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/video_tunnel
 arch: [aarch64, amd64]
@@ -15,5 +15,9 @@ panel_icon: mdi:layers-triple-outline
 map:
   - type: all_app_configs
     read_only: false
-options: {}
-schema: {}
+options:
+  windows_paths: []
+schema:
+  windows_paths:
+    - source: str
+      destination: str

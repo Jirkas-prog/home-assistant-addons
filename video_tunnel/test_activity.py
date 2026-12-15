@@ -4,12 +4,15 @@ import subprocess
 import tempfile
 import threading
 import time
+import sqlite3
+from contextlib import closing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import activity
 import route
+import webui
 
 
 class ActivityTests(unittest.TestCase):
@@ -28,6 +31,43 @@ class ActivityTests(unittest.TestCase):
     def write(self, job, position, at, outcome=None):
         with patch("activity.time.time", return_value=at):
             job.update(position, outcome)
+
+    def test_exact_source_path_live_history_and_previous_database(self):
+        source="/media/archive/Family/Žluťoučký kůň & 1.mp4"
+        moved="/media/archive/Other/Žluťoučký kůň & 1.mp4"
+        mappings=webui.path_mappings({"windows_paths":[{"source":"/media/archive","destination":"M:/"}]})
+        path=source
+        job=activity.Recording(self.folder,"pc","clip.mp4",15,lambda:path)
+        self.addCleanup(job.close)
+        def view(peer="pc"):
+            return activity.snapshots([self.folder],[peer],mappings=mappings)[peer]
+        self.assertEqual(view()["videos"][0]["source_path"],source)
+        self.assertEqual(view()["videos"][0]["windows_path"],"M:\\Family\\Žluťoučký kůň & 1.mp4")
+        for invalid in ["/media/archive2/x.mp4","/media/archive/../outside/x","/media/archive/dir\\x.mp4"]:
+            self.assertIsNone(activity.windows_path(invalid,mappings))
+        path=moved
+        job.update(5)
+        self.assertEqual(view()["videos"][0]["source_path"],moved)
+        job.update(15,"done")
+        activity.save_result(self.folder,"clip.mp4","PC","pc",time.monotonic(),100,60,"Done",[{"id":"other"}],moved)
+        self.assertEqual(view()["history"][0]["source_path"],moved)
+        self.assertIsNone(view("other")["history"][0]["source_path"])
+        self.assertEqual(job.db.execute("SELECT COUNT(*) FROM source_paths").fetchone()[0],1)
+        job.close()
+        with closing(sqlite3.connect(self.folder/activity.DB)) as db:
+            db.execute("DROP TABLE source_paths")
+        self.assertIsNone(view()["history"][0]["source_path"])
+
+    @unittest.skipUnless(hasattr(os,"O_PATH"), "requires Linux open-file tracking")
+    def test_location_follows_inode_on_rename_and_unlink(self):
+        src=self.folder/"movie.mp4"
+        src.touch()
+        with route.original_location(src) as current:
+            dest=src.rename(self.folder/"moved.mp4")
+            src.touch()
+            self.assertEqual(current(),str(dest.resolve()))
+            dest.unlink()
+            self.assertIsNone(current())
 
     def test_per_video_and_window_edges(self):
         a = self.start("pc", "First.mp4", 300, 1000)
@@ -71,7 +111,7 @@ class ActivityTests(unittest.TestCase):
         src.write_bytes(b"original")
         dest.write_bytes(b"prior output")
         args = ["-i",str(src),"-c:v","libx264",str(dest)]
-        def skipped_local(argv, source):
+        def skipped_local(argv, source, location):
             Path(argv[-1]).write_bytes(b"partial")
             raise route.Skipped()
         with patch.object(route,"ROOT",self.folder), patch.object(route,"local_staged",side_effect=skipped_local) as local:

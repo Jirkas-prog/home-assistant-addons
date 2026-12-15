@@ -7,6 +7,17 @@ import studio
 import computers
 import monitor
 import activity
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+
+def path_mappings(options):
+    mappings = []
+    for pair in options.get("windows_paths", []):
+        root = PurePosixPath(pair["source"])
+        target = PureWindowsPath(pair["destination"])
+        if root.is_absolute() and ".." not in root.parts and target.is_absolute() and ".." not in target.parts:
+            mappings.append((root,target))
+    return sorted(mappings,key=lambda pair:len(pair[0].parts),reverse=True)
 
 def encoders(core):
     out=[]
@@ -47,6 +58,8 @@ def handle(core,req):
     return {"id":studio.change(op,req)}
 
 def serve(core):
+    options = Path("/data/options.json")
+    mappings = path_mappings(json.loads(options.read_text())) if options.exists() else []
     class Handler(BaseHTTPRequestHandler):
         def allowed(self):
             return self.client_address[0]=="172.30.32.2"
@@ -73,7 +86,7 @@ def serve(core):
                 for slug in computers.registry()["plans"]:
                     try:
                         folder=core.managed(slug)
-                        if folder: data[slug]=activity.snapshots([folder],["@local"],all_videos=True).get("@local",{})
+                        if folder: data[slug]=activity.snapshots([folder],["@local"],all_videos=True,mappings=mappings).get("@local",{})
                     except (OSError,ValueError):
                         continue
                 return self.json(200,data)
@@ -109,7 +122,7 @@ def serve(core):
                 continue
             if folder:
                 folders.append(folder)
-        return activity.snapshots(folders, book["peers"])
+        return activity.snapshots(folders, book["peers"], mappings=mappings)
 
     computers.initialize(core)
     def peer_skip(book,key,job):
