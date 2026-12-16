@@ -24,18 +24,50 @@ function sample(){
   history:[],averages:[],coverage:10};
 }
 
-test('Overview escapes file and receiver labels and freezes stale estimates',()=>{
+test('Overview separates automation status from video progress and targets a single device',async()=>{
  const app=browser();
- for(const file of ['app.js','overview.js']){
+ for(const file of ['app.js','automations.js','overview.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),app);
  }
- vm.runInContext("model={language:'en',peers:{unit:{name:'<test>'}}}",app);
+ vm.runInContext(`model={language:'en',encoders:[{slug:'home',installed:true,order:['unit']}],
+  peers:{unit:{name:'Encoder',address:'192.0.2.2:5050'}},guards:{},
+  scripts:{demo:{name:'Schedule',enabled:true,interval:10}}}`,app);
+ const main=app.overview(),offload=app.overview(true);
+ assert.match(main,/data-target="local-home"/);
+ assert.match(main,/data-target="peer-unit"/);
+ assert.ok(main.indexOf('id="fleet"')<main.indexOf('id="automations"'));
+ assert.match(main,/data-target="demo"/);
+ assert.doesNotMatch(main,/data-jobs|Video progress|data-global/);
+ assert.match(offload,/data-jobs="home"/);
+ assert.doesNotMatch(offload,/id="automations"/);
+ assert.equal(app.jobCount({counts:{unit:2}},'unit'),2);
+ assert.equal(app.jobCount({counts:{}},'@local'),0);
+ assert.equal(app.jobCount({stale:true},'unit'),null);
+ const fleet={},requests=[];
+ app.document.querySelector=()=>fleet;
+ app.paintOverview=()=>{};
+ app.AbortSignal=AbortSignal;
+ app.fetch=async url=>{requests.push(url);return {ok:true,json:async()=>({})};};
+ for(const page of ['overview','pairing','offload']){
+  vm.runInContext("section='"+page+"'",app);
+  await app.refreshOverview();
+ }
+ assert.deepEqual(requests,['api/summary','api/summary','api/overview']);
+});
+
+test('Offloading escapes file and receiver labels and freezes stale estimates',()=>{
+ const app=browser();
+ for(const file of ['app.js','devices.js','overview.js']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),app);
+ }
+ vm.runInContext("model={language:'en',encoders:[],peers:{unit:{name:'<test>'}}}",app);
  const item=sample();
  Object.assign(item.videos[0],{name:'a&b<script>.mp4',peer:'unit'});
  const current=app.jobRows({activity:item,stale:false});
  assert.match(current,/a&amp;b&lt;script&gt;/);
  assert.match(current,/&lt;test&gt;/);
  assert.match(current,/About 1:10 left/);
+ assert.match(current,/skipVideo/);
  const frozen=app.jobRows({activity:item,stale:true,age:8});
  assert.match(frozen,/8 s/);
  assert.match(frozen,/30 %/);
@@ -46,7 +78,7 @@ test('Overview escapes file and receiver labels and freezes stale estimates',()=
 test('A desktop timeout does not hide a current Immich record',()=>{
  const app=browser();
  const data=sample();
- const html=app.activityPanel(data,false);
+ const html=app.videoRows(data,false);
  assert.match(html,/clip\.mp4/);
  assert.match(html,/30 %/);
  const display=app.peerDisplay({state:'offline',activity:data},{limit:4});
@@ -62,7 +94,7 @@ test('Missing readings freeze progress, remove skip and ETA, then expire',()=>{
  app.progressSnapshot(panel,data,false,1000);
  const lost=app.progressSnapshot(panel,null,true,10000);
  assert.equal(lost.age,9);
- const html=app.activityPanel(lost.activity,false,false,lost.stale,lost.age);
+ const html=app.videoRows(lost.activity,false,lost.stale,lost.age);
  assert.match(html,/read only/);
  assert.match(html,/9 s ago/);
  assert.match(html,/30 %/);
@@ -112,7 +144,9 @@ test('A page change does not wait on a pending refresh or accept its late respon
  let resolve, paints=0;
  app.AbortSignal=AbortSignal;
  app.fetch=()=>new Promise(done=>{resolve=done;});
- app.paintPeers=()=>paints++;
+ app.section='history';
+ app.document.querySelectorAll=()=>[{dataset:{global:'immich'}}];
+ app.paintHistory=()=>paints++;
  const old=app.refreshPeers();
  app.startRefresh(30);
  app.fetch=async()=>({ok:true,json:async()=>({})});

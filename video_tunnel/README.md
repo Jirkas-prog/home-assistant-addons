@@ -20,13 +20,13 @@ Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companio
 
 ## Navigation
 
-**Overview** shows encoders, capacity and progress. Select a computer for pairing and controls, or select the local encoder for routing and queue settings. The top search (Ctrl+K) finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
+**Overview** shows the device fleet, watchdog status and scheduled Lua scripts. Enabled scripts with errors appear first. Select a watchdog or script to open its settings. Select any computer, including Home Assistant, to see permission, current readiness, the video limit and statistics above that device’s jobs and history. The top search (Ctrl+K) finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
 
-**Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Pairing → Download and set up a client** includes installation and verification steps for each platform.
+**Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Offloading → Devices and pairing → Download and set up a client** includes installation and verification steps for each platform.
 
 ## Parallel video encoding
 
-Under **Pairing → Edit**, set the maximum simultaneous videos per computer (1–8, initially 1). In **Offloading → Video encoding**, set the local Raspberry Pi limit (initially 1). Zero disables local encoding while offloading is enabled. A file requiring local encoding then fails if no assigned encoder supports it. A paused or offline computer keeps its configured slots in the sum and accepts no work. When eligible encoders are occupied, videos wait and recheck availability. Lowering a limit lets existing transfers finish.
+Under **Offloading → Devices and pairing**, select a computer and set the maximum simultaneous videos per computer (1–8, initially 1). In **Offloading → Video encoding**, set the local Raspberry Pi limit (initially 1). Zero disables local encoding while offloading is enabled. A file requiring local encoding then fails if no assigned encoder supports it. A paused or offline computer keeps its configured slots in the sum and accepts no work. When eligible encoders are occupied, videos wait and recheck availability. Lowering a limit lets existing transfers finish.
 
 Open **API key setup wizard** (Immich 3.2+). Generate a restricted key using a temporary Immich sign-in, or import a key created under Immich Account settings. Select exactly `adminConfig.read` and `adminConfig.update`. The wizard verifies the key. Automatic renewal verifies its replacement and revokes the preceding key. When importing a replacement manually, retire the old key in Immich.
 
@@ -34,7 +34,7 @@ Open **API key setup wizard** (Immich 3.2+). Generate a restricted key using a t
 
 ## Live computer status
 
-**Pairing** shows a live card per computer. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a working encoder on the computer. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.
+**Offloading → Overview** lists active videos, progress, encoder names and time estimates. **Devices and pairing** shows a live card per computer. Select a device for its details. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a working encoder on the computer. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.
 
 The add-on polls paired computers about every three seconds, including while its page is closed. Monitoring uses the configured TCP port. Desktop 0.2.0 or later provides the measurements. A missed probe hides unverified speed and readiness figures. The add-on can still display locally recorded video progress. If local readings also fail, it labels the last position as delayed and holds it for up to 45 seconds. A confirmed empty list clears progress immediately. Delayed video data offers no time estimate or skip action.
 
@@ -44,9 +44,9 @@ The router keeps its measurements in `activity.sqlite3` inside the managed confi
 
 ### Progress, history and pausing
 
-Pairing and the Windows encoder show elapsed time and estimate the remaining encode time from that video's last 30 seconds. The estimate appears after four seconds of observations and clears after ten seconds without progress. Final output transfer or container finalization can add time.
+The device detail and the Windows encoder show elapsed time and estimate the remaining encode time from that video's last 30 seconds. The estimate appears after four seconds of observations and clears after ten seconds without progress. Final output transfer or container finalization can add time.
 
-Open **Offloading → Video encoding → Conversion history** for the last 200 results per Immich installation. Each entry shows the final encoder, total wall time including fallback attempts, result, input/output sizes and reasons for routing to another computer or the Raspberry Pi. The size difference describes the web copy and potential playback transfer savings. Immich keeps its original. The paired desktop also sees the last 15 results in which it was involved. Earlier versions' aggregate measurements cannot be converted into a per-file history.
+Open **Offloading → History** for the last 200 results per Immich installation. Each entry shows the final encoder, total wall time including fallback attempts, result, input/output sizes and reasons for routing to another computer or the Raspberry Pi. The size difference describes the web copy and potential playback transfer savings. Immich keeps its original. The paired desktop also sees the last 15 results in which it was involved. Earlier versions' aggregate measurements cannot be converted into a per-file history.
 
 **Finish jobs and pause** on a computer's card excludes it from subsequent routing decisions while its existing streams finish. The desktop reports when the last transfer has closed. Its own encoder tab and tray implement a separate local pause. Resume at the place that requested the pause. The router can send new videos to the next assigned computer or the Raspberry Pi during the pause.
 
@@ -54,11 +54,11 @@ Open **Offloading → Video encoding → Conversion history** for the last 200 r
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.
 2. On Windows, install the [desktop client](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) and follow its setup guide. Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
-3. Open **Pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Video encoding**, add computers to this installation, move them into priority order, save, then enable the switch. Saving the assignment installs the client and router inside the selected app's public configuration.
+3. Open **Offloading → Devices and pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Video encoding**, add computers to this installation, move them into priority order, save, then enable the switch. Saving the assignment installs the client and router inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
 5. Process an H.264 video using software transcoding in Immich. Each new job starts with the highest-priority assigned computer. Unavailable encoders, authentication failures and interrupted transfers advance to the next computer. After all remote attempts fail, the router uses local FFmpeg. The last selected encoder and failed attempts appear under the task. Reordering takes effect on the next job.
 
-An update imports each original single-computer pairing and keeps its enabled state. The previous notebook becomes first in its task. A paired computer can be assigned to several installations. Removing it from a task keeps the pairing. To erase its credential, first remove and save all its assignments, then unpair it in Pairing.
+An update imports each original single-computer pairing and keeps its enabled state. The previous notebook becomes first in its task. A paired computer can be assigned to several installations. Removing it from a task keeps the pairing. To erase its credential, first remove and save all its assignments, then open the device and unpair it under **Connection and pairing**.
 
 The router uses the original FFmpeg for thumbnails, FFprobe is unchanged, and unsupported codecs or software options run locally. Local FFmpeg must be available at `/usr/bin/ffmpeg` and Python 3 on PATH. The client is built from checksum-verified v7.0.0 sources. Its file handler exposes two virtual names backed by descriptors for the source and staged MP4. Remote directory operations are denied. TCP 5050 must be reachable privately from the Home Assistant host. The pairing credential is reusable and should be handled as a password. Use only a trusted private network. The app needs write access to app configurations for setup. It requires no Docker socket or host reboot.
 

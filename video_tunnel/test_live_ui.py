@@ -65,11 +65,12 @@ class LiveUi(unittest.TestCase):
         mappings = webui.path_mappings({"windows_paths": [{"source": "/media", "destination": "W:/"}]})
         full = webui.conversions(self.core, self.book, mappings)["main"]
         compact = webui.conversions(self.core, self.book, mappings, compact=True)["main"]
-        fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping")
+        fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
         self.assertEqual(set(compact), {"videos"})
         self.assertEqual(set(compact["videos"][0]), set(fields))
         self.assertEqual(compact["videos"][0]["id"], rec.id)
         self.assertEqual(compact["videos"][0]["position"], 3)
+        self.assertEqual(compact["videos"][0]["canSkip"], full["videos"][0]["canSkip"])
         self.assertNotIn("private", json.dumps(compact))
         self.assertEqual(full["videos"][0]["windows_path"], r"W:\private\clip.mp4")
         self.assertIn("history", full)

@@ -69,7 +69,7 @@ function companionGuide() {
   '</p></div></li><li><div><h3>' + safe(t('Assign video encoding', 'Přiřazení ke kódování videí')) + '</h3><p>' +
   safe(t('In Video encoding, choose the computer, select Add to task and Save priority. For a new installation, follow Connect Immich before you enable offloading.',
    'V části Kódování videí vyber počítač, zvol Přiřadit k úloze a Uložit pořadí. Při první instalaci před zapnutím offloadingu projdi postup Připojit Immich.')) +
-  '</p></div><button type="button" data-section="offload">Offloading</button></li></ol>' +
+  '</p></div><button type="button" data-section="routing">'+safe(names().routing)+'</button></li></ol>' +
   '<p class="companion-private">' + icon('guards') + '<span>' +
   safe(t('Keep each pairing code private. Videos travel to the selected computer. Use a trusted network and allow only Home Assistant to reach the encoder port (TCP 5050 by default).',
    'Párovací kód každého počítače uchovej v tajnosti. Videa se přenášejí do vybraného počítače. Použij důvěryhodnou síť a přístup k portu kodéru (standardně TCP 5050) povol jen Home Assistantu.')) +

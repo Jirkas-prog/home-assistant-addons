@@ -17,11 +17,8 @@ function preferences(){
     '<p>'+safe(t('The connection checks and encoding speed are independent of this setting.','Toto nastavení neovlivní rychlost kódování ani kontroly spojení.'))+'</p>'],
   ['access','link',t('Immich permissions','Oprávnění v Immichu'),t('API keys, video queue limits and permission to change Immich.','Klíče API, limity fronty videí a povolení změn v Immichu.'),
    ()=>model.encoders.map(row=>'<section class="permission"><span>'+safe(row.slug)+'<small>'+safe(row.queueWrites?t('Queue changes allowed','Změny fronty povoleny'):t('Queue changes blocked','Změny fronty zakázány'))+'</small></span>'+
-    jump('offload',t('Manage','Spravovat'),row.slug)+'</section>').join('')||'<p>'+safe(t('No installation found.','Nebyla nalezena instalace Immichu.'))+'</p>']
+    jump('routing',t('Manage','Spravovat'),row.slug)+'</section>').join('')||'<p>'+safe(t('No installation found.','Nebyla nalezena instalace Immichu.'))+'</p>']
  ];
-}
-function jump(section,label,target='',cls=''){
- return '<button type="button" class="'+cls+'" data-section="'+section+'" data-target="'+safe(target)+'">'+safe(label)+'</button>';
 }
 function settings(){
  return head(names().settings,'')+
@@ -30,12 +27,15 @@ function settings(){
  '<p class="muted" id="nothing" hidden>'+safe(t('No matching settings.','Žádná odpovídající nastavení.'))+'</p>';
 }
 function searchRows(){
- const rows=Object.entries(names()).map(([k,label])=>[k,label,'','']);
+ const rows=Object.entries(names()).filter(([k])=>k!=='device').map(([k,label])=>[k,label,'','']);
  for(const [id,,label,desc] of preferences())rows.push(['settings',label,id,desc]);
- for(const [id,peer] of Object.entries(model.peers))rows.push(['pairing',peer.name,'peer-'+id,peer.address]);
+ for(const [id,peer] of Object.entries(model.peers))rows.push(['device',peer.name,'peer-'+id,peer.address]);
  for(const [id,name] of Object.entries(guardNames()))rows.push(['guards',name,id,'']);
  for(const [id,item] of Object.entries(model.scripts))rows.push(['scripts',item.name,id,item.description]);
- for(const item of model.encoders)rows.push(['offload',t('Video encoding','Kódování videí')+' · '+item.slug,item.slug,'API']);
+ for(const item of model.encoders){
+  if(item.installed)rows.push(['device','Home Assistant','local-'+item.slug,item.slug]);
+  rows.push(['routing',names().routing+' · '+item.slug,item.slug,'API']);
+ }
  return rows;
 }
 function showMatches(){
@@ -54,8 +54,11 @@ function navigate(key,target){
  if(!Object.hasOwn(names(),key)||!mayLeave())return;
  if(peerEditor!==null&&!confirm(t('Discard changes to this computer?','Zahodit úpravy tohoto počítače?')))return;
  editor=null;peerEditor=null;section=key;
- if(target)openCards.add(target);
- history.replaceState(null,'','#'+key);
+ if(key==='device'){
+  if(selectedDevice(target))deviceTarget=target;
+  else section='pairing';
+ }else if(target)openCards.add(target);
+ history.replaceState(null,'','#'+section+(section==='device'?'/'+target:''));
  setMenu(false);$('#matches').hidden=true;$('#find').value='';
  render();
  const match=[...document.querySelectorAll('.open')].find(el=>el.dataset.id===target);
@@ -70,11 +73,10 @@ function expandCard(button,id){
  button.setAttribute('aria-expanded',String(isOpen));
  if(!isOpen){root.querySelector(':scope > .detail')?.remove();return;}
  const tmp=document.createElement('template');
- tmp.innerHTML=({pairing,offload,guards,scripts,settings})[section]();
+ tmp.innerHTML=pageContent();
  const entry=[...tmp.content.querySelectorAll('.open')].find(b=>b.dataset.id===id);
  const detail=entry?.closest('article').querySelector(':scope > .detail');
  if(detail)root.append(detail);
- if(section==='offload')refreshPeers();
 }
 function showOnline(connected){
  const el=$('#online');

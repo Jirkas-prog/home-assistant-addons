@@ -3,6 +3,7 @@ import secrets
 import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import parse_qs
 import studio
 import computers
 import monitor
@@ -105,12 +106,64 @@ def conversions(core, book, mappings, compact=False):
             row = activity.snapshots([folder], ["@local"], all_videos=True, mappings=mappings).get("@local")
             if row is not None:
                 if compact:
-                    fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping")
+                    fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
                     row = {"videos": [{k: v.get(k) for k in fields} for v in row["videos"]]}
                 data[slug] = row
         except (OSError, ValueError, sqlite3.Error):
             continue
     return data
+
+
+def summary(core, book):
+    """Project only the telemetry needed on the overview, with no per-video reads."""
+    peer_fields = ("state", "healthy", "verifiedAgeSec", "rttMs", "retrying", "activitySynced",
+                   "activityStale", "ready", "jobs", "send", "receive", "localDrain", "remoteDrain", "streams")
+    peers = {key: {field: row[field] for field in peer_fields if field in row}
+             for key, row in monitor.live.snapshot(book["peers"]).items()}
+    limits = {slug: queue_limit.states.get(slug, {}).get("actual") for slug in book["plans"]}
+    encoders = {}
+    for slug in book["plans"]:
+        encoders[slug] = {"stale": True}
+        try:
+            folder = core.managed(slug)
+            if folder:
+                counts = activity.running_counts(folder)
+                encoders[slug] = {"counts": {key: count for key, count in counts.items()
+                                             if key == "@local" or key in book["peers"]}}
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+    with studio.LOCK:
+        cfg = studio.config()
+        results = studio.read("results", {})
+    guards = {}
+    for key, (default_minutes, _, _) in studio.GUARDS.items():
+        policy = cfg.get("guards", {}).get(key, {})
+        report = studio.read("agent-" + key, {})
+        guards[key] = {field: report.get(field) for field in
+                       ("seen", "state", "mode", "count", "active", "waiting", "poll_seconds")}
+        guards[key].update(enabled=policy.get("enabled", False), minutes=policy.get("minutes", default_minutes))
+    scripts = {}
+    for key, script in cfg.get("scripts", {}).items():
+        last = results.get(key, {})
+        scripts[key] = dict(name=script.get("name"), enabled=script.get("enabled", False),
+                            interval=script.get("interval"), at=last.get("at"), ok=last.get("ok"))
+    return dict(peers=peers, limits=limits, encoders=encoders, guards=guards, scripts=scripts)
+
+
+def local_activity(core, book, mappings, slug):
+    if slug not in book["plans"]:
+        raise ValueError("invalid")
+    try:
+        folder = core.managed(slug)
+        if folder:
+            view = activity.snapshots([folder], ["@local"], mappings=mappings).get("@local")
+            if view is not None:
+                # The existing conversions endpoint uses @local as a global history viewer.
+                view["history"] = [row for row in view["history"] if row["peer"] == "@local"]
+                return view
+    except (OSError, ValueError, sqlite3.Error):
+        pass
+    return {"stale": True}
 
 
 def serve(core):
@@ -134,7 +187,17 @@ def serve(core):
 
         def do_GET(self):
             if not self.allowed(): return self.send_error(403)
-            path=self.path.partition("?")[0]
+            path, _, query = self.path.partition("?")
+            if path=="/api/summary":
+                return self.json(200, summary(core, computers.registry()))
+            if path=="/api/local":
+                try:
+                    slugs = parse_qs(query, keep_blank_values=True, max_num_fields=8).get("slug", [])
+                    if len(slugs) != 1 or not slugs[0]:
+                        raise ValueError("invalid")
+                    return self.json(200, local_activity(core, computers.registry(), mappings, slugs[0]))
+                except ValueError:
+                    return self.json(400, {"error": "invalid"})
             if path=="/api/live":
                 return self.json(200,live_status(computers.registry(), readings))
             if path=="/api/overview":
@@ -148,7 +211,8 @@ def serve(core):
                 return self.json(200,conversions(core,computers.registry(),mappings))
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
-            for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css"):
+            for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css",
+                          "devices.js","devices.css","automations.js","automations.css"):
                 files["/"+asset]=(asset,"text/css" if asset.endswith(".css") else "text/javascript")
             if path not in files: return self.send_error(404)
             name,mime=files[path]

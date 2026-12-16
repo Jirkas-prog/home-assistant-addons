@@ -1,31 +1,37 @@
 'use strict';
-function overview(){
- const devices=Object.entries(model.peers);
- let out=head(names().overview,t('Video encoding across Home Assistant and paired computers.','Kódování videí na Home Assistantu a spárovaných počítačích.'),
-  jump('pairing',t('Manage computers','Správa počítačů'),'','primary'));
+function overview(offloading=false){
+ const title=offloading?'Offloading':names().overview;
+ const lead=offloading?t('Video encoding across all devices.','Kódování videí na všech zařízeních.'):
+  t('Devices, watchdogs and custom scripts.','Zařízení, hlídače a vlastní skripty.');
+ const header=head(title,lead,jump('pairing',t('Manage devices','Správa zařízení'),'','primary'));
+ const cards=fleetCards();
+ if(!offloading)return header+cards+'<div id="automations">'+automationSummary(null)+'</div>';
  const machines=model.encoders.filter(row=>row.installed);
- function tile(label,iconId,section,target,network,attr){
-  return '<article class="device" '+attr+'><button data-section="'+section+'" data-target="'+safe(target)+'">'+icon(iconId)+
-   '<span><strong>'+safe(label)+'</strong><small>'+safe(network)+'</small></span>'+icon('chevron')+'</button>'+
-   '<div class="readings"><small>'+safe(t('Checking…','Ověřuji…'))+'</small></div></article>';
- }
- out+='<div id="fleet"><div class="devices">';
- for(const row of machines){
-  out+=tile('Home Assistant','chip','offload',row.slug,machines.length===1?t('Local encoder','Místní kodér'):row.slug,'data-machine="'+safe(row.slug)+'"');
- }
- for(const [id,p] of devices){
-  const ip=p.address.split('.'),vpn=ip[0]==='100'&&+ip[1]>=64&&+ip[1]<=127;
-  out+=tile(p.name,'offload','pairing','peer-'+id,vpn?'Tailscale':t('Remote encoder','Vzdálený kodér'),'data-host="'+safe(id)+'"');
- }
- out+='</div>';
- if(!devices.length)out+='<div class="empty"><h3>'+safe(t('Add a computer','Připoj počítač'))+'</h3><p>'+
-  safe(t('Download the encoder and follow the pairing guide.','Stáhni si kodér a postupuj podle průvodce párováním.'))+'</p>'+jump('pairing',names().pairing)+'</div>';
- if(!machines.length)return out+'<p class="muted">'+safe(t('Connect Immich in Offloading to see active conversions.','Pro zobrazení převodů připoj Immich v sekci Offloading.'))+'</p>'+jump('offload','Offloading')+'</div>';
- out+='<div class="subheading"><h3>'+safe(t('Video progress','Průběh převodů'))+'</h3>'+jump('offload',t('History and limits','Historie a limity'))+'</div>';
+ if(!machines.length)return header+cards+jump('routing',t('Connect Immich','Připojit Immich'));
+ let out='<div class="subheading"><h3>'+safe(t('Video progress','Průběh převodů'))+'</h3>'+
+  jump('history',t('Conversion history','Historie převodů'))+'</div>';
  for(const row of machines){
   if(machines.length>1)out+='<h4>'+safe(row.slug)+'</h4>';
   out+='<section data-jobs="'+safe(row.slug)+'"><p class="muted">'+safe(t('Reading progress…','Načítám průběh…'))+'</p></section>';
  }
+ return header+cards+out;
+}
+function fleetCards(){
+ const devices=Object.entries(model.peers),machines=model.encoders.filter(r=>r.installed);
+ function tile(label,glyph,target,network,attr){
+  return '<article class="device" '+attr+'><button type="button" data-section="device" data-target="'+safe(target)+'">'+icon(glyph)+
+   '<span><strong>'+safe(label)+'</strong><small>'+safe(network)+'</small></span>'+icon('chevron')+'</button>'+
+   '<div class="readings"><small>'+safe(t('Checking…','Ověřuji…'))+'</small></div></article>';
+ }
+ let out='<div id="fleet" class="devices">';
+ for(const row of machines){
+  out+=tile('Home Assistant','chip','local-'+row.slug,machines.length===1?t('Local encoder','Místní kodér'):row.slug,'data-machine="'+safe(row.slug)+'"');
+ }
+ for(const [id,p] of devices){
+  const ip=p.address.split('.'),vpn=ip[0]==='100'&&+ip[1]>=64&&+ip[1]<=127;
+  out+=tile(p.name,'offload','peer-'+id,vpn?'Tailscale':t('Remote encoder','Vzdálený kodér'),'data-host="'+safe(id)+'"');
+ }
+ if(!devices.length&&!machines.length)out+='<div class="empty">'+safe(t('No encoders connected.','Zatím není připojený žádný kodér.'))+'</div>';
  return out+'</div>';
 }
 function occupiedSlots(current,max,label,ok){
@@ -44,24 +50,39 @@ function jobRows(snapshot){
   const position=clockTime(v.position)+(known?' / '+clockTime(v.duration):'');
   const elapsed=v.elapsed!=null?t('Elapsed ','Uplynulo ')+clockTime(v.elapsed):'';
   const eta=!stale&&v.eta!=null?t('About ','Zbývá asi ')+clockTime(Math.ceil(v.eta))+t(' left',''):'';
-  html+='<article class="job"><div>'+icon('film')+'<b dir="auto">'+safe(v.name)+'</b><span>'+safe(v.skipping?t('Skipping…','Přeskakuji…'):device)+'</span></div>'+
+  const target=v.peer==='@local'?'local-'+snapshot.slug:'peer-'+v.peer;
+  const link=selectedDevice(target)?jump('device',device,target,'job-device'):'<span>'+safe(device)+'</span>';
+  html+='<article class="job"><div>'+icon('film')+'<b dir="auto">'+safe(v.name)+'</b>'+link+'</div>'+
    (known?'<progress max="1" value="'+fraction+'" aria-label="'+safe(v.name)+'"></progress>':'')+
-   '<div><small>'+safe((known?Math.floor(fraction*100)+' % · ':'')+position)+'</small><small>'+safe([elapsed,eta].filter(Boolean).join(' · '))+'</small></div></article>';
+   '<div class="job-meta"><small>'+safe((known?Math.floor(fraction*100)+' % · ':'')+position)+'</small><small>'+safe([elapsed,eta].filter(Boolean).join(' · '))+'</small>'+
+   (!stale&&v.canSkip?btn('skipVideo',v.skipping?t('Skipping…','Přeskakuji…'):t('Skip video','Přeskočit video'),'secondary',idAttr(v.id)+(v.skipping?' disabled':'')):'')+'</div></article>';
  }
  return html;
 }
+function jobCount(sample,id){
+ if(!sample||sample.stale)return null;
+ if(sample.counts)return sample.counts[id]??0;
+ if(Array.isArray(sample.videos))return sample.videos.filter(v=>v.peer===id).length;
+ return null;
+}
 function paintOverview(fleet,values){
- const liveVideos=[],gaps=new Set();
- for(const container of fleet.querySelectorAll('[data-jobs]')){
+ const automations=$('#automations');
+ if(automations){
+  const html=automationSummary(values);
+  if(automations._rendered!==html){
+   const focused=automations.contains(document.activeElement)?document.activeElement.dataset:null;
+   updateActivity(automations,html);
+   if(focused)Array.from(automations.querySelectorAll('button')).find(b=>
+    b.dataset.section===focused.section&&b.dataset.target===focused.target)?.focus({preventScroll:true});
+  }
+ }
+ for(const container of document.querySelectorAll('[data-jobs]')){
   const slug=container.dataset.jobs,sample=progressSnapshot(container,values?.encoders?.[slug],!values);
-  if(!sample.stale)liveVideos.push(...sample.activity.videos);
-  else gaps.add(slug);
-  updateActivity(container,jobRows(sample));
+  updateActivity(container,jobRows({...sample,slug}));
  }
  for(const tile of fleet.querySelectorAll('[data-machine]')){
   const row=model.encoders.find(v=>v.slug===tile.dataset.machine);
-  const videos=values?.encoders?.[row.slug]?.videos;
-  const count=videos?videos.filter(v=>v.peer==='@local').length:null;
+  const count=jobCount(values?.encoders?.[row.slug],'@local');
   const status=count===null?t('Waiting for data','Čekám na data'):count?t('Encoding','Kóduje'):row.localLimit?t('Idle','V klidu'):t('Disabled','Vypnuto');
   const actual=values?.limits?values.limits[row.slug]:values?row.queueSync?.actual:null;
   const queue=t('Immich queue limit','Limit fronty Immichu')+' · '+(actual??'—');
@@ -71,11 +92,12 @@ function paintOverview(fleet,values){
  }
  for(const tile of fleet.querySelectorAll('[data-host]')){
   const id=tile.dataset.host,p=model.peers[id],s=values?.peers?.[id]||{state:'stale'};
-  const jobs=liveVideos.filter(v=>v.peer===id);
-  const unknown=assignedTo(id).some(slug=>gaps.has(slug));
-  const d=peerDisplay({...s,activity:unknown&&!jobs.length?null:{videos:jobs}},p);
-  const count=d.online?s.jobs:jobs.length||null;
-  const label=d.online?d.ready:d.state;
+  const samples=Object.values(values?.encoders||{}).map(row=>jobCount(row,id));
+  const jobs=samples.reduce((sum,n)=>sum+(n??0),0);
+  const d=peerDisplay({...s,localJobs:jobs||null},p);
+  const count=d.online?s.jobs??(jobs||null):jobs||null;
+  const policy=devicePolicy(selectedDevice('peer-'+id));
+  const label=!d.online?d.state:policy!==t('Enabled','Povoleno')&&!count?policy:d.ready;
   const detail=d.diagnostics||d.state;
   updateActivity(tile.querySelector('.readings'),occupiedSlots(count,p.limit,label,d.online)+
    '<div class="throughput"><span title="'+safe(t('To computer','Odesílání do PC'))+'">'+icon('upload')+safe(d.send)+'</span>'+
@@ -87,7 +109,7 @@ async function refreshOverview(){
  if(!fleet)return;
  let values=null;
  try{
-  const result=await fetch('api/overview',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+  const result=await fetch(section==='offload'?'api/overview':'api/summary',{cache:'no-store',signal:AbortSignal.timeout(6000)});
   if(result.ok)values=await result.json();
  }catch{} // Keep the last reading, labeled and bounded by progressSnapshot.
  if(fleet!==$('#fleet'))return;

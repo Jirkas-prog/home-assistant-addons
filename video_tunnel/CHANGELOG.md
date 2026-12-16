@@ -1,3 +1,10 @@
+# 0.15.0
+
+- Overview shows the device fleet, watchdog status and scheduled scripts. Its live summary fetches counts without video names, paths or history.
+- Offloading now groups video progress, devices and pairing, video settings and conversion history in one section.
+- Select any computer or the local encoder to see encoding permission, availability, capacity and rolling statistics before its own jobs. Pause new jobs or change a limit in place.
+- Open a watchdog or script directly from Overview. An unavailable reading is marked separately from a disabled schedule.
+
 # 0.14.2
 
 - Report a client closing the pairing check before signed status as unverified. Network timeouts still show the connection as unavailable.

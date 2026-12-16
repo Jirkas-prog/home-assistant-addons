@@ -172,4 +172,25 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
  .key-panel{padding:12px}
  #matches button{padding-inline:10px}
 }
+.device{cursor:pointer;transition:border-color .15s,background .15s}
+.device:hover,.device:focus-within{background:#101820;border-color:#516e90}
+.offload-tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 22px;
+ padding:4px;background:#16181b;width:fit-content;max-width:100%;border-radius:26px}
+.offload-tabs button{display:inline-flex;justify-content:center;align-items:center;gap:8px;
+ padding:9px 16px;font-weight:500;min-height:40px;font-size:.95rem;background:none;color:var(--ink)}
+.offload-tabs button svg{width:18px;height:18px}
+.offload-tabs button:hover{background:#252a30}
+.offload-tabs button[aria-current=page]{background:#354256;color:#dcecff}
+.job .job-device{margin-left:auto;background:transparent;color:var(--accent);padding:4px 8px;min-height:32px}
+.job .job-device:hover{background:#1a2535}
+.job .job-meta{font-variant-numeric:tabular-nums}
+[data-global] .conversions{margin:0}
+@media(max-width:980px){
+ .offload-tabs button{padding-inline:11px;font-size:.9rem}
+}
+@media(max-width:710px){
+ .offload-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:18px;width:100%;margin-bottom:14px}
+ .offload-tabs button{padding:7px;gap:5px;border-radius:15px;line-height:1.3}
+}
+@media(max-width:420px){.offload-tabs button svg{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

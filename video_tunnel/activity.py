@@ -204,6 +204,31 @@ class Recording:
             self.db = None
 
 
+def activity_path(folder):
+    """Return None only for a fresh installation. An unavailable known DB is a gap."""
+    path = folder / DB
+    owner = folder.stat()
+    identity = owner.st_dev, owner.st_ino
+    if path.is_symlink():
+        raise OSError("Unexpected activity database link")
+    if not path.is_file():
+        if path.exists() or _observed.get(folder) == identity or (folder / "last.json").exists():
+            raise OSError("Activity database unavailable")
+        return None
+    _observed[folder] = identity
+    return path
+
+
+def running_counts(folder, now=None):
+    """Read only active peer counts, never names, history, paths or transfer IDs."""
+    path = activity_path(folder)
+    if path is None:
+        return {}
+    cutoff = (time.time() if now is None else now) - 45
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=.3)) as db:
+        return dict(db.execute("SELECT peer,COUNT(*) FROM running WHERE seen >= ? GROUP BY peer", (cutoff,)))
+
+
 def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_peers=None):
     now = time.time() if now is None else now
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
@@ -211,17 +236,10 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
     since = {}
     gaps = set()
     for folder in folders:
-        path = folder / DB
         try:
-            owner = folder.stat()
-            identity = owner.st_dev, owner.st_ino
-            if path.is_symlink():
-                raise OSError("Unexpected activity database link")
-            if not path.is_file():
-                if path.exists() or _observed.get(folder) == identity or (folder / "last.json").exists():
-                    raise OSError("Activity database unavailable")
+            path = activity_path(folder)
+            if path is None:
                 continue
-            _observed[folder] = identity
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=.3)) as db:
                 db.execute("BEGIN")
                 for key, first in db.execute("SELECT id,since FROM peers"):

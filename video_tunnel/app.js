@@ -19,9 +19,21 @@ Object.assign(icons,{
  download:'M12 3v12m-5-5 5 5 5-5 M4 17v3h16v-3'
 });
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
-const names=()=>({overview:t('Overview','Přehled'),pairing:t('Pairing','Párování'),offload:'Offloading',guards:t('Watchdog','Hlídač'),scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku')});
+Object.assign(icons,{routing:icons.film,history:icons.clock,device:icons.chip});
+const mainPages=['overview','offload','guards','scripts','settings'];
+const offloadPages=['offload','pairing','routing','history'];
+let deviceTarget='';
+const names=()=>({
+ overview:t('Overview','Přehled'),offload:'Offloading',guards:t('Watchdog','Hlídač'),
+ scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku'),
+ pairing:t('Devices and pairing','Zařízení a párování'),routing:t('Video encoding','Kódování videí'),
+ history:t('History','Historie'),device:t('Device','Zařízení')
+});
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+safe(label)+'</button>';
 const idAttr=id=>'data-id="'+safe(id)+'"';
+function jump(section,label,target='',cls=''){
+ return '<button type="button" class="'+cls+'" data-section="'+section+'" data-target="'+safe(target)+'">'+safe(label)+'</button>';
+}
 const dt=sec=>sec?new Intl.DateTimeFormat(lang(),{dateStyle:'short',timeStyle:'medium'}).format(new Date(sec*1000)):'—';
 const stats=rows=>'<dl class="stats">'+rows.map(([k,v])=>'<div><dt>'+safe(k)+'</dt><dd>'+safe(v)+'</dd></div>').join('')+'</dl>';
 const head=(title,desc,action='')=>'<div class="heading"><div><h2>'+safe(title)+'</h2><p>'+safe(desc)+'</p></div>'+action+'</div>';

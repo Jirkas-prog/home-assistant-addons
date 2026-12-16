@@ -15,11 +15,22 @@ function scripts(){
  });
  }return out;
 }
+function pageContent(){
+ const page={overview,offload:()=>overview(true),pairing,routing,history:historyView,
+  device:()=>deviceDetail(deviceTarget),guards,scripts,settings};
+ return page[section]();
+}
 function render(){
- document.documentElement.lang=lang(); $('#nav').innerHTML=Object.entries(names()).map(([k,v])=>'<button data-section="'+k+'" '+(section===k?'aria-current="page"':'')+'>'+icon(k)+safe(v)+'</button>').join('');
- $('#main').innerHTML=({overview,pairing,offload,guards,scripts,settings})[section]();
+ const labels=names(),active=section==='device'?'pairing':section;
+ const inOffload=offloadPages.includes(active);
+ document.documentElement.lang=lang();
+ $('#nav').innerHTML=mainPages.map(k=>'<button data-section="'+k+'" '+((inOffload?'offload':section)===k?'aria-current="page"':'')+'>'+icon(k)+safe(labels[k])+'</button>').join('');
+ const tabs=inOffload?'<div class="offload-tabs" role="navigation" aria-label="Offloading">'+
+  offloadPages.map(k=>'<button data-section="'+k+'" '+(active===k?'aria-current="page"':'')+'>'+
+   icon(k==='offload'?'overview':k)+safe(k==='offload'?labels.overview:labels[k])+'</button>').join('')+'</div>':'';
+ $('#main').innerHTML=tabs+pageContent();
  renderShell();
- if(['overview','pairing','offload'].includes(section))refreshPeers();
+ refreshPeers();
  if(!model.language&&!$('#welcome').open)$('#welcome').showModal();
  if(model.language&&$('#welcome').open)$('#welcome').close();
 }
@@ -32,7 +43,8 @@ async function post(data){
 }
 function mayLeave(){return editor===null||confirm(t('Discard your unsaved edits?','Zahodit neuložené úpravy?'));}
 document.addEventListener('click',async e=>{
- const b=e.target.closest('button'); if(!b||!model||pending)return;
+ const b=e.target.closest('button')||e.target.closest('.device')?.querySelector('button[data-section="device"]');
+ if(!b||!model||pending)return;
  if(b.dataset.section){navigate(b.dataset.section,b.dataset.target);return;}
  const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
  if(await pairingClick(b,a,id,cardEl))return;
@@ -59,7 +71,12 @@ document.addEventListener('click',async e=>{
 });
 $('#welcome').addEventListener('cancel',e=>e.preventDefault());
 async function start(){
- try{await load();const hash=location.hash.slice(1);if(Object.hasOwn(names(),hash))section=hash;
+ try{await load();const [hash,target]=location.hash.slice(1).split('/');
+ if(Object.hasOwn(names(),hash))section=hash;
+ if(section==='device'){
+  if(selectedDevice(target))deviceTarget=target;
+  else section='pairing';
+ }
  if(model.encoders[0])openCards.add(model.encoders[0].slug);
  render();}catch{$('#main').textContent=message('network');}
 }

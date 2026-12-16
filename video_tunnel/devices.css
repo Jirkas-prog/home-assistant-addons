@@ -1,0 +1,83 @@
+/* Keep the selected device's controls stable while activity cards update. */
+#device-detail{
+ --inset:clamp(14px,2vw,22px);
+ min-width:0;
+ container-type:inline-size;
+ font-variant-numeric:tabular-nums;
+}
+.device-title,.device-policy,.device-limits,.device-editor{
+ display:flex;
+ align-items:center;
+ gap:14px;
+ flex-wrap:wrap;
+}
+.device-title{flex-wrap:nowrap;margin:6px 0 20px}
+.device-title>svg{width:30px;height:30px;flex:none;color:var(--accent)}
+.device-title h2{margin:0;font-size:1.35rem;font-weight:600;line-height:1.35}
+.device-title small{display:block;color:var(--muted);margin-top:3px}
+.device-controls,.device-metrics{
+ border:1px solid var(--edge);
+ border-radius:16px;
+ background:#0b0d10;
+ margin-bottom:16px;
+}
+.device-policy,.device-limits{padding:var(--inset);gap:14px 22px}
+.device-policy{border-bottom:1px solid var(--edge)}
+.device-limits{align-items:flex-start;padding-bottom:10px}
+.device-policy>div,.device-limits>div{flex:1 1 11rem;min-width:0}
+.device-limits>div:first-child{flex-basis:15rem}
+.device-policy span,.device-limits span,.device-limits label{
+ display:block;
+ color:var(--muted);
+ font-size:.91rem;
+ margin-bottom:6px;
+}
+.device-policy strong{font-weight:550;font-size:1.1rem}
+.device-policy button,.device-editor button{max-width:100%}
+.device-policy [data-machine-status]{color:var(--yellow)}
+#device-detail[data-available=yes] [data-machine-status]{color:var(--green)}
+.device-editor{gap:10px}
+#device-detail .device-editor input{width:5.5rem;min-width:0;text-align:center;padding:9px}
+.device-count{font-size:1rem;color:var(--muted);line-height:42px}
+.device-count b{font-size:1.55rem;font-weight:560;color:var(--ink)}
+.device-controls .device-note{margin:0;padding:0 var(--inset) var(--inset);font-size:.87rem;color:var(--muted)}
+.device-metrics{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);
+ padding:var(--inset);
+ gap:var(--inset);
+ background:var(--bg);
+}
+.device-metrics>[data-rates]{align-self:start;min-width:0}
+.device-metrics .stats{margin:0;padding:0;border:0;background:none;display:grid;grid-template-columns:1fr;gap:12px}
+.device-metrics .stats>div{padding:12px 16px;border-radius:12px;background:#10151b;min-width:0}
+.device-metrics .stats dt{font-size:.9rem;color:var(--muted)}
+.device-metrics .stats dd{font-size:1.25rem;font-weight:550;margin:4px 0 0;color:var(--accent)}
+.device-metrics .stats>div+div dd{color:var(--green)}
+.device-metrics [data-rates]>small{display:block;color:var(--muted);margin:12px 2px 0}
+#device-detail .video-activity{min-width:0;padding:0}
+.device-metrics table{margin:0}
+.device-metrics .video-activity p{margin:9px 0 0}
+#device-detail [data-tasks]{padding-top:6px}
+.device-tools,#device-detail .conversions{border-top:1px solid var(--edge);margin-top:12px}
+.device-tools summary,#device-detail .conversions summary{padding:14px 0;font-weight:550}
+@container(min-width:720px){
+ .device-policy,.device-limits{display:grid;grid-template-columns:minmax(230px,1.2fr) minmax(150px,1fr) minmax(224px,1fr)}
+ .device-policy button{justify-self:end}
+}
+@media(max-width:980px){
+ .device-metrics{grid-template-columns:minmax(0,1fr)}
+ .device-metrics .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+ .device-policy>div{flex-basis:8rem}
+ .device-limits>div:first-child{flex-basis:100%}
+ .device-limits>div+div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+ .device-limits span{margin-bottom:0}
+ .device-metrics .stats{gap:8px}
+ .device-metrics .stats>div{padding:10px}
+ .device-metrics .stats dd{font-size:1rem}
+ .device-policy strong{font-size:1rem}
+ .device-metrics .video-activity table{font-size:.87rem}
+ .device-metrics th,.device-metrics td{padding-inline:1px}
+}
