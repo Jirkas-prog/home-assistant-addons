@@ -57,6 +57,26 @@
 .auto-timing span+span {margin-left:auto}
 .auto-timing time {color:inherit;font:inherit}
 .auto-empty {text-align:center;padding:31px 16px;margin:0;color:var(--muted);font-size:.94rem}
+.video-guard {container-type:inline-size}
+.video-guard .row {gap:10px}
+.video-guard .video-source {font-size:.87rem;margin:10px 0 0;max-width:90ch}
+.video-readings .stats {grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 16px}
+.video-readings .stats:first-of-type dd {font-size:1.32rem;color:var(--accent)}
+.video-readings .danger {color:#ffafa6}
+.video-evidence {
+ display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;
+ color:var(--yellow);background:#201b13;border:1px solid #483923;
+ padding:10px 16px;border-radius:12px;font-variant-numeric:tabular-nums;
+}
+.guard-events {margin-top:12px}
+@container (max-width:690px) {
+ .video-readings .stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .video-readings .stats div {padding:10px 12px}
+}
+@container (max-width:340px) {
+ .video-readings .stats:last-of-type {grid-template-columns:1fr}
+ .video-guard .row button {padding-inline:13px}
+}
 @container (max-width:430px) {
  .auto-row {padding:13px 14px;gap:8px}
  .auto-panel .subheading {gap:4px 8px}

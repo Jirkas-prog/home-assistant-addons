@@ -189,7 +189,8 @@ def summary(core, book):
         policy = cfg.get("guards", {}).get(key, {})
         report = studio.read("agent-" + key, {})
         guards[key] = {field: report.get(field) for field in
-                       ("seen", "state", "mode", "count", "active", "waiting", "poll_seconds")}
+                       ("seen", "state", "mode", "count", "active", "waiting", "poll_seconds",
+                        "matched", "suspects", "observed_seconds", "unknown")}
         guards[key].update(enabled=policy.get("enabled", False), minutes=policy.get("minutes", default_minutes))
     scripts = {}
     for key, script in cfg.get("scripts", {}).items():

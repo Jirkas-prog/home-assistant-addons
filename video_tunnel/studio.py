@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 ROOT = Path("/data/expander")
-GUARDS = {"recovery": (15, 5, 120), "retry": (5, 1, 120)}
+GUARDS = {"recovery": (15, 5, 120), "video": (15, 5, 120), "retry": (5, 1, 120)}
 LOCK = threading.RLock()
 RUN_LOCK = threading.Lock()
 BUNDLE = Path(__file__).resolve().parent
@@ -40,7 +40,11 @@ def write(name, value):
 
 def config():
     defaults = {"language": None, "guards": {k: {"enabled": False, "minutes": v[0]} for k,v in GUARDS.items()}, "scripts": {}}
-    return read("settings", defaults)
+    cfg = read("settings", defaults)
+    # Existing installations may predate a guard. Never turn it on during migration.
+    for key, preset in defaults["guards"].items():
+        cfg.setdefault("guards", {}).setdefault(key, preset)
+    return cfg
 
 def boolean(value):
     if type(value) is not bool:

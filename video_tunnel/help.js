@@ -104,6 +104,11 @@ function helpTopics(){
   t('The key wizard needs the internal Immich port and only adminConfig.read and adminConfig.update. If updates are disabled, set the video queue manually in Immich.','Průvodce klíčem potřebuje vnitřní port Immichu a pouze oprávnění adminConfig.read a adminConfig.update. Pokud jsou změny zakázané, nastav frontu videí ručně v Immichu.'),
   t('Keep keys, passwords and pairing codes out of screenshots and logs. If a key was shared, verify a replacement before revoking the old one in Immich.','Klíče, hesla a párovací kódy nevkládej do snímků obrazovky ani protokolů. Při vyzrazení klíče nejprve ověř náhradní a potom starý zruš v Immichu.')
  ],'routing'],
+ ['video-guard','film',t('More active jobs than video encoders','Immich hlásí více aktivních úloh než kodérů'),t('Stuck video conversions, job IDs and automatic recovery','Zaseknuté převody videí, čísla úloh a automatická obnova'),[
+  t('Open Stuck video conversions in Watchdog and refresh the report. Compare active jobs with matched encoders. A momentary difference during startup or completion is normal.','V Hlídači otevři Zaseknuté převody videí a zvol Načíst hlášení. Porovnej aktivní úlohy s běžícími kodéry. Při spuštění nebo dokončení se počty mohou krátce lišit.'),
+  t('Check the last report and the job IDs under observation. A missing encoder alone does not confirm a stuck job. Set the observation period and enable automatic recovery only after reviewing the safeguards.','Ověř čas poslední kontroly a čísla sledovaných úloh. Samotná absence kodéru ještě nepotvrzuje zaseknutí. Nastav dobu sledování a před zapnutím automatické obnovy si přečti podmínky zásahu.'),
+  t('During recovery, new videos may wait for running conversions to finish. Check Activity history and the last verified recovery before intervening.','Při obnově mohou nová videa čekat na dokončení běžících převodů. Před ručním zásahem zkontroluj Historii činnosti a poslední ověřenou obnovu.')
+ ],'guards'],
  ['agent','guards',t('A watchdog is not reporting','Hlídač nehlásí stav'),t('Last check, agent and automatic recovery','Poslední kontrola, agent a automatická obnova'),[
   t('Compare the switch with the agent’s reported mode and last check. Turning on a policy alone does not install its agent.','Porovnej přepínač se stavem hlášeným agentem a časem poslední kontroly. Samotné zapnutí pravidla agenta nenainstaluje.'),
   t('The optional agent runs in Advanced SSH & Web Terminal. Verify that one copy is running. Use the documented setup before enabling recovery. A backup or active video can defer recovery.','Volitelný agent běží v Advanced SSH & Web Terminal. Ověř, že běží jediná kopie. Před povolením obnovy projdi postup v dokumentaci. Záloha nebo aktivní převod může zásah odložit.')
@@ -122,7 +127,7 @@ function helpPage(){
  return head(names().help,t('Installation and troubleshooting','Instalace a řešení problémů'),jump('guide',guideActive()?t('Continue setup','Pokračovat v nastavení'):names().guide,'','primary'))+
   '<label class="filter">'+icon('search')+'<input type="search" id="help-filter" aria-label="'+safe(t('Search help','Hledat v nápovědě'))+'" placeholder="'+safe(t('Search help','Hledat v nápovědě'))+'"></label>'+
   helpTopics().map(([id,glyph,title,summary,steps,target])=>card('help-'+id,title,summary,glyph,'','',()=>
-   '<ol class="help-list">'+steps.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ol><div class="guide-links">'+jump(target,names()[target])+
+   '<ol class="help-list">'+steps.map(item=>'<li>'+safe(item)+'</li>').join('')+'</ol><div class="guide-links">'+jump(target,names()[target],id==='video-guard'?'video':'')+
    (id==='agent'?'<a target="_blank" rel="noopener noreferrer" href="https://github.com/Jirkas-prog/home-assistant-addons/tree/main/video_tunnel#watchdog">'+safe(t('Agent setup instructions','Návod k nastavení agenta'))+'</a>':'')+'</div>')).join('')+
   '<p hidden id="no-help">'+safe(t('No matching topic. Try a shorter search.','Žádná shoda. Zkus kratší dotaz.'))+'</p>';
 }

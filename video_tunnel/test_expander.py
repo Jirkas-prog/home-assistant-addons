@@ -35,6 +35,24 @@ class Expander(unittest.TestCase):
         self.assertEqual(len(report["events"]),2)
         self.assertGreater(report["seen"],0)
 
+    def test_video_upgrade_and_scoped_event_history(self):
+        old = {"language":"cs","guards":{"recovery":{"enabled":True,"minutes":21}},
+               "scripts":{"keep":{"enabled":True}}}
+        studio.write("settings", old)
+        self.assertEqual(studio.config()["guards"]["video"], {"enabled":False,"minutes":15})
+        studio.change("guard", {"id":"video","enabled":True,"minutes":12})
+        cfg = studio.config()
+        self.assertEqual(cfg["guards"]["recovery"], old["guards"]["recovery"])
+        self.assertEqual(cfg["scripts"], old["scripts"])
+        for minutes in (True,4,121):
+            with self.assertRaises(ValueError):
+                studio.change("guard", {"id":"video","minutes":minutes})
+        for ids in ("7","7","7,9","private-path"):
+            bridge.report("video", dict(state="observing",jobs=ids,matched=1,suspects=2))
+        st=studio.read("agent-video",{})
+        self.assertEqual([e["jobs"] for e in st["events"]], ["7","7,9",None])
+        self.assertNotIn("private-path", json.dumps(st))
+
     def test_script_roundtrip(self):
         item=dict(name="Queue",description="Queue status",code="return params.x",params={"x":3},interval=3)
         key=studio.change("save",item)

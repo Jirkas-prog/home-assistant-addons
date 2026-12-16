@@ -47,6 +47,29 @@ async function post(data){
  if(!r.ok||value.error)throw Error(value.error||'network');return value;
 }
 function mayLeave(){return editor===null||confirm(t('Discard your unsaved edits?','Zahodit neuložené úpravy?'));}
+// Refresh only the readouts. Keep focus, edited thresholds and disclosure
+// controls intact while the queue drains or the agent is being upgraded.
+function updateGuardReadings(){
+ const tmp=document.createElement('template');
+ tmp.innerHTML=guards();
+ for(const button of tmp.content.querySelectorAll('.open')){
+  const id=button.dataset.id;
+  const old=$('#main .open[data-id="'+id+'"]')?.closest('article');
+  if(!old)continue;
+  const next=button.closest('article');
+  const toggle=old.querySelector('.toggle');
+  if(toggle)toggle.setAttribute('aria-checked',next.querySelector('.toggle').getAttribute('aria-checked'));
+  for(const key of ['.cardhead small','.guard-events',id==='video'?'.video-readings':'.stats']){
+   const block=next.querySelector(key);
+   if(block)old.querySelector(key)?.replaceWith(block);
+  }
+  const minutes=old.querySelector('.minutes:not([data-edited])');
+  if(minutes&&minutes!==document.activeElement){
+   minutes.defaultValue=model.guards[id].minutes;
+   minutes.value=minutes.defaultValue;
+  }
+ }
+}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button')||e.target.closest('.device')?.querySelector('button[data-section="device"]');
  if(!b||pending)return;
@@ -62,9 +85,20 @@ document.addEventListener('click',async e=>{
  pending=true;b.disabled=true;
  try{
  let data;
+ if(a==='guardRefresh'){
+  if(await load(()=>section==='guards')){
+   updateGuardReadings();
+   toast(t('Latest report loaded. No recovery requested.','Hlášení načteno. Obnova nebyla vyžádána.'));
+  }
+  return;
+ }
  if(b.dataset.language||a==='language')data={action:'language',language:b.dataset.language||b.dataset.lang};
  else if(a==='guardSwitch')data={action:'guard',id,enabled:!model.guards[id].enabled};
- else if(a==='guardSave')data={action:'guard',id,minutes:Number(cardEl.querySelector('.minutes').value)};
+ else if(a==='guardSave'){
+  const input=cardEl.querySelector('.minutes');
+  if(!input.reportValidity())return;
+  data={action:'guard',id,minutes:Number(input.value)};
+ }
  else if(a==='scriptSwitch')data={action:'toggle',id,enabled:!model.scripts[id].enabled};
  else if(a==='tunnelSwitch')data={action:model.encoders.find(v=>v.slug===id).enabled?'disable':'resume',slug:id};
  else if(a==='save'){
@@ -75,6 +109,10 @@ document.addEventListener('click',async e=>{
  if(!data)return;
  const result=await post(data);if(a==='save'){editor=null;openCards.add(result.id);}
  await load();
+ if(a==='guardSwitch'||a==='guardSave'){
+  if(a==='guardSave')delete cardEl.querySelector('.minutes').dataset.edited;
+  updateGuardReadings();toast(message('saved'));return;
+ }
  if(b.dataset.language&&guideActive()){navigate('guide');return;}
  render();toast(result.result?(result.result.ok?t('Script completed','Skript dokončen'):t('Script failed. See output.','Skript selhal. Podívej se na výstup.')):message(result.message||'saved'));
  }catch(err){const m=message(err.message);toast(m);if($('#welcome').open)$('#welcome-error').textContent=m;}finally{pending=false;b.disabled=false;}
@@ -87,6 +125,7 @@ async function start(){
  try{await load();const [hash,target]=location.hash.slice(1).split('/');
  if(Object.hasOwn(names(),hash))section=hash;
  else if(guideActive())section='guide';
+ if(section==='guards'&&target&&Object.hasOwn(guardNames(),target))openCards.add(target);
  if(section==='device'){
   if(selectedDevice(target))deviceTarget=target;
   else section='pairing';
@@ -97,7 +136,7 @@ async function start(){
 start();
 setInterval(async()=>{
  const previous=model;
- const canRefresh=()=>previous===model&&!document.hidden&&!pending&&editor===null&&section==='guards'&&!$('#welcome').open&&!$('#main details[open], #main .minutes[data-edited]')&&!$('#main').contains(document.activeElement);
+ const canRefresh=()=>previous===model&&!document.hidden&&!pending&&editor===null&&section==='guards'&&!$('#welcome').open;
  if(!canRefresh())return;
- try{if(await load(canRefresh))render();}catch{if(canRefresh())toast(message('network'));}
+ try{if(await load(canRefresh))updateGuardReadings();}catch{if(canRefresh())toast(message('network'));}
 },30000);

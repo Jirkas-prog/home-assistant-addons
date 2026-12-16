@@ -1,3 +1,9 @@
+# 0.18.0
+
+- Watchdog can now identify video jobs that still hold a worker slot after encoding succeeds. See matching encoders, job IDs, elapsed observation time and recovery history. Each attempt is checked independently.
+- Optional recovery waits for running conversions, respects backup and manual pause states, and verifies worker replacement and queue progress. The default observation period is 15 minutes.
+- Existing installations retain their policies. Install the new Terminal agent as described under Watchdog in the README, check its report, then enable automatic recovery.
+
 # 0.17.1
 
 - Connection checks distinguish a full computer from a pause in Expander. A busy encoder reports its current occupancy and skips test conversions until a slot is available.

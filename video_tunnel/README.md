@@ -84,7 +84,13 @@ Choose English or Czech on first open. Add-on settings changes the language for 
 
 ## Watchdog
 
-Expand a card for its policy, last heartbeat, recent events and settings. The switch controls actions independently of the card. Thumbnail recovery verifies a stalled batch across a PostgreSQL restart and permits a single worker recovery per database start. Retry failed jobs requeues eligible jobs once after the cooldown. Queue concurrency is read from Immich. Both actions default to off for a new installation.
+Expand a card for its policy, last heartbeat, recent events and settings. The switch controls actions independently of the card. Thumbnail recovery verifies a stalled batch across a PostgreSQL restart and permits a single worker recovery per database start. Retry failed jobs requeues eligible jobs once after the cooldown. Queue concurrency is read from Immich. Automatic actions are opt-in.
+
+**Stuck video conversions** compares individual active video attempts with actual local and offloaded processes every minute. Automatic recovery requires a matching successful encode in the Immich log after that attempt began, a live queue lock, unchanged progress and no matching encoder for the observation period (15 minutes by default, configurable from 5 to 120). A long encode, missing PC heartbeat, unavailable log or unrecognized job cannot justify a restart. No original media is read or changed.
+
+The agent temporarily pauses video intake using the installed BullMQ pause command and lets existing conversions finish. It checks every 15 seconds, abandons the drain after 30 minutes and waits an hour before another attempt. Backup, a changed attempt, an unrecognized process or manual intervention prevents recovery. A heartbeat timeout releases the agent's own pause after 75 seconds. A separate receipt allows cleanup after an interrupted process. A manual pause or missing history is never overridden. If the pause history is unavailable, inspect the queue manually.
+
+Only the Immich background worker service is restarted. Other background work can be retried. Immich handles stalled jobs normally. The agent does not remove jobs or locks and does not change concurrency. It verifies the new worker, release of the original attempts and a completed video or an empty queue. Unverified attempts block further restarts. Look for **Worker needs attention** if verification takes over 15 minutes.
 
 The optional execution agent runs in Advanced SSH & Web Terminal on installations where the administrator has already granted terminal access to Docker. The web add-on has no Docker socket. Agent reports and settings live in the Expander's persistent private data. If the Expander is unavailable, the agent skips new actions. One Immich, PostgreSQL and Expander instance must be identifiable on the host. For this integration the PostgreSQL app slug ends in `_postgres_latest`. The current recovery check supports Immich's BullMQ queues and the `svc-microservices` service.
 
@@ -95,12 +101,17 @@ unit=$(docker ps --format '{{.Names}}' | grep -E '^(app|addon)_[a-z0-9_]+_video_
 mkdir -p -m 700 /data/immich-expander
 docker cp "$unit:/app/agent/." /data/immich-expander/
 python3 /data/immich-expander/postgres-recovery.py --inspect
+python3 /data/immich-expander/video_recovery.py --inspect
+python3 /data/immich-expander/video_recovery.py --test-drain
 ```
 
-Start the following two commands from the terminal add-on's startup configuration. When migrating existing watchers, replace their launch commands and preserve the recovery receipt in the same agent directory. Keep a single running instance of each watcher. Enable the desired policies in Watchdog and verify the heartbeat shown on each card.
+The video inspection is read-only. The drain test uses temporary isolated queue keys and checks the installed BullMQ implementation, queue ordering and manual overrides. Run it before enabling video recovery. Unsupported queue commands prevent automatic recovery.
+
+Start the following commands from the terminal add-on's startup configuration. When migrating existing watchers, replace their launch commands and preserve the recovery receipts in the same agent directory. Keep a single running instance of each watcher. Enable the desired policies in Watchdog and verify the heartbeat shown on each card.
 
 ```sh
 nohup python3 -u /data/immich-expander/postgres-recovery.py </dev/null >>/data/immich-expander/recovery.log 2>&1 &
+nohup python3 -u /data/immich-expander/video_recovery.py </dev/null >>/data/immich-expander/video-recovery.log 2>&1 &
 nohup flock -n /tmp/immich-retry-once.lock python3 -u /data/immich-expander/retry.py </dev/null >>/data/immich-expander/retry.log 2>&1 &
 ```
 

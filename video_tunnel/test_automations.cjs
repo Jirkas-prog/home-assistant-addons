@@ -91,3 +91,47 @@ test('Czech labels, safe identifiers, escaped names and invalid dates',()=>{
  assert.match(html,/&lt;img src=x onerror=bad&gt; &amp; &quot;Watch&quot;/);
  assert.doesNotMatch(html,/<img|data-target="x" autofocus|Invalid Date|undefined|NaN/);
 });
+
+test('Video guard compares encoder matches without presenting a stale mismatch as current',()=>{
+ const summary=dashboard();
+ const show=props=>summary({guards:{video:guard({active:7,matched:5,suspects:2,state:'observing',...props})},scripts:{}});
+ const html=show({});
+ assert.match(html,/data-section="guards" data-target="video"/);
+ assert.match(html,/Immich active 7 · With encoder 5 · Under observation 2/);
+ assert.match(html,/Observation period 15 min/);
+ assert.doesNotMatch(html,/auto-result good|Retry delay|data-act=/);
+ assert.match(show({state:'draining'}),/New video jobs on hold/);
+ assert.match(show({state:'paused'}),/Video queue paused/);
+ assert.doesNotMatch(show({seen:now-180}),/Immich active 7|auto-result good/);
+ assert.match(show({state:'normal',matched:7,suspects:0}),/auto-result good/);
+ assert.match(show({mode:'off',enabled:true}),/Agent still reports disabled/);
+ assert.match(show({state:'probe-error'}),/auto-result issue/);
+ assert.match(show({state:'__proto__'}),/Unknown agent state/);
+});
+
+function guardPage(language,item,enabled=true){
+ const context=vm.createContext({language,item,enabled});
+ for(const name of ['app.js','automations.js']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context,{filename:name});
+ }
+ return vm.runInContext('Date.now=()=>'+(now*1000)+';model={language,guards:{video:{enabled,minutes:19}},watchdogs:{video:item}};openCards.add("video");guards()',context);
+}
+
+for(const locale of ['en','cs'])test(locale+' video guard shows actions, evidence and bounded manual observation without exposing raw report markup',()=>{
+ const html=guardPage(locale,guard({active:7,matched:5,suspects:2,jobs:'343, 921',observed_seconds:681,events:[
+  {at:now-12,state:'recovering',jobs:'<bad>',error:'<img src=x>'},{at:now-5,state:'observing',jobs:'343,921'}
+ ],error:'<script>bad</script>',last_attempt:(now-900)*1000,verified_at:(now-300)*1000}));
+ assert.match(html,/role="switch" class="toggle" aria-checked="true"[^>]+data-act="guardSwitch" data-id="video"/);
+ assert.match(html,/data-act="guardSave" data-id="video"/);
+ assert.match(html,/data-act="guardRefresh" data-id="video"/);
+ assert.match(html,/min="5" max="120" step="1" required value="19"/);
+ assert.match(html,/#343, #921/);
+ assert.match(html,/11 min 21 s/);
+ assert.match(html,locale==='en'?/With an encoder/:/S běžícím kodérem/);
+ assert.match(html,locale==='en'?/running conversions finish/:/doběhnout rozpracované převody/);
+ assert.doesNotMatch(html,/<script>|<img|<bad>|undefined|Invalid Date|NaN/);
+ assert.match(html,/&lt;img src=x&gt;/);
+ const missed=guardPage(locale,{seen:Infinity,events:false,matched:'undefined',active:-1,waiting:NaN},false);
+ assert.match(missed,/aria-checked="false"/);
+ assert.doesNotMatch(missed,/Invalid Date|NaN|undefined|auto-result good/);
+});
