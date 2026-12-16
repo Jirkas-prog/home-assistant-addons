@@ -146,7 +146,7 @@ function paintOverview(fleet,values){
   const samples=Object.values(values?.encoders||{}).map(row=>jobCount(row,id));
   const jobs=samples.reduce((sum,n)=>sum+(n??0),0);
   const d=peerDisplay({...s,localJobs:jobs||null},p);
-  const count=d.online?s.jobs??(jobs||null):jobs||null;
+  const count=d.count;
   const device=selectedDevice('peer-'+id),assigned=acceptsJobs(device);
   const label=!d.online?d.state:assigned?d.ready:count?t('Finishing jobs','Dokončuje převody'):devicePolicy(device);
   const detail=d.diagnostics||d.state;

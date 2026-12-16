@@ -188,17 +188,24 @@ const connectionLabel=state=>({
  unverified:t('Verification failed','Ověření selhalo'),stale:t('No recent data','Bez aktuálních dat')
 })[state]||t('No recent data','Bez aktuálních dat');
 
+// The signed stream count and the client job count describe the same slots.
+// Either can arrive first, including when a full client reports ready=false.
+function peerOccupancy(s){
+ if(s?.state!=='connected'||s.healthy===false)return null;
+ const counters=[s.jobs,s.streams].filter(n=>Number.isSafeInteger(n)&&n>=0);
+ return counters.length?Math.max(...counters):null;
+}
 function peerDisplay(s={},peer={}){
  const online=s.state==='connected'&&s.healthy!==false;
  const limit=peer.limit??1;
- const full=online&&Math.max(s.streams??0,s.jobs??0)>=limit;
- const available=online&&!!s.ready&&!full&&!s.localDrain&&!s.remoteDrain&&!peer.drain;
- const current=Number.isFinite(s.jobs)?s.jobs:null;
+ const current=peerOccupancy(s);
  const local=Number.isInteger(s.localJobs)?s.localJobs:!s.activityStale&&Array.isArray(s.activity?.videos)?s.activity.videos.length:null;
- const count=online&&current!==null?current:local;
+ const count=current??local;
+ const full=online&&count!=null&&count>=limit;
+ const available=online&&!!s.ready&&!full&&!s.localDrain&&!s.remoteDrain&&!peer.drain;
  let ready='—';
  if(online&&(s.localDrain||s.remoteDrain)){
-  ready=(s.streams||current||local)?t('Finishing jobs','Dokončuje převody'):t('Paused','Pozastaveno');
+  ready=count?t('Finishing jobs','Dokončuje převody'):t('Paused','Pozastaveno');
  }else if(peer.drain)ready=t('Pause requested','Vyžádáno pozastavení');
  else if(full)ready=t('At capacity','Plně vytížen');
  else if(available)ready=t('Ready','Připraven');
@@ -211,7 +218,7 @@ function peerDisplay(s={},peer={}){
  else if(!online&&local>0)details.push(t('Progress from Immich','Průběh z Immichu'));
  const rate=v=>online&&Number.isFinite(v)?rateText(v):'—';
  return {state:s.retrying?t('Retrying…','Zkouším znovu…'):connectionLabel(s.state),ready,
-  jobs:count===null?'—':count+' / '+limit,send:rate(s.send),receive:rate(s.receive),
+  count,direct:current!==null,jobs:count===null?'—':count+' / '+limit,send:rate(s.send),receive:rate(s.receive),
   diagnostics:details.join(' · '),online,available};
 }
 function rateText(bytes){

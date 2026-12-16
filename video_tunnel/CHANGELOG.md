@@ -1,3 +1,7 @@
+# 0.20.2
+
+- Show the same occupied slot count in the device card, details and scheduling rules. A connected client with two active streams and a delayed one-job report now shows both occupied slots.
+
 # 0.20.1
 
 - Record when a draining computer was bypassed, including during local fallback. Help now explains the retry and waiting limits and how to check a Linux memory kill.

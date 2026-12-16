@@ -106,7 +106,10 @@ test('Readiness checks assignment in this installation, both pause sources and s
   summary.peers.pc={...live,...flags};
   assert.equal(check().ready,false,JSON.stringify(flags));
  }
- assert.equal(check().count,1,'A busy stream is not an extra video');
+ assert.equal(check().count,3,'The signed stream count overrides a lagging job counter without adding the two');
+ summary.peers.pc={...live,ready:false,jobs:0,streams:3};
+ assert.equal(check().count,3);
+ assert.equal(check().occupied,true);
  summary.peers.pc=live;
  state.peers.pc.drain=true;
  assert.equal(check().ready,false);
@@ -180,6 +183,7 @@ test('Next live encoder respects standby ownership, disabled devices and the out
  summary.peers.server.jobs=2;
  assert.doesNotMatch(app.nextEncoder(row,summary),/Raspberry Pi/);
  summary.peers.server.jobs=0;
+ summary.peers.server.streams=0;
  assert.match(app.nextEncoder(row,summary),/Server$/);
  row.policy='outage';
  assert.doesNotMatch(app.nextEncoder(row,summary),/Server|Raspberry Pi/);

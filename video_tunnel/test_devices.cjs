@@ -66,6 +66,34 @@ test('An authenticated computer does not imply a usable route or an available sl
  assert.match(app.deviceDetail('peer-pc'),/Not assigned/);
 });
 
+test('Overview, detail and routing all use the same verified occupancy, including busy clients',()=>{
+ const {app,row,peer,document}=fixture();
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'overview.js'),'utf8'),app);
+ document.querySelectorAll=()=>[];
+ const item={dataset:{host:'pc'},querySelector:()=>item};
+ const fleet={querySelectorAll:field=>field==='[data-host]'?[item]:[]};
+ peer.limit=2;
+ for(const [jobs,streams] of [[1,2],[0,2],[2,1],[undefined,2],[2,undefined],[2,2]]){
+  const reading={...live,jobs,streams,ready:false};
+  const payload={peers:{pc:reading},encoders:{[row.slug]:{counts:{pc:1}}}};
+  app.paintOverview(fleet,payload);
+  assert.match(item.innerHTML,/At capacity.*2 \/ 2/);
+  assert.equal((item.innerHTML.match(/class="used"/g)||[]).length,2);
+  const device=app.deviceReading(app.selectedDevice('peer-pc'),reading,fresh);
+  assert.equal(device.state,'At capacity');
+  assert.equal(device.count,2);
+  assert.equal(device.available,false);
+  assert.equal(device.direct,true);
+  assert.equal(device.link.jobs,'2 / 2');
+  assert.equal(app.policyStatus(row,'pc',payload).count,2);
+ }
+ assert.equal(app.peerOccupancy({...live,jobs:0,streams:0}),0);
+ assert.equal(app.peerOccupancy({...live,state:'stale',streams:2}),null);
+ assert.equal(app.peerOccupancy({...live,healthy:false,streams:2}),null);
+ assert.equal(app.peerOccupancy({...live,jobs:NaN,streams:-2}),null);
+ assert.equal(app.peerDisplay({...live,state:'offline',streams:2,localJobs:1},peer).count,1);
+});
+
 test('Local-only mode keeps one slot, resume displays exactly the restored limit',()=>{
  const {app,row}=fixture();
  const html=()=>app.deviceDetail('local-demo_immich');

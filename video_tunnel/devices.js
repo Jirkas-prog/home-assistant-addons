@@ -45,10 +45,10 @@ function deviceReading(device,s,snapshot){
  const {local,peer,limit}=device;
  const reported=snapshot.stale?null:snapshot.activity?.videos.length;
  const link=local?null:peerDisplay(s,peer);
- const direct=link?.online&&Number.isInteger(s.jobs);
- const count=direct?s.jobs:(local||reported>0?reported:null);
+ const direct=link?.direct;
+ const count=direct?link.count:(local||reported>0?reported:null);
  const assigned=acceptsJobs(device);
- const full=(count!=null&&count>=limit)||(!local&&link.online&&s.streams>=limit);
+ const full=count!=null&&count>=limit;
  const available=assigned&&!full&&(local?count!=null:link.available);
  let state;
  if(local){

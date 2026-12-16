@@ -105,7 +105,7 @@ function policyStatus(row,id,summary){
  const complete=!!summary?.encoders?.[row.slug]&&snapshots.every(n=>n!==null);
  const known=snapshots.reduce((a,b)=>a+(b||0),0);
  const online=s?.state==='connected'&&s.healthy!==false;
- const count=online&&Number.isInteger(s.jobs)?s.jobs:complete?known:null;
+ const count=peerOccupancy(s)??(complete?known:null);
  const result=(text,ready=false,occupied=false)=>({text,ready,count,occupied});
  if(row.issue)return result(t('Check configuration','Zkontroluj konfiguraci'));
  if(!row.installed)return result(t('Not installed','Nenainstalováno'));
@@ -118,7 +118,7 @@ function policyStatus(row,id,summary){
   if(s.remoteDrain)return result(t('Resume pending','Čeká na obnovení'));
  }
  if(count==null)return result(t('No current reading','Bez aktuálních dat'));
- if(Math.max(count,s?.streams||0)>=limit)return result(t('At capacity','Plně vytíženo'),false,true);
+ if(count>=limit)return result(t('At capacity','Plně vytíženo'),false,true);
  if(!local&&!s.ready)return result(t('Not accepting jobs','Nepřijímá úlohy'));
  return result(count?t('Encoding','Kóduje'):t('Ready','Připraveno'),true);
 }
