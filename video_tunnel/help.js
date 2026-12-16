@@ -52,8 +52,8 @@ function guideContent(i){
     'Otevři spárované zařízení, rozbal Spojení a párování a zvol Ověřit spojení a Otestovat video. Úspěšný test vrátí 12 snímků. Do průvodce se můžeš vrátit bez změny párování.'));
  }
  if(i===3){
-  return p(t('Open Encoding rules. In the intended installation, add the paired computer, choose the order and save the rules. For local encoding, select Raspberry Pi only. Saving installs the router files.',
-   'Otevři Pravidla kódování. U správné instalace přidej spárovaný počítač, vyber pořadí a ulož pravidla. Pro místní kódování vyber Pouze Raspberry Pi. Uložením se připraví soubory směrování.'))+
+  return p(t('Open Encoding rules. Add the paired computer in Load distribution and drag it to the desired priority. For local encoding, leave only Raspberry Pi enabled. Saving the rules installs the router files.',
+   'Otevři Pravidla kódování. V Rozdělení zátěže přidej spárovaný počítač a přetáhni ho na požadované místo. Pro místní kódování nech zapnuté jen Raspberry Pi. Uložením pravidel se připraví soubory směrování.'))+
    jump('routing',names().routing,'','primary')+
    p(t('In the Immich app configuration, note the previous FFMPEG_PATH. In env_vars set FFMPEG_PATH to this path and keep all other variables unchanged.',
     'V konfiguraci aplikace Immich si poznamenej původní hodnotu FFMPEG_PATH. V env_vars nastav FFMPEG_PATH na tuto cestu a ostatní proměnné ponech beze změny.'))+
@@ -90,7 +90,8 @@ function helpTopics(){
   t('Open the computer and run Test connection under Connection and pairing. If its address or key changed, edit the existing pairing and paste the new code only into the password field.','V detailu počítače rozbal Spojení a párování a zvol Ověřit spojení. Pokud se změnila adresa nebo klíč, uprav stávající párování a nový kód vlož pouze do chráněného pole.')
  ],'pairing'],
  ['admission','chip',t('Connected but idle','Připojeno, ale nekóduje'),t('Priority, Raspberry Pi, pauses, GPU and limits','Pořadí, Raspberry Pi, pozastavení, GPU a limity'),[
-  t('Check the mode and order. The first free compatible encoder takes a video. A Pi in last place can stay idle while a PC still has room.','Zkontroluj režim a pořadí. Video dostává první volný kompatibilní kodér. Raspberry Pi na posledním místě může čekat, dokud má některý počítač volno.'),
+  t('In Load distribution, parallel devices receive work in order. Only one device in the lower group can encode at once. A full device in that group waits for a slot before taking more work.','V Rozdělení zátěže dostávají horní kodéry práci podle pořadí. Ze spodní skupiny smí pracovat jen jeden kodér. Pokud má plno, další video čeká na volné místo.'),
+  t('Choose when standby devices may join. Try a batch in Simulation, then save the rules. The simulation assumes that every enabled device is online and supports the video.','Vyber, kdy se má zapojit spodní skupina. Vyzkoušej dávku v Simulaci a ulož pravidla. Simulace předpokládá, že každý zapnutý kodér je dostupný a podporuje dané video.'),
   t('Open the device. Check both pause controls, the client network and idle policy, available slots, and the hardware encoder test. Try automatic H.264 or software encoding if the GPU test fails.','Otevři zařízení. Zkontroluj pozastavení na obou stranách, povolenou síť, podmínku nečinnosti, volnou kapacitu a test kodéru. Při chybě GPU zkus automatickou volbu H.264 nebo kódování procesorem.'),
   t('Verify that the Immich video queue is running and has work. Remote encoders take supported H.264 video jobs. Thumbnails always stay local.','Ověř, že fronta videí v Immichu běží a má co zpracovat. Počítače přebírají podporované převody do H.264. Miniatury se vytvářejí místně.')
  ],'routing'],
@@ -118,7 +119,7 @@ function helpTopics(){
   t('Scripts can read params, context.encoders and context.watchdogs. File, shell and network access is disabled. A run has one second of CPU time and 4 KB of output.','Skripty čtou params, context.encoders a context.watchdogs. Nemají přístup k souborům, příkazové řádce ani síti. Jeden běh má sekundu času procesoru a 4 KB výstupu.')
  ],'scripts'],
  ['restore','retry',t('Return to local encoding','Návrat k místnímu kódování'),t('Pause computers or remove the tunnel','Pozastavení počítačů nebo odebrání tunelu'),[
-  t('Save Raspberry Pi only to keep the pairing and run new conversions locally. Wait for existing transfers to finish.','Pro zachování párování a místní zpracování nových videí ulož režim Pouze Raspberry Pi. Počkej na dokončení aktivních převodů.'),
+  t('Leave only Raspberry Pi enabled and save the rules. This preserves pairing. Wait for existing transfers to finish.','Nech zapnuté jen Raspberry Pi a ulož pravidla. Párování zůstane zachované. Počkej na dokončení aktivních převodů.'),
   t('For full removal, restore the previous FFMPEG_PATH in Immich or remove that variable if it was absent. Restart only Immich, verify local encoding, then follow Remove tunnel files under Encoding rules.','Při úplném odebrání vrať v Immichu původní FFMPEG_PATH. Pokud tam dříve nebyla, odeber ji. Restartuj jen Immich, ověř místní převod a v Pravidlech kódování postupuj podle části Odebrat tunel z této instalace.')
  ],'routing']
  ];

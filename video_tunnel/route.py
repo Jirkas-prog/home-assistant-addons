@@ -248,8 +248,14 @@ def encode_peer(peer, translated, args, location):
         status = monitor.poll(peer)
         if status["state"] == "offline":
             return "Offline"
-        if status["state"] == "connected" and not status["ready"]:
-            return "NotAccepting"
+        if status["state"] == "connected":
+            # A PC may impose a tighter limit than the router. A full PC is
+            # still available for the outage policy and keeps its solo rank.
+            jobs = status.get("jobs", 0)
+            if jobs >= peer.get("limit", 8) or (jobs and not status["ready"]):
+                return "AtCapacity"
+            if not status["ready"]:
+                return "NotAccepting"
         if status["state"] not in ("connected", "unsupported"):
             return "AuthenticationFailed"
         legacy = status["state"] == "unsupported"
@@ -398,8 +404,10 @@ def main(args):
         return route_video(args, source, location)
 
 
-def slots(args, retry_after):
+def slots(args, retry_after, full_until=None):
     """Keep the reservation until the caller finishes or abandons this attempt."""
+    if full_until is None:
+        full_until = {}
     while True:
         try:
             cfg=json.loads((ROOT/"peer.json").read_text())
@@ -421,25 +429,43 @@ def slots(args, retry_after):
             # encoding after all computers. A busy Pi yields to the next PC.
             position=cfg.get("localPosition",0)
             peers.insert(position-1 if position else len(peers),None)
+        # A legacy plan is a single parallel list, with unchanged local priority.
+        solo=set(cfg.get("solo", ())) if managed else set()
+        if solo:
+            from capacity import elect_solo
+            peers.sort(key=lambda peer: ("@local" if peer is None else peer["id"]) in solo)
         can_retry=False
+        parallel_full=False
         for peer in peers:
-            if peer is None:
-                can_retry=True
-                with claim("@local",local_limit) as available:
-                    if available:
-                        yield None,None
-                        return
-                continue
-            key=peer.get("id","legacy")
-            command=remote_args(args,peer.get("codec","nvenc"))
-            if not command or retry_after.get(key)==float("inf"):
+            key="@local" if peer is None else peer.get("id","legacy")
+            exclusive=key in solo
+            if exclusive and parallel_full and cfg.get("policy")=="outage":
+                break
+            command=None if peer is None else remote_args(args,peer.get("codec","nvenc"))
+            if peer is not None and (not command or retry_after.get(key)==float("inf")):
                 continue
             can_retry=True
-            if retry_after.get(key,0)>time.monotonic():
+            if peer is not None and (peer.get("drain") or retry_after.get(key,0)>time.monotonic()):
                 continue
-            with claim(key,peer.get("limit",1)) as available:
-                if available:
-                    yield peer,command
+            election=elect_solo(ROOT/"solo.lock",key) if exclusive else nullcontext(True)
+            with election as selected:
+                if selected is None:  # Another solo encoder is still running.
+                    continue
+                if not selected:  # An election is in progress or all seats are full.
+                    break
+                limit=local_limit if peer is None else peer.get("limit",1)
+                if full_until.get(key,0)<=time.monotonic():
+                    with claim(key,limit) as available:
+                        if available:
+                            yield peer,command
+                            if peer is None:
+                                return
+                            # The attempted peer failed or declined the job.
+                            if full_until.get(key,0)<=time.monotonic():
+                                continue
+                if exclusive:
+                    break  # Never spill from a full solo encoder to the next.
+                parallel_full=True
         if not can_retry:
             raise RuntimeError("No compatible encoder: local encoding has zero slots")
         time.sleep(1)
@@ -451,7 +477,8 @@ def route_video(args, source, location):
     started=time.monotonic()
     failures=[]
     retry_after={}
-    with closing(slots(args,retry_after)) as candidates:
+    full_until={}
+    with closing(slots(args,retry_after,full_until)) as candidates:
         for peer,command in candidates:
             if peer is None:
                 reason=failures[-1]["reason"] if failures else "Local"
@@ -472,6 +499,9 @@ def route_video(args, source, location):
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,file_size(dest),"Done",failures,location())
                 report("Notebook",started,peer.get("codec","nvenc").upper(),peer_id,name,failures)
                 return
+            if reason=="AtCapacity":
+                full_until[peer.get("id","legacy")]=time.monotonic()+3
+                continue
             failures[:]=[entry for entry in failures if entry["id"]!=peer_id]
             failures.append({"id":peer_id,"name":name,"reason":reason})
             retry_after[peer.get("id","legacy")]=(time.monotonic()+10 if reason in (

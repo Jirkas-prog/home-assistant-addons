@@ -97,10 +97,10 @@ function paintOverview(fleet,values){
   const jobs=samples.reduce((sum,n)=>sum+(n??0),0);
   const d=peerDisplay({...s,localJobs:jobs||null},p);
   const count=d.online?s.jobs??(jobs||null):jobs||null;
-  const policy=devicePolicy(selectedDevice('peer-'+id));
-  const label=!d.online?d.state:policy!==t('Enabled','Povoleno')&&!count?policy:d.ready;
+  const device=selectedDevice('peer-'+id),assigned=acceptsJobs(device);
+  const label=!d.online?d.state:assigned?d.ready:count?t('Finishing jobs','Dokončuje převody'):devicePolicy(device);
   const detail=d.diagnostics||d.state;
-  updateActivity(tile.querySelector('.readings'),occupiedSlots(count,p.limit,label,d.online)+
+  updateActivity(tile.querySelector('.readings'),occupiedSlots(count,p.limit,label,d.online&&assigned)+
    '<div class="throughput"><span title="'+safe(t('To computer','Odesílání do PC'))+'">'+icon('upload')+safe(d.send)+'</span>'+
    '<span title="'+safe(t('From computer','Příjem z PC'))+'">'+icon('download')+safe(d.receive)+'</span></div><small>'+safe(detail)+'</small>');
  }

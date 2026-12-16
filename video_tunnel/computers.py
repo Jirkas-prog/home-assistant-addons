@@ -9,9 +9,70 @@ import monitor
 import queue_limit
 from capacity import MAX_SLOTS
 
+
+def solo_group(plan):
+    """Keep the former last-place Pi as the sole overflow device on upgrade."""
+    default = ["@local"] if plan["order"] and not plan.get("localPosition") else []
+    return plan.get("solo", default)
+
+
+def assigned(plan):
+    return [key for key in plan["order"] if key not in plan.get("disabled", ())]
+
+
 def total_slots(plan, peers):
-    remote = sum(peers[key].get("limit", 1) for key in plan["order"]) if plan["enabled"] else 0
+    remote = sum(peers[key].get("limit", 1) for key in assigned(plan)) if plan["enabled"] else 0
     return plan.get("localLimit", 1) + remote
+
+
+def _members(values, allowed):
+    if (not isinstance(values, list) or len(values) > len(allowed)
+            or any(not isinstance(key, str) or key not in allowed for key in values)
+            or len(values) != len(set(values))):
+        raise ValueError("routingInvalid")
+    return values
+
+
+def routing_plan(req, current, peers):
+    order = _members(req.get("order"), peers)
+    enabled = studio.boolean(req.get("enabled"))
+    if len(order) > 32 or (enabled and not order):
+        raise ValueError("routingInvalid")
+    local_limit = studio.number(req.get("localLimit", current.get("localLimit", 1)),
+                                0 if enabled else 1, MAX_SLOTS)
+    previous_limit = current.get("localLimit") or current.get("savedLocalLimit", 1)
+    saved_limit = studio.number(req.get("savedLocalLimit", previous_limit), 1, MAX_SLOTS)
+    previous = current.get("localPosition", 0)
+    position = studio.number(req.get("localPosition", previous if previous <= len(order) else 0),
+                             0, len(order))
+    plan = dict(order=order, enabled=enabled, localLimit=local_limit,
+                savedLocalLimit=local_limit or saved_limit, localPosition=position)
+
+    # The original local-only control was a master switch. Its clients do not
+    # send per-device switches, so retain assignments and explicit exclusions.
+    if "disabled" in req:
+        disabled = _members(req["disabled"], order)
+        if enabled != (len(disabled) < len(order)):
+            raise ValueError("routingInvalid")
+    else:
+        disabled = [key for key in order if key in current.get("disabled", ())]
+        if enabled and len(disabled) == len(order):
+            raise ValueError("routingInvalid")
+    plan["disabled"] = [key for key in order if key in disabled]
+    plan["policy"] = req.get("policy", current.get("policy", "overflow"))
+    if plan["policy"] not in ("overflow", "outage"):
+        raise ValueError("routingInvalid")
+    full_order = order.copy()
+    full_order.insert(position - 1 if position else len(order), "@local")
+    if "solo" in req or "solo" in current:
+        solo = _members(req["solo"], full_order) if "solo" in req else current["solo"]
+        plan["solo"] = [key for key in full_order if key in solo]
+
+    limits = req.get("limits", {})
+    if not isinstance(limits, dict) or any(key not in order for key in limits):
+        raise ValueError("routingInvalid")
+    return plan, {key: studio.number(value, 1, MAX_SLOTS) for key, value in limits.items()}
+
 
 def install_lock(core, folder):
     # Hard links expose the same kernel locks in each add-on's private /config.
@@ -36,11 +97,22 @@ def label(value):
 def apply(core,slug,book):
     plan=book["plans"][slug]
     folder=core.managed(slug,True)
-    peers=[dict(id=k,**book["peers"][k]) for k in plan["order"]]
+    keys = assigned(plan)
+    peers=[dict(id=k,**book["peers"][k]) for k in keys]
+    # Position is one-based in peer.json, with zero meaning last. It must
+    # account for every omitted PC before the Pi, including in the lower list.
+    position = plan.get("localPosition", 0)
+    if position:
+        before = sum(key in keys for key in plan["order"][:position-1])
+        position = before+1 if before < len(keys) else 0
+    active = set(keys) if plan["enabled"] else set()
+    if plan.get("localLimit", 1):
+        active.add("@local")
     # The first address also remains readable by the previous single-peer router.
     install_lock(core,folder)
     config=dict(version=3,enabled=plan["enabled"],peers=peers,localLimit=plan.get("localLimit",1),
-                localPosition=plan.get("localPosition",0))
+                localPosition=position, policy=plan.get("policy", "overflow"),
+                solo=[key for key in solo_group(plan) if key in active])
     if peers:
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])
     if not (folder/"client").is_file():
@@ -156,18 +228,16 @@ def change(core,req):
                 del peers[key]
         elif op=="routing":
             slug=req.get("slug")
-            order=req.get("order")
-            enabled=studio.boolean(req.get("enabled"))
-            if slug not in core.targets() or not isinstance(order,list) or len(order)>32 or any(not isinstance(k,str) or k not in peers for k in order) or len(order)!=len(set(order)) or enabled and not order:
+            if slug not in core.targets():
                 raise ValueError("routingInvalid")
-            current=book["plans"].get(slug,{})
-            local_limit=studio.number(req.get("localLimit",current.get("localLimit",1)),0 if enabled else 1,MAX_SLOTS)
-            # Zero always means last, even if a computer is added later. Older
-            # clients can omit this field when changing a limit or the PC list.
-            previous=current.get("localPosition",0)
-            position=studio.number(req.get("localPosition",previous if previous<=len(order) else 0),0,len(order))
-            book["plans"][slug]={"order":order,"enabled":enabled,"localLimit":local_limit,"localPosition":position}
-            dirty=[slug]
+            plan, limits = routing_plan(req, book["plans"].get(slug, {}), peers)
+            book["plans"][slug] = plan
+            changed = {key for key, value in limits.items() if value != peers[key].get("limit", 1)}
+            for key in changed:
+                peers[key]["limit"] = limits[key]
+            # Physical computer limits are shared. Publish a new config to
+            # every affected installation, even when only one plan was edited.
+            dirty = [s for s,p in book["plans"].items() if s == slug or changed.intersection(p["order"])]
         elif op=="remove":
             slug=req["slug"]
             if req.get("restored")!="yes" or book["plans"].get(slug,{}).get("enabled"):

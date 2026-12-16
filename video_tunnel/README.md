@@ -32,13 +32,13 @@ Open **Help → Setup guide** to start again. Search Help for connection issues,
 
 ## Parallel video encoding
 
-Open **Offloading → Encoding rules** or select **Who can encode?** on the Offloading overview. Choose a mode and select **Save rules**. The order and limits apply to new video conversions. Transfers already running finish on their original device. Thumbnails always run locally.
+Open **Offloading → Encoding rules** or select **Who can encode?** on the Offloading overview. Drag devices between the two lists or use the move controls. Within each list the first device has the highest priority. Save the rules to apply them to new conversions. Transfers already running finish on their original device. Thumbnails always run locally.
 
-- **Computers and Raspberry Pi** lets the devices work in parallel. The router tries the first compatible encoder with a free slot. Under **When to use Raspberry Pi**, choose first, between two computers, or last. An upgrade keeps the Pi last. In this position it can stay idle as long as a computer can take each new video.
-- **Computers only** sets the local limit to zero. Jobs can wait if no computer is available. If no assigned computer supports the requested format, a job can fail.
-- **Raspberry Pi only** sends all new conversions to the local encoder. Computer assignments and their order remain saved.
+- **Parallel** devices can encode together. Each video goes to the first available compatible device with a free slot.
+- **Solo** devices take turns by priority. Only one device from this list can work at a time. It can run multiple videos up to its own limit. If it fills up, the next video waits. A lower-priority device can take over if the preferred device is unavailable and has finished its work.
+- Choose whether the lower list can help when all upper slots are occupied, or only when no upper device is available. For example, with two computers limited to four and two videos and a single-slot Raspberry Pi below, the first option lets the Pi take a seventh video. The second keeps it idle while either computer is available.
 
-Use the arrows to change priority. Select a computer to pause its new jobs or change its limit. Removing a computer from the order keeps it paired. Each device can run 1–8 concurrent videos when enabled. The local default is 1. Paused and offline computers remain part of the configured queue capacity. The live availability estimate uses the saved rules and the latest device readings. The next file's format, connectivity and simultaneous reservations can change the actual choice.
+Use the simulator to explore a different number of videos without starting a job. It assumes that enabled devices are online and compatible. Actual assignments depend on availability, format support and concurrent reservations. Each enabled device can run 1–8 videos. The local default is 1. Disabling a device for this installation retains its place and pairing. Temporary pauses and network outages leave the configured queue capacity unchanged.
 
 Open **API key setup wizard** (Immich 3.2+). Generate a restricted key using a temporary Immich sign-in, or import a key created under Immich Account settings. Select exactly `adminConfig.read` and `adminConfig.update`. The wizard verifies the key. Automatic renewal verifies its replacement and revokes the preceding key. When importing a replacement manually, retire the old key in Immich.
 
@@ -66,9 +66,9 @@ Open **Offloading → History** for the last 200 results per Immich installation
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.
 2. On Windows, install the [desktop client](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) and follow its setup guide. Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
-3. Open **Offloading → Devices and pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Encoding rules**, add computers to this installation, choose the mode, adjust the priority and save. Saving the assignment installs the client and router inside the selected app's public configuration.
+3. Open **Offloading → Devices and pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Encoding rules**, add computers to this installation, choose their groups, adjust the priority and save. Saving the assignment installs the client and router inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
-5. Process an H.264 video using software transcoding in Immich. The router tries encoders in the saved order. If a computer is unavailable or authentication or transfer fails, it tries the next eligible device. A busy Raspberry Pi also yields to the next device. The most recent encoder report and failed attempts appear below the rules.
+5. Process an H.264 video using software transcoding in Immich. The router tries eligible encoders in the saved order. If a computer is unavailable or authentication or transfer fails, it tries the next eligible device. Check the actual assignment and transfer result in **Offloading → History**.
 
 An update imports each original single-computer pairing and keeps its enabled state. The previous notebook becomes first in its task. A paired computer can be assigned to several installations. Removing it from a task keeps the pairing. To erase its credential, first remove and save all its assignments, then open the device and unpair it under **Connection and pairing**.
 

@@ -1,7 +1,7 @@
 'use strict';
 
-// A zero slot count disables local jobs. Keep its previous value for this page
-// session only, and always show exactly what the Resume button will restore.
+// The saved plan remembers the local limit while paused. Keep a session
+// fallback for older responses without savedLocalLimit.
 const previousLocalLimits=new Map();
 function rememberLocalLimit(slug,limit){
  if(Number.isInteger(limit)&&limit>=1&&limit<=8)previousLocalLimits.set(slug,limit);
@@ -20,6 +20,13 @@ function selectedDevice(target){
  return {id,local:false,peer,plans,limit:peer.limit??1,name:peer.name};
 }
 
+function peerAssignments(device){
+ return device.plans.filter(row=>row.enabled&&!row.disabled?.includes(device.id));
+}
+function acceptsJobs(device){
+ if(device.local)return !device.row.issue&&device.limit>0;
+ return !device.peer.drain&&peerAssignments(device).some(row=>row.installed&&!row.issue);
+}
 function devicePolicy(device){
  const {local,row,peer,plans,limit}=device;
  if(local){
@@ -29,17 +36,18 @@ function devicePolicy(device){
  if(peer.drain)return t('Paused','Pozastaveno');
  if(!plans.length)return t('Not assigned','Nepřiřazeno');
  if(!plans.some(r=>r.enabled))return t('Offloading disabled','Offloading vypnutý');
- if(!plans.some(r=>r.enabled&&r.installed&&!r.issue))return t('Check configuration','Zkontroluj konfiguraci');
+ if(!peerAssignments(device).length)return t('Disabled in encoding rules','Vypnuto v pravidlech kódování');
+ if(!acceptsJobs(device))return t('Check configuration','Zkontroluj konfiguraci');
  return t('Enabled','Povoleno');
 }
 
 function deviceReading(device,s,snapshot){
- const {local,row,peer,limit,plans}=device;
+ const {local,peer,limit}=device;
  const reported=snapshot.stale?null:snapshot.activity?.videos.length;
  const link=local?null:peerDisplay(s,peer);
  const direct=link?.online&&Number.isInteger(s.jobs);
  const count=direct?s.jobs:(local||reported>0?reported:null);
- const assigned=local?(!row.issue&&limit>0):(!peer.drain&&plans.some(r=>r.installed&&!r.issue&&r.enabled));
+ const assigned=acceptsJobs(device);
  const full=(count!=null&&count>=limit)||(!local&&link.online&&s.streams>=limit);
  const available=assigned&&!full&&(local?count!=null:link.available);
  let state;
@@ -48,6 +56,7 @@ function deviceReading(device,s,snapshot){
    !assigned?(count?t('Finishing jobs','Dokončuje převody'):t('Idle','V klidu')):
    full?t('At capacity','Plně vytížen'):count?t('Encoding','Kóduje'):t('Idle','V klidu');
  }else if(!link.online)state=link.state;
+ else if(!assigned)state=count?t('Finishing jobs','Dokončuje převody'):devicePolicy(device);
  else if(s.localDrain)state=t('Paused on computer','Pozastaveno na počítači');
  else if(s.remoteDrain)state=peer.drain?link.ready:t('Waiting for resume','Čekám na obnovení');
  else if(full)state=t('At capacity','Plně vytížen');
@@ -61,7 +70,7 @@ function deviceControls(device){
  let toggle='',note='';
  if(local){
   rememberLocalLimit(id,limit);
-  const restore=previousLocalLimits.get(id)??1;
+  const restore=row.savedLocalLimit??previousLocalLimits.get(id)??1;
   if(row.enabled&&!row.issue){
    toggle=btn('setLocalAdmission',limit?t('Pause new jobs','Pozastavit nové úlohy'):
     t('Resume with limit ','Obnovit s limitem ')+restore,'secondary',attrs+' data-limit="'+(limit?0:restore)+'"');
@@ -72,7 +81,8 @@ function deviceControls(device){
   toggle=btn('setDrain',peer.drain?t('Resume new jobs','Obnovit příjem úloh'):t('Pause new jobs','Pozastavit nové úlohy'),'secondary',attrs);
   note=t('Active videos can finish after you pause.','Po pozastavení rozběhnuté převody doběhnou.');
  }
- const limitHint=t('This limit counts towards total capacity.','Tento limit se započítává do celkové kapacity.');
+ const limitHint=local?t('The local limit counts towards total capacity.','Místní limit se započítává do celkové kapacity.'):
+  t('This limit is shared across installations that enable this computer.','Limit je společný pro všechny instalace, které mají tento počítač povolený.');
  const min=local&&row.enabled?0:1;
  return '<div class="device-policy"><div><span>'+safe(local?t('Local encoding','Místní kódování'):t('Jobs from Home Assistant','Úlohy z Home Assistantu'))+'</span>'+
   '<strong>'+safe(devicePolicy(device))+'</strong></div><div><span>'+safe(t('Encoder status','Stav kodéru'))+'</span>'+

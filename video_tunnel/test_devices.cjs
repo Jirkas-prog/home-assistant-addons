@@ -79,10 +79,49 @@ test('Local-only mode keeps one slot, resume displays exactly the restored limit
  app.rememberLocalLimit(row.slug,4);
  app.rememberLocalLimit(row.slug,0);
  assert.match(html(),/data-limit="4">Resume with limit 4/);
+ row.savedLocalLimit=6;
+ assert.match(html(),/data-limit="6">Resume with limit 6/);
  const local=app.selectedDevice('local-demo_immich');
  const reading=app.deviceReading(local,{}, {stale:false,activity:{videos:[{}]}});
  assert.equal(reading.state,'Finishing jobs');
  assert.equal(reading.available,false);
+});
+
+test('A disabled assignment stays paired, finishes running work and can remain enabled elsewhere',()=>{
+ const {app,row,state}=fixture();
+ row.disabled=['pc'];
+ const device=()=>app.selectedDevice('peer-pc');
+ const read=jobs=>app.deviceReading(device(),{...live,jobs,streams:jobs},fresh);
+ assert.equal(app.devicePolicy(device()),'Disabled in encoding rules');
+ assert.equal(read(1).state,'Finishing jobs');
+ assert.equal(read(0).state,'Disabled in encoding rules');
+ assert.equal(read(0).available,false);
+ assert.equal(device().plans.length,1);
+ const second={...row,slug:'second_immich',disabled:[],issue:true};
+ state.encoders.push(second);
+ assert.equal(app.devicePolicy(device()),'Check configuration');
+ assert.equal(read(0).available,false);
+ second.issue=false;
+ assert.equal(app.devicePolicy(device()),'Enabled');
+ assert.equal(read(0).available,true);
+});
+
+test('Overview never shows a disabled computer as ready while a different one is enabled',()=>{
+ const {app,row,document}=fixture();
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'overview.js'),'utf8'),app);
+ document.querySelectorAll=()=>[];
+ const item={dataset:{host:'pc'},querySelector:()=>item};
+ const fleet={querySelectorAll:field=>field==='[data-host]'?[item]:[]};
+ const draw=jobs=>app.paintOverview(fleet,{peers:{pc:{...live,jobs,streams:jobs}},encoders:{}});
+ row.disabled=['pc'];
+ draw(0);
+ assert.match(item.innerHTML,/Disabled in encoding rules/);
+ assert.doesNotMatch(item.innerHTML,/status good|Ready/);
+ draw(1);
+ assert.match(item.innerHTML,/Finishing jobs/);
+ row.disabled=[];
+ draw(0);
+ assert.match(item.innerHTML,/status good.*Ready/);
 });
 
 test('Local data never includes another computer, and gaps preserve read-only information',async()=>{

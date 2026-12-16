@@ -77,6 +77,9 @@ def encoders(core):
         row=dict(slug=slug,paired=False,enabled=False,address=None,last=None,installed=False,order=plans.get(slug,{}).get("order",[]))
         plan=plans.get(slug,{"order":[],"enabled":False})
         row.update(localLimit=plan.get("localLimit",1),localPosition=plan.get("localPosition",0),
+                   savedLocalLimit=plan.get("localLimit") or plan.get("savedLocalLimit",1),
+                   solo=computers.solo_group(plan),policy=plan.get("policy","overflow"),
+                   disabled=plan.get("disabled",[]) if plan["enabled"] else plan["order"],
                    totalLimit=computers.total_slots(plan,book["peers"]),queueWrites=queue_limit.writable(slug),
                    queuePort=studio.read("queue-connections",{}).get(slug,{}).get("port",8080),
                    queueSync=queue_limit.states.get(slug,{"status":"unlinked"}))
@@ -84,7 +87,7 @@ def encoders(core):
             root=core.managed(slug)
             if root and (root/"peer.json").exists():
                 peer=json.loads((root/"peer.json").read_text())
-                row.update(installed=True,paired=bool(peer.get("secret")),enabled=bool(peer.get("enabled")),address=peer.get("address"))
+                row.update(installed=True,paired=bool(row["order"] or peer.get("secret")),enabled=bool(peer.get("enabled")),address=peer.get("address"))
                 if (root/"last.json").exists():
                     last=json.loads((root/"last.json").read_text())
                     row["last"]={k:last.get(k) for k in ("at","engine","reason","seconds","peer_name","attempts")}

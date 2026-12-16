@@ -1,3 +1,10 @@
+# 0.19.0
+
+- Organize encoding devices in two ordered lists. Parallel encoders fill their slots by priority. The lower list selects one device at a time, either on overflow or when no eligible parallel device is available.
+- Move devices, edit limits and preview a batch before saving. Simulations stay separate from live readings. Each installation remembers its own device switches. Physical computer limits remain shared.
+- Existing configurations retain their order and limits. A Raspberry Pi previously placed last appears as the single overflow encoder. Running transfers can finish on the device that started them.
+- Includes the 0.18.2 video watchdog. Its Terminal agent can stay running during this update.
+
 # 0.18.2
 
 - The Terminal agent now preserves the observation interval for verified, unchanged video files across log retries. It still checks the file at every sample and resets the timer on any change. Update the video watchdog agent with the add-on.

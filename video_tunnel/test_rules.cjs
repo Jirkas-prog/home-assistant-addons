@@ -26,21 +26,24 @@ function fixture(){
  return {app,row,state,summary};
 }
 
-test('Old plans keep the Pi last and moving it in either direction preserves PC assignments',()=>{
+test('Old plans keep the Pi as overflow. Arrows stay within a group and explicit transfers preserve assignments',()=>{
  const {app,row}=fixture();
  const plan=app.rulePlan(row);
  const seq=p=>Array.from(app.planSequence(p));
  assert.equal(plan.mode,'both');
  assert.equal(plan.localPosition,0);
  assert.deepEqual(seq(plan),['pc','server','@local']);
- const middle=app.moveEncoder(plan,'@local',-1);
+ assert.deepEqual([...plan.solo],['@local']);
+ assert.equal(app.moveEncoder(plan,'@local',-1),plan);
+ const middle=app.placeEncoder(plan,'@local',0,1);
  assert.deepEqual(seq(middle),['pc','@local','server']);
  assert.equal(middle.localPosition,2);
  const first=app.moveEncoder(middle,'pc',1);
  assert.deepEqual(seq(first),['@local','pc','server']);
  const req=app.routingRequest(row,first);
- assert.deepEqual({...req,order:[...req.order]},{
-  action:'routing',slug:row.slug,order:['pc','server'],enabled:true,localPosition:1,localLimit:2
+ assert.deepEqual(JSON.parse(JSON.stringify(req)),{
+  action:'routing',slug:row.slug,order:['pc','server'],enabled:true,localPosition:1,localLimit:2,
+  solo:[],disabled:[],limits:{},policy:'overflow'
  });
  assert.deepEqual(seq(app.rulePlan({...row,...req})),seq(first));
  assert.deepEqual(seq(app.moveEncoder(first,'@local',1)),seq(middle));
@@ -81,7 +84,9 @@ test('Invalid edits cannot silently replace the saved plan or add a device twice
  const plan=app.rulePlan(row);
  for(const change of [
   {mode:'unexpected'},{order:['pc','pc']},{order:['pc','missing']},{order:['@local','server']},
-  {localLimit:0},{localLimit:1.5},{localLimit:9},{localPosition:-1},{localPosition:3},{localPosition:1.5}
+  {localLimit:0},{localLimit:1.5},{localLimit:9},{localPosition:-1},{localPosition:3},{localPosition:1.5},
+  {solo:['@local','@local']},{solo:['missing']},{policy:'unknown'},{disabled:['@local']},
+  {disabled:['pc','server']},{limits:{pc:9}},{limits:{server:1.5}},{limits:{missing:1}}
  ]){
   assert.throws(()=>app.routingRequest(row,{...plan,...change}));
  }
@@ -127,6 +132,77 @@ test('Live estimate follows saved priority and skips full, paused or unknown dev
  summary.peers.server.ready=false;
  assert.doesNotMatch(app.nextEncoder(row,summary),/Server|Raspberry Pi|Computer/);
  assert.equal(app.nextEncoder(row,null),'');
+});
+
+test('Preview fills parallel devices, then only the first lower encoder, keeping physical capacity distinct',()=>{
+ const {app,row}=fixture();
+ const plan=app.placeEncoder(app.rulePlan(row),'server',1,0);
+ const result=app.simulateRules(plan,7);
+ assert.deepEqual([...result.slots],['pc','pc','pc','server','server']);
+ assert.equal(result.waiting,2);
+ assert.equal(result.next,undefined);
+ assert.equal(app.planCapacity(plan),7);
+ assert.equal(app.simulateRules(plan,3).next,'server');
+ const outage={...plan,policy:'outage'};
+ assert.deepEqual([...app.simulateRules(outage,8).slots],['pc','pc','pc']);
+ const onlyLower=app.changeRuleDevice(outage,'pc',false);
+ assert.deepEqual([...app.simulateRules(onlyLower,2).slots],['server','server']);
+ const local=app.changeRuleDevice(onlyLower,'server',false);
+ assert.equal(app.simulateRules(local,1).next,'@local');
+ assert.throws(()=>app.routingRequest(row,app.changeRuleDevice(local,'@local',false)));
+ assert.deepEqual([...app.simulateRules(app.placeEncoder(plan,'pc',1,0),10).slots],['pc','pc','pc']);
+});
+
+test('Group order, edited limits and per-installation switches round-trip through the saved model',()=>{
+ const {app,row,state}=fixture();
+ let plan=app.changeRuleDevice(app.rulePlan(row),'server',false,4);
+ plan=app.changeRuleDevice(plan,'@local',false,3);
+ plan=app.placeEncoder(plan,'pc',1,1);
+ plan=app.placeEncoder(plan,'server',1,2);
+ const req=app.routingRequest(row,plan);
+ assert.deepEqual([...req.solo],['@local','pc','server']);
+ assert.deepEqual([...req.disabled],['server']);
+ assert.deepEqual({...req.limits},{server:4});
+ assert.equal(req.localLimit,0);
+ assert.equal(req.savedLocalLimit,3);
+ assert.equal(state.peers.server.limit,2);
+ state.peers.server.limit=4;
+ const loaded=app.rulePlan({...row,...req});
+ assert.deepEqual([...app.planSequence(loaded)],['pc']);
+ assert.equal(app.planCapacity(app.changeRuleDevice(loaded,'@local',true)),6);
+ assert.deepEqual({...app.routingRequest(row,loaded).limits},{});
+});
+
+test('Next live encoder respects standby ownership, disabled devices and the outage policy',()=>{
+ const {app,row,summary}=fixture();
+ row.solo=['server','@local'];
+ summary.peers.pc.jobs=3;
+ summary.peers.server.jobs=2;
+ assert.doesNotMatch(app.nextEncoder(row,summary),/Raspberry Pi/);
+ summary.peers.server.jobs=0;
+ assert.match(app.nextEncoder(row,summary),/Server$/);
+ row.policy='outage';
+ assert.doesNotMatch(app.nextEncoder(row,summary),/Server|Raspberry Pi/);
+ row.disabled=['pc'];
+ assert.match(app.nextEncoder(row,summary),/Server$/);
+ summary.encoders[row.slug].counts['@local']=1;
+ assert.match(app.nextEncoder(row,summary),/Raspberry Pi$/);
+});
+
+for(const language of ['en','cs'])test(language+' load balancing markup isolates the simulator and escapes peer names',()=>{
+ const {app,row,state}=fixture();
+ state.language=language;
+ state.peers.pc.name='<img onerror=alert()>';
+ const html=app.ruleEditor(row);
+ assert.match(html,/&lt;img onerror=alert\(\)&gt;/);
+ assert.doesNotMatch(html,/<img|undefined|style=|onclick=/);
+ assert.equal((html.match(/data-group=/g)||[]).length,2);
+ assert.equal((html.match(/data-rule-device=/g)||[]).length,3);
+ assert.equal((html.match(/role="switch"/g)||[]).length,3);
+ assert.equal((html.match(/data-act="ruleBatch"/g)||[]).length,6);
+ assert.match(html,language==='cs'?/Rozdělení zátěže/:/Load distribution/);
+ assert.match(html,/data-rule-live/);
+ assert.match(html,/data-rule-field="policy"/);
 });
 
 test('Local capacity uses all installations and does not infer a free slot from missing telemetry',()=>{

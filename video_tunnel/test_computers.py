@@ -28,6 +28,111 @@ class Pairing(unittest.TestCase):
     def change(self,op,**kwargs):
         return computers.change(server,dict(action=op,**kwargs))
 
+    def computers(self, count):
+        for i in range(count):
+            self.change("pair", name=f"Computer {i}", code=code(f"10.0.0.{i+2}"))
+        return list(computers.registry()["peers"])
+
+    def runtime(self, slug=None):
+        return json.loads((server.managed(slug or self.slug)/"peer.json").read_text())
+
+    def test_group_upgrade_keeps_legacy_priority_and_installs_new_router(self):
+        keys = self.computers(2)
+        book = computers.registry()
+        for position, expected in ((0, ["@local"]), (1, []), (2, [])):
+            with self.subTest(position=position):
+                book["plans"][self.slug] = dict(order=keys, enabled=True, localPosition=position)
+                studio.write("computers", book)
+                (server.BUNDLE/"route.py").write_text(f"upgraded {position}")
+                computers.initialize(server)
+                cfg = self.runtime()
+                self.assertEqual((cfg["solo"], cfg["policy"], cfg["localPosition"]),
+                                 (expected, "overflow", position))
+                self.assertEqual(webui.encoders(server)[0]["solo"], expected)
+                self.assertEqual((server.managed(self.slug)/"route.py").read_text(), f"upgraded {position}")
+        self.change("routing", slug=self.slug, order=keys, enabled=True, solo=[], localPosition=0)
+        computers.initialize(server)
+        self.assertEqual(self.runtime()["solo"], [])
+
+    def test_group_state_and_filtered_runtime_remain_consistent(self):
+        a,b,c = self.computers(3)
+        request = dict(action="routing", slug=self.slug, order=[a,b,c], enabled=True,
+                       localLimit=2, localPosition=3, solo=["@local",c], policy="outage",
+                       disabled=[a], limits={a:5,b:4,c:3})
+        webui.handle(server, request)
+        self.change("setDrain", id=c, drain=True)
+        self.change("pair", id=b, name="New name", code=code("10.0.0.20"))
+        computers.initialize(server)
+        row = webui.state(server)["encoders"][0]
+        self.assertEqual((row["order"], row["disabled"], row["localPosition"], row["totalLimit"]),
+                         ([a,b,c], [a], 3, 9))
+        self.assertEqual((row["solo"], row["policy"]), (["@local",c], "outage"))
+        self.assertNotIn("secret", json.dumps(row))
+        cfg = self.runtime()
+        self.assertEqual((cfg["version"], cfg["localPosition"], cfg["policy"], cfg["solo"]),
+                         (3, 2, "outage", ["@local",c]))
+        self.assertEqual([(peer["id"], peer["limit"]) for peer in cfg["peers"]], [(b,4),(c,3)])
+        self.assertEqual(cfg["address"], "10.0.0.20:5050")
+        self.assertTrue(cfg["peers"][1]["drain"])
+        self.assertNotIn(computers.registry()["peers"][a]["secret"], json.dumps(cfg))
+        # A legacy edit retains both groups, pruning an unassigned member.
+        self.change("routing", slug=self.slug, order=[a,b], enabled=True, localLimit=0)
+        self.change("forgetPeer", id=c)
+        row = webui.encoders(server)[0]
+        self.assertEqual((row["policy"], row["solo"], row["disabled"], row["savedLocalLimit"]),
+                         ("outage", ["@local"], [a], 2))
+        self.assertEqual((self.runtime()["solo"], self.runtime()["localLimit"]), ([], 0))
+        with self.assertRaisesRegex(ValueError, "peerInUse"):
+            self.change("forgetPeer", id=a)
+
+    def test_all_remotes_disabled_retains_pairings_and_adjusts_position(self):
+        a,b = self.computers(2)
+        request = dict(slug=self.slug, order=[a,b], localLimit=2, localPosition=2, solo=[b],
+                       disabled=[b], enabled=True)
+        self.change("routing", **request)
+        self.assertEqual(self.runtime()["localPosition"], 0)
+        self.change("routing", **dict(request, disabled=[a,b], enabled=False))
+        cfg = self.runtime()
+        self.assertFalse(cfg["enabled"])
+        self.assertNotIn("secret", cfg)
+        self.assertEqual(cfg["peers"], [])
+        row = webui.encoders(server)[0]
+        self.assertTrue(row["paired"])
+        self.assertEqual((row["order"], row["disabled"], row["totalLimit"]), ([a,b], [a,b], 2))
+        self.change("routing", **dict(request, disabled=[], localLimit=0, savedLocalLimit=4))
+        row = webui.encoders(server)[0]
+        self.assertEqual((row["localPosition"], row["totalLimit"], row["savedLocalLimit"]), (2,2,4))
+        self.assertEqual(self.runtime()["solo"], [b])
+
+    def test_invalid_group_changes_never_modify_registry_or_installed_plan(self):
+        a,b,unassigned = self.computers(3)
+        original = dict(slug=self.slug, order=[a,b], enabled=True, localLimit=1,
+                        solo=[b], policy="outage", disabled=[], limits={a:2,b:2})
+        self.change("routing", **original)
+        before = computers.registry(), self.runtime()
+        bad = [dict(disabled=[a,b]), dict(enabled=False, disabled=[b]),
+               dict(enabled=False, disabled=[a,b], localLimit=0), dict(policy="always"),
+               dict(policy=[]), dict(disabled=["@local"]), dict(disabled=[unassigned]),
+               dict(disabled=[a,a]), dict(solo=[b,b]), dict(solo=[unassigned]), dict(solo=[{}]),
+               dict(solo="all"), dict(limits=None), dict(limits={unassigned:3}),
+               dict(limits={a:2,b:9}), dict(limits={a:True}), dict(savedLocalLimit=0)]
+        for change in bad:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.change("routing", **dict(original, **change))
+            self.assertEqual((computers.registry(), self.runtime()), before)
+
+    def test_global_limit_updates_all_assignments_but_group_rules_remain_local(self):
+        a,b = self.computers(2)
+        other = "another_immich"
+        (server.APPS/other).mkdir()
+        self.change("routing", slug=other, order=[b,a], enabled=True, solo=[a], disabled=[], policy="outage")
+        self.change("routing", slug=self.slug, order=[a,b], enabled=True, limits={a:6},
+                    solo=["@local"], disabled=[b], policy="overflow")
+        self.assertEqual(self.runtime(other)["peers"][1]["limit"], 6)
+        self.assertEqual((self.runtime(other)["policy"], self.runtime(other)["solo"]), ("outage",[a]))
+        self.assertEqual({row["slug"]:row["totalLimit"] for row in webui.encoders(server)},
+                         {self.slug:7, other:8})
+
     def test_existing_pair_imports_once_and_retains_pause(self):
         server.action(dict(action="setup",slug=self.slug,code=code("10.0.0.2")))
         server.action(dict(action="disable",slug=self.slug))
