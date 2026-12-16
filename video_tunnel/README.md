@@ -1,6 +1,8 @@
 # Immich Expander
 
-Home Assistant ingress app for the Alexbelgium Immich app. The Windows companion supports NVIDIA H.264 NVENC. The [Linux terminal companion](../video_tunnel_linux) supports VA-API and libx264. Both use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
+Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.1). Install the companion on each computer separately. Each installation generates its own pairing code.
+
+Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](../video_tunnel_windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](../video_tunnel_linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](../video_tunnel_macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
 ## Parallel video encoding
 
@@ -31,7 +33,7 @@ Open **Offloading → Video encoding → Conversion history** for the last 200 r
 ## Pair and install
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.
-2. On the Windows NVIDIA notebook, install the [tray application](../video_tunnel_windows). Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
+2. On Windows, install the [desktop client](../video_tunnel_windows) and follow its setup guide. Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
 3. Open **Pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Video encoding**, add computers to this installation, move them into priority order, save, then enable the switch. Saving the assignment installs the client and router inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
 5. Process an H.264 video using software transcoding in Immich. Each new job starts with the highest-priority assigned computer. Unavailable encoders, authentication failures and interrupted transfers advance to the next computer. After all remote attempts fail, the router uses local FFmpeg. The last selected encoder and failed attempts appear under the task. Reordering takes effect on the next job.
