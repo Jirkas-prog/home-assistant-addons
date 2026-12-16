@@ -20,7 +20,7 @@ def sample():
 class VideoWatch(unittest.TestCase):
     def setUp(self):
         for name in ("time", "backup_running", "policy", "snapshot", "success_ids", "restart",
-                     "report", "save", "Drain", "command", "run"):
+                     "report", "save", "Drain", "command", "run", "outputs"):
             change = patch.object(guard, name)
             change.start()
             self.addCleanup(change.stop)
@@ -33,6 +33,7 @@ class VideoWatch(unittest.TestCase):
         guard.snapshot.return_value = self.s
         guard.backup_running.return_value = False
         guard.success_ids.side_effect = lambda unit, rows: {r["id"] for r in rows}
+        guard.outputs.return_value = {}
         self.hold = guard.Drain.return_value
         self.hold.reply.return_value = b"held"
         self.hold.check.return_value = True
@@ -129,6 +130,17 @@ class VideoWatch(unittest.TestCase):
         self.assertEqual(self.tick(960)["observed_seconds"], 0)
         guard.Drain.assert_not_called()
         guard.run.assert_not_called()
+
+    def test_rotated_log_requires_continuously_unchanged_output(self):
+        guard.success_ids.side_effect = lambda *_: set()
+        guard.outputs.return_value = {"12": [1,2,1000,3000]}
+        self.before_threshold()
+        guard.outputs.return_value = {"12": [1,3,2000,4000]}
+        self.assertEqual(self.tick(900)["observed_seconds"], 0)
+        self.assertEqual(self.tick(960)["via_output"], 1)
+        guard.outputs.return_value = {}
+        self.assertEqual(self.tick(1020)["suspects"], 0)
+        guard.Drain.assert_not_called()
 
     def test_refuse_new_hold_on_backup_unknown_job_or_policy_change(self):
         self.before_threshold()

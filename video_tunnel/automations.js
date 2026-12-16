@@ -48,8 +48,8 @@ function videoGuardCard(title,cfg,st){
  const notes=t('The agent compares active Immich jobs with running encoders. A long conversion or a lost PC connection alone cannot trigger a restart.',
   'Hlídač porovnává každou aktivní úlohu Immichu se skutečnými převody. Samotná délka převodu ani výpadek spojení s počítačem restart nespustí.');
  const steps=[
-  t('It looks for a job that still holds a lock after successful encoding, with no matching conversion running. The same attempt must meet these conditions throughout the observation period.',
-   'Hledá úlohu, která po úspěšném zakódování stále drží zámek a nemá běžící převod. Stejný pokus musí splňovat tyto podmínky po celou dobu sledování.'),
+  t('A job must still hold a lock after encoding, with no matching conversion during the whole observation period. The agent checks the success log or verifies a stable final MP4 created during this attempt, including its video track and duration.',
+   'Úloha musí po celou dobu sledování držet zámek bez běžícího převodu. Hlídač ověří úspěch v protokolu nebo neměnný výsledný soubor MP4 z tohoto pokusu včetně obrazové stopy a délky.'),
   t('Before recovery, it temporarily stops dispatching new video jobs and lets running conversions finish. A backup or a manually paused queue defers recovery.',
    'Před obnovou dočasně zastaví přidělování nových videí a nechá doběhnout rozpracované převody. Při záloze nebo ručně pozastavené frontě obnovu odloží.'),
   t('Monitoring continues with actions off. Enabling recovery can act on a previously confirmed stall. If conversions are still running after 30 minutes, the agent restores intake and waits an hour before trying again.',
@@ -68,6 +68,7 @@ function videoGuardCard(title,cfg,st){
    [t('Queued','Čekající'),count(st.waiting)]
   ];
   const details=[
+   ...(st.suspects&&guardCount(st.via_output)?[[t('Verified by log / MP4','Ověřeno z protokolu / MP4'),(st.suspects-st.via_output)+' / '+st.via_output]]:[]),
    [t('Last check','Poslední kontrola'),stamp],
    [t('Reported mode','Režim hlášený agentem'),st.mode==='on'?t('Enabled','Zapnuto'):st.mode==='off'?t('Monitor only','Pouze sledování'):'—'],
    [t('Last recovery attempt','Poslední pokus o obnovu'),when(st.last_attempt)],

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from peer import container, policy, report
 from video_probe import PREFIX, SERVICE, snapshot, success_ids
+from video_output import outputs
 
 ROOT = Path(__file__).resolve().parent
 RECEIPT = ROOT / "video-recovery-receipt.json"
@@ -146,7 +147,16 @@ class Watch:
             for row in check:
                 observation = self.tracked[attempt(s, row)]
                 observation.update(proof=row["id"] in proven, since=now, next=now+300)
-        return {k:int(now-v["since"]) for k,v in self.tracked.items() if v["proof"]}
+        # A rotated log can be replaced only by independent evidence. Recheck
+        # the file every sample and start the timer over on any file change.
+        files = [absent[k] for k,v in self.tracked.items() if not v["proof"] and
+                 int(time.time()*1000) - absent[k]["started"] >= 60000]
+        evidence = outputs(self.immich, files) if files else {}
+        for key, entry in self.tracked.items():
+            fingerprint = evidence.get(key[1])
+            if entry.get("file") != fingerprint:
+                entry.update(file=fingerprint, since=now)
+        return {k:int(now-v["since"]) for k,v in self.tracked.items() if v["proof"] or v.get("file")}
 
     def recover(self, s, ready, setting, now):
         if not self.drain:
@@ -231,6 +241,7 @@ class Watch:
         if state != "draining":
             self.release()
         result = stats(s, proven)
+        result["via_output"] = sum(bool(self.tracked[k].get("file")) for k in proven)
         result.update(state=state, mode="on" if setting["enabled"] else "off", minutes=setting["minutes"],
                       last_attempt=self.receipt.get("at"), verified_at=self.receipt.get("verified_at"),
                       poll_seconds=DRAIN_POLL if self.drain else POLL)
