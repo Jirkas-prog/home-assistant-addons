@@ -1,0 +1,49 @@
+name: O-Leaf
+
+on:
+  push:
+    branches: [main]
+    paths: ['oleaf/**', '.github/workflows/oleaf.yml']
+  pull_request:
+    paths: ['oleaf/**', '.github/workflows/oleaf.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the Home Assistant app
+        run: |
+          version=$(node -p "require('./oleaf/app/package.json').version")
+          docker build --build-arg BUILD_ARCH=${{ matrix.arch }} --build-arg BUILD_VERSION="$version" -t oleaf:test oleaf
+      - name: Test editing, backup, PDF compilation and SyncTeX offline
+        run: |
+          docker run --rm --network none --entrypoint node \
+            -e OLEAF_TEST_TEX=true \
+            -v "$PWD/oleaf/app/test:/app/test:ro" oleaf:test --test
+      - name: Check startup with empty storage
+        run: |
+          docker run -d --name oleaf --network none oleaf:test
+          trap 'docker rm -f oleaf' EXIT
+          for i in {1..20}; do
+            if docker exec oleaf node -e "fetch('http://127.0.0.1:8099/health').then(r=>r.json()).then(b=>process.exit(b.status==='ok'?0:1)).catch(()=>process.exit(1))"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
