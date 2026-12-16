@@ -2,6 +2,7 @@ import json
 import secrets
 import sqlite3
 import threading
+import time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import parse_qs
 import studio
@@ -10,6 +11,53 @@ import monitor
 import activity
 import queue_limit
 from pathlib import Path, PurePosixPath, PureWindowsPath
+
+
+MAX_ACTION_BYTES = 65536
+ACTION_TIMEOUT = 15
+ACTION_ERRORS = frozenset({
+    "busy", "params", "invalid", "pairCode", "peerName", "peerDuplicate", "peerInUse",
+    "routingInvalid", "videoFinished", "queueConnectFailed", "queueRestoreFailed",
+    "queueLoginFailed", "queuePermissions",
+})
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("invalid")
+    return fields
+
+
+def _invalid_constant(_):
+    raise ValueError("invalid")
+
+
+def read_action(handler, size):
+    """Limit total body time as well as the idle timeout on the connection."""
+    deadline = time.monotonic() + ACTION_TIMEOUT
+    data = bytearray()
+    while len(data) < size:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        handler.connection.settimeout(remaining)
+        chunk = handler.rfile.read1(size - len(data))
+        if not chunk:
+            raise ValueError("invalid")
+        data.extend(chunk)
+    handler.connection.settimeout(ACTION_TIMEOUT)
+    try:
+        body = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_fields,
+                          parse_constant=_invalid_constant)
+    except (ValueError, RecursionError):
+        raise ValueError("invalid") from None
+    if not isinstance(body, dict) or not isinstance(body.get("action"), str):
+        raise ValueError("invalid")
+    for key in ("id", "slug"):
+        if key in body and not isinstance(body[key], str):
+            raise ValueError("invalid")
+    return body
 
 
 def path_mappings(options):
@@ -171,6 +219,12 @@ def serve(core):
     options = Path("/data/options.json")
     mappings = path_mappings(json.loads(options.read_text())) if options.exists() else []
     class Handler(BaseHTTPRequestHandler):
+        timeout = ACTION_TIMEOUT
+
+        def log_message(self, fmt, *args):
+            # Request lines, queries and malformed header values can contain private data.
+            pass
+
         def allowed(self):
             return self.client_address[0]=="172.30.32.2"
 
@@ -184,7 +238,7 @@ def serve(core):
             self.wfile.write(content)
 
         def json(self,status,value):
-            self.reply(status,json.dumps(value,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            self.reply(status,json.dumps(value,ensure_ascii=False,allow_nan=False).encode(),"application/json; charset=utf-8")
 
         def do_GET(self):
             if not self.allowed(): return self.send_error(403)
@@ -213,7 +267,8 @@ def serve(core):
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css",
-                          "devices.js","devices.css","automations.js","automations.css","rules.js","rules.css"):
+                          "devices.js","devices.css","automations.js","automations.css","rules.js","rules.css",
+                          "help.js","help.css"):
                 files["/"+asset]=(asset,"text/css" if asset.endswith(".css") else "text/javascript")
             if path not in files: return self.send_error(404)
             name,mime=files[path]
@@ -222,19 +277,31 @@ def serve(core):
             self.reply(200,body,mime+"; charset=utf-8")
 
         def do_POST(self):
-            if not self.allowed() or self.path!="/api/action" or not secrets.compare_digest(core.TOKEN,self.headers.get("X-Expander-Token","")):
+            if not self.allowed() or self.path!="/api/action":
                 return self.send_error(403)
+            tokens = self.headers.get_all("X-Expander-Token", [])
+            if len(tokens) != 1 or not tokens[0].isascii() or not secrets.compare_digest(core.TOKEN, tokens[0]):
+                return self.json(403, {"error":"sessionExpired"})
+            if self.headers.get_content_type() != "application/json":
+                return self.json(415, {"error":"invalid"})
+            lengths = self.headers.get_all("Content-Length", [])
+            if ("Transfer-Encoding" in self.headers or len(lengths) != 1 or
+                    not lengths[0].isascii() or not lengths[0].isdecimal()):
+                return self.json(400, {"error":"invalid"})
+            if len(lengths[0]) > 10 or int(lengths[0]) > MAX_ACTION_BYTES:
+                return self.json(413, {"error":"requestTooLarge"})
             try:
-                size=int(self.headers.get("Content-Length",0))
-                if not 0<size<=65536: return self.send_error(413)
-                req=json.loads(self.rfile.read(size))
-                if not isinstance(req,dict): raise ValueError("invalid")
-                self.json(200,handle(core,req))
-            except (ValueError,KeyError,TypeError,OSError,sqlite3.Error) as exc:
-                code=str(exc)
-                if code not in ("busy","params","invalid","peerName","peerDuplicate","peerInUse","routingInvalid","videoFinished","queueConnectFailed","queueRestoreFailed","queueLoginFailed","queuePermissions"):
-                    code="actionFailed"
-                self.json(400,{"error":code})
+                req = read_action(self, int(lengths[0]))
+            except TimeoutError:
+                return self.json(408, {"error":"requestTimeout"})
+            except ValueError:
+                return self.json(400, {"error":"invalid"})
+            try:
+                result = handle(core,req)
+            except (ValueError,KeyError,TypeError,OSError,sqlite3.Error,OverflowError,RecursionError) as exc:
+                code = str(exc) if isinstance(exc, ValueError) and str(exc) in ACTION_ERRORS else "actionFailed"
+                return self.json(400, {"error":code})
+            return self.json(200, result)
 
     def readings(book):
         folders = {}

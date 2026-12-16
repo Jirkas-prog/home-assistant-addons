@@ -62,7 +62,14 @@ def change(action, data):
     with LOCK:
         cfg = config()
         if action == "language" and data.get("language") in ("en", "cs"):
+            # Existing installations have already chosen a language. Updating
+            # or switching languages must not restart onboarding for everyone.
+            if not cfg.get("language") and "guideStep" not in cfg:
+                cfg["guideStep"] = 0
             cfg["language"] = data["language"]
+        elif action == "guideStep" and "step" in data and cfg.get("language"):
+            step = data["step"]
+            cfg["guideStep"] = None if step is None else number(step, 0, 4)
         elif action == "guard" and data.get("id") in GUARDS:
             key = data["id"]
             _, low, high = GUARDS[key]

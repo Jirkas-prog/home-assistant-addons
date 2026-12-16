@@ -14,13 +14,19 @@ Requires the Immich app from Alexbelgium. Pair a computer and run a test video b
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png" width="780" alt="Illustrated preview of Immich Expander with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.3). Install the companion on each computer separately. Each installation generates its own pairing code.
+Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/immich-expander-clients/releases/tag/immich-expander-desktop-v0.10.0). Install the companion on each computer separately. Each installation generates its own pairing code.
 
 Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
+## First launch and help
+
+Choose English or Czech. The five-step setup guide checks for an Immich installation, offers a computer client, walks through pairing and routing and explains how to verify one conversion. You can skip the PC steps for local encoding or dismiss the guide if you only need watchdogs or scripts. The current step is shared by administrators of this installation. Existing installations keep their settings and open as usual.
+
+Open **Help → Setup guide** to start again. Search Help for connection issues, idle computers, missing progress, queue limits, watchdogs, scripts and reverting to the local encoder. Opening the guide does not start conversions or change the saved routing policy. Treat pairing codes as private keys and never expose the encoder port to the public internet.
+
 ## Navigation
 
-**Overview** shows the device fleet, watchdog status and scheduled Lua scripts. Enabled scripts with errors appear first. Select a watchdog or script to open its settings. Select any computer, including Home Assistant, to see permission, current readiness, the video limit and statistics above that device’s jobs and history. The top search (Ctrl+K) finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
+**Overview** shows the device fleet, watchdog status and scheduled Lua scripts. Enabled scripts with errors appear first. Select a watchdog or script to open its settings. Select any computer, including Home Assistant, to see permission, current readiness, the video limit and statistics above that device’s jobs and history. The top search (Ctrl+K) finds computers, scripts, watchdogs, help topics and settings. On small screens the menu opens the sidebar.
 
 **Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Offloading → Devices and pairing → Download and set up a client** includes installation and verification steps for each platform.
 

@@ -1,3 +1,10 @@
+# 0.17.0
+
+- New installations open a five-step setup guide after language selection. Return to the saved step or skip the guide. Existing installations keep their settings.
+- Open **Help** to search eight setup and troubleshooting topics and jump to the relevant controls. Download Windows, Linux and macOS clients from their dedicated repository.
+- Added checks for pairing inputs, request sizes and expired sessions. During key renewal the previous connection stays in place until the replacement passes verification.
+- Protect unsaved watchdog intervals during status refresh and clear credential fields after submission.
+
 # 0.16.0
 
 - Open **Offloading → Encoding rules** to choose computers and Raspberry Pi together, computers only, or Raspberry Pi only.

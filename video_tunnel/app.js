@@ -20,14 +20,17 @@ Object.assign(icons,{
 });
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
 Object.assign(icons,{routing:icons.film,history:icons.clock,device:icons.chip});
-const mainPages=['overview','offload','guards','scripts','settings'];
+icons.help='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9 9a3 3 0 1 1 5 2.25c-1.2.9-2 1.15-2 2.75 M12 17v.15';
+icons.guide='M5 4h14v16H5z M8 8l1 1 2-2 M13 8h3 M8 13l1 1 2-2 M13 13h3 M8 17h8';
+const mainPages=['overview','offload','guards','scripts','help','settings'];
 const offloadPages=['offload','pairing','routing','history'];
 let deviceTarget='';
 const names=()=>({
  overview:t('Overview','Přehled'),offload:'Offloading',guards:t('Watchdog','Hlídač'),
  scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku'),
  pairing:t('Devices and pairing','Zařízení a párování'),routing:t('Encoding rules','Pravidla kódování'),
- history:t('History','Historie'),device:t('Device','Zařízení')
+ history:t('History','Historie'),device:t('Device','Zařízení'),
+ help:t('Help','Nápověda'),guide:t('Setup guide','Průvodce nastavením')
 });
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+safe(label)+'</button>';
 const idAttr=id=>'data-id="'+safe(id)+'"';
@@ -39,7 +42,14 @@ const stats=rows=>'<dl class="stats">'+rows.map(([k,v])=>'<div><dt>'+safe(k)+'</
 const head=(title,desc,action='')=>'<div class="heading"><div><h2>'+safe(title)+'</h2><p>'+safe(desc)+'</p></div>'+action+'</div>';
 function toast(text){$('#toast').textContent=text; clearTimeout(timer); timer=setTimeout(()=>$('#toast').textContent='',7000);}
 function message(key){
- const all={reachablePaused:t('Connected and authenticated. The encoder is not accepting jobs.','Spojení i klíč jsou ověřené. Kodér nyní nepřijímá úlohy.'),saved:t('Saved','Uloženo'),invalid:t('Check the values and try again.','Zkontroluj zadané hodnoty.'),params:t('Parameters must be a JSON object with scalar values.','Parametry musí být objekt JSON s jednoduchými hodnotami.'),busy:t('Another script is running. Try again shortly.','Právě běží jiný skript. Zkus to za chvíli.'),actionFailed:t('Action failed. Check the installation, pairing code and prerequisites.','Akce selhala. Zkontroluj instalaci, párovací údaj a podmínky akce.'),offline:t('Notebook unavailable. Local encoding is available.','Notebook je nedostupný. Místní kódování je k dispozici.'),reachable:t('Notebook answered and the pairing key was verified.','Notebook odpověděl a párovací klíč byl ověřen.'),probeFail:t('Encoder authentication failed. Check pairing on the notebook.','Ověření kodéru selhalo. Zkontroluj párování na notebooku.'),setupDone:t('Tunnel prepared. Follow the Immich configuration step below.','Tunel připraven. Dále postupuj podle kroku pro nastavení Immichu.'),localDone:t('Local encoding selected.','Vybráno místní kódování.'),disableDone:t('Offloading paused.','Offloading pozastaven.'),resumeDone:t('Offloading enabled.','Offloading zapnut.'),removeDone:t('Tunnel files removed.','Soubory tunelu odebrány.'),network:t('Could not reach Immich Expander. Reload to reconnect.','Immich Expander neodpovídá. Obnov stránku.')};return all[key]||all.network;
+ const details={
+  pairCode:t('Invalid code. Copy the complete pairing code from the computer again.','Neplatný údaj. Zkopíruj z počítače znovu celý párovací kód.'),
+  sessionExpired:t('Your session expired. Reopen Immich Expander in Home Assistant and try again.','Relace vypršela. Otevři znovu Immich Expander v Home Assistantu a opakuj akci.'),
+  requestTooLarge:t('The request is too large. Shorten the input or check the selected file.','Požadavek je příliš velký. Zkrať vstup nebo ověř vybraný soubor.'),
+  requestTimeout:t('The request timed out. Check the connection and try again.','Vypršel čas pro odeslání. Zkontroluj spojení a zkus to znovu.')
+ };
+ if(Object.hasOwn(details,key))return details[key];
+ const all={reachablePaused:t('Connected and authenticated. The encoder is not accepting jobs.','Spojení i klíč jsou ověřené. Kodér nyní nepřijímá úlohy.'),saved:t('Saved','Uloženo'),invalid:t('Check the values and try again.','Zkontroluj zadané hodnoty.'),params:t('Parameters must be a JSON object with scalar values.','Parametry musí být objekt JSON s jednoduchými hodnotami.'),busy:t('Another script is running. Try again shortly.','Právě běží jiný skript. Zkus to za chvíli.'),actionFailed:t('Action failed. Check the installation, pairing code and prerequisites.','Akce selhala. Zkontroluj instalaci, párovací údaj a podmínky akce.'),offline:t('Notebook unavailable. Local encoding is available.','Notebook je nedostupný. Místní kódování je k dispozici.'),reachable:t('Notebook answered and the pairing key was verified.','Notebook odpověděl a párovací klíč byl ověřen.'),probeFail:t('Encoder authentication failed. Check pairing on the notebook.','Ověření kodéru selhalo. Zkontroluj párování na notebooku.'),setupDone:t('Tunnel prepared. Follow the Immich configuration step below.','Tunel připraven. Dále postupuj podle kroku pro nastavení Immichu.'),localDone:t('Local encoding selected.','Vybráno místní kódování.'),disableDone:t('Offloading paused.','Offloading pozastaven.'),resumeDone:t('Offloading enabled.','Offloading zapnut.'),removeDone:t('Tunnel files removed.','Soubory tunelu odebrány.'),network:t('Could not reach Immich Expander. Reload to reconnect.','Immich Expander neodpovídá. Obnov stránku.')};return Object.hasOwn(all,key)?all[key]:all.network;
 }
 const guardNames=()=>({recovery:t('Thumbnail recovery','Obnova miniatur'),retry:t('Retry failed jobs','Opakování neúspěšných úloh')});
 function stateName(code){return ({normal:t('Monitoring','Sledování'),observing:t('Observing the same jobs','Sleduji stejné úlohy'),'video-busy':t('Waiting for videos','Čekám na dokončení videí'),'backup-running':t('Backup in progress','Probíhá záloha'),'check-input':t('Check original files','Zkontroluj originály'),changed:t('Queue changed','Změna ve frontě'),'queue-progress-or-history-gap':t('Queue progressed or history incomplete','Posun fronty nebo chybějící historie'),verifying:t('Verifying recovery','Ověřuji obnovu'),recovered:t('Recovery verified','Obnova ověřena'),'check-worker':t('Worker needs attention','Zkontroluj pracovníky'),'probe-error':t('Check failed','Kontrola selhala'),'monitor-only':t('Actions disabled','Zásahy vypnuty'),'control-unavailable':t('Controller unavailable','Ovládání nedostupné')})[code]||'—';}

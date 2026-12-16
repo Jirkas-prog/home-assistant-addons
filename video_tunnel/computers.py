@@ -119,7 +119,13 @@ def change(core,req):
         dirty=[]
         if op=="pair":
             name=label(req.get("name"))
-            incoming=core.pairing(req.get("code","").strip())
+            code=req.get("code")
+            if not isinstance(code,str) or len(code)>512:
+                raise ValueError("pairCode")
+            try:
+                incoming=core.pairing(code.strip())
+            except ValueError:
+                raise ValueError("pairCode") from None
             if key and key not in peers: raise ValueError("invalid")
             if any(k!=key and p["address"]==incoming["address"] for k,p in peers.items()):
                 raise ValueError("peerDuplicate")

@@ -17,36 +17,44 @@ function scripts(){
 }
 function pageContent(){
  const page={overview,offload:()=>overview(true),pairing,routing,history:historyView,
-  device:()=>deviceDetail(deviceTarget),guards,scripts,settings};
+  device:()=>deviceDetail(deviceTarget),guards,scripts,settings,help:helpPage,guide:guidePage};
  return page[section]();
 }
 function render(){
- const labels=names(),active=section==='device'?'pairing':section;
+ const labels=names(),active=section==='device'?'pairing':section==='guide'?'help':section;
  const inOffload=offloadPages.includes(active);
  document.documentElement.lang=lang();
  $('#nav').innerHTML=mainPages.map(k=>'<button data-section="'+k+'" '+((inOffload?'offload':section)===k?'aria-current="page"':'')+'>'+icon(k)+safe(labels[k])+'</button>').join('');
  const tabs=inOffload?'<div class="offload-tabs" role="navigation" aria-label="Offloading">'+
   offloadPages.map(k=>'<button data-section="'+k+'" '+(active===k?'aria-current="page"':'')+'>'+
    icon(k==='offload'?'overview':k)+safe(k==='offload'?labels.overview:labels[k])+'</button>').join('')+'</div>':'';
- $('#main').innerHTML=tabs+pageContent();
+ $('#main').innerHTML=guideReminder()+tabs+pageContent();
  renderShell();
  refreshPeers();
  if(!model.language&&!$('#welcome').open)$('#welcome').showModal();
  if(model.language&&$('#welcome').open)$('#welcome').close();
 }
-async function load(){
- const r=await fetch('api/state',{cache:'no-store'}); if(!r.ok)throw Error('network');model=await r.json();
+async function load(accept=()=>true){
+ const r=await fetch('api/state',{cache:'no-store',signal:AbortSignal.timeout(30000)});
+ if(!r.ok)throw Error(r.status===403?'sessionExpired':'network');
+ const next=await r.json();
+ if(!accept())return false;
+ model=next;return true;
 }
 async function post(data){
  const r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json','X-Expander-Token':$('meta[name=expander-token]').content},body:JSON.stringify(data)});
- const value=await r.json();if(!r.ok)throw Error(value.error||'network');return value;
+ const value=await r.json().catch(()=>({error:r.status===403?'sessionExpired':'network'}));
+ if(!r.ok||value.error)throw Error(value.error||'network');return value;
 }
 function mayLeave(){return editor===null||confirm(t('Discard your unsaved edits?','Zahodit neuložené úpravy?'));}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button')||e.target.closest('.device')?.querySelector('button[data-section="device"]');
- if(!b||!model||pending)return;
+ if(!b||pending)return;
+ if(b.dataset.act==='reloadApp'){location.reload();return;}
+ if(!model)return;
  if(b.dataset.section){navigate(b.dataset.section,b.dataset.target);return;}
  const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
+ if(a==='guideStep'){await changeGuideStep(b);return;}
  if(await pairingClick(b,a,id,cardEl))return;
  if(a==='expand'){expandCard(b,id);if(section==='routing')refreshPeers();return;}
  if(a==='edit'||a==='new'){if(!mayLeave())return;editor=a==='new'?'':id;render();$('#s-name').focus();return;}
@@ -66,7 +74,9 @@ document.addEventListener('click',async e=>{
  else if(['probe','setup','local','remove'].includes(a)){data={action:a,slug:id}; if(a==='setup')data.code=cardEl.querySelector('.paircode').value;if(a==='remove'){if(!cardEl.querySelector('.restored').checked)throw Error('invalid');data.restored='yes';}}
  if(!data)return;
  const result=await post(data);if(a==='save'){editor=null;openCards.add(result.id);}
- await load(); render();toast(result.result?(result.result.ok?t('Script completed','Skript dokončen'):t('Script failed. See output.','Skript selhal. Podívej se na výstup.')):message(result.message||'saved'));
+ await load();
+ if(b.dataset.language&&guideActive()){navigate('guide');return;}
+ render();toast(result.result?(result.result.ok?t('Script completed','Skript dokončen'):t('Script failed. See output.','Skript selhal. Podívej se na výstup.')):message(result.message||'saved'));
  }catch(err){const m=message(err.message);toast(m);if($('#welcome').open)$('#welcome-error').textContent=m;}finally{pending=false;b.disabled=false;}
 });
 $('#main').addEventListener('change',e=>{
@@ -76,15 +86,18 @@ $('#welcome').addEventListener('cancel',e=>e.preventDefault());
 async function start(){
  try{await load();const [hash,target]=location.hash.slice(1).split('/');
  if(Object.hasOwn(names(),hash))section=hash;
+ else if(guideActive())section='guide';
  if(section==='device'){
   if(selectedDevice(target))deviceTarget=target;
   else section='pairing';
  }
  if(model.encoders[0])openCards.add(model.encoders[0].slug);
- render();}catch{$('#main').textContent=message('network');}
+ render();}catch(err){$('#main').innerHTML='<p role="alert">'+safe(message(err.message))+'</p>'+btn('reloadApp',t('Reload','Načíst znovu'),'primary');}
 }
 start();
 setInterval(async()=>{
- if(document.hidden||pending||editor!==null||section!=='guards'||$('#welcome').open||$('#main details[open]')||$('#main').contains(document.activeElement))return;
- try{await load();render();}catch{toast(message('network'));}
+ const previous=model;
+ const canRefresh=()=>previous===model&&!document.hidden&&!pending&&editor===null&&section==='guards'&&!$('#welcome').open&&!$('#main details[open], #main .minutes[data-edited]')&&!$('#main').contains(document.activeElement);
+ if(!canRefresh())return;
+ try{if(await load(canRefresh))render();}catch{if(canRefresh())toast(message('network'));}
 },30000);

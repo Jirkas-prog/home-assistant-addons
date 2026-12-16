@@ -10,6 +10,14 @@ LOCK = threading.RLock()
 WAKE = threading.Event()
 states = {}
 PERMISSIONS = {"adminConfig.read","adminConfig.update"}
+MAX_RESPONSE_BYTES = 2_000_000
+API_ERRORS = (ValueError, KeyError, TypeError, OSError, http.client.HTTPException, RecursionError)
+
+
+def key_id(value):
+    if not isinstance(value, str):
+        raise ValueError("invalid")
+    return str(uuid.UUID(value))
 
 
 def api(slug, port, headers, method, path, body=None):
@@ -17,12 +25,14 @@ def api(slug, port, headers, method, path, body=None):
     host = slug.replace("_", "-")
     client = http.client.HTTPConnection(host, port, timeout=5)
     try:
-        client.request(method, "/api/"+path, body=None if body is None else json.dumps(body),
+        client.request(method, "/api/"+path, body=None if body is None else json.dumps(body,allow_nan=False),
                        headers={**headers, "Content-Type": "application/json"})
         reply = client.getresponse()
         if not 200 <= reply.status < 300:
             raise ValueError(f"HTTP {reply.status}")
-        data=reply.read(2_000_000)
+        data=reply.read(MAX_RESPONSE_BYTES+1)
+        if len(data)>MAX_RESPONSE_BYTES:
+            raise ValueError("Immich response too large")
         return json.loads(data) if data else None
     finally:
         client.close()
@@ -45,7 +55,10 @@ def allow(slug, enabled):
 
 
 def read_limit(config):
-    return config["job"]["videoConversion"]["concurrency"]
+    value = config["job"]["videoConversion"]["concurrency"]
+    if type(value) is not int or value < 1:
+        raise ValueError("invalid")
+    return value
 
 
 def update(slug, connection, config, desired):
@@ -57,7 +70,7 @@ def update(slug, connection, config, desired):
             raise ValueError("Verification failed")
 
 
-def connect(slug, port, key):
+def connect(slug, port, key, *, expected_id=None):
     studio.number(port, 1, 65535)
     if not isinstance(key,str) or not 12 <= len(key) <= 512 or not key.isascii() or not key.isprintable():
         raise ValueError("invalid")
@@ -65,13 +78,16 @@ def connect(slug, port, key):
     with LOCK:
         try:
             identity=request(slug,connection,path="api-keys/me")
-            if set(identity["permissions"]) != PERMISSIONS:
+            permissions=identity["permissions"]
+            if not isinstance(permissions,list) or set(permissions) != PERMISSIONS:
                 raise ValueError("queuePermissions")
-            connection["id"]=str(uuid.UUID(identity["id"]))
+            connection["id"]=key_id(identity["id"])
+            if expected_id is not None and connection["id"] != expected_id:
+                raise ValueError("invalid")
             current = read_limit(request(slug, connection))
-        except (ValueError, KeyError, OSError, http.client.HTTPException) as err:
+        except API_ERRORS as err:
             if str(err)=="queuePermissions": raise
-            raise ValueError("queueConnectFailed") from err
+            raise ValueError("queueConnectFailed") from None
         saved = studio.read("queue-connections", {})
         connection["original"] = saved.get(slug, {}).get("original", current)
         if "last" in saved.get(slug,{}):
@@ -85,37 +101,41 @@ def connect(slug, port, key):
 def generate(slug, port, email, password):
     """Use a temporary Immich session. Persist only the verified two-permission key."""
     studio.number(port,1,65535)
-    if not isinstance(email,str) or not isinstance(password,str) or not email or not password:
+    if not isinstance(email,str) or not isinstance(password,str) or not email.strip() or not password:
         raise ValueError("invalid")
     try:
-        login=api(slug,port,{},"POST","auth/login",{"email":email,"password":password})
-        headers={"Authorization":"Bearer "+login["accessToken"]}
-    except (ValueError,KeyError,OSError,http.client.HTTPException) as err:
-        raise ValueError("queueLoginFailed") from err
+        token=api(slug,port,{},"POST","auth/login",{"email":email.strip(),"password":password})["accessToken"]
+        if not isinstance(token,str) or not token or not token.isascii() or not token.isprintable():
+            raise ValueError("invalid")
+        headers={"Authorization":"Bearer "+token}
+    except API_ERRORS:
+        raise ValueError("queueLoginFailed") from None
     try:
         with LOCK:
             old=studio.read("queue-connections",{}).get(slug,{})
             issued=api(slug,port,headers,"POST","api-keys",{
                 "name":"Immich Expander · "+time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime()),
                 "permissions":sorted(PERMISSIONS)})
-            new_id=str(uuid.UUID(issued["id"]))
+            new_id=key_id(issued["id"])
+            if old.get("id")==new_id:
+                raise ValueError("queueConnectFailed")
             try:
-                connect(slug,port,issued["secret"])
+                connect(slug,port,issued["secret"],expected_id=new_id)
             except Exception:
                 api(slug,port,headers,"DELETE","api-keys/"+new_id)
                 raise
             if old.get("id") and old["id"]!=new_id:
                 try:
-                    api(slug,port,headers,"DELETE","api-keys/"+str(uuid.UUID(old["id"])))
-                except (ValueError,OSError,http.client.HTTPException):
+                    api(slug,port,headers,"DELETE","api-keys/"+key_id(old["id"]))
+                except API_ERRORS:
                     return "queueOldKey"
         return "queueKeyReady"
-    except (ValueError,KeyError,OSError,http.client.HTTPException) as err:
-        raise ValueError("queueConnectFailed") from err
+    except API_ERRORS:
+        raise ValueError("queueConnectFailed") from None
     finally:
         try:
             api(slug,port,headers,"POST","auth/logout")
-        except (ValueError,OSError,http.client.HTTPException):
+        except API_ERRORS:
             pass
 
 
@@ -130,8 +150,8 @@ def disconnect(slug):
                 cfg = request(slug, connection)
                 if read_limit(cfg) == connection.get("last"):
                     update(slug, connection, cfg, connection["original"])
-        except (ValueError, KeyError, OSError, http.client.HTTPException) as err:
-            raise ValueError("queueRestoreFailed") from err
+        except API_ERRORS:
+            raise ValueError("queueRestoreFailed") from None
         del saved[slug]
         studio.write("queue-connections", saved)
         states.pop(slug, None)
@@ -157,8 +177,10 @@ def sync(core):
                     connection["last"] = desired
                     studio.write("queue-connections", saved)
                 states[slug] = {"status":"synced" if enabled else "readonly", "actual":actual, "at":int(time.time())}
-            except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as err:
-                states[slug] = {"status":"error","error":str(err) if isinstance(err,ValueError) and str(err).startswith("HTTP ") else "unavailable"}
+            except API_ERRORS as err:
+                message = str(err) if isinstance(err,ValueError) else ""
+                is_status = len(message)==8 and message.startswith("HTTP ") and message[5:].isdecimal()
+                states[slug] = {"status":"error","error":message if is_status else "unavailable"}
 
 
 def run(core):

@@ -28,6 +28,7 @@ function settings(){
 }
 function searchRows(){
  const rows=Object.entries(names()).filter(([k])=>k!=='device').map(([k,label])=>[k,label,'','']);
+ for(const [id,,label,summary] of helpTopics())rows.push(['help',label,'help-'+id,summary]);
  for(const [id,,label,desc] of preferences())rows.push(['settings',label,id,desc]);
  for(const [id,peer] of Object.entries(model.peers))rows.push(['device',peer.name,'peer-'+id,peer.address]);
  for(const [id,name] of Object.entries(guardNames()))rows.push(['guards',name,id,'']);
@@ -119,6 +120,8 @@ document.addEventListener('keydown',e=>{
  }
 });
 $('#main').addEventListener('input',e=>{
+ if(e.target.id==='help-filter'){filterHelp(e.target.value);return;}
+ if(e.target.matches('.minutes'))e.target.dataset.edited='true';
  if(e.target.id!=='filter')return;
  const query=normalizeLabel(e.target.value);
  for(const card of document.querySelectorAll('#main .card'))card.hidden=!normalizeLabel(card.querySelector('.cardhead').textContent).includes(query);

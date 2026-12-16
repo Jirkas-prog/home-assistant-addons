@@ -43,7 +43,7 @@ function pairing(){
  out+='<article class="card editor"><div class="detail"><h3>'+safe(p?t('Edit computer','Upravit počítač'):t('Pair a computer','Spárovat počítač'))+'</h3><p>'+safe(t('Copy the pairing code from the Windows app. On Linux run sudo immich-expander pair. On macOS run python3 expander_macos.py pair.','Zkopíruj párovací kód z aplikace pro Windows. V Linuxu spusť sudo immich-expander pair. V macOS spusť python3 expander_macos.py pair.'))+'</p>'+
  field(t('Computer name','Název počítače'),'<input id="p-name" maxlength="64" autocomplete="off" value="'+safe(p?.name)+'">')+
  field(t('Maximum simultaneous videos','Maximum současných videí'),'<input id="p-limit" type="number" min="1" max="8" value="'+(p?.limit??1)+'">')+
- field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" type="password" autocomplete="off" spellcheck="false">')+
+ field(p?t('New pairing code (optional)','Nový párovací údaj (volitelné)'):t('Pairing code','Párovací údaj'),'<input id="p-code" maxlength="512" type="password" autocomplete="off" spellcheck="false">')+
  field(t('Or load a pairing code from a file','Nebo načíst párovací údaj ze souboru'),'<input type="file" id="p-file" accept=".txt,text/plain">')+
  '<div class="actions">'+btn('savePeer',p?t('Save computer','Uložit počítač'):t('Pair computer','Spárovat počítač'),'primary')+btn('cancelPeer',t('Cancel','Zrušit'))+'</div></div></article>';
  }
@@ -86,7 +86,7 @@ async function pairingClick(b,a,id,article){
   render();return true;
  }
  if(a==='queueWrites'||a==='generateKey'){
-  b.disabled=true;
+  pending=true;b.disabled=true;
   try{
    const row=model.encoders.find(v=>v.slug===id);
    const data=a==='queueWrites'?{action:a,slug:id,enabled:!row.queueWrites}:{
@@ -96,7 +96,7 @@ async function pairingClick(b,a,id,article){
    await load(); render();
    toast(result.message==='queueOldKey'?t('New key verified. Revoke the old key in Immich.','Nový klíč ověřen. Starý klíč zruš v Immichu.'):a==='generateKey'?t('Restricted key verified and saved.','Omezený klíč ověřen a uložen.'):message('saved'));
   }catch(err){toast(err.message==='queueLoginFailed'?t('Immich sign-in failed. Check the port and administrator credentials, or import a key.','Přihlášení do Immichu selhalo. Zkontroluj port a údaje správce nebo vlož klíč.'):pairError(err.message));}
-  finally{b.disabled=false;const password=article.querySelector('.api-password');if(password)password.value='';}
+  finally{pending=false;b.disabled=false;const password=article.querySelector('.api-password');if(password)password.value='';}
   return true;
  }
  if(a==='copyPath'){
@@ -120,14 +120,15 @@ async function pairingClick(b,a,id,article){
  if(['ruleMode','resetRule','routeUp','routeDown','routeDrop','routeAdd'].includes(a)){editRule(b,a);return true;}
  if(a==='reloadLimits'){await load();render();return true;}
  if(!['newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSave','saveLocal','savePeerLimit','setLocalAdmission','connectQueue','disconnectQueue'].includes(a))return false;
- if(a==='editPeer'&&section==='device')navigate('pairing');
+ if((a==='editPeer'&&section==='device')||(a==='newPeer'&&section==='guide'))navigate('pairing');
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
  pending=true;b.disabled=true;
  try{
  let data;
  if(a==='savePeer'){
  const name=$('#p-name').value.trim(), file=$('#p-file').files[0];
- if(file && (file.size>512 || $('#p-code').value.trim()))throw Error('invalid');
+ if(file && file.size>512)throw Error('pairCode');
+ if(file && $('#p-code').value.trim())throw Error('invalid');
  const code=file?(await file.text()).trim():$('#p-code').value.trim();
  data=peerEditor&&!code?{action:'renamePeer',id:peerEditor,name}:{action:'pair',id:peerEditor,name,code};
  data.limit=$('#p-limit').valueAsNumber;
@@ -167,7 +168,16 @@ async function pairingClick(b,a,id,article){
  if(a==='forgetPeer')navigate('pairing');else render();
  const warnings=result.warnings||[];
  toast(warnings.length?warnings.map(w=>w.slug+' · '+warningText(w)).join(' / '):check[result.message]||message(result.message||'saved'));
- }catch(err){toast(pairError(err.message));}finally{pending=false;b.disabled=false;}
+ }catch(err){
+  if(a==='savePeer'&&err.message==='pairCode'){
+   $('#p-code').value='';$('#p-file').value='';$('#p-code').focus();
+  }
+  toast(pairError(err.message));
+ }finally{
+  const key=a==='connectQueue'&&article.querySelector('.api-key');
+  if(key)key.value='';
+  pending=false;b.disabled=false;
+ }
  return true;
 }
 let refreshGeneration=0,peerRefreshPending=null;

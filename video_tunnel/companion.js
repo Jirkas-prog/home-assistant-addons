@@ -1,8 +1,8 @@
 'use strict';
 
 // Keep the package names in sync with the desktop release workflow.
-const companionVersion = '0.9.3';
-const companionRelease = 'https://github.com/Jirkas-prog/home-assistant-addons/releases/download/immich-expander-desktop-v' + companionVersion + '/';
+const companionVersion = '0.10.0';
+const companionRelease = 'https://github.com/Jirkas-prog/immich-expander-clients/releases/download/immich-expander-desktop-v' + companionVersion + '/';
 const companionSystems = ['Windows', 'Linux', 'macOS'];
 let companionSelected = 'Windows';
 
@@ -33,13 +33,13 @@ function companionPackage(system) {
     'V části Síť zadej soukromou IPv4 adresu Home Assistantu bez portu. Pokud je třeba, povol mu přístup v bráně Windows Firewall. V části Párování zkopíruj kód. Jakmile doplněk ověří spojení, dokonči průvodce ve Windows.')) + '</p>';
  } else {
   const commands = linux
-   ? 'sudo python3 install.py --assistant 10.0.0.10\nsudo immich-expander status\nsudo immich-expander pair'
-   : 'python3 expander_macos.py setup --assistant 10.0.0.10\npython3 expander_macos.py pair\npython3 expander_macos.py serve';
-  instructions = '<p>' + safe(t('Extract the ZIP and open a terminal in the extracted folder. Replace 10.0.0.10 with the LAN IPv4 address of Home Assistant.',
-   'Rozbal ZIP a otevři terminál v rozbalené složce. Místo 10.0.0.10 zadej místní IPv4 adresu Home Assistantu.')) + '</p>' +
+   ? 'sudo python3 install.py\nsudo immich-expander status\nsudo immich-expander pair'
+   : 'python3 expander_macos.py\npython3 expander_macos.py serve';
+  instructions = '<p>' + safe(t('Extract the ZIP and open a terminal in the extracted folder. On first setup, enter the LAN IPv4 address of Home Assistant and confirm installation.',
+   'Rozbal ZIP a otevři v této složce terminál. Při prvním nastavení zadej místní IPv4 adresu Home Assistantu a potvrď instalaci.')) + '</p>' +
    '<pre><code>' + safe(commands) + '</code></pre><p>' + safe(linux
-    ? t('Copy the code from the last command. The service starts at boot.', 'Zkopíruj kód z posledního příkazu. Služba se spustí i po restartu.')
-    : t('Copy the code printed by pair. Leave the terminal running serve open while encoding.', 'Zkopíruj kód z příkazu pair. Při kódování nech terminál s příkazem serve otevřený.')) + '</p>';
+    ? t('Copy the code from the last command. The service starts at boot. Run immich-expander help for troubleshooting.', 'Zkopíruj kód z posledního příkazu. Služba se spustí i po restartu. Nápovědu otevřeš příkazem immich-expander help.')
+    : t('Keep serve running. Open another terminal in the same folder and run python3 expander_macos.py pair to copy the code. For help, replace pair with help.', 'Nech serve běžet. Ve stejné složce otevři druhý terminál a spusť python3 expander_macos.py pair. Zkopíruj kód. Nápovědu získáš nahrazením pair za help.')) + '</p>';
  }
  return '<div class="companion-panel" role="tabpanel" id="companion-panel-' + system + '" aria-labelledby="companion-tab-' + system + '"' +
   (system === companionSelected ? '' : ' hidden') + '><div class="companion-package"><strong>' + safe(formats) +
