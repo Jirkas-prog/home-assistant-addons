@@ -75,14 +75,18 @@ def initialize(core):
 def public(book):
     return {k:{"name":p["name"],"address":p["address"],"codec":p.get("codec","nvenc"),"drain":p.get("drain",False),"limit":p.get("limit",1)} for k,p in book["peers"].items()}
 
-def probe(core,peer):
-    reading=monitor.poll(peer)
-    if reading["state"]=="connected":
-        return "reachable" if reading["ready"] else "reachablePaused"
-    if reading["state"]=="offline":
-        return "offline"
-    if reading["state"]=="unverified":
-        return "probeFail"
+def admission(peer, reading):
+    """The basic signed status carries occupancy, but no detailed PC pause reason."""
+    if peer.get("drain"):
+        return {"message":"reachableDrained"}
+    jobs = reading.get("jobs", 0)
+    limit = peer.get("limit", 1)
+    if jobs >= limit:
+        return {"message":"reachableFull", "jobs":jobs, "limit":limit}
+    return {"message":"reachable" if reading.get("ready") else "reachablePaused"}
+
+
+def legacy_probe(core,peer):
     # Older companions still support the authenticated FFmpeg version check.
     host,port=peer["address"].rsplit(":",1)
     try:
@@ -100,13 +104,14 @@ def change(core,req):
         from encoder_check import verify
         with core.LOCK:
             peer = dict(registry()["peers"][req["id"]])
-        if req["action"] == "probePeer":
-            return {"message":probe(core,peer)}
         reading = monitor.poll(peer)
+        if req["action"] == "probePeer" and reading["state"] == "unsupported":
+            return {"message":legacy_probe(core,peer)}
         if reading["state"] != "connected":
             return {"message":"offline" if reading["state"]=="offline" else "probeFail"}
-        if peer.get("drain") or not reading.get("ready"):
-            return {"message":"reachablePaused"}
+        status = admission(peer, reading)
+        if req["action"] == "probePeer" or status["message"] != "reachable":
+            return status
         try:
             return {"message":verify(core.BUNDLE/"client",peer)}
         except (OSError,subprocess.TimeoutExpired):

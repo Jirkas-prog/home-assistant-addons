@@ -1,3 +1,8 @@
+# 0.17.1
+
+- Connection checks distinguish a full computer from a pause in Expander. A busy encoder reports its current occupancy and skips test conversions until a slot is available.
+- The offline message no longer assumes that local encoding is allowed.
+
 # 0.17.0
 
 - New installations open a five-step setup guide after language selection. Return to the saved step or skip the guide. Existing installations keep their settings.

@@ -167,7 +167,7 @@ async function pairingClick(b,a,id,article){
  await load();
  if(a==='forgetPeer')navigate('pairing');else render();
  const warnings=result.warnings||[];
- toast(warnings.length?warnings.map(w=>w.slug+' · '+warningText(w)).join(' / '):check[result.message]||message(result.message||'saved'));
+ toast(warnings.length?warnings.map(w=>w.slug+' · '+warningText(w)).join(' / '):check[result.message]||message(result.message||'saved',result));
  }catch(err){
   if(a==='savePeer'&&err.message==='pairCode'){
    $('#p-code').value='';$('#p-file').value='';$('#p-code').focus();

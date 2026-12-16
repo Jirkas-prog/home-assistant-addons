@@ -55,6 +55,15 @@ for(const locale of ['en','cs']){
   }
  });
 }
+test('full capacity and an explicit pause produce different connection feedback',()=>{
+ for(const locale of ['en','cs']){
+  const {run}=page(locale);
+  const full=run('message("reachableFull",{jobs:4,limit:4})');
+  assert.match(full,/4 \/ 4/);
+  assert.notEqual(full,run('message("reachableDrained")'));
+  assert.notEqual(run('message("reachableDrained")'),run('message("reachablePaused")'));
+ }
+});
 test('guide navigation saves only a step, never a pairing, route or job',async()=>{
  const {ctx,run}=page();
  await run('changeGuideStep({dataset:{step:"3"}})');

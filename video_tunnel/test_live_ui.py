@@ -126,6 +126,23 @@ class LiveUi(unittest.TestCase):
             self.assertEqual(rows["pc"]["history"][0]["attempts"], [])
             self.assertEqual(rows["other"]["history"], [])
 
+    def test_capacity_is_reported_without_starting_an_extra_test_job(self):
+        self.peer.update(limit=4, drain=False)
+        with patch.object(computers, "registry", return_value=self.book), \
+                patch.object(monitor, "poll", return_value={"state":"connected","ready":True,"jobs":4}), \
+                patch("encoder_check.verify") as encode:
+            for action in ("probePeer", "samplePeer"):
+                result = webui.handle(self.core, {"action":action,"id":"pc"})
+                self.assertEqual(result, {"message":"reachableFull","jobs":4,"limit":4})
+            encode.assert_not_called()
+
+    def test_explicit_pause_precedes_full_and_idle_states(self):
+        reading = {"state":"connected","ready":False,"jobs":4}
+        self.assertEqual(computers.admission({"limit":4,"drain":True},reading), {"message":"reachableDrained"})
+        self.assertEqual(computers.admission({"limit":4},reading)["message"],"reachableFull")
+        self.assertEqual(computers.admission({"limit":5},reading)["message"],"reachablePaused")
+        self.assertEqual(computers.admission({"limit":5},dict(reading,ready=True))["message"],"reachable")
+
     def test_probe_snapshots_under_lock_and_releases_it_before_network_io(self):
         def registry():
             self.assertTrue(self.core.LOCK.locked())
