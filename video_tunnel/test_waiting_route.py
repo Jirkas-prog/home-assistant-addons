@@ -87,6 +87,13 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.calls, ["pc","other"])
         self.assertFalse(self.waits)
 
+    def test_draining_device_is_not_contacted_and_explains_fallback(self):
+        self.peer["drain"] = True
+        self.cfg["peers"].append(dict(id="other", name="Other"))
+        self.assertIsNone(self.simulate([None]))
+        self.assertEqual(self.calls, ["other"])
+        self.assertEqual(self.failures[0]["reason"], "Draining")
+
     def test_wait_timeout_releases_slot_without_marking_success(self):
         with patch.object(route, "MAX_QUEUE_WAIT", 12):
             self.assertEqual(self.simulate(["AtCapacity"]*4), 75)

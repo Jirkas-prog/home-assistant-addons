@@ -1,3 +1,7 @@
+# 0.20.1
+
+- Record when a draining computer was bypassed, including during local fallback. Help now explains the retry and waiting limits and how to check a Linux memory kill.
+
 # 0.20.0
 
 - Limit VA-API software decoding to one thread per input. This keeps simultaneous 4K HEVC jobs within the tested Linux worker memory budget without changing resolution, bitrate or device slots.

@@ -508,10 +508,12 @@ class RoutingUnavailable(RuntimeError):
     pass
 
 
-def slots(args, retry_after, full_until=None, waiting=None, failures=()):
+def slots(args, retry_after, full_until=None, waiting=None, failures=None):
     """Keep the reservation until the caller finishes or abandons this attempt."""
     if full_until is None:
         full_until = {}
+    if failures is None:
+        failures = []
     deadline = time.monotonic() + MAX_QUEUE_WAIT
     while True:
         if time.monotonic() >= deadline:
@@ -555,6 +557,8 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=()):
                 continue
             can_retry=True
             if peer is not None and peer.get("drain"):
+                if not any(item["id"] == key for item in failures):
+                    failures.append(dict(id=key, name=peer.get("name", "Computer"), reason="Draining"))
                 if not parallel_full:
                     blocked, target = "Draining", key
                 continue
