@@ -1,3 +1,7 @@
+# 0.18.2
+
+- The Terminal agent now preserves the observation interval for verified, unchanged video files across log retries. It still checks the file at every sample and resets the timer on any change. Update the video watchdog agent with the add-on.
+
 # 0.18.1
 
 - When older success logs have rotated, an unchanged, verified final video from the same attempt can also confirm the stall. The details distinguish log and MP4 evidence. Update the optional Terminal agent to use this check.

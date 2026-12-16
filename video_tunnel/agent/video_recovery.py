@@ -141,12 +141,17 @@ class Watch:
         # connection, fresh lock alone or the age of a long video is not proof.
         self.tracked = {k:self.tracked.get(k, {"since":now,"proof":False,"next":now})
                         for k in absent}
-        check = [absent[k] for k,v in self.tracked.items() if not v["proof"] and now>=v["next"]]
+        # While an output supplies evidence, revalidate it below instead of
+        # repeatedly scanning old logs and resetting a valid observation.
+        check = [absent[k] for k,v in self.tracked.items()
+                 if not v["proof"] and not v.get("file") and now >= v["next"]]
         if check:
             proven = success_ids(self.immich, check)
             for row in check:
                 observation = self.tracked[attempt(s, row)]
-                observation.update(proof=row["id"] in proven, since=now, next=now+300)
+                observation["next"] = now+300
+                if row["id"] in proven:
+                    observation.update(proof=True, since=now)
         # A rotated log can be replaced only by independent evidence. Recheck
         # the file every sample and start the timer over on any file change.
         files = [absent[k] for k,v in self.tracked.items() if not v["proof"] and

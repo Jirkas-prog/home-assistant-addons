@@ -131,6 +131,19 @@ class VideoWatch(unittest.TestCase):
         guard.Drain.assert_not_called()
         guard.run.assert_not_called()
 
+    def test_stable_output_survives_log_retry_intervals_and_drain(self):
+        guard.success_ids.side_effect = lambda *_: set()
+        guard.outputs.return_value = {"12": [1,2,1000,3000]}
+        self.start_hold()
+        self.s["busy"] = True
+        for t in range(915, 1216, 15):
+            report = self.tick(t)
+            self.assertEqual((report["state"], report["observed_seconds"]), ("draining", t))
+        guard.success_ids.assert_called_once()
+        self.s["busy"] = False
+        self.assertEqual(self.tick(1230)["state"], "verifying")
+        guard.restart.assert_called_once_with("test_immich", 500, 1)
+
     def test_rotated_log_requires_continuously_unchanged_output(self):
         guard.success_ids.side_effect = lambda *_: set()
         guard.outputs.return_value = {"12": [1,2,1000,3000]}
