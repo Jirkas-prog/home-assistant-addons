@@ -71,8 +71,13 @@ def poll(peer, activity=None):
             challenge = read_exact(sock, 32, deadline)
             rtt_ms = round((time.monotonic() - started) * 1000)
             send(sock, hmac.digest(key, REQUEST + challenge, "sha256"), deadline)
-            data = read_exact(sock, PAYLOAD.size, deadline)
-            signature = read_exact(sock, 32, deadline)
+            try:
+                data = read_exact(sock, PAYLOAD.size, deadline)
+                signature = read_exact(sock, 32, deadline)
+            except EOFError:
+                # Clients reject an incorrect proof by closing cleanly before
+                # sending signed status. A transport timeout remains offline.
+                return {"state": "unverified"}
             if not hmac.compare_digest(signature, hmac.digest(key, RESPONSE + challenge + data, "sha256")):
                 return {"state": "unverified"}
             ready, jobs, pc_rx, pc_tx = PAYLOAD.unpack(data)

@@ -1,3 +1,7 @@
+# 0.14.2
+
+- Report a client closing the pairing check before signed status as unverified. Network timeouts still show the connection as unavailable.
+
 # 0.14.1
 
 - Fit the Home Assistant encoder and two computers side by side in the standard ingress view. Refresh the verified Immich queue limit alongside progress.
