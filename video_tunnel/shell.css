@@ -97,6 +97,18 @@ input[type=number]{max-width:160px}
 .video-progress b{min-width:130px}
 .video-progress .secondary,.subheading button{background:transparent;color:var(--accent);padding:7px 12px}
 .video-progress .secondary:hover,.subheading button:hover{background:#1a2535}
+.fleet-hour{display:flex;align-items:center;gap:12px;padding:12px 18px;margin-bottom:14px;border:1px solid var(--edge);border-radius:16px;background:#0d141e}
+.fleet-hour svg{flex:none;width:24px;height:24px;color:var(--accent)}
+.fleet-hour strong{font-weight:550}
+.fleet-hour small{display:block;color:var(--muted);font-size:.86rem}
+.fleet-hour output{margin-left:auto;color:var(--accent);text-align:right;font-weight:550;white-space:nowrap}
+.fleet-hour b{font-size:1.75rem;line-height:1.25;font-weight:650;font-variant-numeric:tabular-nums}
+.fleet-hour output small{white-space:normal}
+@media(max-width:520px){
+ .fleet-hour{padding:10px 12px;gap:8px}
+ .fleet-hour svg{display:none}
+ .fleet-hour b{font-size:1.45rem}
+}
 .devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:14px}
 .device{min-width:0;padding:16px 18px 17px;background:#0b0d10}
 .device button{display:flex;gap:12px;align-items:center;width:100%;padding:0;text-align:left;background:none;border-radius:8px}

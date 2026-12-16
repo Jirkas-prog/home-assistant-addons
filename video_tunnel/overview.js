@@ -15,7 +15,33 @@ function overview(offloading=false){
   if(machines.length>1)out+='<h4>'+safe(row.slug)+'</h4>';
   out+='<section data-jobs="'+safe(row.slug)+'"><p class="muted">'+safe(t('Reading progress…','Načítám průběh…'))+'</p></section>';
  }
- return header+cards+out;
+ const hourly='<div class="fleet-hour">'+icon('clock')+'<div><strong>'+t('Completed conversions','Dokončené převody')+
+  '</strong><small>'+t('All devices · last 60 minutes','Všechna zařízení · posledních 60 minut')+'</small></div>'+
+  '<output id="fleet-hour" aria-label="'+t('Videos per hour','Videa za hodinu')+'">—</output></div>';
+ return header+hourly+cards+out;
+}
+function hourlyTotal(encoders){
+ let total=0;
+ for(const machine of model.encoders){
+  if(!machine.installed)continue;
+  const row=encoders?.[machine.slug];
+  if(row?.stale||!Number.isSafeInteger(row?.completedLastHour)||row.completedLastHour<0)return null;
+  total+=row.completedLastHour;
+ }
+ return total;
+}
+function paintHourly(panel,encoders,now=Date.now()){
+ const count=hourlyTotal(encoders);
+ if(count!==null)panel._hour={count,at:now};
+ const stale=count===null;
+ const n=stale&&panel._hour&&now-panel._hour.at<45000?panel._hour.count:count;
+ if(n===null){
+  updateActivity(panel,'<small>'+t('Waiting for data','Čekám na data')+'</small>');
+  return;
+ }
+ const unit=t(n===1?'video/h':'videos/h',n===1?'video/h':n>=2&&n<=4?'videa/h':'videí/h');
+ updateActivity(panel,'<b>'+n.toLocaleString(lang())+'</b> '+unit+
+  (stale?'<small class="activity-stale">'+t('Last known total','Poslední známý součet')+'</small>':''));
 }
 function fleetCards(){
  const devices=Object.entries(model.peers),machines=model.encoders.filter(r=>r.installed);
@@ -117,6 +143,8 @@ function jobCount(sample,id){
  return null;
 }
 function paintOverview(fleet,values){
+ const hourly=$('#fleet-hour');
+ if(hourly)paintHourly(hourly,values?.encoders);
  const automations=$('#automations');
  if(automations){
   const html=automationSummary(values);

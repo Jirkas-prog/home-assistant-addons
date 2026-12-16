@@ -150,19 +150,20 @@ def live_status(book, readings):
 
 def conversions(core, book, mappings, compact=False):
     data = {}
+    now = time.time()
     for slug in book["plans"]:
         data[slug] = {"stale": True}
         try:
             folder = core.managed(slug)
             if not folder:
                 continue
-            row = activity.snapshots([folder], ["@local"], all_videos=True, mappings=mappings,
+            row = activity.snapshots([folder], ["@local"], now=now, all_videos=True, mappings=mappings,
                                      compact=compact).get("@local")
             if row is not None:
                 if compact:
                     fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
                     row = {"videos": [{k: v.get(k) for k in fields} for v in row["videos"]],
-                           "waiting": row.get("waiting")}
+                           "waiting": row.get("waiting"), "completedLastHour": row["completedLastHour"]}
                 data[slug] = row
         except (OSError, ValueError, sqlite3.Error):
             continue

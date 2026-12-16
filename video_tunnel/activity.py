@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS waiting (
  reason TEXT NOT NULL, peer TEXT, failures TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS work (peer TEXT, start REAL, end REAL, media REAL, completed INTEGER);
 CREATE INDEX IF NOT EXISTS work_end ON work(end);
+CREATE INDEX IF NOT EXISTS work_done_end ON work(end) WHERE completed=1;
 CREATE TABLE IF NOT EXISTS timing (id TEXT PRIMARY KEY, started REAL, eta REAL, advanced REAL);
 CREATE TABLE IF NOT EXISTS skip_control (id TEXT PRIMARY KEY, requested INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS history (
@@ -342,6 +343,8 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
     if all_videos and "@local" in result:
         result["@local"]["waiting"] = []
+        if compact:
+            result["@local"]["completedLastHour"] = 0
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
     since = {}
     gaps = set()
@@ -353,6 +356,11 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=.3)) as db:
                 db.execute("BEGIN")
                 if all_videos and "@local" in result:
+                    if compact:
+                        # One completion per accepted output, independent of history limits and current pairings.
+                        result["@local"]["completedLastHour"] += db.execute(
+                            "SELECT COUNT(*) FROM work WHERE completed=1 AND end > ? AND end <= ?",
+                            (now - 3600, now)).fetchone()[0]
                     waiting = waiting_rows(db, now)
                     if waiting is None:
                         result["@local"]["waiting"] = None

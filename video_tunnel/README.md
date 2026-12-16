@@ -62,6 +62,8 @@ Each computer card shows the source filename, encoded playback time and, where t
 
 The router keeps its measurements in `activity.sqlite3` inside the managed configuration folder. The desktop receives its own readings over the existing authenticated pairing. History survives restarting either application. The new router measures conversions started after the update.
 
+The hourly total above the device cards in **Offloading → Overview** counts successful conversions across all connected Immich installations during the last 60 minutes. A video counts when its output is saved, even if its encoder later disconnects. Failed attempts, skipped videos and active transfers do not count. The total refreshes with the device cards and is independent of the 200-entry history limit.
+
 ### Progress, history and pausing
 
 The device detail and the Windows encoder show elapsed time and estimate the remaining encode time from that video's last 30 seconds. The estimate appears after four seconds of observations and clears after ten seconds without progress. Final output transfer or container finalization can add time.

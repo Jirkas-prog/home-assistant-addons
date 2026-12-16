@@ -441,13 +441,10 @@ def local_video(args, recording_source, location):
         return 1
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".video-tunnel-") as tmp:
         staged = Path(tmp) / "output.mp4"
-        code = local_staged([*args[:-1], str(staged)], recording_source, location)
-        if code == 0:
-            os.replace(staged, dest)
-        return code
+        return local_staged([*args[:-1], str(staged)], recording_source, location, dest)
 
 
-def local_staged(args, recording_source, location):
+def local_staged(args, recording_source, location, dest):
     argv = list(args)
     progress = Progress(argv)
     pipes = {progress.stream: subprocess.PIPE} if progress.stream else {}
@@ -472,7 +469,12 @@ def local_staged(args, recording_source, location):
                 check_skip(rec)
                 rec.update(progress.position)
         check_skip(rec, finish=True)
-        outcome = "done" if code == 0 else "failed"
+        if code == 0:
+            # Count a local conversion only once the final MP4 is in place.
+            os.replace(args[-1], dest)
+            outcome = "done"
+        else:
+            outcome = "failed"
         return code
     finally:
         if process and process.poll() is None:

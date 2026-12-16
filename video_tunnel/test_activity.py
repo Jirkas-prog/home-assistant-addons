@@ -166,7 +166,7 @@ class ActivityTests(unittest.TestCase):
         src.write_bytes(b"original")
         dest.write_bytes(b"prior output")
         args = ["-i",str(src),"-c:v","libx264",str(dest)]
-        def skipped_local(argv, source, location):
+        def skipped_local(argv, source, location, dest):
             Path(argv[-1]).write_bytes(b"partial")
             raise route.Skipped()
         with patch.object(route,"ROOT",self.folder), patch.object(route,"local_staged",side_effect=skipped_local) as local:
@@ -179,6 +179,18 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(list(dest.parent.iterdir()),[dest])
         self.assertEqual((src.read_bytes(),dest.read_bytes()),(b"original",b"prior output"))
         self.assertTrue(all(row["result"]=="Skipped" for row in activity.snapshots([self.folder],["@local"])["@local"]["history"]))
+
+    def test_local_publish_failure_cannot_increment_the_hourly_total(self):
+        dest = self.folder/"output.mp4"
+        with patch.object(route, "ROOT", self.folder), patch.object(route, "video_duration", return_value=10), \
+                patch.object(route.Progress, "start"), patch.object(subprocess, "Popen") as process:
+            process.return_value.wait.return_value = 0
+            # FFmpeg reports success, but the staged output is missing.
+            with self.assertRaises(FileNotFoundError):
+                route.local_video(["-i", "source.mp4", str(dest)], self.folder/"source.mp4", None)
+        snapshot = activity.snapshots([self.folder], ["@local"], all_videos=True, compact=True)["@local"]
+        self.assertEqual(snapshot["completedLastHour"], 0)
+        self.assertEqual(snapshot["videos"], [])
 
     def test_elapsed_eta_are_per_job_and_expire_on_stall(self):
         slow=self.start("pc","slow.mp4",120,100)
@@ -244,6 +256,8 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(row["input_bytes"],source.stat().st_size)
         self.assertEqual(row["output_bytes"],out.stat().st_size)
         self.assertGreater(row["output_bytes"],32)
+        self.assertEqual(activity.snapshots([self.folder], ["@local"], all_videos=True, compact=True)
+                         ["@local"]["completedLastHour"], 1)
 
     @unittest.skipUnless(os.environ.get("EXPANDER_TEST_FFMPEG"), "requires FFmpeg")
     def test_skip_live_ffmpeg_and_encode_next_clip(self):
@@ -277,6 +291,8 @@ class ActivityTests(unittest.TestCase):
             self.assertEqual(route.main([*args,str(following)]),0)
             self.assertGreater(following.stat().st_size,32)
         self.assertEqual([x["result"] for x in activity.snapshots([self.folder],["@local"])["@local"]["history"]],["Done","Skipped"])
+        self.assertEqual(activity.snapshots([self.folder], ["@local"], all_videos=True, compact=True)
+                         ["@local"]["completedLastHour"], 1)
 
     def test_failed_or_stale_job_never_counts_as_complete(self):
         job = self.start("pc", "unreadable.mkv", None, 10)

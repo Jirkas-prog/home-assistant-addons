@@ -66,7 +66,8 @@ class LiveUi(unittest.TestCase):
         full = webui.conversions(self.core, self.book, mappings)["main"]
         compact = webui.conversions(self.core, self.book, mappings, compact=True)["main"]
         fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
-        self.assertEqual(set(compact), {"videos", "waiting"})
+        self.assertEqual(set(compact), {"videos", "waiting", "completedLastHour"})
+        self.assertEqual(compact["completedLastHour"], 0)
         self.assertEqual(set(compact["videos"][0]), set(fields))
         self.assertEqual(compact["videos"][0]["id"], rec.id)
         self.assertEqual(compact["videos"][0]["position"], 3)
@@ -75,7 +76,22 @@ class LiveUi(unittest.TestCase):
         self.assertEqual(full["videos"][0]["windows_path"], r"W:\private\clip.mp4")
         self.assertIn("history", full)
         rec.update(17, "done")
-        self.assertEqual(webui.conversions(self.core, self.book, mappings, compact=True)["main"], {"videos": [], "waiting": []})
+        self.assertEqual(webui.conversions(self.core, self.book, mappings, compact=True)["main"],
+                         {"videos": [], "waiting": [], "completedLastHour": 1})
+
+    def test_completed_last_hour_includes_all_devices_without_history_cap_or_extrapolation(self):
+        rec = self.recording()
+        now = time.time()
+        with rec.db:
+            rec.db.executemany("INSERT INTO work VALUES (?,?,?,?,?)", [
+                ("pc", now-5, now-1, 2, 1)] * 201 + [
+                ("@local", now-4000, now, 10, 1), ("former-pc", now-3700, now-3599, 8, 1),
+                ("pc", now-4000, now-3600, 20, 1), ("pc", now, now+1, 1, 1),
+                ("pc", now-10, now-1, 1, 0)])
+        with patch.object(activity.time, "time", return_value=now), \
+                patch.object(activity, "history_rows", side_effect=AssertionError("history read")):
+            row = webui.conversions(self.core, self.book, [], compact=True)["main"]
+        self.assertEqual(row["completedLastHour"], 203)
 
     def test_waiters_are_visible_to_the_offloading_page_only_and_do_not_affect_progress(self):
         rec = self.recording()
@@ -115,7 +131,7 @@ class LiveUi(unittest.TestCase):
     def test_fresh_setup_is_idle_then_disappearing_db_is_stale_until_recovery(self):
         def compact():
             return webui.conversions(self.core, self.book, [], compact=True)["main"]
-        self.assertEqual(compact(), {"videos": [], "waiting": []})
+        self.assertEqual(compact(), {"videos": [], "waiting": [], "completedLastHour": 0})
         rec = self.recording()
         rec.close()
         self.assertEqual(compact()["videos"][0]["id"], rec.id)

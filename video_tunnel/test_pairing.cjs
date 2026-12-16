@@ -37,7 +37,9 @@ test('Overview separates automation status from video progress and targets a sin
  assert.match(main,/data-target="peer-unit"/);
  assert.ok(main.indexOf('id="fleet"')<main.indexOf('id="automations"'));
  assert.match(main,/data-target="demo"/);
- assert.doesNotMatch(main,/data-jobs|Video progress|data-global/);
+ assert.doesNotMatch(main,/data-jobs|Video progress|data-global|fleet-hour/);
+ assert.match(offload,/All devices · last 60 minutes/);
+ assert.ok(offload.indexOf('id="fleet-hour"')<offload.indexOf('id="fleet"'));
  assert.match(offload,/data-jobs="home"/);
  assert.doesNotMatch(offload,/id="automations"/);
  assert.equal(app.jobCount({counts:{unit:2}},'unit'),2);
@@ -53,6 +55,29 @@ test('Overview separates automation status from video progress and targets a sin
   await app.refreshOverview();
  }
  assert.deepEqual(requests,['api/summary','api/summary','api/overview']);
+});
+
+test('Hourly total adds installed plans once, ages out partial readings and refreshes to zero',()=>{
+ const app=browser();
+ for(const file of ['app.js','overview.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),app);
+ vm.runInContext("model={language:'cs',encoders:[{slug:'home',installed:true},{slug:'second',installed:true},{slug:'old'}]}",app);
+ const panel={querySelector:()=>null};
+ const readings={home:{completedLastHour:201},second:{completedLastHour:3},old:{completedLastHour:8}};
+ app.paintHourly(panel,readings,1000);
+ assert.match(panel.innerHTML,/204<\/b> videí\/h/);
+ readings.second.stale=true;
+ app.paintHourly(panel,readings,5000);
+ assert.match(panel.innerHTML,/204.*Poslední známý součet/);
+ app.paintHourly(panel,{home:readings.home},46000);
+ assert.match(panel.innerHTML,/Čekám na data/);
+ readings.second={completedLastHour:0};
+ readings.home.completedLastHour=0;
+ app.paintHourly(panel,readings,47000);
+ assert.match(panel.innerHTML,/0<\/b> videí\/h/);
+ vm.runInContext("model.language='en'",app);
+ readings.home.completedLastHour=1;
+ app.paintHourly(panel,readings,48000);
+ assert.match(panel.innerHTML,/1<\/b> video\/h/);
 });
 
 test('Offloading escapes file and receiver labels and freezes stale estimates',()=>{

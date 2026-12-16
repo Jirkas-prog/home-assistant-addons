@@ -1,3 +1,8 @@
+# 0.20.3
+
+- Offloading now shows the number of videos successfully converted across all devices in the last 60 minutes above the device cards. Incomplete readings are marked as stale.
+- Count a local conversion only after its output file has been saved successfully.
+
 # 0.20.2
 
 - Show the same occupied slot count in the device card, details and scheduling rules. A connected client with two active streams and a delayed one-job report now shows both occupied slots.
