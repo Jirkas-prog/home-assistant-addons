@@ -70,10 +70,13 @@ with reserve(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])) as got:
                 def release_pi(_):
                     pi.kill()
                     pi.wait(timeout=5)
-                with patch.object(route.time,"sleep",side_effect=release_pi) as waited:
+                # Only intercept the router's wait. Popen.wait(timeout) also sleeps
+                # while reaping the helper process on Unix.
+                with patch.object(route,"time",wraps=route.time) as clock:
+                    clock.sleep.side_effect = release_pi
                     with contextlib.closing(route.slots(args,{})) as candidates:
                         self.assertEqual(next(candidates),(None,None))
-                    waited.assert_called_once()
+                    clock.sleep.assert_called_once_with(1)
 
     def test_queue_sum_and_only_video_config_updated(self):
         peers={"a":{"limit":2},"b":{"limit":3,"drain":True}}
