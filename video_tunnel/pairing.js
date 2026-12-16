@@ -62,7 +62,7 @@ function routeDetail(row){
   body+='<div class="actions">'+btn('reloadLimits',t('Refresh status','Obnovit stav'),'',at)+'</div>';
  }
  body+=stats([[t('Last reported encoder','Poslední hlášení kodéru'),selected],[t('Report time','Čas hlášení'),dt(last?.at)]]);
- if(last?.attempts?.length)body+='<details><summary>'+safe(t('Last fallback attempts','Poslední náhradní pokusy'))+'</summary>'+last.attempts.map(x=>'<div class="event"><span>'+safe(x.name)+'</span><span>'+safe(x.reason)+'</span></div>').join('')+'</details>';
+ if(last?.attempts?.length)body+='<details><summary>'+safe(t('Last fallback attempts','Poslední náhradní pokusy'))+'</summary>'+last.attempts.map(x=>'<div class="event"><span>'+safe(x.name)+'</span><span>'+safe(attemptText(x))+'</span></div>').join('')+'</details>';
  body+='<details><summary>'+safe(t('Connect Immich','Připojit Immich'))+'</summary><ol><li>'+safe(t('Pair a computer, add it to the order and save the rules.','Spáruj počítač, přidej ho do pořadí a ulož pravidla.'))+'</li><li>'+safe(t('In the Immich add-on, record the previous FFMPEG_PATH and set env_vars → FFMPEG_PATH to /config/video-tunnel/route.py. Save and restart only Immich after active encodes finish.','V doplňku Immich si poznamenej původní FFMPEG_PATH a pod env_vars nastav FFMPEG_PATH na /config/video-tunnel/route.py. Po dokončení rozběhnutých převodů ulož konfiguraci a restartuj Immich.'))+'</li><li>'+safe(t('Enable the computer in Load distribution and save the rules.','V Rozdělení zátěže zapni počítač a ulož pravidla.'))+'</li></ol></details>';
  if(row.installed)body+='<details><summary>'+safe(t('Remove tunnel from this installation','Odebrat tunel z této instalace'))+'</summary><p>'+safe(t('Leave only Raspberry Pi enabled, save the rules and wait for active conversions to finish. Restore the original FFMPEG_PATH, then restart Immich. Your paired computers stay available for other tasks.','Nech zapnuté jen Raspberry Pi, ulož pravidla a počkej na dokončení převodů. Obnov původní FFMPEG_PATH a pak restartuj Immich. Spárované počítače zůstanou dostupné pro další úlohy.'))+'</p><label><input type="checkbox" class="restored"> '+safe(t('I restored the configuration and restarted Immich.','Obnovil jsem konfiguraci a restartoval Immich.'))+'</label><div class="actions">'+btn('remove',t('Remove tunnel files','Odebrat soubory tunelu'),'danger',at+(row.enabled?' disabled':''))+'</div></details>';
  return body;
@@ -222,9 +222,47 @@ function clockTime(seconds){
  return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 }
 function reasonText(value){
- if(value==='Skipped')return t('Skipped','Přeskočeno');
- const labels={Done:['Completed','Dokončeno'],Offline:['Computer offline','Počítač je nedostupný'],Draining:['New jobs paused','Příjem úloh je pozastaven'],NotAccepting:['Encoder not accepting work','Kodér nepřijímá úlohy'],LocalCodec:['Local codec or options','Místní kodek nebo parametry'],Disabled:['Offloading disabled','Offloading je vypnutý'],ConnectionLost:['Connection lost','Ztráta spojení'],AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],Cancelled:['Cancelled','Zrušeno'],InvalidOutput:['Invalid output','Neplatný výstup']};
- return labels[value]?t(...labels[value]):value;
+ const labels={
+  Done:['Completed','Dokončeno'],Skipped:['Skipped','Přeskočeno'],Cancelled:['Cancelled','Zrušeno'],
+  LocalCodec:['Local codec or options','Místní kodek nebo parametry'],
+  WaitTimeout:['Timed out waiting for an encoder','Vypršela doba čekání na kodér'],
+  AtCapacity:['All slots are busy','Všechna místa jsou obsazená'],
+  SoloBusy:['Another encoder is working in the lower group','Ve spodní skupině pracuje jiný kodér'],
+  OutageOnly:['Standby starts only when all parallel encoders are unavailable','Záloha se zapojí až při nedostupnosti celé horní skupiny'],
+  Offline:['Computer unreachable','Počítač je nedostupný'],
+  Draining:['New jobs are paused','Příjem nových úloh je pozastavený'],
+  Retrying:['Waiting to retry the connection','Čeká na další pokus o spojení'],
+  NotAccepting:['Encoder is not accepting new jobs','Kodér nepřijímá nové úlohy'],
+  Unsupported:['Unsupported format or encoding options','Nepodporovaný formát nebo parametry kódování'],
+  AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],
+  ConnectionLost:['Connection interrupted','Spojení bylo přerušeno'],
+  InvalidOutput:['The returned video failed validation','Výsledné video neprošlo kontrolou'],
+  Disabled:['Offloading disabled','Offloading je vypnutý']
+ };
+ return Object.hasOwn(labels,value)?t(...labels[value]):value;
+}
+function attemptText(attempt){
+ const diagnostics={
+  ConnectionLost:['The transfer was interrupted','Přenos se přerušil'],
+  Timeout:['The computer did not respond in time','Počítač neodpověděl včas'],
+  Refused:['The computer refused the connection','Počítač odmítl spojení'],
+  Authentication:['The computer rejected the pairing key','Počítač odmítl párovací klíč'],
+  Capacity:['The encoder is at its limit','Kodér dosáhl svého limitu'],
+  VaapiDevice:['FFmpeg could not access the VA-API device','FFmpeg nemá přístup k zařízení VA-API'],
+  UnsupportedFormat:['Unsupported media format','Nepodporovaný formát média'],
+  FilterFailed:['The FFmpeg filter failed','Selhal filtr FFmpegu'],
+  InvalidInput:['FFmpeg could not decode the input','FFmpeg nedokázal přečíst vstupní video'],
+  InputOutput:['Read or write error','Chyba při čtení nebo zápisu'],
+  OutOfMemory:['Not enough memory','Nedostatek paměti'],
+  EncoderInit:['Encoder initialization failed','Kodér se nepodařilo spustit'],
+  EncoderFailed:['The encoder failed during conversion','Kodér během převodu selhal'],
+  InvalidOutput:['The resulting video is invalid','Výsledné video je neplatné'],
+  NoDiagnostic:['No detailed cause was reported','Přesná příčina není v hlášení']
+ };
+ const {reason,detail,tries}=attempt;
+ const known=Object.hasOwn(diagnostics,detail)&&detail!==reason;
+ const description=known?t(...diagnostics[detail]):!detail&&/^EncoderExit:-?\d+$/.test(reason)?t(...diagnostics.NoDiagnostic):'';
+ return [reasonText(reason),description,tries===2?t('2 attempts','2 pokusy'):''].filter(Boolean).join(' · ');
 }
 function originalPath(item){
  const path=item.windows_path||item.source_path;
@@ -243,7 +281,7 @@ function conversionHistory(rows){
   if(item.input_bytes!=null){let sizes=size(item.input_bytes);
    if(item.output_bytes!=null){sizes+=' → '+size(item.output_bytes);if(item.input_bytes>0)sizes+=' · '+size(Math.abs(item.output_bytes-item.input_bytes))+' '+(item.output_bytes<=item.input_bytes?t('smaller','méně'):t('larger','více'))+' ('+new Intl.NumberFormat(lang(),{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(item.output_bytes/item.input_bytes-1)+')';}
    out+='<small>'+safe(sizes)+'</small>';}
-  for(const a of item.attempts)out+='<small>'+safe(a.name+' · '+reasonText(a.reason))+'</small>';
+  for(const a of item.attempts||[])out+='<small>'+safe([a.name,attemptText(a)].filter(Boolean).join(' · '))+'</small>';
   out+='</section>';
  }return out+'</details>';
 }

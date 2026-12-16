@@ -91,6 +91,7 @@ def encoders(core):
                 if (root/"last.json").exists():
                     last=json.loads((root/"last.json").read_text())
                     row["last"]={k:last.get(k) for k in ("at","engine","reason","seconds","peer_name","attempts")}
+                    row["last"]["attempts"] = activity.clean_attempts(last.get("attempts"))
         except (OSError,ValueError,KeyError):
             row["issue"]=True
         out.append(row)
@@ -155,11 +156,13 @@ def conversions(core, book, mappings, compact=False):
             folder = core.managed(slug)
             if not folder:
                 continue
-            row = activity.snapshots([folder], ["@local"], all_videos=True, mappings=mappings).get("@local")
+            row = activity.snapshots([folder], ["@local"], all_videos=True, mappings=mappings,
+                                     compact=compact).get("@local")
             if row is not None:
                 if compact:
                     fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
-                    row = {"videos": [{k: v.get(k) for k in fields} for v in row["videos"]]}
+                    row = {"videos": [{k: v.get(k) for k in fields} for v in row["videos"]],
+                           "waiting": row.get("waiting")}
                 data[slug] = row
         except (OSError, ValueError, sqlite3.Error):
             continue
@@ -193,7 +196,7 @@ def summary(core, book):
         report = studio.read("agent-" + key, {})
         guards[key] = {field: report.get(field) for field in
                        ("seen", "state", "mode", "count", "active", "waiting", "poll_seconds",
-                        "matched", "suspects", "observed_seconds", "unknown")}
+                        "matched", "routing", "suspects", "observed_seconds", "unknown")}
         guards[key].update(enabled=policy.get("enabled", False), minutes=policy.get("minutes", default_minutes))
     scripts = {}
     for key, script in cfg.get("scripts", {}).items():

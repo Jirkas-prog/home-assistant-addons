@@ -75,6 +75,75 @@ test('Offloading escapes file and receiver labels and freezes stale estimates',(
  assert.doesNotMatch(app.jobRows({activity:{videos:[]},stale:false}),/progress|mp4/);
 });
 
+function queueFixture(language){
+ const app=browser();
+ for(const file of ['app.js','devices.js','overview.js']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),app);
+ }
+ app.locale=language;
+ vm.runInContext("model={language:locale,encoders:[],peers:{unit:{name:'Encoder <A>'},two:{name:'Encoder B'}}}",app);
+ return app;
+}
+for(const locale of ['en','cs'])test(locale+' active transfers stay separate from routing waits and failed attempts',()=>{
+ const app=queueFixture(locale);
+ const active={...sample().videos[0],peer:'unit'};
+ const waits=[
+  {id:'two',name:'clip.mp4',elapsed:71,reason:'AtCapacity',peer:'unit',failures:[
+   {id:'unit',reason:'AtCapacity'},
+   {id:'two',name:'Encoder B',reason:'EncoderExit:1',detail:'VaapiDevice',tries:2}]},
+  {id:'three',name:'<image>.mp4',elapsed:6,reason:'SoloBusy'}
+ ];
+ const data={videos:[active],waiting:[active,...waits,waits[0]]};
+ const html=app.jobRows({activity:data,stale:false});
+ assert.match(html,locale==='en'?/Active conversions <b>1/:/Aktivní převody <b>1/);
+ assert.match(html,locale==='en'?/Waiting for an encoder <b>2/:/Čekají na kodér <b>2/);
+ assert.equal((html.match(/class="job-waiting"/g)||[]).length,2);
+ assert.equal((html.match(/data-act="skipVideo"/g)||[]).length,1);
+ assert.equal((html.match(/<progress /g)||[]).length,1);
+ assert.equal((html.match(/EncoderExit:1/g)||[]).length,1);
+ assert.match(html,/VA-API/);
+ assert.match(html,locale==='en'?/2 attempts/:/2 pokusy/);
+ assert.match(html,/1:11/);
+ assert.match(html,/Encoder &lt;A&gt;/);
+ assert.match(html,/&lt;image&gt;\.mp4/);
+ assert.doesNotMatch(html,/<image>|undefined|NaN|AtCapacity|SoloBusy/);
+ assert.equal(app.jobCount(data,'unit'),1);
+ const frozen=app.jobRows({activity:data,stale:true,age:8});
+ assert.match(frozen,/8 s/);
+ assert.doesNotMatch(frozen,/skipVideo/);
+});
+test('Unknown, empty and stale waiting telemetry have different displays and lifetimes',()=>{
+ const app=queueFixture('en'),panel={};
+ const current={videos:[],waiting:[{id:'one',name:'pending.mp4',elapsed:12,reason:'Offline'}]};
+ const unknown=app.jobRows({activity:{videos:[],waiting:null}});
+ assert.match(unknown,/Waiting for an encoder <b>—/);
+ assert.match(unknown,/Waiting records are unavailable/);
+ assert.match(app.jobRows(app.progressSnapshot(panel,current,false,1000)),/pending\.mp4/);
+ assert.match(app.jobRows(app.progressSnapshot(panel,null,true,10000)),/Last known status/);
+ assert.doesNotMatch(app.jobRows(app.progressSnapshot(panel,null,true,46000)),/pending\.mp4/);
+ const empty=app.jobRows(app.progressSnapshot(panel,{videos:[],waiting:[]},false,47000));
+ assert.match(empty,/Waiting for an encoder <b>0/);
+ assert.doesNotMatch(empty,/pending\.mp4|records are unavailable/);
+});
+test('A diagnostic stays attached to its attempt in the waiting list and the saved history',()=>{
+ const app=queueFixture('en');
+ const failure={id:'unit',name:'Encoder <A>',reason:'EncoderExit:1',detail:'OutOfMemory',tries:2};
+ const waiting={id:'wait',peer:'unit',name:'video.mkv',reason:failure.reason,failures:[failure]};
+ const row={name:'video.mkv',engine:'Encoder B',elapsed:22,ended:1,result:'WaitTimeout',attempts:[failure]};
+ for(const html of [app.waitingRow(waiting),app.conversionHistory([row])]){
+  assert.equal((html.match(/Not enough memory/g)||[]).length,1);
+  assert.match(html,/EncoderExit:1/);
+  assert.match(html,/2 attempts/);
+  assert.doesNotMatch(html,/<A>|undefined/);
+ }
+ assert.match(app.conversionHistory([row]),/Timed out waiting/);
+ assert.match(app.attemptText({reason:'EncoderExit:1'}),/No detailed cause/);
+ assert.doesNotMatch(app.attemptText({...failure,detail:'<secret log>'}),/secret/);
+ const raw=app.waitingRow({...waiting,reason:'<bad>',failures:[{...failure,reason:'<bad>'}]});
+ assert.doesNotMatch(raw,/<bad>/);
+ assert.match(raw,/&lt;bad&gt;/);
+});
+
 test('A desktop timeout does not hide a current Immich record',()=>{
  const app=browser();
  const data=sample();

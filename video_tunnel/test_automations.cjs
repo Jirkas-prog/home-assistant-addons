@@ -98,6 +98,7 @@ test('Video guard compares encoder matches without presenting a stale mismatch a
  const html=show({});
  assert.match(html,/data-section="guards" data-target="video"/);
  assert.match(html,/Immich active 7 · With encoder 5 · Under observation 2/);
+ assert.match(show({routing:2,suspects:0}),/With encoder 5 · With router 2/);
  assert.match(html,/Observation period 15 min/);
  assert.doesNotMatch(html,/auto-result good|Retry delay|data-act=/);
  assert.match(show({state:'draining'}),/New video jobs on hold/);
@@ -116,6 +117,14 @@ function guardPage(language,item,enabled=true){
  }
  return vm.runInContext('Date.now=()=>'+(now*1000)+';model={language,guards:{video:{enabled,minutes:19}},watchdogs:{video:item}};openCards.add("video");guards()',context);
 }
+
+test('Router activity is distinct from an unidentified job and a stalled encode',()=>{
+ const report=guard({active:7,matched:4,routing:3,suspects:0,state:'normal'});
+ assert.doesNotMatch(guardPage('en',report),/no confirmed encoder/);
+ assert.match(guardPage('en',{...report,routing:2}),/no confirmed encoder/);
+ assert.match(guardPage('cs',report),/U směrovače<\/dt><dd>3/);
+ assert.match(guardPage('en',{...report,routing:null}),/With the router<\/dt><dd>—/);
+});
 
 for(const locale of ['en','cs'])test(locale+' video guard shows actions, evidence and bounded manual observation without exposing raw report markup',()=>{
  const html=guardPage(locale,guard({active:7,matched:5,suspects:2,jobs:'343, 921',observed_seconds:681,events:[

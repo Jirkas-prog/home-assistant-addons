@@ -31,6 +31,7 @@ function videoGuardStatus(item){
  if(!item.enabled&&item.state!=='monitor-only')summary.unshift(t('Automatic actions disabled','Automatické zásahy vypnuty'));
  if(guardCount(item.active)&&guardCount(item.matched)){
   summary.push(t('Immich active ','Aktivní v Immichu ')+item.active,t('With encoder ','S kodérem ')+item.matched);
+  if(guardCount(item.routing))summary.push(t('With router ','U směrovače ')+item.routing);
  }
  if(guardCount(item.suspects)&&item.suspects)summary.push(t('Under observation ','Sledované ')+item.suspects);
  return [tone,summary.join(' · ')];
@@ -45,8 +46,8 @@ function videoGuardCard(title,cfg,st){
  const observed=guardCount(st.observed_seconds)?Math.floor(st.observed_seconds/60)+' min '+st.observed_seconds%60+' s':'—';
  const source=t('Advanced SSH & Web Terminal checks the video queue and sends reports to Expander. Refresh reads the latest report without starting a recovery.',
   'Agent v Advanced SSH & Web Terminal kontroluje frontu videí a posílá hlášení do Expanderu. Načtení hlášení nespouští obnovu.');
- const notes=t('The agent compares active Immich jobs with running encoders. A long conversion or a lost PC connection alone cannot trigger a restart.',
-  'Hlídač porovnává každou aktivní úlohu Immichu se skutečnými převody. Samotná délka převodu ani výpadek spojení s počítačem restart nespustí.');
+ const notes=t('The agent compares active Immich jobs with running encoders. The router can wait for a slot, test a connection or finish a transfer. These jobs are protected from recovery. See Offloading for individual wait reasons.',
+  'Hlídač porovnává aktivní úlohy Immichu se skutečnými převody. Směrovač může čekat na volné místo, ověřovat spojení nebo dokončovat přenos. Tyto úlohy jsou před obnovou chráněné. Důvody čekání jednotlivých videí najdeš v Offloadingu.');
  const steps=[
   t('A job must still hold a lock after encoding, with no matching conversion during the whole observation period. The agent checks the success log or verifies a stable final MP4 created during this attempt, including its video track and duration.',
    'Úloha musí po celou dobu sledování držet zámek bez běžícího převodu. Hlídač ověří úspěch v protokolu nebo neměnný výsledný soubor MP4 z tohoto pokusu včetně obrazové stopy a délky.'),
@@ -64,8 +65,9 @@ function videoGuardCard(title,cfg,st){
   const counts=[
    [t('Active in Immich','Aktivní v Immichu'),count(st.active)],
    [t('With an encoder','S běžícím kodérem'),count(st.matched)],
+   [t('With the router','U směrovače'),count(st.routing)],
    [t('Under observation','Sledované úlohy'),count(st.suspects)],
-   [t('Queued','Čekající'),count(st.waiting)]
+   [t('Queued in Immich','Čekající v Immichu'),count(st.waiting)]
   ];
   const details=[
    ...(st.suspects&&guardCount(st.via_output)?[[t('Verified by log / MP4','Ověřeno z protokolu / MP4'),(st.suspects-st.via_output)+' / '+st.via_output]]:[]),
@@ -80,7 +82,7 @@ function videoGuardCard(title,cfg,st){
   const advice=delayed?t('Check the agent in Advanced SSH & Web Terminal. Any numbers shown are from its last report.',
     'Ověř agenta v Advanced SSH & Web Terminal. Zobrazené počty pocházejí z posledního dostupného hlášení.'):
    st.state==='draining'?t('Leave the queue as it is while running conversions finish.','Nech běžící převody doběhnout. Do fronty teď nemusíš zasahovat.'):
-   guardCount(st.active)&&guardCount(st.matched)&&st.active>st.matched+(st.suspects||0)?t('Some jobs have no confirmed encoder or completion record. They cannot trigger a restart.','U některých úloh chybí potvrzení běžícího kodéru nebo dokončení. Samy o sobě restart nespustí.'):
+   guardCount(st.active)&&guardCount(st.matched)&&st.active>st.matched+(guardCount(st.routing)?st.routing:0)+(st.suspects||0)?t('Some jobs have no confirmed encoder or completion record. They cannot trigger a restart.','U některých úloh chybí potvrzení běžícího kodéru nebo dokončení. Samy o sobě restart nespustí.'):
    tone==='issue'?t('Review the activity history and the agent before intervening.','Před ručním zásahem zkontroluj historii činnosti a stav agenta.'):
    !cfg.enabled&&st.mode==='off'?t('Automatic recovery is off. You can still inspect the reports.','Automatická obnova je vypnutá. Hlášení si můžeš dál prohlížet.'):'';
   return '<div class="video-readings">'+(advice?'<div class="auto-result '+tone+'">'+safe(advice)+'</div>':'')+stats(counts)+evidence+

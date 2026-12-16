@@ -32,6 +32,61 @@ class ActivityTests(unittest.TestCase):
         with patch("activity.time.time", return_value=at):
             job.update(position, outcome)
 
+    def test_waiting_heartbeats_do_not_count_as_work_and_expire_on_crash(self):
+        def view(now):
+            return activity.snapshots([self.folder], ["@local"], now, all_videos=True)["@local"]
+        with patch.object(activity.time, "time") as clock, activity.Waiting(self.folder,"queued.mp4") as wait:
+            clock.return_value=100
+            wait.update("SoloBusy")
+            clock.return_value=103
+            wait.update("SoloBusy")
+            self.assertEqual(wait.db.execute("SELECT seen FROM waiting").fetchone()[0],100)
+            wait.update("OutageOnly")
+            self.assertEqual(wait.db.execute("SELECT seen FROM waiting").fetchone()[0],103)
+            clock.return_value=111
+            wait.update("OutageOnly")
+            row=view(112)
+            self.assertEqual((row["videos"], row["history"], row["averages"]), ([], [], []))
+            self.assertEqual((row["waiting"][0]["elapsed"],row["waiting"][0]["reason"]), (12,"OutageOnly"))
+            self.assertEqual(view(99)["waiting"], [])
+            self.assertEqual(view(112+activity.WAIT_EXPIRY)["waiting"], [])
+            wait.clear()
+            self.assertEqual(view(112)["waiting"], [])
+            clock.return_value=115
+            wait.update("Retrying")
+            self.assertEqual(view(116)["waiting"][0]["elapsed"],16)
+        self.assertEqual(view(116)["waiting"], [])
+
+    def test_waiter_survives_transient_db_failure_and_cleans_up_on_exception(self):
+        with self.assertRaisesRegex(RuntimeError, "cancel"):
+            with activity.Waiting(self.folder, "queued.mp4") as wait:
+                with patch.object(activity.sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):
+                    wait.update("Offline")
+                wait.update("AtCapacity")
+                self.assertEqual(wait.db.execute("SELECT COUNT(*) FROM waiting").fetchone()[0],1)
+                raise RuntimeError("cancel")
+        self.assertEqual(activity.snapshots([self.folder], ["@local"], all_videos=True)["@local"]["waiting"], [])
+
+    def test_wait_timeout_keeps_safe_attempt_details_without_counting_a_completion(self):
+        attempts=[dict(id="pc",name="PC",reason="ConnectionLost",detail="Timeout",tries=2,
+                       secret="sensitive",address="hidden",path="/private"),
+                  dict(id="other",reason="Offline",detail="password=/private",tries=False)]
+        with patch.object(activity.time,"monotonic",return_value=125):
+            activity.save_result(self.folder,"pending.mp4","Immich Expander",None,100,500,None,
+                                 "WaitTimeout",attempts,"/media/pending.mp4")
+        views=activity.snapshots([self.folder], ["@local","pc","unrelated"])
+        row=views["@local"]["history"][0]
+        self.assertEqual((row["elapsed"],row["result"]), (25,"WaitTimeout"))
+        self.assertEqual(row["attempts"],[dict(id="pc",name="PC",reason="ConnectionLost",detail="Timeout",tries=2),
+                                           dict(id="other",reason="Offline")])
+        self.assertEqual(views["@local"]["averages"],[])
+        self.assertIsNone(views["pc"]["history"][0]["source_path"])
+        self.assertEqual(views["unrelated"]["history"],[])
+        with closing(sqlite3.connect(self.folder/activity.DB)) as db:
+            raw=db.execute("SELECT attempts FROM history").fetchone()[0]
+        self.assertNotIn("private",raw)
+        self.assertNotIn("sensitive",raw)
+
     def test_exact_source_path_live_history_and_previous_database(self):
         source="/media/archive/Family/Žluťoučký kůň & 1.mp4"
         moved="/media/archive/Other/Žluťoučký kůň & 1.mp4"

@@ -66,7 +66,7 @@ class LiveUi(unittest.TestCase):
         full = webui.conversions(self.core, self.book, mappings)["main"]
         compact = webui.conversions(self.core, self.book, mappings, compact=True)["main"]
         fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping", "canSkip")
-        self.assertEqual(set(compact), {"videos"})
+        self.assertEqual(set(compact), {"videos", "waiting"})
         self.assertEqual(set(compact["videos"][0]), set(fields))
         self.assertEqual(compact["videos"][0]["id"], rec.id)
         self.assertEqual(compact["videos"][0]["position"], 3)
@@ -75,12 +75,47 @@ class LiveUi(unittest.TestCase):
         self.assertEqual(full["videos"][0]["windows_path"], r"W:\private\clip.mp4")
         self.assertIn("history", full)
         rec.update(17, "done")
-        self.assertEqual(webui.conversions(self.core, self.book, mappings, compact=True)["main"], {"videos": []})
+        self.assertEqual(webui.conversions(self.core, self.book, mappings, compact=True)["main"], {"videos": [], "waiting": []})
+
+    def test_waiters_are_visible_to_the_offloading_page_only_and_do_not_affect_progress(self):
+        rec = self.recording()
+        with activity.Waiting(self.main, "queued.mp4") as item:
+            item.update("AtCapacity", [{"id":"pc","name":"PC","reason":"EncoderExit:1","tries":2,"detail":"EncoderInit",
+                                        "secret":"sensitive","path":"/media/private"}], peer="pc")
+            full = webui.conversions(self.core, self.book, [])["main"]
+            with patch.object(activity, "history_rows", side_effect=AssertionError("history read")):
+                compact = webui.conversions(self.core, self.book, [], compact=True)["main"]
+            for value in (full, compact):
+                self.assertEqual([row["id"] for row in value["videos"]], [rec.id])
+                self.assertEqual([row["id"] for row in value["waiting"]], [item.id])
+                pending = value["waiting"][0]
+                self.assertEqual(set(pending), {"id","name","elapsed","reason","peer","failures"})
+                self.assertEqual((pending["name"],pending["peer"],pending["reason"]), ("queued.mp4","pc","AtCapacity"))
+                self.assertEqual(pending["failures"], [{"id":"pc","name":"PC","reason":"EncoderExit:1",
+                                                        "tries":2,"detail":"EncoderInit"}])
+            self.assertNotIn("sensitive", json.dumps(compact))
+            self.assertNotIn("private", json.dumps(compact))
+            self.assertEqual(activity.running_counts(self.main), {"pc":1})
+            self.assertFalse(activity.request_skip([self.main],item.id))
+            self.assertNotIn("queued.mp4", json.dumps(activity.snapshots([self.main], ["@local","pc"])))
+        self.assertEqual(webui.conversions(self.core, self.book, [], compact=True)["main"]["waiting"], [])
+
+    def test_older_router_keeps_running_metrics_without_reporting_false_waiting_count(self):
+        rec = self.recording()
+        rec.db.execute("DROP TABLE waiting")
+        for compact in (True, False):
+            view = webui.conversions(self.core, self.book, [], compact=compact)["main"]
+            self.assertIsNone(view["waiting"])
+            self.assertEqual([v["id"] for v in view["videos"]], [rec.id])
+        with activity.Waiting(self.main, "next.mp4") as item:
+            item.update("SoloBusy")
+            view = webui.conversions(self.core, self.book, [], compact=True)["main"]
+            self.assertEqual([v["id"] for v in view["waiting"]], [item.id])
 
     def test_fresh_setup_is_idle_then_disappearing_db_is_stale_until_recovery(self):
         def compact():
             return webui.conversions(self.core, self.book, [], compact=True)["main"]
-        self.assertEqual(compact(), {"videos": []})
+        self.assertEqual(compact(), {"videos": [], "waiting": []})
         rec = self.recording()
         rec.close()
         self.assertEqual(compact()["videos"][0]["id"], rec.id)

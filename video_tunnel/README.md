@@ -11,6 +11,14 @@ Add the repository once, then open the app and confirm installation in Home Assi
 
 Requires the Immich app from Alexbelgium. Pair a computer and run a test video before assigning jobs.
 
+### When a video waits
+
+Open **Offloading** to see conversions and waiting videos separately. A waiting row identifies the video, elapsed wait, scheduling reason and any failed devices. The video watchdog also counts routers that are preparing or finishing a transfer. They are protected from recovery while alive.
+
+If a remote encoder exits, loses a transfer or returns an invalid file, another eligible device can take over immediately. If none does, the original device is eligible for one more encoding attempt after 20 seconds. Health checks and busy replies do not consume this attempt. After five minutes spent waiting for a slot, the router returns a temporary failure to Immich. This preserves the source and any previous output. The optional **Retry once** watchdog can requeue eligible failed jobs. Check **History** for the last result, attempt count and available error category. A lost connection alone cannot prove a memory failure.
+
+On Linux, two 4K HEVC streams can exhaust a small systemd service memory budget even with hardware encoding. The VA-API route sets the decoder thread count before the input. Check `systemctl show immich-expander -p MemoryMax -p MemoryPeak -p NRestarts` and `journalctl -u immich-expander --since today` for `oom-kill` if multiple transfers end together.
+
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png" width="780" alt="Illustrated preview of Immich Expander with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 

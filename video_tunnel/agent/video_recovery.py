@@ -81,9 +81,15 @@ def attempt(s, row):
     return (s["pid"], row["id"], row["asset"], row["started"], row["progress"])
 
 
+def unattended(row):
+    # A live router protects its attempt throughout slot waits, health probes,
+    # encoder startup, retries and finalization, even with no child process.
+    return row["locked"] and not row["matched"] and not row.get("routing")
+
+
 def idle(s, expected):
     return (s["paused"] and not s["busy"] and not s["unknown"] and bool(expected)
-            and all(r["locked"] and not r["matched"] for r in s["rows"])
+            and all(unattended(r) for r in s["rows"])
             and {attempt(s, r) for r in s["rows"]} == expected)
 
 
@@ -136,7 +142,7 @@ class Watch:
         if self.previous is None or not 0 <= now-self.previous <= 2.5*POLL:
             self.tracked.clear()
         self.previous = now
-        absent = {attempt(s, r):r for r in s["rows"] if r["locked"] and not r["matched"]}
+        absent = {attempt(s, r):r for r in s["rows"] if unattended(r)}
         # Keep evidence only while this exact attempt stays unchanged. A lost
         # connection, fresh lock alone or the age of a long video is not proof.
         self.tracked = {k:self.tracked.get(k, {"since":now,"proof":False,"next":now})
@@ -261,6 +267,7 @@ class Watch:
 def stats(s, proven):
     return dict(active=len(s["rows"])+s["unknown"], unknown=s["unknown"], waiting=s["waiting"],
                 matched=sum(r["matched"] for r in s["rows"]), paused=s["paused"], worker=s["pid"],
+                routing=sum(bool(r.get("routing")) for r in s["rows"]),
                 suspects=len(proven), jobs=",".join(sorted(k[1] for k in proven)),
                 observed_seconds=max(proven.values(), default=0))
 

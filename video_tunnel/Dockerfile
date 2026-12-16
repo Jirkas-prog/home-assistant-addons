@@ -19,7 +19,7 @@ COPY capacity.py queue_limit.py ./
 COPY companion.css companion.js overview.js shell.js shell.css ./
 COPY devices.js devices.css automations.js automations.css rules.css rules.js ./
 COPY help.js help.css ./
-COPY test_group_route.py ./
-RUN python -B -m unittest test_group_route
+COPY test_group_route.py test_waiting_route.py test_remote_diagnostics.py ./
+RUN python -B -m unittest test_group_route test_waiting_route test_remote_diagnostics
 RUN python -m unittest discover -s /app/agent -p 'test_*.py' && echo 'return {}, {}, "return 42"' | python -I /app/lua_runner.py | grep -qx 42
 CMD ["python", "-u", "server.py"]

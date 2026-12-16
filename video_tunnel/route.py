@@ -43,6 +43,15 @@ def remote_args(args, codec="nvenc"):
         converted[pos] = "h264_vaapi"
         if "-filter_complex" in converted:
             return None
+        # A thread option after -i controls the encoder only. Automatic software
+        # decoding otherwise keeps many 4K HEVC frames per parallel VA-API job.
+        index = converted.index("-i")
+        for i in range(index):
+            if re.fullmatch(r"-threads(?::v(?::0)?)?", converted[i]):
+                converted[i+1] = "1"
+                break
+        else:
+            converted[index:index] = ["-threads", "1"]
         # VA-API takes hardware frames. Preserve Immich's scaling and orientation filters.
         if "-vf" in converted:
             f = converted.index("-vf") + 1
@@ -171,10 +180,67 @@ def video_duration(path, args):
         return None
 
 
+class EncoderFailure(str):
+    """Keep the original routing reason while attaching a safe diagnostic code."""
+    def __new__(cls, reason, detail):
+        value = super().__new__(cls, reason)
+        value.detail = detail
+        return value
+
+
+# Earlier, specific diagnoses take precedence over FFmpeg's generic final errors.
+_DIAGNOSTICS = (
+    ("Authentication", (b"authentication failed", b"auth failed", b"invalid auth", b"unauthorized",
+                        b"authentication error", b"invalid signature")),
+    ("Capacity", (b"at capacity", b"too many concurrent", b"no free slot", b"server busy",
+                  b"too many sessions", b"maximum number of sessions", b"too many requests")),
+    ("OutOfMemory", (b"out of memory", b"cannot allocate memory", b"out_of_memory")),
+    ("Refused", (b"connection refused",)),
+    ("Timeout", (b"timed out", b"i/o timeout", b"deadline exceeded", b"connection timeout")),
+    ("ConnectionLost", (b"connection reset", b"connection closed", b"unexpected eof",
+                        b"broken pipe", b"network is unreachable", b"no route to host")),
+    ("VaapiDevice", (b"no va display", b"failed to initialise vaapi", b"failed to initialize vaapi",
+                     b"failed to open vaapi", b"failed to create a vaapi", b"libva error",
+                     b"cannot open /dev/dri", b"failed to open /dev/dri", b"vaapi_device: permission denied")),
+    ("InputOutput", (b"input/output error", b"no space left on device", b"read-only file system",
+                     b"permission denied", b"no such file or directory")),
+    ("InvalidInput", (b"invalid data found", b"moov atom not found", b"error opening input",
+                      b"invalid nal unit", b"error while decoding", b"could not find codec parameters")),
+    ("UnsupportedFormat", (b"unsupported format", b"unsupported pixel format", b"unsupported codec",
+                           b"not supported by the device", b"no usable encoding", b"unknown encoder",
+                           b"unknown decoder", b"incompatible pixel format", b"not divisible by 2")),
+    ("FilterFailed", (b"error reinitializing filters", b"error initializing filter", b"error applying filters",
+                      b"failed to inject frame", b"failed to configure output pad", b"no such filter",
+                      b"impossible to convert between the formats")),
+    ("EncoderInit", (b"error while opening encoder", b"error initializing output stream",
+                     b"error opening encoder", b"could not open encoder", b"no capable devices",
+                     b"device creation failed", b"cannot load libcuda", b"failed to open encode session")),
+    ("EncoderFailed", (b"error submitting video frame", b"error encoding", b"encoder failed",
+                       b"conversion failed", b"error sending frames to consumers")),
+)
+_PROGRESS_LINE = re.compile(
+    rb"(?:(?:frame|fps|stream_\d+_\d+_q|bitrate|total_size|out_time(?:_us|_ms)?|dup_frames|drop_frames|speed)"
+    rb"=(?:N/A| *-?[0-9:.]+(?:kbits/s|x)?)|progress=(?:continue|end))\r?")
+
+
+def _notify(stream, data):
+    # Small, best-effort writes only. A stalled Immich log reader must never
+    # stop us draining either subprocess pipe or block cancellation.
+    import select
+    try:
+        fd = stream.fileno()
+        if select.select([], [fd], [], 0)[1]:
+            os.write(fd, data)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
 class Progress:
     def __init__(self, args):
         self.position = 0.
         self.reader = None
+        self.error_reader = None
+        self.diagnosis = len(_DIAGNOSTICS)
         self.forward = None
         self.stream = "stdout"
         if "-progress" in args:
@@ -187,16 +253,31 @@ class Progress:
         else:
             args[:0] = ["-progress", "pipe:1"]
 
-    def start(self, process):
-        if self.stream:
-            self.reader = threading.Thread(target=self.read, args=(getattr(process, self.stream),), daemon=True)
+    def start(self, process, remote=False):
+        if self.stream and not (remote and self.stream == "stderr"):
+            self.reader = threading.Thread(target=self.read,
+                                           args=(getattr(process, self.stream), remote, False), daemon=True)
             self.reader.start()
+        if remote:
+            # One reader owns stderr even when FFmpeg multiplexes -progress pipe:2.
+            self.error_reader = threading.Thread(target=self.read, args=(process.stderr, True, True), daemon=True)
+            self.error_reader.start()
 
-    def read(self, stream):
+    def read(self, stream, remote=False, diagnostic=False):
         partial = b""
+        overlap = b""
         with stream:
             while chunk := stream.read1(8192):
-                if self.forward:
+                if diagnostic:
+                    block = overlap + chunk.lower()
+                    overlap = block[-96:]
+                    for index, (_, patterns) in enumerate(_DIAGNOSTICS[:self.diagnosis]):
+                        if any(pattern in block for pattern in patterns):
+                            self.diagnosis = index
+                            break
+                    if self.stream != "stderr":
+                        continue
+                if self.forward and not remote:
                     try:
                         self.forward.write(chunk)
                         self.forward.flush()
@@ -205,11 +286,22 @@ class Progress:
                 lines = (partial + chunk).split(b"\n")
                 partial = lines.pop()[-256:]
                 for line in lines:
+                    if remote and self.forward and len(line) <= 256 and _PROGRESS_LINE.fullmatch(line):
+                        _notify(self.forward, line + b"\n")
                     if line.startswith(b"out_time_us="):
                         try:
                             self.position = max(self.position, int(line[12:]) / 1_000_000)
                         except (ValueError, OverflowError):
                             pass
+
+    def failure(self, reason):
+        if self.error_reader:
+            self.error_reader.join(timeout=2)
+        detail = reason if reason in ("InvalidOutput", "ConnectionLost") else "NoDiagnostic"
+        if self.diagnosis < len(_DIAGNOSTICS) and reason != "ConnectionLost":
+            detail = _DIAGNOSTICS[self.diagnosis][0]
+        _notify(sys.stderr, f"Immich Expander: {reason} ({detail})\n".encode())
+        return EncoderFailure(reason, detail)
 
 
 class TransferHealth:
@@ -292,8 +384,9 @@ def encode_peer(peer, translated, args, location):
             fds=(input_file.fileno(),output_file.fileno())
             env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]),VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
             pipes={progress.stream:subprocess.PIPE} if progress.stream else {}
+            pipes["stderr"]=subprocess.PIPE
             process=subprocess.Popen([ROOT/"client",*argv],env=env,pass_fds=fds,**pipes)
-        progress.start(process)
+        progress.start(process, remote=True)
         if activity:
             recording=activity.Recording(ROOT,peer.get("id",""),source.name,duration,location)
         next_check=time.monotonic()+15
@@ -314,9 +407,9 @@ def encode_peer(peer, translated, args, location):
                         break
                     process.kill()
                     process.wait()
-                    return "ConnectionLost"
+                    return progress.failure("ConnectionLost")
         check_skip(recording, finish=True)
-        if code!=0: return "EncoderExit:"+str(code)
+        if code!=0: return progress.failure("EncoderExit:"+str(code))
         if stage.stat().st_size>32:
             with stage.open("rb") as stream:
                 valid=stream.read(8)[4:]==b"ftyp"
@@ -324,12 +417,13 @@ def encode_peer(peer, translated, args, location):
                 os.replace(stage,dest)
                 outcome="done"
                 return None
-        return "InvalidOutput"
+        return progress.failure("InvalidOutput")
     finally:
         if process and process.poll() is None:
             process.kill()
             process.wait()
         if progress and progress.reader: progress.reader.join(timeout=2)
+        if progress and progress.error_reader: progress.error_reader.join(timeout=2)
         try:
             if recording:
                 try:
@@ -404,11 +498,24 @@ def main(args):
         return route_video(args, source, location)
 
 
-def slots(args, retry_after, full_until=None):
+# The Linux service can take 15 s to restart. Don't burn the one extra
+# encoding attempt during that interval. Busy/offline probes are not attempts.
+ENCODER_RETRY_SECONDS = 20
+MAX_QUEUE_WAIT = 300
+
+
+class RoutingUnavailable(RuntimeError):
+    pass
+
+
+def slots(args, retry_after, full_until=None, waiting=None, failures=()):
     """Keep the reservation until the caller finishes or abandons this attempt."""
     if full_until is None:
         full_until = {}
+    deadline = time.monotonic() + MAX_QUEUE_WAIT
     while True:
+        if time.monotonic() >= deadline:
+            raise RoutingUnavailable("WaitTimeout")
         try:
             cfg=json.loads((ROOT/"peer.json").read_text())
         except FileNotFoundError:
@@ -436,28 +543,47 @@ def slots(args, retry_after, full_until=None):
             peers.sort(key=lambda peer: ("@local" if peer is None else peer["id"]) in solo)
         can_retry=False
         parallel_full=False
+        blocked, target = "AtCapacity", None
         for peer in peers:
             key="@local" if peer is None else peer.get("id","legacy")
             exclusive=key in solo
             if exclusive and parallel_full and cfg.get("policy")=="outage":
+                blocked, target = "OutageOnly", None
                 break
             command=None if peer is None else remote_args(args,peer.get("codec","nvenc"))
             if peer is not None and (not command or retry_after.get(key)==float("inf")):
                 continue
             can_retry=True
-            if peer is not None and (peer.get("drain") or retry_after.get(key,0)>time.monotonic()):
+            if peer is not None and peer.get("drain"):
+                if not parallel_full:
+                    blocked, target = "Draining", key
+                continue
+            if peer is not None and retry_after.get(key,0)>time.monotonic():
+                last = next((f["reason"] for f in failures if f["id"]==key), None)
+                blocked = last if last in ("Offline","NotAccepting","Draining") else "Retrying"
+                target = key
                 continue
             election=elect_solo(ROOT/"solo.lock",key) if exclusive else nullcontext(True)
             with election as selected:
                 if selected is None:  # Another solo encoder is still running.
+                    blocked, target = "SoloBusy", None
                     continue
                 if not selected:  # An election is in progress or all seats are full.
+                    blocked, target = "SoloBusy", None
                     break
                 limit=local_limit if peer is None else peer.get("limit",1)
                 if full_until.get(key,0)<=time.monotonic():
                     with claim(key,limit) as available:
                         if available:
+                            if waiting:
+                                waiting.clear()
+                            began = time.monotonic()
+                            previous = failures[-1] if failures else None
                             yield peer,command
+                            # The budget covers waiting, never the length of a video.
+                            # Keep probe time in the budget for offline/unavailable PCs.
+                            if failures and failures[-1] is not previous and failures[-1].get("tries"):
+                                deadline += time.monotonic() - began
                             if peer is None:
                                 return
                             # The attempted peer failed or declined the job.
@@ -467,8 +593,14 @@ def slots(args, retry_after, full_until=None):
                     break  # Never spill from a full solo encoder to the next.
                 parallel_full=True
         if not can_retry:
-            raise RuntimeError("No compatible encoder: local encoding has zero slots")
+            raise RoutingUnavailable("No compatible encoder: local encoding has zero slots")
+        if waiting:
+            waiting.update(blocked, failures, target)
         time.sleep(1)
+
+
+PROBE_ERRORS = {"Offline", "NotAccepting", "Draining", "TimeoutError",
+                "ConnectionRefusedError", "ConnectionResetError", "ConnectionAbortedError"}
 
 
 def route_video(args, source, location):
@@ -478,12 +610,27 @@ def route_video(args, source, location):
     failures=[]
     retry_after={}
     full_until={}
-    with closing(slots(args,retry_after,full_until)) as candidates:
-        for peer,command in candidates:
+    attempts={}
+    status = activity.Waiting(ROOT, source.name) if activity and hasattr(activity, "Waiting") else nullcontext()
+    with status as waiting, closing(slots(args,retry_after,full_until,waiting,failures)) as candidates:
+        while True:
+            try:
+                peer,command = next(candidates)
+            except RoutingUnavailable as error:
+                result = "WaitTimeout" if str(error) == "WaitTimeout" else (
+                    failures[-1]["reason"] if failures else "Unsupported")
+                if activity:
+                    activity.save_result(ROOT,source.name,"Immich Expander",None,started,
+                                         original_size,None,result,failures,location())
+                report("Immich Expander",started,result,attempts=failures)
+                print("Immich Expander:",result,file=sys.stderr)
+                # Non-zero status lets Immich release the job and retain it
+                # for normal retries. Never change active jobs or their locks.
+                return 75
             if peer is None:
                 reason=failures[-1]["reason"] if failures else "Local"
                 return finish_local(args,source,location,started,original_size,failures,reason)
-            peer_id=peer.get("id")
+            peer_id=peer.get("id","legacy")
             name=peer.get("name","Notebook")
             try:
                 reason=encode_peer(peer,command,args,location)
@@ -500,13 +647,23 @@ def route_video(args, source, location):
                 report("Notebook",started,peer.get("codec","nvenc").upper(),peer_id,name,failures)
                 return
             if reason=="AtCapacity":
-                full_until[peer.get("id","legacy")]=time.monotonic()+3
+                full_until[peer_id]=time.monotonic()+3
                 continue
-            failures[:]=[entry for entry in failures if entry["id"]!=peer_id]
-            failures.append({"id":peer_id,"name":name,"reason":reason})
-            retry_after[peer.get("id","legacy")]=(time.monotonic()+10 if reason in (
-                "Offline","NotAccepting","Draining","TimeoutError","ConnectionRefusedError","ConnectionLost"
-            ) else float("inf"))
+            entry = {"id":peer_id,"name":name,"reason":str(reason)}
+            if reason in PROBE_ERRORS:
+                retry_after[peer_id] = time.monotonic()+10
+                # A failed health probe must not erase the actual encoder error.
+                if peer_id in attempts:
+                    continue
+            elif reason.startswith("EncoderExit:") or reason in ("ConnectionLost","InvalidOutput"):
+                attempts[peer_id] = attempts.get(peer_id,0)+1
+                entry.update(tries=attempts[peer_id], detail=getattr(reason,"detail","NoDiagnostic"))
+                retry_after[peer_id] = (time.monotonic()+ENCODER_RETRY_SECONDS
+                                        if attempts[peer_id]<2 else math.inf)
+            else:
+                retry_after[peer_id] = math.inf
+            failures[:]=[item for item in failures if item["id"]!=peer_id]
+            failures.append(entry)
 
 
 def finish_local(args,source,location,started,original_size,failures,reason):

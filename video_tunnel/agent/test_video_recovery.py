@@ -104,6 +104,35 @@ class VideoWatch(unittest.TestCase):
         guard.Drain.assert_not_called()
         guard.restart.assert_not_called()
 
+    def test_routing_is_not_encoding_or_a_stalled_attempt(self):
+        self.s.update(busy=True, rows=[job(i, matched=True) for i in range(5)] +
+                      [dict(job(i), routing=True) for i in (12, 13)])
+        for t in range(0, 1201, 60):
+            r = self.tick(t)
+            self.assertEqual((r["active"], r["matched"], r["routing"], r["suspects"]),
+                             (7, 5, 2, 0))
+        guard.success_ids.assert_not_called()
+        guard.outputs.assert_not_called()
+        guard.Drain.assert_not_called()
+        guard.restart.assert_not_called()
+
+    def test_router_reappearance_discards_proof_and_prevents_restart(self):
+        self.before_threshold()
+        self.s["rows"][0]["routing"] = True
+        self.assertEqual(self.tick(900)["suspects"], 0)
+        self.assertFalse(guard.idle(dict(self.s, paused=True), {guard.attempt(self.s, job())}))
+        self.s["rows"][0]["routing"] = False
+        self.assertEqual(self.tick(960)["observed_seconds"], 0)
+        guard.Drain.assert_not_called()
+        guard.restart.assert_not_called()
+
+    def test_router_during_an_owned_pause_releases_hold_without_restart(self):
+        self.start_hold()
+        self.s.update(busy=True, rows=[dict(job(), routing=True)])
+        self.assertEqual(self.tick(915)["state"], "changed")
+        self.hold.close.assert_called_once()
+        guard.restart.assert_not_called()
+
     def test_progress_pid_asset_new_attempt_or_monitoring_gap_reset_the_timer(self):
         for edit in ("progress", "pid", "asset", "started", "gap", "locked", "matched"):
             with self.subTest(edit=edit):

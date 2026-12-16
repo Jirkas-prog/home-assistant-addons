@@ -11,6 +11,13 @@ from pathlib import PurePosixPath, PureWindowsPath
 WINDOWS = (1, 5, 10, 30, 60)
 MIN_ETA_MEDIA_SECONDS = 1.0
 DB = "activity.sqlite3"
+WAIT_HEARTBEAT = 5
+WAIT_EXPIRY = 20
+FAILURE_DETAILS = frozenset({
+    "ConnectionLost", "Timeout", "Refused", "Authentication", "Capacity", "VaapiDevice",
+    "UnsupportedFormat", "FilterFailed", "InvalidInput", "InputOutput", "OutOfMemory",
+    "EncoderInit", "EncoderFailed", "InvalidOutput", "NoDiagnostic",
+})
 # A newly installed router creates the database lazily on its first conversion.
 # Remember its directory identity so a temporary disappearance is not an idle report.
 _observed = {}
@@ -19,6 +26,9 @@ CREATE TABLE IF NOT EXISTS peers (id TEXT PRIMARY KEY, since REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS running (
  id TEXT PRIMARY KEY, peer TEXT NOT NULL, name TEXT NOT NULL, duration REAL,
  position REAL NOT NULL, seen REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS waiting (
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, started REAL NOT NULL, seen REAL NOT NULL,
+ reason TEXT NOT NULL, peer TEXT, failures TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS work (peer TEXT, start REAL, end REAL, media REAL, completed INTEGER);
 CREATE INDEX IF NOT EXISTS work_end ON work(end);
 CREATE TABLE IF NOT EXISTS timing (id TEXT PRIMARY KEY, started REAL, eta REAL, advanced REAL);
@@ -41,7 +51,7 @@ def save_result(folder, source, engine, peer, started, input_bytes, output_bytes
             with db:
                 row = db.execute("INSERT INTO history VALUES (NULL,?,?,?,?,?,?,?,?,?)", (
                     source[:200], engine, peer, time.time(), max(0, time.monotonic() - started),
-                    input_bytes, output_bytes, result, json.dumps(attempts)))
+                    input_bytes, output_bytes, result, json.dumps(clean_attempts(attempts))))
                 if source_path:
                     db.execute("INSERT INTO source_paths VALUES (?,?)", (f"history:{row.lastrowid}",source_path))
                 db.execute("DELETE FROM history WHERE id <= (SELECT max(id) - 200 FROM history)")
@@ -54,10 +64,107 @@ def history_attempts(raw):
         value = json.loads(raw)
     except (TypeError, ValueError, RecursionError):
         return []
-    if not isinstance(value, list):
+    return clean_attempts(value)
+
+
+def clean_attempts(attempts):
+    """Keep bounded diagnostic codes only, never peer options, paths or stderr."""
+    if not isinstance(attempts, (list, tuple)):
         return []
-    return [entry for entry in value if isinstance(entry, dict)
-            and (entry.get("id") is None or isinstance(entry["id"], str))]
+    out = []
+    for item in attempts[-32:]:
+        if not isinstance(item, dict):
+            continue
+        entry = {}
+        key, name, reason = item.get("id"), item.get("name"), item.get("reason")
+        if key is not None:
+            if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_@-]{1,64}", key):
+                continue
+            entry["id"] = key
+        if isinstance(name, str) and name.isprintable():
+            entry["name"] = name[:64]
+        if isinstance(reason, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,47}|EncoderExit:-?\d{1,10}", reason):
+            entry["reason"] = reason
+        detail, tries = item.get("detail"), item.get("tries")
+        if isinstance(detail, str) and detail in FAILURE_DETAILS:
+            entry["detail"] = detail
+        if type(tries) is int and 1 <= tries <= 2:
+            entry["tries"] = tries
+        if entry:
+            out.append(entry)
+    return out
+
+
+class Waiting:
+    """A router that has no encoder yet. Never contributes to speed or occupancy."""
+    def __init__(self, folder, name):
+        self.path = folder / DB
+        self.name = name[:200]
+        self.id = uuid.uuid4().hex
+        self.started = self.last = self.db = None
+
+    def update(self, reason, failures=(), peer=None):
+        now = time.time()
+        if self.started is None:
+            self.started = now
+        try:
+            data = (reason, peer, json.dumps(clean_attempts(failures)))
+            if self.last and self.last[1] == data and 0 <= now-self.last[0] < WAIT_HEARTBEAT:
+                return
+            if self.db is None:
+                if self.path.is_symlink():
+                    return
+                self.db = sqlite3.connect(self.path, timeout=.2)
+                self.db.executescript(SCHEMA)
+            with self.db:
+                if self.last is None:
+                    self.db.execute("DELETE FROM waiting WHERE seen < ? OR seen > ?", (now-WAIT_EXPIRY, now+1))
+                self.db.execute("INSERT OR REPLACE INTO waiting VALUES (?,?,?,?,?,?,?)",
+                                (self.id, self.name, self.started, now, *data))
+            self.last = now, data
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            # A locked telemetry database cannot block normal encoder selection.
+            if self.db is not None:
+                self.db.close()
+                self.db = None
+
+    def clear(self):
+        if self.last is None:
+            return
+        try:
+            if self.db is None:
+                if self.path.is_symlink() or not self.path.is_file():
+                    return
+                self.db = sqlite3.connect(self.path, timeout=.2)
+            with self.db:
+                self.db.execute("DELETE FROM waiting WHERE id=?", (self.id,))
+            self.last = None
+        except (OSError, sqlite3.Error):
+            pass  # A missed cleanup expires automatically if no heartbeat follows.
+
+    def close(self):
+        self.clear()
+        if self.db is not None:
+            self.db.close()
+            self.db = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+def waiting_rows(db, now):
+    try:
+        rows = db.execute("""SELECT id,name,started,reason,peer,failures FROM waiting
+                             WHERE seen BETWEEN ? AND ? ORDER BY started,id""", (now-WAIT_EXPIRY, now+1))
+        return [dict(id=job, name=name, elapsed=max(0, now-started), reason=reason, peer=peer,
+                     failures=history_attempts(failures))
+                for job,name,started,reason,peer,failures in rows]
+    except (sqlite3.OperationalError, TypeError):
+        # An old or incompatible waiting table must not hide current conversions.
+        return None
 
 
 def history_rows(db, paths):
@@ -135,6 +242,7 @@ class Recording:
 
     def prune(self, now):
         self.db.execute("DELETE FROM work WHERE end <= ?", (now - 3600,))
+        self.db.execute("DELETE FROM waiting WHERE seen < ? OR seen > ?", (now-WAIT_EXPIRY, now+1))
         self.db.execute("DELETE FROM running WHERE seen < ?", (now - 120,))
         self.db.execute("DELETE FROM timing WHERE id NOT IN (SELECT id FROM running)")
         self.db.execute("DELETE FROM skip_control WHERE id NOT IN (SELECT id FROM running)")
@@ -229,9 +337,11 @@ def running_counts(folder, now=None):
         return dict(db.execute("SELECT peer,COUNT(*) FROM running WHERE seen >= ? GROUP BY peer", (cutoff,)))
 
 
-def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_peers=None):
+def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_peers=None, compact=False):
     now = time.time() if now is None else now
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
+    if all_videos and "@local" in result:
+        result["@local"]["waiting"] = []
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
     since = {}
     gaps = set()
@@ -242,13 +352,19 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
                 continue
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=.3)) as db:
                 db.execute("BEGIN")
-                for key, first in db.execute("SELECT id,since FROM peers"):
+                if all_videos and "@local" in result:
+                    waiting = waiting_rows(db, now)
+                    if waiting is None:
+                        result["@local"]["waiting"] = None
+                    elif result["@local"]["waiting"] is not None:
+                        result["@local"]["waiting"].extend(waiting)
+                for key, first in (() if compact else db.execute("SELECT id,since FROM peers")):
                     if key in result:
                         since[key] = min(since.get(key, now), first)
                 paths = {}
-                if db.execute("SELECT 1 FROM sqlite_master WHERE name='source_paths'").fetchone():
+                if not compact and db.execute("SELECT 1 FROM sqlite_master WHERE name='source_paths'").fetchone():
                     paths = dict(db.execute("SELECT id,path FROM source_paths"))
-                for item in history_rows(db, paths):
+                for item in (() if compact else history_rows(db, paths)):
                     item["windows_path"] = windows_path(item["source_path"], mappings)
                     viewers = {item["peer"], *(a.get("id") for a in item["attempts"])}
                     for key in result:
@@ -274,6 +390,8 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
                         result[target]["videos"].append(dict(id=job, name=name, duration=duration, position=position,
                             source_path=paths.get(job),windows_path=windows_path(paths.get(job),mappings),
                             elapsed=elapsed,eta=eta,peer=key,canSkip=job in controls,skipping=bool(controls.get(job))))
+                if compact:
+                    continue
                 for key, start, end, media, done in db.execute(
                     "SELECT peer,start,end,media,completed FROM work WHERE end > ? AND end <= ?", (now - 3600, now)
                 ):

@@ -36,8 +36,10 @@ def _worker():
 
 
 def _encoders(proc=Path("/proc")):
-    """Only the router parent retains the real UUID during an offloaded encode."""
+    """Match staged encoders to their router without counting slot waits as work."""
     assets = set()
+    routers = {}
+    encoding_parents = set()
     busy = False
     for directory in proc.iterdir():
         if not directory.name.isdigit() or int(directory.name) == os.getpid():
@@ -59,20 +61,38 @@ def _encoders(proc=Path("/proc")):
         out = PurePosixPath(argv[-1])
         direct = "encoded-video" in out.parts and out.suffix.lower() == ".mp4"
         if not (router or exe == "ffmpeg" or (exe == "client" and "-i" in argv)
-                or (direct and "-i" in argv)):
+                or (direct and "-i" in argv and exe != "ffprobe")):
             continue
-        # Child FFMPEG may use a temporary path and the tunnel client always
-        # writes /output.mp4. Neither is safe to interrupt, even if orphaned.
+        # A router alone may be waiting, probing or finalizing. It must block
+        # restarts just like a live encoder, even if its UUID cannot be read.
         busy = True
         if direct and "-i" in argv:
             try:
-                assets.add(str(uuid.UUID(out.stem)))
+                asset = str(uuid.UUID(out.stem))
             except ValueError:
                 pass
-    return busy, assets
+            else:
+                if router:
+                    routers[int(directory.name)] = asset
+                else:
+                    assets.add(asset)  # Native FFmpeg or a legacy direct encode.
+                continue
+        # Only the parent retains the asset ID for staged FFmpeg or a tunnel
+        # transfer. An ffprobe child does not mean that encoding has begun.
+        if exe in ("ffmpeg", "client") and "-i" in argv and out.suffix.lower() == ".mp4":
+            try:
+                stat = (directory / "stat").read_bytes().rsplit(b") ", 1)[-1].split()
+            except (FileNotFoundError, ProcessLookupError):
+                continue  # Exited mid-scan. Still block a restart this round.
+            if len(stat) < 2:
+                raise ValueError("Unreadable encoder parent")
+            if stat[0] != b"Z":
+                encoding_parents.add(int(stat[1]))
+    assets.update(routers[pid] for pid in encoding_parents if pid in routers)
+    return busy, assets, set(routers.values()) - assets
 
 
-def _parse(sample, pid, busy, assets):
+def _parse(sample, pid, busy, assets, routing=()):
     paused, waiting, total, raw = sample
     if paused not in (0, 1) or waiting < 0 or total < len(raw):
         raise ValueError("Invalid queue snapshot")
@@ -85,7 +105,7 @@ def _parse(sample, pid, busy, assets):
                 continue
             asset = str(uuid.UUID(json.loads(data)["id"]))
             rows.append(dict(id=job, asset=asset, started=int(started), progress=str(progress or ""),
-                             locked=ttl > 0, matched=asset in assets))
+                             locked=ttl > 0, matched=asset in assets, routing=asset in routing))
         except (KeyError, AttributeError, ValueError, TypeError):
             continue
     ids = Counter(r["id"] for r in rows)
@@ -99,10 +119,10 @@ def _inside():
     pid = _worker()
     sample = json.loads(subprocess.check_output(
         ["redis-cli", "--json", "EVAL_RO", LUA, "1", PREFIX], timeout=5))
-    busy, assets = _encoders()
+    busy, assets, routing = _encoders()
     if _worker() != pid:
         raise ValueError("Worker changed during snapshot")
-    return _parse(sample, pid, busy, assets)
+    return _parse(sample, pid, busy, assets, routing)
 
 
 def snapshot(immich):

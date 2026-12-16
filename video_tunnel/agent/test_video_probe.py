@@ -11,6 +11,10 @@ import video_probe as probe
 A = "12345678-9abc-4def-b012-3456789abcde"
 B = "87654321-abcd-4ef0-8321-fedcba987654"
 DEST = "/media/encoded-video/ab/cd/" + A + ".mp4"
+ROUTE = ["python3", "/config/video-tunnel/route.py", "-i", "/private/family recording.MOV",
+         "-c:v", "h264", DEST]
+CLIENT = ["/config/video-tunnel/client", "-i", "/input.mp4", "/output.mp4"]
+STAGED = ["ffmpeg", "-i", "video", "/media/encoded-video/.video-tunnel-demo/output.mp4"]
 START = int(datetime.datetime.fromisoformat("2025-01-02T03:04:05+00:00").timestamp())*1000
 
 
@@ -25,44 +29,67 @@ def log(asset=A, stamp="2025-01-02T03:04:05.001000000Z"):
 
 
 class VideoProbe(unittest.TestCase):
-    def processes(self, *commands):
+    def processes(self, *commands, parents=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for i, args in enumerate(commands):
                 directory = root / str(810000 + i)
                 directory.mkdir()
                 (directory / "cmdline").write_bytes(b"\0".join(v.encode() for v in args) + b"\0")
+                parent = (parents or {}).get(i, 1)
+                (directory / "stat").write_text(f"{directory.name} (video ) process) S {parent} 1 1")
             return probe._encoders(root)
 
-    def test_router_parent_identifies_asset_even_while_waiting_for_a_slot(self):
-        for parent in (["python3", "/config/video-tunnel/route.py"], ["/usr/bin/ffmpeg"]):
-            result = self.processes(
-                ["node", "/app/server.js"],
-                [*parent, "-i", "/private/family recording.MOV", "-c:v", "h264", DEST])
-            self.assertEqual(result, (True, {A}))
+    def test_waiting_and_probing_routers_are_protected_but_not_encoding(self):
+        for parent in (ROUTE, ROUTE[1:]):
+            self.assertEqual(self.processes(parent), (True, set(), {A}))
+            self.assertEqual(self.processes(parent, ["ffprobe", "-i", DEST], parents={1:810000}),
+                             (True, set(), {A}))
+            self.assertEqual(self.processes(parent, CLIENT), (True, set(), {A}))
+
+    def test_only_the_router_with_an_encoder_child_is_matched(self):
+        for child in (CLIENT, STAGED):
+            waiting = [*ROUTE[:-1], DEST.replace(A, B)]
+            self.assertEqual(self.processes(child, waiting, ROUTE, parents={0:810002}),
+                             (True, {A}, {B}))
+            self.assertEqual(self.processes(ROUTE, child, parents={1:810000}),
+                             (True, {A}, set()))
+
+    def test_direct_and_legacy_ffmpeg_are_still_matched(self):
+        direct = ["/usr/bin/ffmpeg", *ROUTE[2:]]
+        self.assertEqual(self.processes(direct), (True, {A}, set()))
+        self.assertEqual(self.processes(ROUTE, direct, parents={1:810000}), (True, {A}, set()))
 
     def test_unmatched_and_staged_encoders_remain_busy(self):
-        for cmd in (["/config/video-tunnel/client", "-i", "/input.mp4", "/output.mp4"],
-                    ["ffmpeg", "-i", "video", "/media/encoded-video/.video-tunnel-demo/output.mp4"],
+        for cmd in (CLIENT, STAGED,
                     ["python3", "/config/video-tunnel/route.py", "-i", "video", "unknown.mp4"],
                     ["ffmpeg", "-i", DEST, "output.jpg"]):
-            self.assertEqual(self.processes(cmd), (True, set()))
-        self.assertEqual(self.processes(["node", "route.py", "-i", DEST, "output.jpg"]), (False, set()))
+            self.assertEqual(self.processes(cmd), (True, set(), set()))
+        self.assertEqual(self.processes(["node", "route.py", "-i", DEST, "output.jpg"]),
+                         (False, set(), set()))
 
     def test_unreadable_process_is_not_an_idle_worker(self):
         with patch.object(Path, "read_bytes", side_effect=PermissionError()):
             with self.assertRaises(PermissionError):
                 self.processes(["ffmpeg", "-i", "input", DEST])
 
+    def test_child_exit_during_scan_still_blocks_a_restart(self):
+        raw = b"\0".join(v.encode() for v in CLIENT) + b"\0"
+        with patch.object(Path, "read_bytes", side_effect=[raw, ProcessLookupError()]):
+            self.assertEqual(self.processes(CLIENT), (True, set(), set()))
+        with patch.object(Path, "read_bytes", side_effect=[raw, b"invalid"]):
+            with self.assertRaises(ValueError):
+                self.processes(CLIENT)
+
     def test_active_rows_are_matched_by_asset_and_keep_attempt_identity(self):
         a, b = job(), job("13", B)
         b[4:6] = [None, -1]
-        s = probe._parse([1, 150, 2, [a, b]], 777, True, {A})
+        s = probe._parse([1, 150, 2, [a, b]], 777, True, {A}, {B})
         self.assertEqual((s["paused"], s["waiting"], s["unknown"], s["busy"], s["pid"]),
                          (True, 150, 0, True, 777))
         self.assertEqual(s["rows"], [
-            dict(id="12", asset=A, started=START, progress="0", locked=True, matched=True),
-            dict(id="13", asset=B, started=START, progress="", locked=False, matched=False)])
+            dict(id="12", asset=A, started=START, progress="0", locked=True, matched=True, routing=False),
+            dict(id="13", asset=B, started=START, progress="", locked=False, matched=False, routing=True)])
 
     def test_skip_missing_data_duplicate_and_overflow_never_look_idle(self):
         for row in (job(marker="skipped"), job("batch"), job("10", "bad"), [],
@@ -77,7 +104,7 @@ class VideoProbe(unittest.TestCase):
     def test_queue_is_sampled_once_with_readonly_lua_and_stable_pid(self):
         with patch.object(probe, "_worker", side_effect=[800, 801]), \
              patch.object(probe.subprocess, "check_output", return_value=b"[0,5,0,[]]") as query, \
-             patch.object(probe, "_encoders", return_value=(False, set())):
+             patch.object(probe, "_encoders", return_value=(False, set(), set())):
             with self.assertRaises(ValueError):
                 probe._inside()
             query.assert_called_once()

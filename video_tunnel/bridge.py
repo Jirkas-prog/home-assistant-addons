@@ -8,7 +8,7 @@ import studio
 def report(key, data):
     allowed = ("state","at","active","waiting","concurrency","worker","video_busy","paused","db_start",
                "observed_seconds","last_attempt","verified_at","mode","error","count","minutes","poll_seconds",
-               "matched","suspects","unknown","via_output")
+               "matched","routing","suspects","unknown","via_output")
     status = {k:v for k,v in data.items() if k in allowed and type(v) in (str,int,bool,type(None))}
     if not isinstance(status.get("state"),str):
         raise ValueError("state")

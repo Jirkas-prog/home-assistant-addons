@@ -1,3 +1,10 @@
+# 0.20.0
+
+- Limit VA-API software decoding to one thread per input. This keeps simultaneous 4K HEVC jobs within the tested Linux worker memory budget without changing resolution, bitrate or device slots.
+- A failed remote conversion gets one more chance on that computer after 20 seconds if another encoder has not taken it. The router releases stalled requests after five minutes of accumulated waiting. Encoding time does not count towards this limit.
+- Offloading separates active conversions from waiting videos and shows the reason, wait time and per-device failures. History records diagnostic categories without storing raw FFmpeg logs.
+- Update the Terminal video watchdog agent with this release. It counts real encoder and transfer processes separately from requests still at the router. Both protect active work against restarts.
+
 # 0.19.0
 
 - Organize encoding devices in two ordered lists. Parallel encoders fill their slots by priority. The lower list selects one device at a time, either on overflow or when no eligible parallel device is available.
