@@ -15,13 +15,11 @@ function scripts(){
  });
  }return out;
 }
-function settings(){
- return head(names().settings,t('Preferences for this Immich Expander installation.','Předvolby této instalace Immich Expanderu.'))+'<article class="card"><div class="detail"><h3>'+safe(t('Interface language','Jazyk rozhraní'))+'</h3><p>'+safe(t('Applies to everyone who opens this add-on.','Platí pro všechny, kdo tento doplněk otevřou.'))+'</p><div class="choices">'+['en','cs'].map(l=>btn('language',l==='en'?'English':'Čeština',lang()===l?'primary':'','data-lang="'+l+'" aria-pressed="'+(l===lang())+'"')).join('')+'</div></div></article>';
-}
 function render(){
  document.documentElement.lang=lang(); $('#nav').innerHTML=Object.entries(names()).map(([k,v])=>'<button data-section="'+k+'" '+(section===k?'aria-current="page"':'')+'>'+icon(k)+safe(v)+'</button>').join('');
- $('#main').innerHTML=({pairing,offload,guards,scripts,settings})[section]();
- if(section==='pairing'||section==='offload')refreshPeers();
+ $('#main').innerHTML=({overview,pairing,offload,guards,scripts,settings})[section]();
+ renderShell();
+ if(['overview','pairing','offload'].includes(section))refreshPeers();
  if(!model.language&&!$('#welcome').open)$('#welcome').showModal();
  if(model.language&&$('#welcome').open)$('#welcome').close();
 }
@@ -35,10 +33,10 @@ async function post(data){
 function mayLeave(){return editor===null||confirm(t('Discard your unsaved edits?','Zahodit neuložené úpravy?'));}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button'); if(!b||!model||pending)return;
- if(b.dataset.section){if(!mayLeave())return;editor=null;section=b.dataset.section;history.replaceState(null,'','#'+section);render();return;}
+ if(b.dataset.section){navigate(b.dataset.section,b.dataset.target);return;}
  const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
  if(await pairingClick(b,a,id,cardEl))return;
- if(a==='expand'){if(!mayLeave())return;editor=null;if(openCards.has(id))openCards.delete(id);else openCards.add(id);render();return;}
+ if(a==='expand'){expandCard(b,id);return;}
  if(a==='edit'||a==='new'){if(!mayLeave())return;editor=a==='new'?'':id;render();$('#s-name').focus();return;}
  if(a==='cancel'){editor=null;render();return;}
  pending=true;b.disabled=true;

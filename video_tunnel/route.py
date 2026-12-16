@@ -212,20 +212,53 @@ class Progress:
                             pass
 
 
+class TransferHealth:
+    """Treat progress on the actual job as stronger evidence than a new TCP connection."""
+    def __init__(self, address, timeout):
+        self.address = address
+        self.timeout = timeout
+        self.position = self.size = self.missed = 0
+
+    def advanced(self, progress, stage):
+        position = progress.position
+        size = file_size(stage) or 0
+        moved = position > self.position or size > self.size
+        self.position = max(self.position, position)
+        self.size = max(self.size, size)
+        return moved
+
+    def disconnected(self, progress, stage):
+        if self.advanced(progress, stage):
+            self.missed = 0
+            return False
+        try:
+            with socket.create_connection(self.address, timeout=self.timeout):
+                self.missed = 0
+        except OSError:
+            # The encoder may have produced new frames while the probe was blocked.
+            self.missed = 0 if self.advanced(progress, stage) else self.missed + 1
+        return self.missed >= 2
+
+
 def encode_peer(peer, translated, args, location):
     if peer.get("drain"):
         return "Draining"
+    legacy = not activity
     if activity:
         status = monitor.poll(peer)
         if status["state"] == "offline":
             return "Offline"
         if status["state"] == "connected" and not status["ready"]:
             return "NotAccepting"
-        if status["state"] == "unverified":
+        if status["state"] not in ("connected", "unsupported"):
             return "AuthenticationFailed"
+        legacy = status["state"] == "unsupported"
     host,port=peer["address"].rsplit(":",1)
-    with socket.create_connection((host,int(port)), timeout=1.5):
-        pass
+    address = (host, int(port))
+    timeout = monitor.budgets(host)[0] if activity else 1.5
+    if legacy:
+        with socket.create_connection(address, timeout=timeout):
+            pass
     dest=Path(args[-1])
     source=Path(args[args.index("-i")+1]).resolve(strict=True)
     stage=None
@@ -258,7 +291,7 @@ def encode_peer(peer, translated, args, location):
         if activity:
             recording=activity.Recording(ROOT,peer.get("id",""),source.name,duration,location)
         next_check=time.monotonic()+15
-        lost=0
+        health = TransferHealth(address, timeout)
         while True:
             try:
                 code=process.wait(timeout=2)
@@ -268,15 +301,14 @@ def encode_peer(peer, translated, args, location):
                 if recording: recording.update(progress.position)
                 if time.monotonic()<next_check: continue
                 next_check=time.monotonic()+15
-                try:
-                    with socket.create_connection((host,int(port)),timeout=2):
-                        lost=0
-                except OSError:
-                    lost+=1
-                    if lost>=2:
-                        process.kill()
-                        process.wait()
-                        return "ConnectionLost"
+                if health.disconnected(progress, stage):
+                    check_skip(recording)
+                    code = process.poll()
+                    if code is not None:
+                        break
+                    process.kill()
+                    process.wait()
+                    return "ConnectionLost"
         check_skip(recording, finish=True)
         if code!=0: return "EncoderExit:"+str(code)
         if stage.stat().st_size>32:

@@ -9,7 +9,11 @@ from contextlib import closing
 from pathlib import PurePosixPath, PureWindowsPath
 
 WINDOWS = (1, 5, 10, 30, 60)
+MIN_ETA_MEDIA_SECONDS = 1.0
 DB = "activity.sqlite3"
+# A newly installed router creates the database lazily on its first conversion.
+# Remember its directory identity so a temporary disappearance is not an idle report.
+_observed = {}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS peers (id TEXT PRIMARY KEY, since REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS running (
@@ -45,12 +49,23 @@ def save_result(folder, source, engine, peer, started, input_bytes, output_bytes
         pass
 
 
+def history_attempts(raw):
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError, RecursionError):
+        return []
+    if not isinstance(value, list):
+        return []
+    return [entry for entry in value if isinstance(entry, dict)
+            and (entry.get("id") is None or isinstance(entry["id"], str))]
+
+
 def history_rows(db, paths):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='history'").fetchone():
         return []
     rows = db.execute("SELECT id,name,engine,peer,ended,elapsed,input_bytes,output_bytes,result,attempts FROM history ORDER BY id DESC LIMIT 200")
     return [dict(name=name,source_path=paths.get(f"history:{row_id}"),engine=engine,peer=peer,ended=ended,elapsed=elapsed,input_bytes=src,
-                 output_bytes=dst,result=result,attempts=json.loads(attempts))
+                 output_bytes=dst,result=result,attempts=history_attempts(attempts))
             for row_id,name,engine,peer,ended,elapsed,src,dst,result,attempts in rows]
 
 
@@ -159,7 +174,8 @@ class Recording:
             self.points.popleft()
         first, baseline = self.points[0]
         eta = None
-        if self.duration and self.duration > position > baseline and now-first >= 4 and now-self.advanced < 10:
+        if (self.duration and self.duration > position and position - baseline >= MIN_ETA_MEDIA_SECONDS
+                and now-first >= 4 and now-self.advanced < 10):
             eta = (self.duration-position)*(now-first)/(position-baseline)
         try:
             with self.db:
@@ -188,16 +204,24 @@ class Recording:
             self.db = None
 
 
-def snapshots(folders, peers, now=None, all_videos=False, mappings=()):
+def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_peers=None):
     now = time.time() if now is None else now
     result = {key: {"videos": [], "averages": [], "coverage": 0, "history": []} for key in peers}
     totals = {key: [[0, 0.] for _ in WINDOWS] for key in peers}
     since = {}
+    gaps = set()
     for folder in folders:
         path = folder / DB
-        if not path.is_file() or path.is_symlink():
-            continue
         try:
+            owner = folder.stat()
+            identity = owner.st_dev, owner.st_ino
+            if path.is_symlink():
+                raise OSError("Unexpected activity database link")
+            if not path.is_file():
+                if path.exists() or _observed.get(folder) == identity or (folder / "last.json").exists():
+                    raise OSError("Activity database unavailable")
+                continue
+            _observed[folder] = identity
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=.3)) as db:
                 db.execute("BEGIN")
                 for key, first in db.execute("SELECT id,since FROM peers"):
@@ -225,6 +249,10 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=()):
                     target = "@local" if all_videos else key
                     if target in result:
                         elapsed,eta = timings.get(job,(None,None))
+                        # A router already running during the update can still write
+                        # an estimate based on a single introductory audio packet.
+                        if position < MIN_ETA_MEDIA_SECONDS:
+                            eta = None
                         result[target]["videos"].append(dict(id=job, name=name, duration=duration, position=position,
                             source_path=paths.get(job),windows_path=windows_path(paths.get(job),mappings),
                             elapsed=elapsed,eta=eta,peer=key,canSkip=job in controls,skipping=bool(controls.get(job))))
@@ -240,8 +268,7 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=()):
                             totals[key][i][0] += done
                             totals[key][i][1] += media * portion
         except (OSError, sqlite3.Error):
-            # Report a gap rather than a zero rate from an unreadable history.
-            return {}
+            gaps.update(folder_peers.get(folder, result) if folder_peers is not None else result)
     for key, data in result.items():
         data["history"] = sorted(data["history"],key=lambda row:row["ended"],reverse=True)[:200 if key == "@local" else 15]
     for key, first in since.items():
@@ -252,4 +279,5 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=()):
             if elapsed > 0:
                 result[key]["averages"].append(dict(minutes=minutes, per_min=60 * done / elapsed,
                                                     realtime=media / elapsed))
-    return result
+    # A missing plan must not erase a live transfer read from a different plan.
+    return {key: row for key, row in result.items() if key not in gaps or row["videos"]}

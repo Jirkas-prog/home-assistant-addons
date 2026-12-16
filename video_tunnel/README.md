@@ -1,8 +1,14 @@
 # Immich Expander
 
-Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.1). Install the companion on each computer separately. Each installation generates its own pairing code.
+Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.2). Install the companion on each computer separately. Each installation generates its own pairing code.
 
 Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](../video_tunnel_windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](../video_tunnel_linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](../video_tunnel_macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
+
+## Navigation
+
+**Overview** shows encoders, capacity and progress. Select a computer for pairing and controls, or select the local encoder for routing and queue settings. The top search finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
+
+**Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Pairing → Download and set up a client** includes installation and verification steps for each platform.
 
 ## Parallel video encoding
 
@@ -14,9 +20,9 @@ Open **API key setup wizard** (Immich 3.2+). Generate a restricted key using a t
 
 ## Live computer status
 
-**Pairing** shows a live card per computer. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a successful local NVENC check. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.
+**Pairing** shows a live card per computer. Connection means the add-on and desktop proved possession of their pairing key. Encoder readiness also requires a working FFmpeg server and a working encoder on the computer. Active conversions count video encoding sessions. Send and receive show tunnel bytes per second from Home Assistant's perspective. The desktop displays the opposite directions. Pausing encoding keeps status available on networks permitted by the desktop policy.
 
-The add-on polls paired computers about every three seconds, including while its page is closed. Monitoring uses the configured TCP port. Desktop 0.2.0 or later provides the measurements. Offline, unsupported and expired readings display without numeric values.
+The add-on polls paired computers about every three seconds, including while its page is closed. Monitoring uses the configured TCP port. Desktop 0.2.0 or later provides the measurements. A missed probe hides unverified speed and readiness figures. The add-on can still display locally recorded video progress. If local readings also fail, it labels the last position as delayed and holds it for up to 45 seconds. A confirmed empty list clears progress immediately. Delayed video data offers no time estimate or skip action.
 
 Each computer card shows the source filename, encoded playback time and, where the duration is known, a percentage. Both views use the same router measurements. The table shows completed videos per minute and seconds of video encoded per wall-clock second for the last 1, 5, 10, 30 and 60 minutes. Overlapping conversions contribute independently. Idle time is included. A failed attempt can contribute processing time but never a completion. Early averages use the available time since the first measured remote attempt. Raspberry Pi fallback conversions are outside the computer's statistics.
 

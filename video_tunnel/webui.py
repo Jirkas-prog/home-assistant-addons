@@ -76,6 +76,43 @@ def handle(core,req):
         return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}
     return {"id":studio.change(op,req)}
 
+def live_status(book, readings):
+    """Local video progress and the last authenticated PC response have independent clocks."""
+    peers = book["peers"]
+    result = monitor.live.snapshot(peers)
+    try:
+        progress = readings(book)
+    except (OSError, sqlite3.Error):
+        progress = {}
+    for key, row in result.items():
+        if key in progress:
+            row.update(activity=progress[key], activityStale=False)
+        else:
+            # The UI timestamps its last good sample. Never return an older sample as fresh.
+            row.pop("activity", None)
+            row["activityStale"] = True
+    return result
+
+
+def conversions(core, book, mappings, compact=False):
+    data = {}
+    for slug in book["plans"]:
+        data[slug] = {"stale": True}
+        try:
+            folder = core.managed(slug)
+            if not folder:
+                continue
+            row = activity.snapshots([folder], ["@local"], all_videos=True, mappings=mappings).get("@local")
+            if row is not None:
+                if compact:
+                    fields = ("id", "name", "duration", "position", "elapsed", "eta", "peer", "skipping")
+                    row = {"videos": [{k: v.get(k) for k in fields} for v in row["videos"]]}
+                data[slug] = row
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+    return data
+
+
 def serve(core):
     options = Path("/data/options.json")
     mappings = path_mappings(json.loads(options.read_text())) if options.exists() else []
@@ -99,18 +136,19 @@ def serve(core):
             if not self.allowed(): return self.send_error(403)
             path=self.path.partition("?")[0]
             if path=="/api/live":
-                return self.json(200,monitor.live.snapshot(computers.registry()["peers"]))
+                return self.json(200,live_status(computers.registry(), readings))
+            if path=="/api/overview":
+                book=computers.registry()
+                peers=monitor.live.snapshot(book["peers"])
+                for row in peers.values():
+                    row.pop("activity", None)
+                return self.json(200,dict(peers=peers,encoders=conversions(core,book,mappings,compact=True)))
             if path=="/api/conversions":
-                data={}
-                for slug in computers.registry()["plans"]:
-                    try:
-                        folder=core.managed(slug)
-                        if folder: data[slug]=activity.snapshots([folder],["@local"],all_videos=True,mappings=mappings).get("@local",{})
-                    except (OSError,ValueError):
-                        continue
-                return self.json(200,data)
+                return self.json(200,conversions(core,computers.registry(),mappings))
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
+            for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css"):
+                files["/"+asset]=(asset,"text/css" if asset.endswith(".css") else "text/javascript")
             if path not in files: return self.send_error(404)
             name,mime=files[path]
             body=(core.BUNDLE/name).read_bytes()
@@ -133,15 +171,19 @@ def serve(core):
                 self.json(400,{"error":code})
 
     def readings(book):
-        folders = []
-        for slug in book["plans"]:
+        folders = {}
+        missing = set()
+        for slug, plan in book["plans"].items():
             try:
                 folder = core.managed(slug)
             except (OSError,ValueError):
-                continue
+                folder = None
             if folder:
-                folders.append(folder)
-        return activity.snapshots(folders, book["peers"], mappings=mappings)
+                folders[folder] = plan.get("order", [])
+            else:
+                missing.update(plan.get("order", []))
+        rows = activity.snapshots(folders, book["peers"], mappings=mappings, folder_peers=folders)
+        return {key: row for key, row in rows.items() if key not in missing or row["videos"]}
 
     computers.initialize(core)
     threading.Thread(target=queue_limit.run,args=(core,),daemon=True).start()

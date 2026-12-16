@@ -136,6 +136,32 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(read["fast.mp4"]["eta"],25)
         self.assertIsNone(activity.snapshots([self.folder],["pc"],116)["pc"]["videos"][0]["eta"])
 
+    def test_eta_needs_a_full_second_of_media_even_after_initial_delay(self):
+        job = self.start("pc", "short.mp4", 17, 100)
+        def video(now):
+            return activity.snapshots([self.folder], ["pc"], now)["pc"]["videos"][0]
+        self.write(job, 0.1, 119)
+        self.assertIsNone(video(119)["eta"])
+        self.assertEqual(video(119)["position"], 0.1)
+        with job.db:
+            job.db.execute("UPDATE timing SET eta=3226 WHERE id=?", (job.id,))
+        self.assertIsNone(video(120)["eta"])  # Mixed-version router during a live upgrade.
+        self.write(job, 1, 120)
+        self.assertEqual(video(120)["eta"], 320)
+        self.write(job, 1.1, 151)
+        self.assertIsNone(video(151)["eta"])  # Only 0.1 second advanced in the rolling window.
+        self.write(job, 3, 152)
+        self.assertAlmostEqual(video(152)["eta"], 224)
+
+    def test_database_lock_is_distinct_from_a_completed_job(self):
+        job = self.start("pc", "video.mp4", 17, 100)
+        with patch.object(activity.sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):
+            self.assertEqual(activity.snapshots([self.folder], ["pc"], 101), {})
+        self.write(job, 17, 105, "done")
+        for all_videos, peer in [(False, "pc"), (True, "@local")]:
+            views = activity.snapshots([self.folder], [peer], 106, all_videos=all_videos)
+            self.assertEqual(views[peer]["videos"], [])
+
     def test_history_is_persistent_and_only_shared_with_involved_computers(self):
         with patch("activity.time.monotonic",return_value=125):
             activity.save_result(self.folder,"family.mp4","Raspberry Pi","@local",100,500,125,

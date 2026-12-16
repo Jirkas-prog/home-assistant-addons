@@ -85,7 +85,7 @@ def probe(core,peer):
     # Older companions still support the authenticated FFmpeg version check.
     host,port=peer["address"].rsplit(":",1)
     try:
-        with socket.create_connection((host,int(port)),timeout=1.5):
+        with socket.create_connection((host,int(port)),timeout=monitor.budgets(host)[0]):
             pass
         result=subprocess.run([core.BUNDLE/"client","-version"],env={
             "PATH":"/usr/bin:/bin","HOME":"/nonexistent","FFMPEG_OVER_IP_CLIENT_ADDRESS":peer["address"],
@@ -95,10 +95,12 @@ def probe(core,peer):
     return "reachable" if result.returncode==0 and b"ffmpeg version" in (result.stdout+result.stderr).lower() else "probeFail"
 
 def change(core,req):
-    if req["action"] == "samplePeer":
+    if req["action"] in ("samplePeer", "probePeer"):
         from encoder_check import verify
         with core.LOCK:
             peer = dict(registry()["peers"][req["id"]])
+        if req["action"] == "probePeer":
+            return {"message":probe(core,peer)}
         reading = monitor.poll(peer)
         if reading["state"] != "connected":
             return {"message":"offline" if reading["state"]=="offline" else "probeFail"}
@@ -130,9 +132,8 @@ def change(core,req):
             if key not in peers: raise ValueError("invalid")
             peers[key]["drain"]=studio.boolean(req.get("drain"))
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
-        elif op in ("renamePeer","forgetPeer","probePeer"):
+        elif op in ("renamePeer","forgetPeer"):
             if key not in peers: raise ValueError("invalid")
-            if op=="probePeer": return {"message":probe(core,peers[key])}
             dirty=[s for s,p in book["plans"].items() if key in p["order"]]
             if op=="renamePeer":
                 peers[key]["name"]=label(req.get("name"))

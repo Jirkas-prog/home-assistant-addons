@@ -16,5 +16,6 @@ RUN apk add --no-cache lua5.4
 COPY server.py activity.py route.py encoder_check.py index.html app.js controls.js pairing.js monitor.py computers.py style.css webui.py studio.py bridge.py lua_runner.py sandbox.lua ./
 COPY agent/*.py agent/*.cjs /app/agent/
 COPY capacity.py queue_limit.py ./
+COPY companion.css companion.js overview.js shell.js shell.css ./
 RUN python -m unittest discover -s /app/agent -p 'test_*.py' && echo 'return {}, {}, "return 42"' | python -I /app/lua_runner.py | grep -qx 42
 CMD ["python", "-u", "server.py"]

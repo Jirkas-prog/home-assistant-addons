@@ -1,3 +1,11 @@
+# 0.14.0
+
+- View local and remote encoders together in Overview. Follow active videos, occupied slots, verification age and transfer rates independently.
+- Navigate using the left sidebar, search for a device or setting, and expand settings without clearing other open sections. Choose a browser refresh interval from 3 to 30 seconds.
+- Download and set up Windows, Linux or macOS clients from Pairing.
+- Keep progress visible when a desktop status check is late. Missing activity data leaves a time-limited, read-only view. A confirmed empty list clears it immediately.
+- Wait for significant progress before estimating time remaining. Progressing conversions tolerate missed TCP probes over slower links.
+
 # 0.13.0
 
 - Allow or block Expander writes to the Immich video queue per installation. A read-only installation reports its actual limit and warns after changes to assigned capacity.
