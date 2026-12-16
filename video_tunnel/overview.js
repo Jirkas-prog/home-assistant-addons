@@ -63,7 +63,8 @@ function paintOverview(fleet,values){
   const videos=values?.encoders?.[row.slug]?.videos;
   const count=videos?videos.filter(v=>v.peer==='@local').length:null;
   const status=count===null?t('Waiting for data','Čekám na data'):count?t('Encoding','Kóduje'):row.localLimit?t('Idle','V klidu'):t('Disabled','Vypnuto');
-  const queue=t('Immich queue limit','Limit fronty Immichu')+' · '+(row.queueSync?.actual??'—');
+  const actual=values?.limits?values.limits[row.slug]:values?row.queueSync?.actual:null;
+  const queue=t('Immich queue limit','Limit fronty Immichu')+' · '+(actual??'—');
   const plan=t('Configured capacity','Nastavená kapacita')+' · '+row.totalLimit;
   updateActivity(tile.querySelector('.readings'),occupiedSlots(count,row.localLimit,status,count!==null&&row.localLimit>0)+
    '<span class="capacity-note">'+safe(plan)+'</span><small>'+safe(queue)+'</small>');

@@ -27,6 +27,8 @@ button:active:not(:disabled){filter:brightness(.91)}
 #menu{display:none}
 .finder,.filter{display:flex;align-items:center;gap:13px;border-radius:30px;background:var(--raised);padding:0 18px;position:relative;min-width:0;color:#ced1d6}
 .finder{width:min(62%,760px);height:46px}
+.finder kbd{font:12px "Segoe UI",sans-serif;white-space:nowrap;color:var(--muted);padding:1px 6px;border-radius:6px;border:1px solid #52565b}
+.finder:focus-within kbd{display:none}
 .finder:focus-within,.filter:focus-within{box-shadow:0 0 0 1px var(--accent)}
 .finder input[type=search],.filter input[type=search]{height:100%;min-width:0;outline:0;background:transparent;border:0;padding:0}
 input::placeholder{color:#a7afba}
@@ -42,7 +44,7 @@ input::placeholder{color:#a7afba}
  min-height:47px;font-weight:500;font-size:.98rem;color:#e0e3e7;padding:12px 12px 12px 20px;white-space:normal;text-align:left}
 #nav button svg{display:block;width:21px;height:21px;stroke-width:1.9}
 #nav button:hover{background:#1b1b1b}
-#nav button[aria-current=page]{background:#12161b;color:var(--accent);font-weight:650}
+#nav button[aria-current=page]{background:#12161b;color:var(--accent);font-weight:600}
 #nav button:focus-visible{outline-offset:-3px}
 .sidebar-foot{margin:auto 14px 18px 15px;padding-top:20px;font-size:.85rem;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sidebar-foot small{font-size:.84rem}
@@ -95,7 +97,7 @@ input[type=number]{max-width:160px}
 .video-progress b{min-width:130px}
 .video-progress .secondary,.subheading button{background:transparent;color:var(--accent);padding:7px 12px}
 .video-progress .secondary:hover,.subheading button:hover{background:#1a2535}
-.devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:14px}
+.devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:14px}
 .device{min-width:0;padding:16px 18px 17px;background:#0b0d10}
 .device button{display:flex;gap:12px;align-items:center;width:100%;padding:0;text-align:left;background:none;border-radius:8px}
 .device button svg:first-child{width:25px;height:25px;color:var(--accent)}
@@ -125,6 +127,13 @@ progress::-webkit-progress-bar{background:#242d37}
 progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
 progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
 #toast:not(:empty){border-radius:20px;z-index:8;width:max-content}
+@media(min-width:781px) and (max-width:1120px){
+ #nav button{gap:12px;padding-left:16px;padding-right:6px;font-size:.95rem}
+ .device{padding:14px}
+ .device button{gap:8px}
+ .device strong{font-size:1rem}
+ .throughput{gap:5px;font-size:.85rem}
+}
 @media(max-width:950px){
  .heading{flex-wrap:wrap}
  .cardhead:has(>.secondary){flex-wrap:wrap}
@@ -132,6 +141,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
  .live{grid-template-columns:repeat(2,minmax(0,1fr))}.live .state{grid-column:1/-1}
 }
 @media(max-width:780px){
+ .finder kbd{display:none}
  :root{--rail:240px;--bar:58px}
  #main{margin-left:0;padding-inline:14px}
  #menu{display:flex}

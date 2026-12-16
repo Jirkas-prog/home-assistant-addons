@@ -97,6 +97,9 @@ $('#find').addEventListener('focus',showMatches);
 document.addEventListener('focusin',e=>{if(!e.target.closest('.finder'))$('#matches').hidden=true;});
 document.addEventListener('click',e=>{if(!e.target.closest('.finder'))$('#matches').hidden=true;});
 document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!$('#welcome').open){
+  e.preventDefault();$('#find').focus();$('#find').select();return;
+ }
  if(e.key==='Escape'){
   if(!$('#matches').hidden){$('#find').focus();$('#matches').hidden=true;e.preventDefault();}
   if(!$('#shade').hidden){setMenu(false);$('#menu').focus();}

@@ -8,12 +8,12 @@
 <button id="menu" class="round" aria-controls="sidebar" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <button class="brand" data-section="overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Immich Expander</button>
 <div class="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
-<input type="search" autocomplete="off" id="find" aria-label="Search" aria-controls="matches"><div id="matches" hidden></div></div>
+<input type="search" autocomplete="off" id="find" aria-label="Search" aria-controls="matches" aria-keyshortcuts="Control+k Meta+k"><kbd>Ctrl K</kbd><div id="matches" hidden></div></div>
 <button class="round" id="prefs" data-section="settings" aria-label="Settings"></button>
 </header>
 <button id="shade" hidden aria-label="Close"></button>
 <aside id="sidebar"><nav aria-label="Navigation" id="nav"></nav>
-<div class="sidebar-foot"><span class="status" id="online"></span><small>v0.14.0</small></div></aside>
+<div class="sidebar-foot"><span class="status" id="online"></span><small>v0.14.1</small></div></aside>
 <main id="main" tabindex="-1"><p>Loading Immich Expander…</p></main>
 <div id="toast" role="status" aria-live="polite"></div><dialog id="welcome" aria-labelledby="welcome-title">
 <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><h2 id="welcome-title">Choose your language</h2><p lang="cs">Vyber si jazyk rozhraní.</p><div class="choices"><button type="button" class="primary" data-language="en" lang="en">English</button><button type="button" data-language="cs" lang="cs">Čeština</button></div><output id="welcome-error"></output></dialog>

@@ -1,3 +1,8 @@
+# 0.14.1
+
+- Fit the Home Assistant encoder and two computers side by side in the standard ingress view. Refresh the verified Immich queue limit alongside progress.
+- Press Ctrl+K inside Expander to search. The installation guide now targets desktop 0.9.3, which retains the last confirmed batch across partial changes in parallel jobs.
+
 # 0.14.0
 
 - View local and remote encoders together in Overview. Follow active videos, occupied slots, verification age and transfer rates independently.

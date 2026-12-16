@@ -1,12 +1,12 @@
 # Immich Expander
 
-Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.2). Install the companion on each computer separately. Each installation generates its own pairing code.
+Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.3). Install the companion on each computer separately. Each installation generates its own pairing code.
 
 Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](../video_tunnel_windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](../video_tunnel_linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](../video_tunnel_macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
 ## Navigation
 
-**Overview** shows encoders, capacity and progress. Select a computer for pairing and controls, or select the local encoder for routing and queue settings. The top search finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
+**Overview** shows encoders, capacity and progress. Select a computer for pairing and controls, or select the local encoder for routing and queue settings. The top search (Ctrl+K) finds computers, scripts, watchdogs and settings. On small screens the menu opens the sidebar.
 
 **Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Pairing → Download and set up a client** includes installation and verification steps for each platform.
 

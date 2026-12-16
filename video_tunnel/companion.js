@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep the package names in sync with the desktop release workflow.
-const companionVersion = '0.9.2';
+const companionVersion = '0.9.3';
 const companionRelease = 'https://github.com/Jirkas-prog/home-assistant-addons/releases/download/immich-expander-desktop-v' + companionVersion + '/';
 const companionSystems = ['Windows', 'Linux', 'macOS'];
 let companionSelected = 'Windows';

@@ -142,7 +142,8 @@ def serve(core):
                 peers=monitor.live.snapshot(book["peers"])
                 for row in peers.values():
                     row.pop("activity", None)
-                return self.json(200,dict(peers=peers,encoders=conversions(core,book,mappings,compact=True)))
+                limits={slug:queue_limit.states.get(slug,{}).get("actual") for slug in book["plans"]}
+                return self.json(200,dict(peers=peers,limits=limits,encoders=conversions(core,book,mappings,compact=True)))
             if path=="/api/conversions":
                 return self.json(200,conversions(core,computers.registry(),mappings))
             if path=="/api/state": return self.json(200,state(core))
