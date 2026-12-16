@@ -1,158 +1,186 @@
-# Home Assistant Add-ons
+<!-- home-assistant-app-directory -->
 
-Custom add-ons for Home Assistant: **Fakturocel**, **MyBrowser**, **Knowledge Atlas**, **Knowledge Atlas Dev**, **WorkFlow Timers**, **WorkFlow FastShare**, **FastShare Play** and **Czech This View Publisher**.
+# Home Assistant apps
 
-## Add this repository to Home Assistant
+Browse 14 apps for your home, media library and work. [WorkFlow FastShare](#legacy) remains available for existing installations.
 
-1. Open **Settings → Add-ons → Add-on Store**.
-2. Open the menu and select **Repositories**.
-3. Add `https://github.com/Jirkas-prog/home-assistant-addons`.
-4. Select the add-on you want to install.
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-## AI overview
+Add the repository once, then select an app. [Manual setup and existing installations](#installation)
 
-[AI přehled](ai_prehled/README.md) opens on remaining quota by model in the Home Assistant sidebar. Inspect shared limits, account readings and local estimates, or switch to token history. The interface supports English and Czech.
+[Work and documents](#work-and-documents) · [Media](#media) · [Automation](#automation) · [System tools](#system-tools) · [AI and development](#ai-and-development) · [Legacy](#legacy)
 
-## Zephyr Lab
+## Work and documents
 
-[Zephyr Lab](zephyr_lab/README.md) provides a browser editor, file explorer, split views and terminal for building and running school projects on 64-bit Raspberry Pi. See the [first build guide](zephyr_lab/DOCS.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="oleaf/README.md"><img src="docs/catalog/images/oleaf.png" width="470" alt="App preview of O-Leaf"></a><br>
+<img src="oleaf/icon.png" width="21" alt="" align="middle"> <strong><a href="oleaf/README.md">O-Leaf</a></strong> <code>v0.8.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Edit LaTeX projects, compile with XeLaTeX and preview the PDF side by side.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open O-Leaf in My Home Assistant"></a> &nbsp; <a href="oleaf/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="fakturocel/README.md"><img src="docs/catalog/images/fakturocel.png" width="470" alt="Illustration of Fakturocel"></a><br>
+<img src="fakturocel/icon.png" width="21" alt="" align="middle"> <strong><a href="fakturocel/README.md">Fakturocel</a></strong> <code>v3.11.2</code><br>
+<sub>Illustration with sample data</sub>
+<p>Prepare quotes and invoices, edit templates and export reports to PDF or Excel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fakturocel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Fakturocel in My Home Assistant"></a> &nbsp; <a href="fakturocel/README.md">Details</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/catalog/knowledge_atlas.md"><img src="docs/catalog/images/knowledge_atlas.png" width="470" alt="Illustration of Knowledge Atlas"></a><br>
+<img src="knowledge_atlas/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/knowledge_atlas.md">Knowledge Atlas</a></strong> <code>v5.0.1</code><br>
+<sub>Illustration with sample data</sub>
+<p>Connect Markdown notes, projects and tasks on a 2D or 3D map. Stable channel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_v5&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Knowledge Atlas in My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="docs/catalog/knowledge_atlas_dev.md"><img src="docs/catalog/images/knowledge_atlas_dev.png" width="470" alt="Illustration of Knowledge Atlas Dev"></a><br>
+<img src="knowledge_atlas_dev/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/knowledge_atlas_dev.md">Knowledge Atlas Dev</a></strong> <code>v5.0.1-dev.46</code><br>
+<sub>Illustration with sample data</sub>
+<p>Try new Knowledge Atlas features in a separate workspace. Development channel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_dev&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Knowledge Atlas Dev in My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas_dev.md">Details</a>
+</td>
+</tr>
+</table>
 
-## Czech This View Publisher
+Knowledge Atlas and Knowledge Atlas Dev have separate storage. Use the [backup and restore guide](knowledge_atlas/docs/BACKUP-RESTORE.md) to move a copy between channels.
 
-[Czech This View Publisher](reality_twins/README.md) publishes the next photo from a numbered queue when an event starts in a selected Home Assistant calendar. Reorder by dragging, edit caption TXT files, and inspect publishing history in an English/Czech Ingress interface. Direct Instagram login uploads local photos without a domain or Meta app. The official Meta API remains an advanced alternative. New installations start paused. See the [setup guide](reality_twins/DOCS.md).
+## Media
 
-## WorkFlow FastShare
+For Immich Expander, install a [desktop client for Windows, Linux or macOS](https://github.com/Jirkas-prog/immich-expander-clients#readme) on each computer you want to pair.
 
-[WorkFlow FastShare](workflow_fastshare/README.md) brings an email-triggered FastShare download queue, visual search with image previews, and a live MQTT dashboard card to Home Assistant. Configure everything in its own Ingress web interface and add the card to a dashboard with one action. English is the default; Czech can be selected in Settings. See the [setup guide](workflow_fastshare/DOCS.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="video_tunnel/README.md"><img src="docs/catalog/images/video_tunnel.png" width="470" alt="Illustrated preview of Immich Expander"></a><br>
+<img src="video_tunnel/icon.png" width="21" alt="" align="middle"> <strong><a href="video_tunnel/README.md">Immich Expander</a></strong> <code>v0.14.2</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Send Immich video encoding jobs to other computers and monitor the queue.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Immich Expander in My Home Assistant"></a> &nbsp; <a href="video_tunnel/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="fastshare_play/README.md"><img src="docs/catalog/images/fastshare_play.png" width="470" alt="Illustrated preview of FastShare Play"></a><br>
+<img src="fastshare_play/www/icon.svg" width="21" alt="" align="middle"> <strong><a href="fastshare_play/README.md">FastShare Play</a></strong> <code>v2.1.4</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Queue FastShare downloads, browse your film library and resume playback across devices.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fastshare_play&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open FastShare Play in My Home Assistant"></a> &nbsp; <a href="fastshare_play/README.md">Details</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="reality_twins/README.md"><img src="docs/catalog/images/reality_twins.png" width="470" alt="App preview of Czech This View Publisher"></a></td>
+<td width="50%" valign="top">
+<img src="docs/catalog/images/reality_twins-icon.svg" width="21" alt="" align="middle"> <strong><a href="reality_twins/README.md">Czech This View Publisher</a></strong> <code>v0.6.6</code><br>
+<sub>App preview with sample data</sub>
+<p>Schedule Instagram posts from a photo queue using Home Assistant calendar events.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Czech This View Publisher in My Home Assistant"></a> &nbsp; <a href="reality_twins/README.md">Details</a>
+</td>
+</tr>
+</table>
 
-## FastShare Play
+## Automation
 
-[FastShare Play](fastshare_play/README.md) combines the FastShare download queue, email monitoring, MQTT and dashboard card with a movie library, three cached video previews and saved playback positions. It can replace WorkFlow FastShare after migrating its private data. Both add-ons are installed and updated from this repository. See the [setup and migration guide](fastshare_play/DOCS.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="workflow_timers/README.md"><img src="docs/catalog/images/workflow_timers.png" width="470" alt="App preview of WorkFlow Timers"></a><br>
+<img src="docs/catalog/images/workflow_timers-icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_timers/README.md">WorkFlow Timers</a></strong> <code>v1.0.5</code><br>
+<sub>App preview with sample data</sub>
+<p>Schedule devices by weekday, date, sunrise or sunset with a visual timer panel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open WorkFlow Timers in My Home Assistant"></a> &nbsp; <a href="workflow_timers/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="uceni_domacnosti/README.md"><img src="docs/catalog/images/uceni_domacnosti.png" width="470" alt="Illustrated preview of Naučit domácnost"></a><br>
+<img src="uceni_domacnosti/icon.png" width="21" alt="" align="middle"> <strong><a href="uceni_domacnosti/README.md">Naučit domácnost</a></strong> <code>v1.2.0</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Teach Assist custom phrases for lighting in a room and back up your commands.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Naučit domácnost in My Home Assistant"></a> &nbsp; <a href="uceni_domacnosti/README.md">Details</a>
+</td>
+</tr>
+</table>
 
-## WorkFlow Timers
+## System tools
 
-[WorkFlow Timers](workflow_timers/README.md) installs a Czech timer panel and dashboard card based on Scheduler. Create multi-device plans with on/off times, weekdays, calendar dates and sun offsets, without Node-RED wiring. It includes persistent skip-today controls and actual device states. Start the one-shot installer, restart Home Assistant Core, then add the Scheduler integration; the timer page appears in the sidebar. Version 1.0.0 is experimental. See the [installation and dashboard guide](workflow_timers/DOCS.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="mybrowser/README.md"><img src="docs/catalog/images/mybrowser.png" width="470" alt="Illustrated preview of MyBrowser"></a><br>
+<img src="mybrowser/icon.png" width="21" alt="" align="middle"> <strong><a href="mybrowser/README.md">MyBrowser</a></strong> <code>v0.9.1</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Pin device settings, keep offline copies of web pages and host local sites.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_mybrowser&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open MyBrowser in My Home Assistant"></a> &nbsp; <a href="mybrowser/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="resource_limits/README.md"><img src="docs/catalog/images/resource_limits.png" width="470" alt="App preview of App Memory Manager"></a><br>
+<img src="resource_limits/icon.png" width="21" alt="" align="middle"> <strong><a href="resource_limits/README.md">App Memory Manager</a></strong> <code>v1.3.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Set separate RAM and swap limits for each app and check the limits in effect.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open App Memory Manager in My Home Assistant"></a> &nbsp; <a href="resource_limits/README.md">Details</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="App preview of Automatická oprava NTFS"></a></td>
+<td width="50%" valign="top">
+<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.1.1</code><br>
+<sub>App preview with sample data</sub>
+<p>Check selected NTFS drives on startup and review the results before a repair.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatická oprava NTFS in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>
+</td>
+</tr>
+</table>
 
-## Knowledge Atlas
+## AI and development
 
-[Knowledge Atlas](knowledge_atlas/README.md) is a Markdown knowledge and project workspace with a 2D/3D map, tasks, inventory, document viewers and work tools. New installations start empty. Complete backups include saved library data, managed documents, settings, history, trash and empty folders. Restore includes checksum verification, a preview and a rollback copy. Private archives stay separate from source and installation packages. See the [backup and restore guide](knowledge_atlas/docs/BACKUP-RESTORE.md).
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="ai_prehled/README.md"><img src="docs/catalog/images/ai_prehled.png" width="470" alt="Illustrated preview of AI přehled"></a><br>
+<img src="ai_prehled/icon.png" width="21" alt="" align="middle"> <strong><a href="ai_prehled/README.md">AI přehled</a></strong> <code>v1.4.0</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Track remaining AI model quotas and token usage across OmniRoute accounts.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open AI přehled in My Home Assistant"></a> &nbsp; <a href="ai_prehled/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="zephyr_lab/README.md"><img src="docs/catalog/images/zephyr_lab.png" width="470" alt="Illustration of Zephyr Lab"></a><br>
+<img src="docs/catalog/images/zephyr_lab-icon.svg" width="21" alt="" align="middle"> <strong><a href="zephyr_lab/README.md">Zephyr Lab</a></strong> <code>v0.1.7</code><br>
+<sub>Illustration with sample data</sub>
+<p>Edit and build Zephyr OS exercises in a browser on a 64-bit Raspberry Pi.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_zephyr_lab&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Zephyr Lab in My Home Assistant"></a> &nbsp; <a href="zephyr_lab/README.md">Details</a>
+</td>
+</tr>
+</table>
 
-| Add-on | Release channel | Current version | Update policy |
-| --- | --- | --- | --- |
-| [Knowledge Atlas](knowledge_atlas/README.md) | Stable | 5.0.1 | Promote a development major only after the owner explicitly confirms it is stable. |
-| [Knowledge Atlas Dev](knowledge_atlas_dev/README.md) | Development | 5.0.1-dev.5 | Receive new development versions immediately, independently of stable. |
+## Legacy
 
-These two names and installation identities are permanent. A future `6.0.0-dev.1` updates **Knowledge Atlas Dev** while **Knowledge Atlas** stays on V5. Once V6 is explicitly approved as stable, the stable add-on updates in place to `6.0.0`; neither name changes and no V6 add-on is created. See [Release channels](knowledge_atlas_dev/docs/RELEASE-CHANNELS.md).
+Choose [FastShare Play](fastshare_play/README.md) for a new installation. Back up your existing queue and read the [migration guide](fastshare_play/README.md#downloads-and-migration) before switching.
 
-English is the default. A fresh installation asks for English or Czech once; existing libraries keep their language during updates. The choice can always be changed in application settings.
-
-Stable uses the permanent slug `knowledge_atlas_v5`; Dev uses `knowledge_atlas_dev`. Each channel has its own configuration volume and library. Use **Backup and restore** to transfer a library between channels.
-
-## Fakturocel
-
-Fakturocel is a self-hosted invoicing application with invoices and quotes, annual reports, PDF and encrypted Excel export, archived-document reprinting, encrypted backups, calculators, review tasks, and a visual invoice-template editor.
-
-It starts with an empty database and contains no personal business data. English is the default interface language; Czech can be selected under **Settings and data → Language**, and the preference is stored with the application data. See the [Fakturocel documentation](fakturocel/DOCS.md) for installation, configuration, backup, recovery, and security details.
-
-## MyBrowser
-
-MyBrowser is a Home Assistant setup-page panel for local devices, external websites, and hosted projects. Its default screen has persistent pinned tabs above the live device page, without another navigation sidebar. The library, historical offline archive, and hosting manager remain available through edit mode.
-
-English is the default language. Open **Edit panel → Interface language** to switch MyBrowser to Czech. The preference is stored in the add-on data and survives restarts and upgrades.
-
-## Features
-
-- pinned setup tabs with HTTP availability indicators and edit-only layout controls;
-- separate Brave targets that retain unfinished forms while switching pages;
-- one library for hosted websites and external links;
-- website previews, view counters, and last-visit timestamps;
-- favorites with drag-and-drop ordering;
-- automatic alphabetical ordering for other items;
-- a persistent full Brave desktop for external links, hosted websites, and web searches;
-- optional blocking of known advertising sources for each link;
-- immutable historical offline versions with common images, styles, fonts, and scripts;
-- static/SPA servers and npm or Bun projects;
-- immediate drag-and-drop uploads that continue in the background;
-- file browser with folders, search, downloads, rename, copy, move, and bulk deletion;
-- automatic startup for selected hosted websites;
-- a removable **MyBrowser Guide** website created once on a fresh installation;
-- English and Czech user interfaces.
+<table>
+<tr>
+<td width="50%" valign="top"><a href="workflow_fastshare/README.md"><img src="docs/catalog/images/workflow_fastshare.png" width="470" alt="App preview of WorkFlow FastShare"></a></td>
+<td width="50%" valign="top">
+<img src="workflow_fastshare/www/icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_fastshare/README.md">WorkFlow FastShare</a></strong> <code>v1.3.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Keep an existing download queue, email integration and MQTT dashboard running.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open WorkFlow FastShare in My Home Assistant"></a> &nbsp; <a href="workflow_fastshare/README.md">Details</a>
+</td>
+</tr>
+</table>
 
 ## Installation
 
-The recommended installation method is the custom repository described above. For a manual installation:
+1. Open **Settings → Apps → Install app** in Home Assistant. Older versions call this the **Add-on Store**.
+2. Open the menu, select **Repositories**, paste the address below and choose **Add**.
+3. Find the app by its store name, check its setup guide, then select **Install** and **Start**.
 
-1. Copy the `mybrowser` directory to `/addons/mybrowser` on Home Assistant OS.
-2. Reload the Add-on Store.
-3. Install the local **MyBrowser** add-on.
-4. Adjust `/share/Websites`, the public gateway port, and upload/archive limits on the **Configuration** tab if needed.
-5. Start the add-on, enable automatic startup, and open its Web UI.
-
-A package produced by `package.ps1` extracts to `/addons/mybrowser` with `config.yaml` and `Dockerfile` directly inside that directory.
-
-## Library and favorites
-
-Use **Edit panel** to add device links, pin or unpin pages, and drag tabs into order. Saved but unpinned pages remain accessible through **Library**. Existing favorites are pinned once on upgrade; subsequent pinning and favorite changes are independent.
-
-Under **Edit panel → Library and hosting management**, the **Add** button provides two choices:
-
-- **Hosted website** — a static/SPA website or an npm/Bun project.
-- **Website link** — an external HTTP/HTTPS page with automatically loaded title, description, Open Graph image, or favicon.
-
-The star adds an item to Favorites. Favorite cards can be reordered by dragging them on Home or the Favorites page. Non-favorite items are sorted alphabetically according to the selected interface language.
-
-The three-dot menu can hide an item from Home without deleting it, open settings, copy its address, open it separately, save it offline, or remove it completely. Hidden items remain available under **Hosted** or **Links**.
-
-## Brave browser and ad blocking
-
-External links and hosted websites are rendered by Brave inside the add-on and streamed by Selkies. The setup panel uses kiosk/fullscreen mode so native browser tab controls do not duplicate the pinned strip. It does not rewrite the device's HTML, JavaScript, or API calls. The desktop is embedded behind Home Assistant Ingress; its internal streaming and DevTools ports are loopback-only.
-
-Each saved setup page has a separate Brave target. Switching pages preserves the current document, internal navigation, and unfinished form values during the running session. Unsaved forms are not guaranteed to survive a restart. The desktop and login profile are shared across simultaneous viewers, so use one active operator at a time. Downloads are stored in `/share/MyBrowser/Downloads`.
-
-Brave provides its normal Shields protection while browsing. The **Block ads** option also filters known advertising resources and containers when MyBrowser creates an offline version. This is a practical filter rather than a guarantee that every advertisement is removed.
-
-## Offline archive
-
-**Save offline** creates a new immutable historical version. MyBrowser stores the main HTML document and common images, stylesheets, fonts, and scripts. Links to other pages remain external. Dynamic applications that depend on APIs, authentication, DRM, or service workers may not be fully available offline.
-
-Every download receives its own directory. Older versions remain available until they are individually deleted. The setup panel presents copies as read-only references with scripts, form controls, links, and redirects disabled. They cannot control disconnected hardware. LAN devices can still be used without internet while Home Assistant and the devices are reachable; that is distinct from viewing an archive. The archive downloader does not inherit authenticated Brave sessions.
-
-The default per-version limit is 100 MB and can be changed with `max_archive_mb`. There is no automatic retention period.
-
-## Hosted websites
-
-Hosted website management is available under **Server Management**:
-
-- a static server expects `index.html` and can use SPA fallback;
-- an npm/Bun project expects `package.json` and a configured start script;
-- the default public address uses the shared gateway, for example `http://192.0.2.10:3000/my-website/` (replace the documentation address with your server address);
-- a custom public reverse-proxy URL or a dedicated port can be selected instead;
-- npm/Bun projects behind the gateway receive an internal `PORT`, `HOST=127.0.0.1`, `HOSTNAME=127.0.0.1`, and `BASE_PATH=/my-website/`;
-- dedicated-port projects receive `HOST=0.0.0.0`;
-- dependencies can be installed and projects built from the Logs tab;
-- large uploads are split into smaller chunks for Home Assistant Ingress and display real percentage progress;
-- a custom card image can be uploaded, otherwise MyBrowser captures a static 1900 × 1069 PNG preview after files change.
-
-On a fresh installation, MyBrowser creates a normal managed website named **MyBrowser Guide**. It demonstrates the gateway, uploads, previews, startup, and the integrated browser. It can be edited or removed; removal is remembered and the guide is not recreated automatically.
-
-Accessible storage roots are `/share`, `/media`, and the add-on's public `/config`. The default `/share/Websites` directory can be changed in add-on configuration.
-
-## Network and security
-
-MyBrowser uses `host_network: true`. The shared public gateway uses port `3000` by default and can be changed with `gateway_port`. Port `8099` is reserved for the management Ingress. Websites using dedicated ports can listen on user-selected ports from 1024 through 65535. Brave uses internal loopback ports `6080`–`6082` and `9221`; they are not exposed as public add-on ports.
-
-Private and local links are allowed by default so addresses on LAN, Tailscale/VPN, localhost, and Home Assistant itself can be added, previewed, and archived. Set `allow_private_links: false` on the add-on Configuration tab to restore public-internet-only metadata and offline fetching. Keep MyBrowser limited to trusted Home Assistant users while private access is enabled.
-
-Hosted websites do not automatically receive authentication or HTTPS. Expose them only inside a trusted LAN/VPN or place your own reverse proxy in front of them. npm and Bun projects are executable code with access to the add-on's mapped folders; run only trusted projects.
-
-## Development and verification
-
-```powershell
-cd D:\Projects\home-assistant-addons\mybrowser
-npm test
-
-cd ..
-.\package.ps1
+```text
+https://github.com/Jirkas-prog/home-assistant-addons
 ```
 
-The test suite covers static, npm, and Bun hosting; uploads; file operations; favorites and ordering; private-link metadata; ad filtering; view counters; preserved offline versions; Brave Ingress path rewriting; icon loading; localization preference persistence; and one-time guide installation.
+If your repository address ends in `.git`, keep that address. Open **Details** for your app and use the link for existing .git installations. Adding the other address creates a separate installation identity.
+
+Before switching from a local app or a different repository, back up your installation and any files stored in shared folders. See the [O-Leaf migration notes](oleaf/DOCS.md#existing-installations) for local projects.
+
+[Back to the catalog](#home-assistant-apps) · [Other projects](https://github.com/Jirkas-prog)

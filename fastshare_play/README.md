@@ -1,5 +1,19 @@
 # FastShare Play
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/fastshare_play/www/icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/fastshare_play/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/fastshare_play/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/fastshare_play/config.yaml) · [Migration guide](https://github.com/Jirkas-prog/home-assistant-addons/tree/main/fastshare_play#downloads-and-migration)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open FastShare Play in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fastshare_play&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_fastshare_play&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+Moving from WorkFlow FastShare? Back up both installations and follow the migration guide before starting the new queue.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/fastshare_play.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/fastshare_play.png" width="780" alt="Illustrated preview of FastShare Play with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 A complete Home Assistant app for FastShare downloads and your film collection. Three real frames
 from each movie, a sharp navy-and-lime library, saved playback position and NOVA
 resume compatibility. No API keys, metadata accounts or cloud lookup required.

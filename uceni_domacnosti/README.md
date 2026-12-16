@@ -1,5 +1,19 @@
 # Teach your home
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/uceni_domacnosti/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/uceni_domacnosti/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/uceni_domacnosti/config.yaml)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Naučit domácnost in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_uceni_domacnosti&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+Select a room and expose its lights to Assist before testing a command.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/uceni_domacnosti.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/uceni_domacnosti.png" width="780" alt="Illustrated preview of Naučit domácnost with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 Open **Naučit domácnost** in the Home Assistant sidebar to manage a room's lighting commands. Choose **Čeština** or **English** in the header. On a phone the four sections stay at the bottom of the screen. The panel opens with **Commands** on a new device and remembers your last section.
 
 1. In the app settings, configure the room, its spoken names and its lights. Expose the configured lights to Assist.

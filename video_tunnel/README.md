@@ -1,8 +1,22 @@
 # Immich Expander
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/video_tunnel/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/video_tunnel/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/video_tunnel/config.yaml) · [Desktop clients](https://github.com/Jirkas-prog/immich-expander-clients#readme)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Immich Expander in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_video_tunnel&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+Requires the Immich app from Alexbelgium. Pair a computer and run a test video before assigning jobs.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png" width="780" alt="Illustrated preview of Immich Expander with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/home-assistant-addons/releases/tag/immich-expander-desktop-v0.9.3). Install the companion on each computer separately. Each installation generates its own pairing code.
 
-Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](../video_tunnel_windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](../video_tunnel_linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](../video_tunnel_macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
+Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
 ## Navigation
 
@@ -39,7 +53,7 @@ Open **Offloading → Video encoding → Conversion history** for the last 200 r
 ## Pair and install
 
 1. Install Immich Expander from this Home Assistant repository and open its web interface as an administrator.
-2. On Windows, install the [desktop client](../video_tunnel_windows) and follow its setup guide. Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
+2. On Windows, install the [desktop client](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) and follow its setup guide. Select the home network or enter the home gateway MAC. For a stable endpoint, enter the Raspberry’s Tailscale IPv4, save, and copy the credential even while away.
 3. Open **Pairing → Pair computer**, name the computer and enter its credential. Repeat for each computer. Under **Offloading → Video encoding**, add computers to this installation, move them into priority order, save, then enable the switch. Saving the assignment installs the client and router inside the selected app's public configuration.
 4. In the Immich app configuration, record any previous `FFMPEG_PATH` value and add `FFMPEG_PATH=/config/video-tunnel/route.py` to `env_vars`. Save and restart only Immich when its current encode is finished.
 5. Process an H.264 video using software transcoding in Immich. Each new job starts with the highest-priority assigned computer. Unavailable encoders, authentication failures and interrupted transfers advance to the next computer. After all remote attempts fail, the router uses local FFmpeg. The last selected encoder and failed attempts appear under the task. Reordering takes effect on the next job.

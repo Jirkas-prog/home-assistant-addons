@@ -1,5 +1,19 @@
 # WorkFlow FastShare
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/workflow_fastshare/www/icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64` · **Legacy**
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_fastshare/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_fastshare/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_fastshare/config.yaml) · [Migration guide](https://github.com/Jirkas-prog/home-assistant-addons/tree/main/fastshare_play#downloads-and-migration)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open WorkFlow FastShare in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_workflow_fastshare&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+For new installations choose FastShare Play. Keep only one downloader and MQTT publisher active per configuration.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_fastshare.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_fastshare.png" width="780" alt="App preview of WorkFlow FastShare with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 A Home Assistant add-on with its own web server, persistent download queue, email monitoring, local media library, browser player and live dashboard card. Supports aarch64 and amd64. English is the default; Czech is saved under **Settings → Interface language** for both the app and card.
 
 ## Install and use

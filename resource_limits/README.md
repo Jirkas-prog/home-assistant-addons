@@ -1,5 +1,19 @@
 # App Memory Manager
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/resource_limits/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/resource_limits/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/resource_limits/config.yaml)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open App Memory Manager in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_resource_limits&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+A limit is a ceiling. Setting it too low can stop an app.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/resource_limits.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/resource_limits.png" width="780" alt="App preview of App Memory Manager with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 Set a RAM limit and a separate swap allowance for individual Home Assistant apps. View the actual limits alongside the saved policy. Values in the editor are MiB. For example, 1024 MiB RAM and 512 MiB swap allow up to 1536 MiB combined. Limits are ceilings, not reservations.
 
 ## Setup

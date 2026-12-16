@@ -1,5 +1,19 @@
 # NTFS Repair for Home Assistant
 
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ntfs_auto_repair/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
+
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ntfs_auto_repair/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ntfs_auto_repair/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ntfs_auto_repair/config.yaml)
+
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Automatická oprava NTFS in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_ntfs_auto_repair&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
+
+Back up the drive and check the selected partition before running a repair.
+
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ntfs_auto_repair.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ntfs_auto_repair.png" width="780" alt="App preview of Automatická oprava NTFS with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
+
 Manage automatic checks for external USB NTFS volumes in a Home Assistant ingress panel. Select one or more partitions, review the result of each check, or run a manual check and repair. The interface supports English and Czech.
 
 Install **Automatická oprava NTFS** from this repository in the Home Assistant app store, enable **Start on boot**, then open the web UI. The initial selection is empty. See [the operating guide](DOCS.md) for setup and recovery behavior.
