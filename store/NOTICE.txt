@@ -1,5 +1,6 @@
 App icons using Lucide / Feather artwork
 fastshare-play-ha/icon.png
+workflow-fastshare-ha/icon.png
 workflow-timers-ha/icon.png
 reality-twins-ha/icon.png
 zephyr-lab-ha/icon.png

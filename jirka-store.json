@@ -156,6 +156,30 @@
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_zephyr_lab&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/zephyr-lab-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/zephyr-lab-ha/preview.jpg"
+    },
+    {
+      "id": "knowledge-atlas-dev-ha",
+      "name": "Knowledge Atlas Dev",
+      "category": "homeassistant",
+      "version": "5.0.1.46",
+      "kind": "ha-addon",
+      "description": "Vývojová verze 5.0.1-dev.46 s oddělenými daty pro zkoušení nových funkcí. Pro běžný provoz použijte stabilní Knowledge Atlas.",
+      "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
+      "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_dev&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
+      "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/knowledge-atlas-dev-ha/icon.png",
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/knowledge-atlas-dev-ha/preview.jpg"
+    },
+    {
+      "id": "workflow-fastshare-ha",
+      "name": "WorkFlow FastShare · Legacy",
+      "category": "homeassistant",
+      "version": "1.3.0",
+      "kind": "ha-addon",
+      "description": "Starší fronta stahování pro stávající instalace. Pro nové instalace doporučujeme FastShare Play.",
+      "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
+      "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
+      "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-fastshare-ha/icon.png",
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-fastshare-ha/preview.jpg"
     }
   ]
 }
