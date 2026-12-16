@@ -3,7 +3,8 @@ function overview(offloading=false){
  const title=offloading?'Offloading':names().overview;
  const lead=offloading?t('Video encoding across all devices.','Kódování videí na všech zařízeních.'):
   t('Devices, watchdogs and custom scripts.','Zařízení, hlídače a vlastní skripty.');
- const header=head(title,lead,jump('pairing',t('Manage devices','Správa zařízení'),'','primary'));
+ const header=head(title,lead,offloading?jump('routing',t('Who can encode?','Kdo může kódovat?'),'','primary'):
+  jump('pairing',t('Manage devices','Správa zařízení'),'','primary'));
  const cards=fleetCards();
  if(!offloading)return header+cards+'<div id="automations">'+automationSummary(null)+'</div>';
  const machines=model.encoders.filter(row=>row.installed);

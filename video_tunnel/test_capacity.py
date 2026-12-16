@@ -78,10 +78,54 @@ with reserve(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])) as got:
                         self.assertEqual(next(candidates),(None,None))
                     clock.sleep.assert_called_once_with(1)
 
+    def test_local_priority_obeys_shared_capacity_and_never_uses_a_disabled_slot(self):
+        args=["-i","a.mp4","-c:v","h264","/data/encoded-video/out.mp4"]
+        cfg=dict(version=3,enabled=True,peers=[{"id":"a"},{"id":"b"}],localLimit=1)
+        def first(**overrides):
+            (self.root/"peer.json").write_text(json.dumps(dict(cfg,**overrides)))
+            with contextlib.closing(route.slots(args,{})) as candidates:
+                peer,_=next(candidates)
+                return peer["id"] if peer else "@local"
+        with patch.object(route,"ROOT",self.root):
+            self.assertEqual(first(),"a")
+            self.assertEqual(first(localPosition=0),"a")
+            self.assertEqual(first(localPosition=1),"@local")
+            self.assertEqual(first(localPosition=1,localLimit=0),"a")
+            self.assertEqual(first(localPosition=2,enabled=False),"@local")
+            args[3]="hevc"
+            self.assertEqual(first(localPosition=2),"@local")
+            with self.assertRaisesRegex(RuntimeError,"No compatible encoder"):
+                first(localPosition=1,localLimit=0)
+            args[3]="h264"
+            with self.worker("@local",1):
+                self.assertEqual(first(localPosition=1),"a")
+                self.assertEqual(first(localPosition=1,localLimit=2),"@local")
+            with self.worker("a",1):
+                self.assertEqual(first(localPosition=2),"@local")
+                self.assertEqual(first(localPosition=0),"b")
+                self.assertEqual(first(localPosition=2,localLimit=0),"b")
+
+    def test_waiting_job_reads_new_priority_when_capacity_becomes_available(self):
+        args=["-i","a.mp4","-c:v","h264","/data/encoded-video/out.mp4"]
+        path=self.root/"peer.json"
+        cfg=dict(version=3,enabled=True,peers=[{"id":"a"}],localLimit=1)
+        path.write_text(json.dumps(cfg))
+        with patch.object(route,"ROOT",self.root), self.worker("a",1), self.worker("@local",1):
+            def reconfigure(_):
+                # Both become eligible on the same retry, and priority flips.
+                cfg.update(localPosition=1,localLimit=2,peers=[{"id":"a","limit":2}])
+                path.write_text(json.dumps(cfg))
+            with patch.object(route,"time",wraps=route.time) as clock:
+                clock.sleep.side_effect=reconfigure
+                with contextlib.closing(route.slots(args,{})) as candidates:
+                    self.assertEqual(next(candidates),(None,None))
+                clock.sleep.assert_called_once_with(1)
+
     def test_queue_sum_and_only_video_config_updated(self):
         peers={"a":{"limit":2},"b":{"limit":3,"drain":True}}
         plan={"order":["a","b"],"enabled":True,"localLimit":1}
         self.assertEqual(computers.total_slots(plan,peers),6)
+        self.assertEqual(computers.total_slots(dict(plan,localPosition=1),peers),6)
         self.assertEqual(computers.total_slots(dict(plan,enabled=False),peers),1)
         cfg={"job":{"videoConversion":{"concurrency":1},"smartSearch":{"concurrency":2}},"ffmpeg":{"crf":26}}
         with patch.object(queue_limit,"request",return_value=cfg) as request:

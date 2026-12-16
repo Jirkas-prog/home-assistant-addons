@@ -102,7 +102,7 @@ function deviceDetail(target){
  return '<article id="device-detail" data-target="'+safe(target)+'">'+
   '<div class="device-title">'+icon(local?'chip':'offload')+'<div><h2>'+safe(name)+'</h2><small>'+
   safe(local?t('Local encoder','Místní kodér')+' · '+id:peer.address+' · '+peerEncoder(peer))+'</small></div></div>'+
-  '<section class="device-controls">'+deviceControls(device)+'</section>'+
+  '<section class="device-controls">'+deviceControls(device)+deviceRules(device)+'</section>'+
   '<section class="device-metrics"><div data-rates></div><div class="video-activity" data-averages></div></section>'+
   '<div class="video-activity" data-tasks><p>'+safe(t('Reading progress…','Načítám průběh…'))+'</p></div>'+
   '<div class="video-activity" data-history></div>'+(local?'':deviceTools(device))+'</article>';

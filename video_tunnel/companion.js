@@ -67,8 +67,8 @@ function companionGuide() {
   safe(t('Expand the computer below. Run Test connection, then Test video. A successful test returns all 12 frames. If the computer is connected but not ready, check its pause and idle settings.',
    'Rozbal kartu počítače níže. Zvol Ověřit spojení a potom Otestovat video. Úspěšný test vrátí všech 12 snímků. Pokud je počítač připojený, ale nepřipravený, zkontroluj pozastavení a podmínky nečinnosti.')) +
   '</p></div></li><li><div><h3>' + safe(t('Assign video encoding', 'Přiřazení ke kódování videí')) + '</h3><p>' +
-  safe(t('In Video encoding, choose the computer, select Add to task and Save priority. For a new installation, follow Connect Immich before you enable offloading.',
-   'V části Kódování videí vyber počítač, zvol Přiřadit k úloze a Uložit pořadí. Při první instalaci před zapnutím offloadingu projdi postup Připojit Immich.')) +
+  safe(t('Open Encoding rules, add the computer, choose a mode that includes computers and save the rules. For a new installation, follow Connect Immich.',
+   'Otevři Pravidla kódování, přidej počítač, zvol režim s počítači a ulož pravidla. Při první instalaci projdi postup Připojit Immich.')) +
   '</p></div><button type="button" data-section="routing">'+safe(names().routing)+'</button></li></ol>' +
   '<p class="companion-private">' + icon('guards') + '<span>' +
   safe(t('Keep each pairing code private. Videos travel to the selected computer. Use a trusted network and allow only Home Assistant to reach the encoder port (TCP 5050 by default).',

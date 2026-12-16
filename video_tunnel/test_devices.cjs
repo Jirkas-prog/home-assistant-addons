@@ -12,7 +12,7 @@ function fixture(){
  const state={peers:{pc:peer},encoders:[row],language:'en'};
  const document={addEventListener(){},querySelector(){return null;}};
  const app=vm.createContext({document,AbortSignal,setInterval(){},clearInterval(){},showOnline(){},state});
- for(const script of ['app.js','pairing.js','devices.js']){
+ for(const script of ['app.js','pairing.js','devices.js','rules.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,script),'utf8'),app,{filename:script});
  }
  vm.runInContext('model=state;',app);

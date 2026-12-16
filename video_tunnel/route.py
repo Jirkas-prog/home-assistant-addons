@@ -414,9 +414,22 @@ def slots(args, retry_after):
             return reserve(ROOT/"capacity.lock",key,limit) if managed else nullcontext(True)
 
         supported=args[args.index("-c:v")+1] in ("h264","libx264")
-        peers=cfg.get("peers",[cfg]) if cfg.get("enabled") and supported else []
+        peers=list(cfg.get("peers",[cfg])) if cfg.get("enabled") and supported else []
+        local_limit=cfg.get("localLimit",1)
+        if local_limit>0:
+            # Position is one-based. Old configurations and zero keep local
+            # encoding after all computers. A busy Pi yields to the next PC.
+            position=cfg.get("localPosition",0)
+            peers.insert(position-1 if position else len(peers),None)
         can_retry=False
         for peer in peers:
+            if peer is None:
+                can_retry=True
+                with claim("@local",local_limit) as available:
+                    if available:
+                        yield None,None
+                        return
+                continue
             key=peer.get("id","legacy")
             command=remote_args(args,peer.get("codec","nvenc"))
             if not command or retry_after.get(key)==float("inf"):
@@ -427,12 +440,7 @@ def slots(args, retry_after):
             with claim(key,peer.get("limit",1)) as available:
                 if available:
                     yield peer,command
-        if cfg.get("localLimit",1)>0:
-            with claim("@local",cfg.get("localLimit",1)) as available:
-                if available:
-                    yield None,None
-                    return
-        elif not can_retry:
+        if not can_retry:
             raise RuntimeError("No compatible encoder: local encoding has zero slots")
         time.sleep(1)
 

@@ -26,7 +26,7 @@ let deviceTarget='';
 const names=()=>({
  overview:t('Overview','Přehled'),offload:'Offloading',guards:t('Watchdog','Hlídač'),
  scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku'),
- pairing:t('Devices and pairing','Zařízení a párování'),routing:t('Video encoding','Kódování videí'),
+ pairing:t('Devices and pairing','Zařízení a párování'),routing:t('Encoding rules','Pravidla kódování'),
  history:t('History','Historie'),device:t('Device','Zařízení')
 });
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+safe(label)+'</button>';

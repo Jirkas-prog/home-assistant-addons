@@ -28,7 +28,8 @@ def encoders(core):
     for slug in core.targets():
         row=dict(slug=slug,paired=False,enabled=False,address=None,last=None,installed=False,order=plans.get(slug,{}).get("order",[]))
         plan=plans.get(slug,{"order":[],"enabled":False})
-        row.update(localLimit=plan.get("localLimit",1),totalLimit=computers.total_slots(plan,book["peers"]),queueWrites=queue_limit.writable(slug),
+        row.update(localLimit=plan.get("localLimit",1),localPosition=plan.get("localPosition",0),
+                   totalLimit=computers.total_slots(plan,book["peers"]),queueWrites=queue_limit.writable(slug),
                    queuePort=studio.read("queue-connections",{}).get(slug,{}).get("port",8080),
                    queueSync=queue_limit.states.get(slug,{"status":"unlinked"}))
         try:
@@ -212,7 +213,7 @@ def serve(core):
             if path=="/api/state": return self.json(200,state(core))
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css",
-                          "devices.js","devices.css","automations.js","automations.css"):
+                          "devices.js","devices.css","automations.js","automations.css","rules.js","rules.css"):
                 files["/"+asset]=(asset,"text/css" if asset.endswith(".css") else "text/javascript")
             if path not in files: return self.send_error(404)
             name,mime=files[path]

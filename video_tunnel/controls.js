@@ -48,7 +48,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.section){navigate(b.dataset.section,b.dataset.target);return;}
  const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
  if(await pairingClick(b,a,id,cardEl))return;
- if(a==='expand'){expandCard(b,id);return;}
+ if(a==='expand'){expandCard(b,id);if(section==='routing')refreshPeers();return;}
  if(a==='edit'||a==='new'){if(!mayLeave())return;editor=a==='new'?'':id;render();$('#s-name').focus();return;}
  if(a==='cancel'){editor=null;render();return;}
  pending=true;b.disabled=true;
@@ -68,6 +68,9 @@ document.addEventListener('click',async e=>{
  const result=await post(data);if(a==='save'){editor=null;openCards.add(result.id);}
  await load(); render();toast(result.result?(result.result.ok?t('Script completed','Skript dokončen'):t('Script failed. See output.','Skript selhal. Podívej se na výstup.')):message(result.message||'saved'));
  }catch(err){const m=message(err.message);toast(m);if($('#welcome').open)$('#welcome-error').textContent=m;}finally{pending=false;b.disabled=false;}
+});
+$('#main').addEventListener('change',e=>{
+ if(!pending&&e.target.matches('select[data-rule-field]'))editRule(e.target,'select');
 });
 $('#welcome').addEventListener('cancel',e=>e.preventDefault());
 async function start(){

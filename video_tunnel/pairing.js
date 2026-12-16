@@ -50,39 +50,34 @@ function pairing(){
  return out;
 }
 function routeDetail(row){
- const slug=row.slug, at=idAttr(slug), order=drafts.get(slug)||row.order, last=row.last;
- const selected=last?.engine==='Notebook'?(last.peer_name||t('Notebook','Notebook')):last?.engine==='Raspberry'?'Raspberry Pi':'—';
- let body=stats([[t('Last selected encoder','Naposledy vybraný kodér'),selected],[t('Last routing decision','Poslední volba kodéru'),dt(last?.at)],[t('Local fallback','Místní záloha'),'Raspberry Pi']]);
- body+='<h3>'+safe(t('Parallel video encoding','Souběžné kódování videí'))+'</h3><p>'+safe(t('Each video goes to the first available encoder with a free slot. Computers can work at the same time. Select a device under Devices and pairing to change its limit.','Každé video dostane první dostupný kodér s volným místem. Počítače mohou pracovat současně. Limit nastavíš v detailu zařízení v části Zařízení a párování.'))+'</p>';
- const sync=row.queueSync||{}, syncText=sync.actual!=null?String(sync.actual):sync.status==='error'?t('Sync failed','Synchronizace selhala')+' · '+sync.error:sync.status==='pending'?t('Verifying','Ověřuje se'):t('API key required','Je potřeba API klíč');
- body+=stats([[t('Sum of configured limits','Součet nastavených limitů'),row.totalLimit],[t('Verified Immich queue limit','Ověřený limit fronty v Immichu'),syncText]]);
- body+='<div class="row">'+field(t('Raspberry Pi simultaneous videos','Současná videa na Raspberry Pi'),'<input class="local-limit" type="number" min="'+(row.enabled?0:1)+'" max="8" value="'+row.localLimit+'">')+btn('saveLocal',t('Save Pi limit','Uložit limit Raspberry Pi'),'',at)+btn('reloadLimits',t('Refresh status','Obnovit stav'),'',at)+'</div>';
- if(row.installed)body+=keyPanel(row);
- body+='<h3>'+safe(t('Computer priority','Pořadí počítačů'))+'</h3>';
- for(const [i,id] of order.entries()){
- const args=at+' data-peer="'+safe(id)+'"';
- body+='<div class="priority"><span class="rank">'+(i+1)+'</span><span class="hostname"><b>'+safe(hostLabel(id))+'</b><small>'+safe(model.peers[id]?.address)+' · '+safe(t('Max videos','Max. videí'))+' '+(model.peers[id]?.limit??1)+'</small></span><div class="orderbuttons">'+btn('routeUp','↑','',args+' aria-label="'+safe(t('Move up','Posunout nahoru')+' '+hostLabel(id))+'"'+(i===0?' disabled':''))+btn('routeDown','↓','',args+' aria-label="'+safe(t('Move down','Posunout dolů')+' '+hostLabel(id))+'"'+(i===order.length-1?' disabled':''))+btn('routeDrop','×','',args+' aria-label="'+safe(t('Remove from task','Odebrat z úlohy')+' '+hostLabel(id))+'"')+'</div></div>';
+ const slug=row.slug,at=idAttr(slug),last=row.last;
+ const selected=last?.engine==='Notebook'?(last.peer_name||t('Computer','Počítač')):last?.engine==='Raspberry'?'Raspberry Pi':'—';
+ let body='<section class="work-rules" data-rules="'+safe(slug)+'">'+ruleEditor(row)+'</section>';
+ if(row.installed){
+  body+='<h3>'+safe(t('Immich queue and API access','Fronta Immichu a přístup přes API'))+'</h3>';
+  const sync=row.queueSync||{};
+  if(sync.status==='error')body+='<p class="queue-notice">'+safe(t('Sync failed','Synchronizace selhala')+' · '+sync.error)+'</p>';
+  if(sync.status==='pending')body+='<p>'+safe(t('Checking the queue limit…','Ověřuji limit fronty…'))+'</p>';
+  body+=keyPanel(row);
+  body+='<div class="actions">'+btn('reloadLimits',t('Refresh status','Obnovit stav'),'',at)+'</div>';
  }
- body+='<div class="priority fallback"><span class="rank">'+(order.length+1)+'</span><span class="hostname"><b>Raspberry Pi</b><small>'+safe(t('Local FFmpeg','Místní FFmpeg'))+'</small></span></div>';
- const available=Object.keys(model.peers).filter(id=>!order.includes(id));
- if(available.length)body+='<div class="row assign">'+field(t('Available computers','Dostupné počítače'),'<select class="routePeer">'+available.map(k=>'<option value="'+safe(k)+'">'+safe(hostLabel(k)+' · '+model.peers[k].address)+'</option>').join('')+'</select>')+btn('routeAdd',t('Add to task','Přiřadit k úloze'),'',at)+'</div>';
- body+='<div class="actions">'+btn('routeSave',t('Save priority','Uložit pořadí'),'primary',at+(drafts.has(slug)?'':' disabled'))+btn('goPair',t('Manage computers','Spravovat počítače'))+'</div>';
+ body+=stats([[t('Last reported encoder','Poslední hlášení kodéru'),selected],[t('Report time','Čas hlášení'),dt(last?.at)]]);
  if(last?.attempts?.length)body+='<details><summary>'+safe(t('Last fallback attempts','Poslední náhradní pokusy'))+'</summary>'+last.attempts.map(x=>'<div class="event"><span>'+safe(x.name)+'</span><span>'+safe(x.reason)+'</span></div>').join('')+'</details>';
- body+='<details><summary>'+safe(t('Connect Immich','Připojit Immich'))+'</summary><ol><li>'+safe(t('Pair a computer, assign it to this task and save the priority.','Spáruj počítač, přiřaď ho k této úloze a ulož pořadí.'))+'</li><li>'+safe(t('In the Immich add-on, record the previous FFMPEG_PATH and set env_vars → FFMPEG_PATH to /config/video-tunnel/route.py. Save and restart only Immich after active encodes finish.','V doplňku Immich si poznamenej původní FFMPEG_PATH a pod env_vars nastav FFMPEG_PATH na /config/video-tunnel/route.py. Po dokončení rozběhnutých převodů ulož konfiguraci a restartuj Immich.'))+'</li><li>'+safe(t('Enable video offloading using the switch on this card.','Zapni offloading přepínačem na této kartě.'))+'</li></ol></details>';
- if(row.installed)body+='<details><summary>'+safe(t('Remove tunnel from this installation','Odebrat tunel z této instalace'))+'</summary><p>'+safe(t('Disable this task, wait for the encode to finish, restore the original FFMPEG_PATH, then restart Immich. Your paired computers stay available for other tasks.','Vypni úlohu, počkej na dokončení převodu, obnov původní FFMPEG_PATH a pak restartuj Immich. Spárované počítače zůstanou dostupné pro další úlohy.'))+'</p><label><input type="checkbox" class="restored"> '+safe(t('I restored the configuration and restarted Immich.','Obnovil jsem konfiguraci a restartoval Immich.'))+'</label><div class="actions">'+btn('remove',t('Remove tunnel files','Odebrat soubory tunelu'),'danger',at+(row.enabled?' disabled':''))+'</div></details>';
+ body+='<details><summary>'+safe(t('Connect Immich','Připojit Immich'))+'</summary><ol><li>'+safe(t('Pair a computer, add it to the order and save the rules.','Spáruj počítač, přidej ho do pořadí a ulož pravidla.'))+'</li><li>'+safe(t('In the Immich add-on, record the previous FFMPEG_PATH and set env_vars → FFMPEG_PATH to /config/video-tunnel/route.py. Save and restart only Immich after active encodes finish.','V doplňku Immich si poznamenej původní FFMPEG_PATH a pod env_vars nastav FFMPEG_PATH na /config/video-tunnel/route.py. Po dokončení rozběhnutých převodů ulož konfiguraci a restartuj Immich.'))+'</li><li>'+safe(t('Select a mode that includes computers and save the rules.','Zvol režim s počítači a ulož pravidla.'))+'</li></ol></details>';
+ if(row.installed)body+='<details><summary>'+safe(t('Remove tunnel from this installation','Odebrat tunel z této instalace'))+'</summary><p>'+safe(t('Save Raspberry Pi only, wait for the encode to finish, restore the original FFMPEG_PATH, then restart Immich. Your paired computers stay available for other tasks.','Ulož režim Pouze Raspberry Pi, počkej na dokončení převodu, obnov původní FFMPEG_PATH a pak restartuj Immich. Spárované počítače zůstanou dostupné pro další úlohy.'))+'</p><label><input type="checkbox" class="restored"> '+safe(t('I restored the configuration and restarted Immich.','Obnovil jsem konfiguraci a restartoval Immich.'))+'</label><div class="actions">'+btn('remove',t('Remove tunnel files','Odebrat soubory tunelu'),'danger',at+(row.enabled?' disabled':''))+'</div></details>';
  return body;
 }
 function routing(){
- let out=head(names().routing,t('Assign paired computers to each Immich processing task.','Vyber spárované počítače a jejich pořadí pro každou úlohu Immichu.'));
+ let out=head(names().routing,t('Choose which devices can encode videos and in what order.','Vyber, která zařízení smějí kódovat videa a v jakém pořadí.'));
  if(!model.encoders.length)return out+'<div class="empty">'+safe(t('No Immich add-on configuration found.','Konfigurace doplňku Immich nebyla nalezena.'))+'</div>';
  for(const r of model.encoders){
- const title=t('Video encoding','Kódování videí'), status=r.issue?t('Configuration needs attention','Zkontroluj konfiguraci'):r.enabled?t('Enabled','Zapnuto'):t('Off','Vypnuto');
- out+=card(r.slug,title,status+' · '+r.slug,'video','',sw('routeSwitch',r.slug,r.enabled,title),()=>routeDetail(r));
+ const status=r.issue?t('Configuration needs attention','Zkontroluj konfiguraci'):modeName(rulePlan(r).mode);
+ out+=card(r.slug,t('Video encoding','Kódování videí'),status+' · '+r.slug,'video','','',()=>routeDetail(r));
  }return out;
 }
 function pairError(code){
  if(code==='queuePermissions')return t('Select exactly adminConfig.read and adminConfig.update.','Vyber přesně adminConfig.read a adminConfig.update.');
- return ({queueConnectFailed:t('Could not read the Immich configuration. Check the internal port and API permissions.','Konfiguraci Immichu se nepodařilo načíst. Ověř vnitřní port a oprávnění klíče.'),queueRestoreFailed:t('Could not restore the queue limit. Check the connection and try again.','Původní limit fronty se nepodařilo obnovit. Ověř spojení a opakuj akci.'),peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Assign at least one computer and save its priority before enabling offloading.','Před zapnutím offloadingu přiřaď alespoň jeden počítač a ulož pořadí.')})[code]||message(code);
+ return ({queueConnectFailed:t('Could not read the Immich configuration. Check the internal port and API permissions.','Konfiguraci Immichu se nepodařilo načíst. Ověř vnitřní port a oprávnění klíče.'),queueRestoreFailed:t('Could not restore the queue limit. Check the connection and try again.','Původní limit fronty se nepodařilo obnovit. Ověř spojení a opakuj akci.'),peerName:t('Enter a computer name (1–64 characters).','Zadej název počítače (1–64 znaků).'),peerDuplicate:t('This address is already paired. Edit the existing computer to update its key.','Adresa už je spárovaná. Nový klíč ulož úpravou existujícího počítače.'),peerInUse:t('Remove this computer from its assigned tasks and save before unpairing.','Nejdřív počítač odeber z přiřazených úloh a ulož pořadí.'),routingInvalid:t('Add at least one computer or select Raspberry Pi only.','Přidej alespoň jeden počítač nebo zvol Pouze Raspberry Pi.')})[code]||message(code);
 }
 async function pairingClick(b,a,id,article){
  if(['keyWizard','keyGenerate','keyImport','keyCancel'].includes(a)){
@@ -122,19 +117,11 @@ async function pairingClick(b,a,id,article){
   catch(err){toast(err.message==='videoFinished'?t('This transfer has already ended.','Tento převod už skončil.'):pairError(err.message));b.disabled=false;}
   return true;
  }
+ if(['ruleMode','resetRule','routeUp','routeDown','routeDrop','routeAdd'].includes(a)){editRule(b,a);return true;}
  if(a==='reloadLimits'){await load();render();return true;}
- if(!['goPair','newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSwitch','routeUp','routeDown','routeDrop','routeAdd','routeSave','saveLocal','savePeerLimit','setLocalAdmission','connectQueue','disconnectQueue'].includes(a))return false;
- if(a==='goPair'){navigate('pairing');return true;}
+ if(!['newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSave','saveLocal','savePeerLimit','setLocalAdmission','connectQueue','disconnectQueue'].includes(a))return false;
  if(a==='editPeer'&&section==='device')navigate('pairing');
  if(['newPeer','editPeer','cancelPeer'].includes(a)){peerEditor=a==='cancelPeer'?null:a==='editPeer'?id:'';render();$('#p-name')?.focus();return true;}
- if(['routeUp','routeDown','routeDrop','routeAdd'].includes(a)){
- const row=model.encoders.find(v=>v.slug===id), order=[...(drafts.get(id)||row.order)], i=order.indexOf(b.dataset.peer);
- if(a==='routeAdd')order.push(article.querySelector('.routePeer').value);
- else if(a==='routeDrop'&&i>=0)order.splice(i,1);
- else if(a==='routeUp'&&i>0)[order[i-1],order[i]]=[order[i],order[i-1]];
- else if(a==='routeDown'&&i>=0&&i<order.length-1)[order[i],order[i+1]]=[order[i+1],order[i]];
- drafts.set(id,order);render();return true;
- }
  pending=true;b.disabled=true;
  try{
  let data;
@@ -160,8 +147,9 @@ async function pairingClick(b,a,id,article){
  if(a==='forgetPeer'){if(assignedTo(id).length)throw Error('peerInUse');if(!confirm(t('Unpair this computer?','Zrušit párování počítače?')))return true;}
  data={action:a,id};
  }else{
- const row=model.encoders.find(x=>x.slug===id), order=a==='routeSave'?(drafts.get(id)||row.order):row.order;
- data={action:'routing',slug:id,order,enabled:a==='routeSwitch'?!row.enabled:row.enabled&&!!order.length};
+ const row=model.encoders.find(x=>x.slug===id);
+ data=a==='routeSave'?routingRequest(row,drafts.get(id)||rulePlan(row)):
+  {action:'routing',slug:id,order:row.order,enabled:row.enabled};
  if(a==='saveLocal'){
   const input=article.querySelector('.local-limit');
   if(!input.reportValidity()||!Number.isInteger(input.valueAsNumber))throw Error('invalid');
@@ -335,6 +323,7 @@ async function refreshPeers(){
  try{
   if(['overview','offload','pairing'].includes(page))return await refreshOverview();
   if(page==='device')return await refreshDevice();
+  if(page==='routing')return await refreshRules();
   if(page!=='history')return;
   const panels=[...document.querySelectorAll('[data-global]')];
   if(!panels.length)return;

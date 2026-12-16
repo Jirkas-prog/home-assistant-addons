@@ -39,7 +39,8 @@ def apply(core,slug,book):
     peers=[dict(id=k,**book["peers"][k]) for k in plan["order"]]
     # The first address also remains readable by the previous single-peer router.
     install_lock(core,folder)
-    config=dict(version=3,enabled=plan["enabled"],peers=peers,localLimit=plan.get("localLimit",1))
+    config=dict(version=3,enabled=plan["enabled"],peers=peers,localLimit=plan.get("localLimit",1),
+                localPosition=plan.get("localPosition",0))
     if peers:
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])
     if not (folder/"client").is_file():
@@ -66,7 +67,7 @@ def initialize(core):
                         peer_id=secrets.token_hex(8)
                         book["peers"][peer_id]=dict(name="Notebook",address=old["address"],secret=old["secret"])
                     order=[peer_id]
-                book["plans"][slug]=dict(order=order,enabled=bool(order and old.get("enabled")))
+                book["plans"][slug]=dict(order=order,enabled=bool(order and old.get("enabled")),localPosition=0)
                 studio.write("computers",book)
             if slug in book["plans"]:
                 apply(core,slug,book)
@@ -148,8 +149,13 @@ def change(core,req):
             enabled=studio.boolean(req.get("enabled"))
             if slug not in core.targets() or not isinstance(order,list) or len(order)>32 or any(not isinstance(k,str) or k not in peers for k in order) or len(order)!=len(set(order)) or enabled and not order:
                 raise ValueError("routingInvalid")
-            local_limit=studio.number(req.get("localLimit",book["plans"].get(slug,{}).get("localLimit",1)),0 if enabled else 1,MAX_SLOTS)
-            book["plans"][slug]={"order":order,"enabled":enabled,"localLimit":local_limit}
+            current=book["plans"].get(slug,{})
+            local_limit=studio.number(req.get("localLimit",current.get("localLimit",1)),0 if enabled else 1,MAX_SLOTS)
+            # Zero always means last, even if a computer is added later. Older
+            # clients can omit this field when changing a limit or the PC list.
+            previous=current.get("localPosition",0)
+            position=studio.number(req.get("localPosition",previous if previous<=len(order) else 0),0,len(order))
+            book["plans"][slug]={"order":order,"enabled":enabled,"localLimit":local_limit,"localPosition":position}
             dirty=[slug]
         elif op=="remove":
             slug=req["slug"]

@@ -1,3 +1,9 @@
+# 0.16.0
+
+- Open **Offloading → Encoding rules** to choose computers and Raspberry Pi together, computers only, or Raspberry Pi only.
+- Place the local encoder first, between computers or last. Existing installations retain the original computer order, local fallback and slot limits.
+- See current readiness, active jobs and saved priority alongside the proposed capacity. Changes apply after saving and leave running conversions in place.
+
 # 0.15.0
 
 - Overview shows the device fleet, watchdog status and scheduled scripts. Its live summary fetches counts without video names, paths or history.

@@ -33,8 +33,8 @@ function searchRows(){
  for(const [id,name] of Object.entries(guardNames()))rows.push(['guards',name,id,'']);
  for(const [id,item] of Object.entries(model.scripts))rows.push(['scripts',item.name,id,item.description]);
  for(const item of model.encoders){
-  if(item.installed)rows.push(['device','Home Assistant','local-'+item.slug,item.slug]);
-  rows.push(['routing',names().routing+' · '+item.slug,item.slug,'API']);
+  if(item.installed)rows.push(['device','Home Assistant','local-'+item.slug,item.slug+' Raspberry Pi RPi']);
+  rows.push(['routing',names().routing+' · '+item.slug,item.slug,'API Raspberry Pi RPi '+t('Priority video encoding','Pořadí priorita kódování videí')]);
  }
  return rows;
 }
@@ -53,11 +53,16 @@ function setMenu(show){
 function navigate(key,target){
  if(!Object.hasOwn(names(),key)||!mayLeave())return;
  if(peerEditor!==null&&!confirm(t('Discard changes to this computer?','Zahodit úpravy tohoto počítače?')))return;
+ if(section==='routing'&&key!=='routing'&&drafts.size){
+  if(!confirm(t('Discard unsaved encoding rules?','Zahodit neuložené změny pravidel kódování?')))return;
+  drafts.clear();
+ }
  editor=null;peerEditor=null;section=key;
  if(key==='device'){
   if(selectedDevice(target))deviceTarget=target;
   else section='pairing';
  }else if(target)openCards.add(target);
+ else if(key==='routing'&&model.encoders.length===1)openCards.add(model.encoders[0].slug);
  history.replaceState(null,'','#'+section+(section==='device'?'/'+target:''));
  setMenu(false);$('#matches').hidden=true;$('#find').value='';
  render();
