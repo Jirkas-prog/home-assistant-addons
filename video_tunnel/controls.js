@@ -57,8 +57,10 @@ function updateGuardReadings(){
   const old=$('#main .open[data-id="'+id+'"]')?.closest('article');
   if(!old)continue;
   const next=button.closest('article');
-  const toggle=old.querySelector('.toggle');
-  if(toggle)toggle.setAttribute('aria-checked',next.querySelector('.toggle').getAttribute('aria-checked'));
+  for(const toggle of old.querySelectorAll('.toggle')){
+   const fresh=next.querySelector('.toggle[data-act="'+toggle.dataset.act+'"]');
+   if(fresh)toggle.setAttribute('aria-checked',fresh.getAttribute('aria-checked'));
+  }
   for(const key of ['.cardhead small','.guard-events',id==='video'?'.video-readings':'.stats']){
    const block=next.querySelector(key);
    if(block)old.querySelector(key)?.replaceWith(block);
@@ -94,6 +96,7 @@ document.addEventListener('click',async e=>{
  }
  if(b.dataset.language||a==='language')data={action:'language',language:b.dataset.language||b.dataset.lang};
  else if(a==='guardSwitch')data={action:'guard',id,enabled:!model.guards[id].enabled};
+ else if(a==='guardRetry'&&id==='video')data={action:'guard',id,retryStalled:!model.guards.video.retryStalled};
  else if(a==='guardSave'){
   const input=cardEl.querySelector('.minutes');
   if(!input.reportValidity())return;
@@ -109,7 +112,7 @@ document.addEventListener('click',async e=>{
  if(!data)return;
  const result=await post(data);if(a==='save'){editor=null;openCards.add(result.id);}
  await load();
- if(a==='guardSwitch'||a==='guardSave'){
+ if(a==='guardSwitch'||a==='guardSave'||a==='guardRetry'){
   if(a==='guardSave')delete cardEl.querySelector('.minutes').dataset.edited;
   updateGuardReadings();toast(message('saved'));return;
  }

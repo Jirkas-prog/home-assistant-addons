@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 ROOT = Path("/data/expander")
-GUARDS = {"recovery": (15, 5, 120), "video": (15, 5, 120), "retry": (5, 1, 120)}
+GUARDS = {"recovery": (15, 5, 120), "video": (15, 1, 120), "retry": (5, 1, 120)}
 LOCK = threading.RLock()
 RUN_LOCK = threading.Lock()
 BUNDLE = Path(__file__).resolve().parent
@@ -81,6 +81,8 @@ def change(action, data):
                 cfg["guards"][key]["enabled"] = boolean(data["enabled"])
             if "minutes" in data:
                 cfg["guards"][key]["minutes"] = number(data["minutes"], low, high)
+            if key == "video" and "retryStalled" in data:
+                cfg["guards"][key]["retryStalled"] = boolean(data["retryStalled"])
         elif action == "save":
             scripts = cfg["scripts"]
             key = data.get("id") or secrets.token_hex(8)

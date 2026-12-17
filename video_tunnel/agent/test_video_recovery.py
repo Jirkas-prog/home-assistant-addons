@@ -105,6 +105,14 @@ class VideoWatch(unittest.TestCase):
         guard.Drain.assert_not_called()
         guard.restart.assert_not_called()
 
+    def test_one_minute_requires_a_second_unchanged_observation(self):
+        self.settings["minutes"] = 1
+        self.assertEqual(self.tick(0)["state"], "observing")
+        self.assertEqual(self.tick(59)["state"], "observing")
+        guard.Drain.assert_not_called()
+        self.assertEqual(self.tick(60)["state"], "draining")
+        guard.restart.assert_not_called()
+
     def test_unproven_siblings_do_not_occupy_the_queue_during_a_futile_drain(self):
         self.s["rows"] += [job(13), job(14), job(15, matched=True)]
         guard.success_ids.side_effect = lambda *_: {"12"}

@@ -57,7 +57,7 @@
       "id": "video-tunnel-ha",
       "name": "Immich Expander",
       "category": "homeassistant",
-      "version": "0.20.5",
+      "version": "0.20.6",
       "kind": "ha-addon",
       "description": "Rozdělte převod videí z Immichu mezi připojené počítače. Tato část spravuje frontu na straně Home Assistantu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

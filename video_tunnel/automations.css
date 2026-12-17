@@ -59,6 +59,9 @@
 .auto-empty {text-align:center;padding:31px 16px;margin:0;color:var(--muted);font-size:.94rem}
 .video-guard {container-type:inline-size}
 .video-guard .row {gap:10px}
+.retry-stalled {display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:22px;border-top:1px solid var(--edge);padding-top:18px}
+.retry-stalled strong {min-width:0;overflow-wrap:anywhere}
+.retry-stalled .toggle {flex-shrink:0}
 .video-guard .video-source {font-size:.87rem;margin:10px 0 0;max-width:90ch}
 .video-readings .stats {grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0 16px}
 @container (min-width:691px) {

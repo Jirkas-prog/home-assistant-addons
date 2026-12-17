@@ -128,6 +128,20 @@ def handle(core,req):
         return computers.change(core,req)
     if op=="run":
         return {"result":studio.execute(req.get("id"),lambda:snapshot(core))}
+    if op=="guard" and req.get("id")=="video":
+        # Update existing routers only. A watchdog edit must never install a
+        # tunnel, change a pairing or recalculate Immich queue limits.
+        with core.LOCK:
+            result=studio.change(op,req)
+            policy=computers.video_policy()
+            for slug in computers.registry()["plans"].keys() & set(core.targets()):
+                folder=core.managed(slug)
+                if folder and (path:=folder/"peer.json").is_file():
+                    config=json.loads(path.read_text())
+                    if config.get("videoGuard")!=policy:
+                        config["videoGuard"]=policy
+                        core.atomic(path,json.dumps(config).encode(),0o600)
+            return {"id":result}
     return {"id":studio.change(op,req)}
 
 def live_status(book, readings):

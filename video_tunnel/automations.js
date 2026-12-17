@@ -16,6 +16,28 @@ function videoState(code){
  const state=stateName(code);
  return typeof state==='string'&&state!=='—'?state:t('Unknown agent state','Neznámý stav agenta');
 }
+// The agent includes unreadable or ambiguous rows in active. Never infer a stalled job from those.
+function videoGap({active,matched,routing,unknown}){
+ if(![active,matched,routing,unknown].every(guardCount))return null;
+ const gap=active-matched-routing-unknown;
+ return gap>=0?gap:null;
+}
+function videoDrainAdvice(st){
+ const gap=videoGap(st);
+ const confirmed=gap>0&&st.unknown===0&&st.suspects===gap;
+ const parts=[];
+ if(confirmed)parts.push(t(gap===1?'A stalled job holds 1 slot.':gap+' slots are held by stalled jobs.',
+  gap===1?'1 místo drží zaseknutá úloha.':gap+(gap<5?' místa':' míst')+' drží zaseknuté úlohy.'));
+ if(gap!==null&&st.matched>0){
+  const n=st.matched;
+  parts.push(t('Waiting for '+n+(n===1?' active conversion to finish. Restarting workers now would interrupt it.':' active conversions to finish. Restarting workers now would interrupt them.'),
+   'Čekám na dokončení '+n+(n===1?' běžícího převodu. Restart pracovníků by ho přerušil.':' běžících převodů. Restart pracovníků by je přerušil.')));
+ }
+ if(gap!==null&&st.routing>0)parts.push(t('Waiting for the router to finish its work.','Čekám na dokončení práce směrovače.'));
+ if(!parts.length||(!st.matched&&!st.routing))parts.push(t('Checking that the workers can restart safely.','Ověřuji, zda je bezpečné restartovat pracovníky.'));
+ parts.push(t('Video intake resumes automatically after recovery.','Po obnově se příjem videí zapne automaticky.'));
+ return parts.join(' ');
+}
 function videoGuardStatus(item){
  const now=Date.now()/1000;
  if(!guardTime(item.seen))return ['notice',t('Waiting for the first check','Čekám na první kontrolu')];
@@ -26,7 +48,8 @@ function videoGuardStatus(item){
  }
  const state=videoState(item.state);
  const issue=['check-input','check-worker','probe-error','control-unavailable'].includes(item.state);
- const ok=['normal','recovered'].includes(item.state)&&item.mode==='on'&&!item.suspects;
+ const gap=videoGap(item);
+ const ok=['normal','recovered'].includes(item.state)&&item.mode==='on'&&!item.suspects&&gap===0&&!item.unknown;
  const tone=issue?'issue':!item.enabled?'off':ok?'good':'notice';
  const summary=[state];
  if(!item.enabled&&item.state!=='monitor-only')summary.unshift(t('Automatic actions disabled','Automatické zásahy vypnuty'));
@@ -34,21 +57,24 @@ function videoGuardStatus(item){
   summary.push(t('Immich active ','Aktivní v Immichu ')+item.active,t('With encoder ','S kodérem ')+item.matched);
   if(guardCount(item.routing))summary.push(t('With router ','U směrovače ')+item.routing);
  }
+ if(gap>0)summary.push(t('Without encoder or router ','Bez kodéru a směrovače ')+gap);
+ if(guardCount(item.unknown)&&item.unknown)summary.push(t('Unidentified ','Nerozpoznané ')+item.unknown);
  if(guardCount(item.suspects)&&item.suspects)summary.push(t('Under observation ','Sledované ')+item.suspects);
  return [tone,summary.join(' · ')];
 }
 function videoGuardCard(title,cfg,st){
  const [tone,status]=videoGuardStatus({...st,enabled:cfg.enabled});
  const stamp=guardTime(st.seen)?dt(st.seen):t('No reports yet','Zatím bez hlášení');
- const minutes=Number.isInteger(cfg.minutes)&&cfg.minutes>=5&&cfg.minutes<=120?cfg.minutes:15;
+ const minutes=Number.isInteger(cfg.minutes)&&cfg.minutes>=1&&cfg.minutes<=120?cfg.minutes:15;
  const count=value=>guardCount(value)?value:'—';
  const when=value=>guardTime(value)?dt(value>1e11?value/1000:value):'—';
  const jobList=value=>typeof value==='string'&&/^\d+(,\s*\d+)*$/.test(value)?value.split(',').map(x=>'#'+x.trim()).join(', '):'';
  const observed=guardCount(st.observed_seconds)?Math.floor(st.observed_seconds/60)+' min '+st.observed_seconds%60+' s':'—';
+ const retry=t('Try another encoder if the transfer stalls before the first frame','Při zastavení před prvním snímkem zkusit jiný kodér');
  const source=t('Advanced SSH & Web Terminal checks the video queue and sends reports to Expander. Refresh reads the latest report without starting a recovery.',
   'Agent v Advanced SSH & Web Terminal kontroluje frontu videí a posílá hlášení do Expanderu. Načtení hlášení nespouští obnovu.');
- const notes=t('The agent compares active Immich jobs with running encoders. The router can wait for a slot, test a connection or finish a transfer. These jobs are protected from recovery. See Offloading for individual wait reasons.',
-  'Hlídač porovnává aktivní úlohy Immichu se skutečnými převody. Směrovač může čekat na volné místo, ověřovat spojení nebo dokončovat přenos. Tyto úlohy jsou před obnovou chráněné. Důvody čekání jednotlivých videí najdeš v Offloadingu.');
+ const notes=t('The first check shows how many slots have neither an encoder nor a router. Automatic recovery requires evidence throughout the observation period. The router can wait for a slot, test a connection or finish a transfer. These jobs are protected from recovery. See Offloading for individual wait reasons.',
+  'Už první kontrola ukáže počet obsazených míst bez kodéru a směrovače. Automatická obnova vyžaduje potvrzení po celou nastavenou dobu sledování. Směrovač může čekat na volné místo, ověřovat spojení nebo dokončovat přenos. Tyto úlohy jsou před obnovou chráněné. Důvody čekání jednotlivých videí najdeš v Offloadingu.');
  const steps=[
   t('A job must still hold a lock after encoding, with no matching conversion during the whole observation period. The agent checks the success log or verifies a stable final MP4 created during this attempt, including its video track and duration.',
    'Úloha musí po celou dobu sledování držet zámek bez běžícího převodu. Hlídač ověří úspěch v protokolu nebo neměnný výsledný soubor MP4 z tohoto pokusu včetně obrazové stopy a délky.'),
@@ -64,6 +90,8 @@ function videoGuardCard(title,cfg,st){
  const history=()=> (Array.isArray(st.events)?st.events:[]).filter(Boolean).slice(-40).reverse().map(e=>
   '<div class="event"><time>'+safe(when(e.at))+'</time><span>'+safe([videoState(e.state),jobList(e.jobs),e.error].filter(Boolean).join(' · '))+'</span></div>'
  ).join('')||'<p>'+safe(t('No events recorded.','Zatím bez událostí.'))+'</p>';
+ const hasEvidence=guardCount(st.suspects)&&st.suspects>0&&guardCount(st.via_output)&&guardCount(st.via_database??0)
+  &&st.suspects>=st.via_output+(st.via_database??0);
  const report=()=>{
   const counts=[
    [t('Active in Immich','Aktivní v Immichu'),count(st.active)],
@@ -73,8 +101,7 @@ function videoGuardCard(title,cfg,st){
    [t('Queued in Immich','Čekající v Immichu'),count(st.waiting)]
   ];
   const details=[
-   ...(guardCount(st.suspects)&&st.suspects&&guardCount(st.via_output)&&guardCount(st.via_database??0)
-       &&st.suspects>=st.via_output+(st.via_database??0)?
+   ...(hasEvidence?
        [[t('Log / MP4 / database restart','Protokol / MP4 / restart databáze'),
          [st.suspects-st.via_output-(st.via_database??0),st.via_output,st.via_database??0].join(' / ')]]:[]),
    [t('Last check','Poslední kontrola'),stamp],
@@ -85,20 +112,30 @@ function videoGuardCard(title,cfg,st){
   const evidence=st.suspects||jobList(st.jobs)?
    '<div class="video-evidence"><strong>'+safe(t('Job IDs','Čísla úloh'))+' '+safe(jobList(st.jobs)||'—')+'</strong><span>'+safe(t('Observed for ','Doba sledování ')+observed)+'</span></div>':'';
   const delayed=!guardTime(st.seen)||Date.now()/1000-st.seen>=180||st.seen>Date.now()/1000+60;
+  const gap=videoGap(st);
   const advice=delayed?t('Check the agent in Advanced SSH & Web Terminal. Any numbers shown are from its last report.',
     'Ověř agenta v Advanced SSH & Web Terminal. Zobrazené počty pocházejí z posledního dostupného hlášení.'):
-   st.state==='draining'?t('Leave the queue as it is while running conversions finish.','Nech běžící převody doběhnout. Do fronty teď nemusíš zasahovat.'):
-   guardCount(st.active)&&guardCount(st.matched)&&st.active>st.matched+(guardCount(st.routing)?st.routing:0)+(st.suspects||0)?t('Some jobs have no confirmed encoder or completion record. They cannot trigger a restart.','U některých úloh chybí potvrzení běžícího kodéru nebo dokončení. Samy o sobě restart nespustí.'):
+   st.state==='draining'&&cfg.enabled&&st.mode==='on'?videoDrainAdvice(st):
+   gap>0&&['normal','observing','awaiting-evidence'].includes(st.state)?t(
+    gap+(gap===1?' slot has':' slots have')+' no confirmed encoder or router. The watchdog is checking for stalled jobs. This count alone cannot trigger a restart.',
+    'Bez kodéru a směrovače '+(gap===1?'je obsazené 1 místo':gap<5?'jsou obsazená '+gap+' místa':'je obsazeno '+gap+' míst')+'. Hlídač ověřuje, zda se úlohy zasekly. Samotný rozdíl počtů k restartu nestačí.'):
    tone==='issue'?t('Review the activity history and the agent before intervening.','Před ručním zásahem zkontroluj historii činnosti a stav agenta.'):
    !cfg.enabled&&st.mode==='off'?t('Automatic recovery is off. You can still inspect the reports.','Automatická obnova je vypnutá. Hlášení si můžeš dál prohlížet.'):'';
   return '<div class="video-readings">'+(advice?'<div class="auto-result '+tone+'">'+safe(advice)+'</div>':'')+stats(counts)+evidence+
-   (st.error?'<p class="danger">'+safe(st.error)+'</p>':'')+stats(details)+'</div>';
+   (st.error?'<p class="danger">'+safe(st.error)+'</p>':'')+stats(details)+
+   (hasEvidence&&st.via_output?'<p>'+safe(t('The last report found a stable MP4 with a video track and matching duration.','Při poslední kontrole hlídač ověřil neměnný soubor MP4 s obrazovou stopou a odpovídající délkou.'))+'</p>':'')+
+   (hasEvidence&&st.via_database?'<p>'+safe(t('The last report found a database restart near the job start and a readable original.','Při poslední kontrole hlídač zjistil restart databáze v době spuštění úlohy a ověřil čitelnost originálu.'))+'</p>':'')+
+   '</div>';
  };
  return card('video',title,status+' · '+stamp,'film','',sw('guardSwitch','video',cfg.enabled,title),()=>
   '<div class="video-guard"><p>'+safe(notes)+'</p>'+report()+
-  '<div class="row">'+field(t('Observation period (5–120 minutes)','Doba sledování (5–120 minut)'),
-   '<input class="minutes" type="number" min="5" max="120" step="1" required value="'+minutes+'">')+
+  '<div class="row">'+field(t('Observation period (1–120 minutes)','Doba sledování (1–120 minut)'),
+   '<input class="minutes" type="number" min="1" max="120" step="1" required value="'+minutes+'">')+
   btn('guardSave',t('Save','Uložit'),'primary',idAttr('video'))+btn('guardRefresh',t('Refresh report','Načíst hlášení'),'',idAttr('video'))+'</div>'+
+  '<div class="retry-stalled"><strong>'+safe(retry)+'</strong>'+sw('guardRetry','video',cfg.retryStalled===true,retry)+'</div>'+
+  '<p class="video-source">'+safe(t(
+   'Requires automatic recovery. If no video data moves for the observation period (at least 5 minutes), the router checks that the PC is accepting work and another encoder is free. Only the stalled attempt stops. Other videos keep running.',
+   'Vyžaduje zapnutou automatickou obnovu. Pokud se po celou dobu sledování (nejméně 5 minut) nepohnou data videa, směrovač ověří, že počítač přijímá práci a jiný kodér má volno. Ukončí jen zaseknutý pokus. Ostatní videa běží dál.'))+'</p>'+
   '<p class="video-source">'+safe(source)+'</p><details><summary>'+safe(t('What automatic recovery does','Jak automatická obnova probíhá'))+'</summary><ol>'+
   steps.map(step=>'<li>'+safe(step)+'</li>').join('')+'</ol></details><details><summary>'+safe(t('Activity history','Historie činnosti'))+'</summary>'+
   '<div class="guard-events">'+history()+'</div></details></div>');

@@ -16,7 +16,7 @@ WAIT_EXPIRY = 20
 FAILURE_DETAILS = frozenset({
     "ConnectionLost", "Timeout", "Refused", "Authentication", "Capacity", "VaapiDevice",
     "UnsupportedFormat", "FilterFailed", "InvalidInput", "InputOutput", "OutOfMemory",
-    "EncoderInit", "EncoderFailed", "InvalidOutput", "NoDiagnostic",
+    "EncoderInit", "EncoderFailed", "InvalidOutput", "NoDiagnostic", "TransferStalled",
 })
 # A newly installed router creates the database lazily on its first conversion.
 # Remember its directory identity so a temporary disappearance is not an idle report.

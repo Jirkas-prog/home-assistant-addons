@@ -279,6 +279,7 @@ def _notify(stream, data):
 class Progress:
     def __init__(self, args):
         self.position = 0.
+        self.frames = 0
         self.reader = None
         self.error_reader = None
         self.diagnosis = len(_DIAGNOSTICS)
@@ -329,6 +330,11 @@ class Progress:
                 for line in lines:
                     if remote and self.forward and len(line) <= 256 and _PROGRESS_LINE.fullmatch(line):
                         _notify(self.forward, line + b"\n")
+                    if line.startswith(b"frame="):
+                        try:
+                            self.frames = max(self.frames, int(line[6:]))
+                        except ValueError:
+                            pass
                     if line.startswith(b"out_time_us="):
                         try:
                             self.position = max(self.position, int(line[12:]) / 1_000_000)
@@ -338,8 +344,8 @@ class Progress:
     def failure(self, reason):
         if self.error_reader:
             self.error_reader.join(timeout=2)
-        detail = reason if reason in ("InvalidOutput", "ConnectionLost") else "NoDiagnostic"
-        if self.diagnosis < len(_DIAGNOSTICS) and reason != "ConnectionLost":
+        detail = reason if reason in ("InvalidOutput", "ConnectionLost", "TransferStalled") else "NoDiagnostic"
+        if self.diagnosis < len(_DIAGNOSTICS) and reason not in ("ConnectionLost", "TransferStalled"):
             detail = _DIAGNOSTICS[self.diagnosis][0]
         _notify(sys.stderr, f"Immich Expander: {reason} ({detail})\n".encode())
         return EncoderFailure(reason, detail)
@@ -373,7 +379,108 @@ class TransferHealth:
         return self.missed >= 2
 
 
-def encode_peer(peer, translated, args, location):
+def file_id(info):
+    return info.st_dev, info.st_ino
+
+
+def startup_sample(process, paths, identities, progress, proc=Path("/proc")):
+    """Track every actual open of both files, not just the inherited descriptors.
+
+    The Go client reopens /proc/self/fd/N. The new descriptors can advance
+    while the inherited pair stays at zero. Socket keepalives are not media IO.
+    """
+    if process.poll() is not None or progress.frames or progress.position:
+        return None
+    source, stage = (p.stat() for p in paths)
+    if ((file_id(source), file_id(stage)) != identities or stage.st_size
+            or not source.st_size or not source.st_nlink or not stage.st_nlink):
+        return None
+    directory = proc / str(process.pid)
+    offsets = []
+    for fd in (directory / "fd").iterdir():
+        identity = file_id(fd.stat())
+        if identity not in identities:
+            continue
+        info = (directory / "fdinfo" / fd.name).read_text()
+        match = re.search(r"^pos:\s*(\d+)$", info, re.M)
+        if not match or file_id(fd.stat()) != identity:
+            return None
+        offsets.append((identities.index(identity), int(fd.name), int(match[1])))
+    if not any(k == 0 and pos > 0 for k, _, pos in offsets) or not any(k == 1 for k, _, _ in offsets):
+        return None
+    if process.poll() is not None or progress.frames or progress.position:
+        return None
+    return (tuple(sorted(offsets)), source.st_size, source.st_mtime_ns, stage.st_size, stage.st_mtime_ns)
+
+
+def alternative_available(args, excluded):
+    # Closing another handle to capacity.lock in this process would release
+    # its POSIX locks. Probe the real scheduler once in an isolated process.
+    result = subprocess.run([sys.executable, "-B", __file__, "--probe-alternative"],
+                            input=json.dumps([args, sorted(excluded)]).encode(),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=14)
+    return result.returncode == 0
+
+
+class StartupGuard:
+    """Optional recovery before the first frame, on continuously verified evidence."""
+    def __init__(self, peer, paths, identities, excluded):
+        self.peer = peer
+        self.paths = paths
+        self.identities = identities
+        self.excluded = set(excluded) | {peer["id"]}
+        self.previous = None
+
+    def status(self):
+        reading = monitor.poll(self.peer)
+        if (reading.get("state") != "connected" or reading.get("localDrain")
+                or reading.get("remoteDrain")):
+            return None
+        if reading.get("ready") is True:
+            return "ready"
+        # A full PC can keep accumulating evidence but cannot trigger recovery.
+        if reading.get("jobs", 0) >= self.peer.get("limit", 1):
+            return "full"
+        return None
+
+    def stalled(self, process, progress, args):
+        previous, self.previous = self.previous, None
+        try:
+            now = time.monotonic()
+            raw = (ROOT / "peer.json").read_bytes()
+            cfg = json.loads(raw)
+            policy = cfg.get("videoGuard", {})
+            minutes = policy.get("minutes")
+            if (policy.get("enabled") is not True or policy.get("retryStalled") is not True
+                    or type(minutes) is not int or minutes <= 0 or cfg.get("version") != 3
+                    or not cfg.get("enabled") or self.peer not in cfg["peers"] or self.peer.get("drain")):
+                return False
+            sample = startup_sample(process, self.paths, self.identities, progress)
+            if sample is None:
+                return False
+            status = self.status()
+            if not status or time.monotonic() - now > 15:
+                return False
+            evidence = raw, sample
+            if previous != evidence or not 0 <= now - self.last <= 40:
+                self.since = now
+            self.previous, self.last = evidence, now
+            if status != "ready" or now - self.since < max(5, minutes) * 60:
+                return False
+            if not alternative_available(args, self.excluded):
+                return False
+            self.previous = None
+            # Recheck the live plan and every descriptor after both network
+            # probes. A policy edit, pause or single new byte cancels recovery.
+            return (self.status() == "ready" and (ROOT / "peer.json").read_bytes() == raw
+                    and startup_sample(process, self.paths, self.identities, progress) == sample
+                    and time.monotonic() - now <= 40)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+            self.previous = None
+            return False
+
+
+def encode_peer(peer, translated, args, location, excluded=()):
     if peer.get("drain"):
         return "Draining"
     legacy = not activity
@@ -423,6 +530,9 @@ def encode_peer(peer, translated, args, location):
         duration=video_duration(source,args) if activity else None
         with source.open("rb") as input_file,stage.open("r+b") as output_file:
             fds=(input_file.fileno(),output_file.fileno())
+            guard = None
+            if not legacy and peer.get("id") and sys.platform == "linux":
+                guard = StartupGuard(peer, (source, stage), tuple(file_id(os.fstat(fd)) for fd in fds), excluded)
             env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]),VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
             pipes={progress.stream:subprocess.PIPE} if progress.stream else {}
             pipes["stderr"]=subprocess.PIPE
@@ -441,14 +551,19 @@ def encode_peer(peer, translated, args, location):
                 if recording: recording.update(progress.position)
                 if time.monotonic()<next_check: continue
                 next_check=time.monotonic()+15
+                failure = None
                 if health.disconnected(progress, stage):
+                    failure = "ConnectionLost"
+                elif guard and not progress.position and not progress.frames and guard.stalled(process, progress, args):
+                    failure = "TransferStalled"
+                if failure:
                     check_skip(recording)
                     code = process.poll()
                     if code is not None:
                         break
                     process.kill()
                     process.wait()
-                    return progress.failure("ConnectionLost")
+                    return progress.failure(failure)
         check_skip(recording, finish=True)
         if code!=0: return progress.failure("EncoderExit:"+str(code))
         if stage.stat().st_size>32:
@@ -554,7 +669,7 @@ class RoutingUnavailable(RuntimeError):
         self.reason = reason or message
 
 
-def slots(args, retry_after, full_until=None, waiting=None, failures=None, source=None):
+def slots(args, retry_after, full_until=None, waiting=None, failures=None, source=None, once=False):
     """Keep the reservation until the caller finishes or abandons this attempt."""
     if full_until is None:
         full_until = {}
@@ -602,6 +717,7 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
             peers.sort(key=lambda peer: ("@local" if peer is None else peer["id"]) in solo)
         can_retry=False
         parallel_full=False
+        reload_plan=False
         blocked, target = "AtCapacity", None
         for peer in peers:
             key="@local" if peer is None else peer.get("id","legacy")
@@ -650,6 +766,11 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                             # Keep probe time in the budget for offline/unavailable PCs.
                             if failures and failures[-1] is not previous and failures[-1].get("tries"):
                                 deadline += time.monotonic() - began
+                                if failures[-1]["reason"] == "TransferStalled":
+                                    # The alternative was checked against today's plan,
+                                    # not the one loaded when the long transfer began.
+                                    reload_plan = True
+                                    break
                             if peer is None:
                                 return
                             # The attempted peer failed or declined the job.
@@ -658,6 +779,10 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                 if exclusive:
                     break  # Never spill from a full solo encoder to the next.
                 parallel_full=True
+        if reload_plan:
+            continue
+        if once:
+            return
         if not can_retry:
             raise RoutingUnavailable("No compatible encoder: local encoding has zero slots",
                                      failures[-1]["reason"] if failures else "Unsupported")
@@ -665,6 +790,24 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
             waiting.update(blocked, failures, target)
         recheck_on_admission = True
         time.sleep(1)
+
+
+def probe_alternative(args, excluded):
+    """Test one pass with the same priority, solo election and capacity locks."""
+    full = {}
+    with closing(slots(args, dict.fromkeys(excluded, math.inf), full, once=True)) as candidates:
+        for peer, _ in candidates:
+            if peer is None:
+                return os.path.isfile(LOCAL) and os.access(LOCAL, os.X_OK)
+            status = monitor.poll(peer)
+            if status["state"] != "connected":
+                continue
+            jobs = status["jobs"]
+            if jobs >= peer.get("limit", 1) or (jobs and not status["ready"]):
+                full[peer["id"]] = time.monotonic() + 3
+            elif status["ready"] is True and not status.get("localDrain") and not status.get("remoteDrain"):
+                return True
+    return False
 
 
 PROBE_ERRORS = {"Offline", "NotAccepting", "Draining", "TimeoutError",
@@ -703,7 +846,8 @@ def route_video(args, source, location):
             peer_id=peer.get("id","legacy")
             name=peer.get("name","Notebook")
             try:
-                reason=encode_peer(peer,command,args,location)
+                excluded = {key for key, until in retry_after.items() if until == math.inf}
+                reason=encode_peer(peer,command,args,location,excluded)
             except Skipped:
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Skipped",failures,location())
                 return skip_result(dest)
@@ -729,6 +873,11 @@ def route_video(args, source, location):
                 # A failed health probe must not erase the actual encoder error.
                 if peer_id in attempts:
                     continue
+            elif reason == "TransferStalled":
+                # Never repeat a stalled transfer on the same PC for this job.
+                # Mark it as an attempt so encoding time stays out of the wait budget.
+                entry.update(tries=attempts.get(peer_id, 0) + 1, detail=reason)
+                retry_after[peer_id] = math.inf
             elif reason.startswith("EncoderExit:") or reason in ("ConnectionLost","InvalidOutput"):
                 attempts[peer_id] = attempts.get(peer_id,0)+1
                 entry.update(tries=attempts[peer_id], detail=getattr(reason,"detail","NoDiagnostic"))
@@ -765,4 +914,6 @@ def finish_local(args,source,location,started,original_size,failures,reason):
                              file_size(dest) if result=="Done" else None,result,attempts,location())
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--probe-alternative"]:
+        sys.exit(0 if probe_alternative(*json.load(sys.stdin)) else 1)
     sys.exit(main(sys.argv[1:]))

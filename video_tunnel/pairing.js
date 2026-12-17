@@ -249,6 +249,7 @@ function reasonText(value){
   Unsupported:['Unsupported format or encoding options','Nepodporovaný formát nebo parametry kódování'],
   AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],
   ConnectionLost:['Connection interrupted','Spojení bylo přerušeno'],
+  TransferStalled:['No data moved before the first frame','Před prvním snímkem se přenos zastavil'],
   InvalidOutput:['The returned video failed validation','Výsledné video neprošlo kontrolou'],
   Disabled:['Offloading disabled','Offloading je vypnutý']
  };
@@ -257,6 +258,7 @@ function reasonText(value){
 function attemptText(attempt){
  const diagnostics={
   ConnectionLost:['The transfer was interrupted','Přenos se přerušil'],
+  TransferStalled:['No data moved before the first frame','Před prvním snímkem se přenos zastavil'],
   Timeout:['The computer did not respond in time','Počítač neodpověděl včas'],
   Refused:['The computer refused the connection','Počítač odmítl spojení'],
   Authentication:['The computer rejected the pairing key','Počítač odmítl párovací klíč'],

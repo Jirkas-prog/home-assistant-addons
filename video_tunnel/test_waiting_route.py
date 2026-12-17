@@ -87,6 +87,23 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.calls, ["pc","other"])
         self.assertFalse(self.waits)
 
+    def test_stalled_transfer_only_moves_to_a_different_encoder(self):
+        self.cfg["peers"].append(dict(id="old", name="Old"))
+        def encode(peer, command, args, location, excluded):
+            if peer["id"] == "pc":
+                self.now += 1800
+                self.cfg["peers"][1] = dict(id="other", name="Other")
+                (self.root / "peer.json").write_text(json.dumps(self.cfg))
+                return "TransferStalled"
+            self.assertEqual(excluded, {"pc"})
+            if self.now == 1900:
+                return "AtCapacity"
+        self.assertIsNone(self.simulate(encode))
+        self.assertEqual(self.result, "Done")
+        self.assertEqual(self.calls, ["pc", "other", "other"])
+        self.assertEqual(self.failures[0]["reason"], "TransferStalled")
+        self.assertEqual(self.failures[0]["tries"], 1)
+
     def test_draining_device_is_not_contacted_and_explains_fallback(self):
         self.peer["drain"] = True
         self.cfg["peers"].append(dict(id="other", name="Other"))

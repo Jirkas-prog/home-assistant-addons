@@ -1,3 +1,9 @@
+# 0.20.6
+
+- Show missing encoder assignments on the first watchdog report and explain which running transfers are delaying recovery. The observation period now supports 1 to 120 minutes. Existing choices are preserved. Update the optional Terminal agent before selecting less than five minutes.
+- Optionally retry a remote transfer on another available encoder if the input stops moving before the first frame. The router checks actual file positions for at least five minutes and verifies that the PC is accepting work. Other conversions and original files are left alone.
+- Show a separate transfer-stall reason in Czech and English.
+
 # 0.20.5
 
 - Removed the simulation panel. The two device lists now use the full width of Encoding rules.

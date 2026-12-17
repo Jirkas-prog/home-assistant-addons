@@ -29,7 +29,7 @@ class RemoteDiagnostics(unittest.TestCase):
             "EncoderInit": b"Error while opening encoder",
             "EncoderFailed": b"Conversion failed!",
         }
-        self.assertEqual(set(examples) | {"InvalidOutput", "NoDiagnostic"}, activity.FAILURE_DETAILS)
+        self.assertEqual(set(examples) | {"InvalidOutput", "NoDiagnostic", "TransferStalled"}, activity.FAILURE_DETAILS)
         for expected, line in examples.items():
             with self.subTest(expected=expected), patch.object(route, "_notify") as notify:
                 # Split the diagnostic in the middle of a read and omit the terminal newline.

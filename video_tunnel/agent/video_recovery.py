@@ -257,7 +257,7 @@ class Watch:
         if not self.drain and "owner" in self.receipt:
             self.release()  # Repair an interrupted hold, including a container restart.
         setting = policy("video")
-        if not 5<=setting["minutes"]<=120:
+        if not 1<=setting["minutes"]<=120:
             raise ValueError("Invalid observation period")
         s = snapshot(self.immich)
         now = time.monotonic()

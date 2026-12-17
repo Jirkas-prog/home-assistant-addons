@@ -44,7 +44,9 @@ class Expander(unittest.TestCase):
         cfg = studio.config()
         self.assertEqual(cfg["guards"]["recovery"], old["guards"]["recovery"])
         self.assertEqual(cfg["scripts"], old["scripts"])
-        for minutes in (True,4,121):
+        studio.change("guard", {"id":"video","minutes":1})
+        self.assertEqual(studio.config()["guards"]["video"]["minutes"], 1)
+        for minutes in (True,0,121):
             with self.assertRaises(ValueError):
                 studio.change("guard", {"id":"video","minutes":minutes})
         for ids in ("7","7","7,9","private-path"):

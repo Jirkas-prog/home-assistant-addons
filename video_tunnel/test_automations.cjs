@@ -94,10 +94,10 @@ test('Czech labels, safe identifiers, escaped names and invalid dates',()=>{
 
 test('Video guard compares encoder matches without presenting a stale mismatch as current',()=>{
  const summary=dashboard();
- const show=props=>summary({guards:{video:guard({active:7,matched:5,suspects:2,state:'observing',...props})},scripts:{}});
+ const show=props=>summary({guards:{video:guard({active:7,matched:5,unknown:0,routing:0,suspects:2,state:'observing',...props})},scripts:{}});
  const html=show({});
  assert.match(html,/data-section="guards" data-target="video"/);
- assert.match(html,/Immich active 7 · With encoder 5 · Under observation 2/);
+ assert.match(html,/Immich active 7 · With encoder 5 · With router 0 · Without encoder or router 2 · Under observation 2/);
  assert.match(show({routing:2,suspects:0}),/With encoder 5 · With router 2/);
  assert.match(html,/Observation period 15 min/);
  assert.doesNotMatch(html,/auto-result good|Retry delay|data-act=/);
@@ -110,20 +110,75 @@ test('Video guard compares encoder matches without presenting a stale mismatch a
  assert.match(show({state:'__proto__'}),/Unknown agent state/);
 });
 
-function guardPage(language,item,enabled=true){
- const context=vm.createContext({language,item,enabled});
+function guardPage(language,item,enabled=true,minutes=19,retryStalled=false){
+ const context=vm.createContext({language,item,enabled,minutes,retryStalled});
  for(const name of ['app.js','automations.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context,{filename:name});
  }
- return vm.runInContext('Date.now=()=>'+(now*1000)+';model={language,guards:{video:{enabled,minutes:19}},watchdogs:{video:item}};openCards.add("video");guards()',context);
+ return vm.runInContext('Date.now=()=>'+(now*1000)+';model={language,guards:{video:{enabled,minutes,retryStalled}},watchdogs:{video:item}};openCards.add("video");guards()',context);
 }
 
+test('First-frame handoff is an independent opt-in with a visible safety threshold',()=>{
+ for(const locale of ['en','cs']){
+  const off=guardPage(locale,guard());
+  assert.match(off,/aria-checked="false"[^>]+data-act="guardRetry"/);
+  const on=guardPage(locale,guard(),true,1,true);
+  assert.match(on,/aria-checked="true"[^>]+data-act="guardRetry"/);
+  assert.match(on,locale==='en'?/at least 5 minutes/:/nejméně 5 minut/);
+ }
+});
+
+test('Video observation supports whole minutes from 1 to 120 and defaults to 15 for invalid settings',()=>{
+ for(const locale of ['en','cs']){
+  for(const value of [1,2,4,5,120,0,1.5,121,null]){
+   const html=guardPage(locale,guard(),true,value);
+   const expected=[1,2,4,5,120].includes(value)?value:15;
+   assert.ok(html.includes('min="1" max="120" step="1" required value="'+expected+'"'));
+   assert.match(html,locale==='en'?/Observation period \(1–120 minutes\)/:/Doba sledování \(1–120 minut\)/);
+   assert.match(html,locale==='en'?/first check shows.+throughout the observation period/:/první kontrola ukáže.+po celou nastavenou dobu sledování/);
+  }
+ }
+});
+
 test('Router activity is distinct from an unidentified job and a stalled encode',()=>{
- const report=guard({active:7,matched:4,routing:3,suspects:0,state:'normal'});
+ const report=guard({active:7,matched:4,routing:3,unknown:0,suspects:0,state:'normal'});
  assert.doesNotMatch(guardPage('en',report),/no confirmed encoder/);
  assert.match(guardPage('en',{...report,routing:2}),/no confirmed encoder/);
  assert.match(guardPage('cs',report),/U směrovače<\/dt><dd>3/);
  assert.match(guardPage('en',{...report,routing:null}),/With the router<\/dt><dd>—/);
+});
+
+test('First sample exposes only known unmatched slots and does not diagnose a stall',()=>{
+ const first=guard({active:7,matched:3,routing:1,unknown:1,suspects:0,state:'normal'});
+ const overview=dashboard()({guards:{video:first},scripts:{}});
+ assert.match(overview,/Without encoder or router 2 · Unidentified 1/);
+ assert.doesNotMatch(overview,/auto-result good/);
+ const html=guardPage('cs',first);
+ assert.match(html,/Bez kodéru a směrovače jsou obsazená 2 místa/);
+ assert.match(html,/Hlídač ověřuje, zda se úlohy zasekly/);
+ assert.doesNotMatch(html,/drží zaseknut/);
+ for(const invalid of [{seen:now-180},{seen:now+61},{seen:null},{unknown:undefined},{routing:null},{unknown:-1},{active:3},{matched:0.5}]){
+  const check=guardPage('en',{...first,...invalid});
+  assert.doesNotMatch(check,/Without encoder or router|no confirmed encoder|held by stalled|NaN/);
+ }
+});
+
+test('Drain explains the live wait in both languages and keeps incomplete evidence distinct',()=>{
+ const report=guard({state:'draining',active:7,matched:4,routing:0,unknown:0,suspects:3});
+ const html=guardPage('cs',report);
+ assert.match(html,/3 místa drží zaseknuté úlohy\. Čekám na dokončení 4 běžících převodů/);
+ assert.match(html,/Restart pracovníků by je přerušil\. Po obnově se příjem videí zapne automaticky/);
+ assert.match(guardPage('en',report),/3 slots are held by stalled jobs\. Waiting for 4 active conversions to finish/);
+ const one={...report,active:3,matched:1,routing:1,suspects:1};
+ assert.match(guardPage('cs',one),/1 místo drží zaseknutá úloha\. Čekám na dokončení 1 běžícího převodu/);
+ assert.match(guardPage('en',one),/Waiting for 1 active conversion to finish.+Waiting for the router/);
+ assert.match(guardPage('cs',{...report,active:5,matched:0,suspects:5}),/5 míst drží zaseknuté úlohy\. Ověřuji, zda je bezpečné/);
+ for(const change of [{unknown:1},{routing:null},{suspects:2},{suspects:null},{active:2},{mode:'off'},{seen:now-181}]){
+  assert.doesNotMatch(guardPage('en',{...report,...change}),/held by stalled jobs|A stalled job holds/);
+ }
+ for(const change of [{seen:now-180},{seen:now+61},{mode:'off'}]){
+  assert.doesNotMatch(guardPage('cs',{...report,...change}),/Čekám na dokončení 4|Po obnově se příjem/);
+ }
 });
 
 test('database restart evidence is distinct from completed video outputs',()=>{
@@ -131,6 +186,12 @@ test('database restart evidence is distinct from completed video outputs',()=>{
  assert.match(guardPage('en',item),/Log \/ MP4 \/ database restart.+?1 \/ 0 \/ 2/);
  assert.match(guardPage('cs',item),/Protokol \/ MP4 \/ restart databáze.+?1 \/ 0 \/ 2/);
  assert.match(guardPage('cs',item),/fronta zatím běží/);
+ assert.match(guardPage('cs',item),/ověřil čitelnost originálu/);
+ assert.doesNotMatch(guardPage('cs',item),/ověřil neměnný soubor/);
+ const files={...item,via_database:0,via_output:2};
+ assert.match(guardPage('en',files),/stable MP4 with a video track/);
+ assert.doesNotMatch(guardPage('en',files),/report found a database restart/);
+ assert.doesNotMatch(guardPage('en',{...files,via_output:4}),/stable MP4 with a video track/);
  assert.match(guardPage('en',{...item,via_database:undefined}),/3 \/ 0 \/ 0/);
 });
 
@@ -141,7 +202,7 @@ for(const locale of ['en','cs'])test(locale+' video guard shows actions, evidenc
  assert.match(html,/role="switch" class="toggle" aria-checked="true"[^>]+data-act="guardSwitch" data-id="video"/);
  assert.match(html,/data-act="guardSave" data-id="video"/);
  assert.match(html,/data-act="guardRefresh" data-id="video"/);
- assert.match(html,/min="5" max="120" step="1" required value="19"/);
+ assert.match(html,/min="1" max="120" step="1" required value="19"/);
  assert.match(html,/#343, #921/);
  assert.match(html,/11 min 21 s/);
  assert.match(html,locale==='en'?/With an encoder/:/S běžícím kodérem/);

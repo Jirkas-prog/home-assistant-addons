@@ -94,6 +94,12 @@ def label(value):
         raise ValueError("peerName")
     return value.strip()
 
+def video_policy():
+    policy = studio.config()["guards"]["video"]
+    return dict(enabled=policy.get("enabled") is True, minutes=policy.get("minutes",15),
+                retryStalled=policy.get("retryStalled") is True)
+
+
 def apply(core,slug,book):
     plan=book["plans"][slug]
     folder=core.managed(slug,True)
@@ -111,7 +117,7 @@ def apply(core,slug,book):
     # The first address also remains readable by the previous single-peer router.
     install_lock(core,folder)
     config=dict(version=3,enabled=plan["enabled"],peers=peers,localLimit=plan.get("localLimit",1),
-                localPosition=position, policy=plan.get("policy", "overflow"),
+                localPosition=position, policy=plan.get("policy", "overflow"), videoGuard=video_policy(),
                 solo=[key for key in solo_group(plan) if key in active])
     if peers:
         config.update(address=peers[0]["address"],secret=peers[0]["secret"])

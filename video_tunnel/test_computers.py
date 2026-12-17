@@ -36,6 +36,23 @@ class Pairing(unittest.TestCase):
     def runtime(self, slug=None):
         return json.loads((server.managed(slug or self.slug)/"peer.json").read_text())
 
+    def test_video_guard_opt_in_propagates_without_editing_routing(self):
+        keys = self.computers(2)
+        self.change("routing", slug=self.slug, order=keys, enabled=True, solo=[], localPosition=0)
+        before = self.runtime()
+        self.assertFalse(before.pop("videoGuard")["retryStalled"])
+        def update(**kw):
+            webui.handle(server,dict(action="guard", id="video", **kw))
+        update(enabled=True, minutes=1, retryStalled=True)
+        self.assertEqual(self.runtime(),dict(before,videoGuard=dict(enabled=True,minutes=1,retryStalled=True)))
+        with self.assertRaises(ValueError):
+            update(retryStalled="false")
+        update(enabled=False)
+        computers.initialize(server)
+        self.assertEqual(self.runtime(),dict(before,videoGuard=dict(enabled=False,minutes=1,retryStalled=True)))
+        update(retryStalled=False)
+        self.assertFalse(self.runtime()["videoGuard"]["retryStalled"])
+
     def test_group_upgrade_keeps_legacy_priority_and_installs_new_router(self):
         keys = self.computers(2)
         book = computers.registry()
