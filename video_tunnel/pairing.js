@@ -249,7 +249,10 @@ function reasonText(value){
   Unsupported:['Unsupported format or encoding options','Nepodporovaný formát nebo parametry kódování'],
   AuthenticationFailed:['Pairing could not be verified','Párování se nepodařilo ověřit'],
   ConnectionLost:['Connection interrupted','Spojení bylo přerušeno'],
-  TransferStalled:['No data moved before the first frame','Před prvním snímkem se přenos zastavil'],
+  TransferStalled:['Video encoding stalled','Kódování videa se zastavilo'],
+  RecoveryPriority:['Waiting up to 20 seconds for a stalled video to switch encoders','Až 20 sekund má přednost předání zaseknutého videa'],
+  VerifyEncoder:['No progress. Checking whether the encoder is paused.','Bez posunu. Hlídač ověřuje, zda kodér nemá pauzu.'],
+  NeedAlternative:['No progress. Waiting for another compatible encoder.','Bez posunu. Hlídač čeká na jiný kompatibilní kodér.'],
   InvalidOutput:['The returned video failed validation','Výsledné video neprošlo kontrolou'],
   Disabled:['Offloading disabled','Offloading je vypnutý']
  };
@@ -258,7 +261,7 @@ function reasonText(value){
 function attemptText(attempt){
  const diagnostics={
   ConnectionLost:['The transfer was interrupted','Přenos se přerušil'],
-  TransferStalled:['No data moved before the first frame','Před prvním snímkem se přenos zastavil'],
+  TransferStalled:['No change in frames, video time or file activity','Snímky, čas videa ani čtení a zápis se neposouvaly'],
   Timeout:['The computer did not respond in time','Počítač neodpověděl včas'],
   Refused:['The computer refused the connection','Počítač odmítl spojení'],
   Authentication:['The computer rejected the pairing key','Počítač odmítl párovací klíč'],

@@ -32,6 +32,35 @@ class ActivityTests(unittest.TestCase):
         with patch("activity.time.time", return_value=at):
             job.update(position, outcome)
 
+    def test_handoff_priority_expires_and_clears_on_progress(self):
+        job=self.start("pc", "clip.mp4", 60, 100)
+        def view(at):
+            return activity.snapshots([self.folder], ["@local"], at, all_videos=True)["@local"]["videos"][0]
+        with patch.object(activity.time, "time") as clock, activity.Waiting(self.folder,"next.mp4") as waiting:
+            clock.return_value=100
+            self.assertFalse(waiting.give_priority())
+            job.handoff("NeedAlternative")
+            self.assertTrue(waiting.give_priority())
+            self.assertEqual(view(100)["handoff"],"NeedAlternative")
+            clock.return_value=119
+            job.handoff("VerifyEncoder")
+            self.assertTrue(waiting.give_priority())
+            clock.return_value=120
+            self.assertFalse(waiting.give_priority())
+            self.assertEqual(view(120)["handoff"],"VerifyEncoder")
+            clock.return_value=160
+            self.assertFalse(waiting.give_priority())
+            clock.return_value=401
+            job.update(0)
+            job.handoff("NeedAlternative")
+            self.assertTrue(waiting.give_priority())
+            job.update(0.01)
+            self.assertFalse(waiting.give_priority())
+            self.assertNotIn("handoff",view(401))
+            job.handoff("NeedAlternative")
+            job.update(0.01, "aborted")
+            self.assertFalse(waiting.give_priority())
+
     def test_waiting_heartbeats_do_not_count_as_work_and_expire_on_crash(self):
         def view(now):
             return activity.snapshots([self.folder], ["@local"], now, all_videos=True)["@local"]
@@ -166,7 +195,7 @@ class ActivityTests(unittest.TestCase):
         src.write_bytes(b"original")
         dest.write_bytes(b"prior output")
         args = ["-i",str(src),"-c:v","libx264",str(dest)]
-        def skipped_local(argv, source, location, dest):
+        def skipped_local(argv, source, location, dest, excluded):
             Path(argv[-1]).write_bytes(b"partial")
             raise route.Skipped()
         with patch.object(route,"ROOT",self.folder), patch.object(route,"local_staged",side_effect=skipped_local) as local:
@@ -182,6 +211,7 @@ class ActivityTests(unittest.TestCase):
 
     def test_local_publish_failure_cannot_increment_the_hourly_total(self):
         dest = self.folder/"output.mp4"
+        (self.folder/"source.mp4").write_bytes(b"input")
         with patch.object(route, "ROOT", self.folder), patch.object(route, "video_duration", return_value=10), \
                 patch.object(route.Progress, "start"), patch.object(subprocess, "Popen") as process:
             process.return_value.wait.return_value = 0

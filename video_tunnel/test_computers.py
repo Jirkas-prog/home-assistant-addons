@@ -249,7 +249,7 @@ class Failover(unittest.TestCase):
             route.main(args)
             result=json.loads((Path(temp)/"last.json").read_text())
             self.assertTrue(all(c.args[2]==args for c in encode.call_args_list))
-            if local.called:local.assert_called_once_with(args,source,ANY)
+            if local.called:local.assert_called_once_with(args,source,ANY,set())
             return [c.args[0]["id"] for c in encode.call_args_list],local.called,result
 
     def test_first_wins(self):

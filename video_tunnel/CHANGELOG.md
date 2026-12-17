@@ -1,3 +1,10 @@
+# 0.20.7
+
+- Extend the optional stalled-video retry to the middle of remote and Raspberry Pi conversions. The existing switch and timeout are preserved.
+- Check frame count, media time, reported bytes and real file activity. In-place MP4 rewrites count as progress. Wait for a different eligible encoder before retrying the affected video from the beginning.
+- Preserve existing outputs, prevent the same job from returning to a stalled encoder and show the reason in History in English and Czech.
+- Give a pending handoff up to 20 seconds of priority over new jobs once per five minutes. Show the wait reason in Offloading.
+
 # 0.20.6
 
 - Show missing encoder assignments on the first watchdog report and explain which running transfers are delaying recovery. The observation period now supports 1 to 120 minutes. Existing choices are preserved. Update the optional Terminal agent before selecting less than five minutes.

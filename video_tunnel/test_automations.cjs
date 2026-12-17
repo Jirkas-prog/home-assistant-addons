@@ -118,13 +118,15 @@ function guardPage(language,item,enabled=true,minutes=19,retryStalled=false){
  return vm.runInContext('Date.now=()=>'+(now*1000)+';model={language,guards:{video:{enabled,minutes,retryStalled}},watchdogs:{video:item}};openCards.add("video");guards()',context);
 }
 
-test('First-frame handoff is an independent opt-in with a visible safety threshold',()=>{
+test('Midstream recovery shows the safety threshold and restart behavior',()=>{
  for(const locale of ['en','cs']){
   const off=guardPage(locale,guard());
   assert.match(off,/aria-checked="false"[^>]+data-act="guardRetry"/);
   const on=guardPage(locale,guard(),true,1,true);
   assert.match(on,/aria-checked="true"[^>]+data-act="guardRetry"/);
   assert.match(on,locale==='en'?/at least 5 minutes/:/nejméně 5 minut/);
+  assert.match(on,locale==='en'?/from the beginning/:/od začátku/);
+  assert.doesNotMatch(on,/before the first frame|před prvním snímkem/i);
  }
 });
 

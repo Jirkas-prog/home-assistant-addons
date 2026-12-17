@@ -131,6 +131,7 @@ function jobRows(snapshot){
   const link=selectedDevice(target)?jump('device',device,target,'job-device'):'<span>'+safe(device)+'</span>';
   html+='<article class="job"><div>'+icon('film')+'<b dir="auto">'+safe(v.name)+'</b>'+link+'</div>'+
    (known?'<progress max="1" value="'+fraction+'" aria-label="'+safe(v.name)+'"></progress>':'')+
+   (!stale&&v.handoff?'<small class="notice">'+safe(reasonText(v.handoff))+'</small>':'')+
    '<div class="job-meta"><small>'+safe((known?Math.floor(fraction*100)+' % · ':'')+position)+'</small><small>'+safe([elapsed,eta].filter(Boolean).join(' · '))+'</small>'+
    (!stale&&v.canSkip?btn('skipVideo',v.skipping?t('Skipping…','Přeskakuji…'):t('Skip video','Přeskočit video'),'secondary',idAttr(v.id)+(v.skipping?' disabled':'')):'')+'</div></article>';
  }

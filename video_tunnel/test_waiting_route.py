@@ -87,6 +87,20 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.calls, ["pc","other"])
         self.assertFalse(self.waits)
 
+    def test_fresh_admission_yields_once_without_delaying_the_handoff_probe(self):
+        self.cfg.update(version=3,videoGuard=dict(enabled=True,retryStalled=True,minutes=1))
+        (self.root/"capacity.lock").touch()
+        with patch.object(route.activity.Waiting, "give_priority", return_value=True):
+            self.assertIsNone(self.simulate([None]))
+            self.assertEqual(self.now,120)
+            self.assertEqual({row[0] for row in self.waits},{"RecoveryPriority"})
+            with patch.object(route.monitor, "poll", return_value=dict(state="connected",ready=True,jobs=0)):
+                self.assertTrue(route.probe_alternative(self.args,{"old"}))
+            self.assertEqual(self.now,120)
+            self.cfg["videoGuard"]["enabled"]=False
+            self.assertIsNone(self.simulate([None]))
+            self.assertEqual(self.now,120)
+
     def test_stalled_transfer_only_moves_to_a_different_encoder(self):
         self.cfg["peers"].append(dict(id="old", name="Old"))
         def encode(peer, command, args, location, excluded):

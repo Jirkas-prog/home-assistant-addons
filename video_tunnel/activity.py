@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS work (peer TEXT, start REAL, end REAL, media REAL, co
 CREATE INDEX IF NOT EXISTS work_end ON work(end);
 CREATE INDEX IF NOT EXISTS work_done_end ON work(end) WHERE completed=1;
 CREATE TABLE IF NOT EXISTS timing (id TEXT PRIMARY KEY, started REAL, eta REAL, advanced REAL);
+CREATE TABLE IF NOT EXISTS handoff (id TEXT PRIMARY KEY, reason TEXT, seen REAL, offered REAL);
 CREATE TABLE IF NOT EXISTS skip_control (id TEXT PRIMARY KEY, requested INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS history (
  id INTEGER PRIMARY KEY, name TEXT, engine TEXT, peer TEXT, ended REAL, elapsed REAL,
@@ -103,6 +104,28 @@ class Waiting:
         self.name = name[:200]
         self.id = uuid.uuid4().hex
         self.started = self.last = self.db = None
+
+    def give_priority(self):
+        """Allow the stalled router one check before fresh work takes the last slot."""
+        now = time.time()
+        try:
+            if self.path.is_symlink() or not self.path.is_file():
+                return False
+            with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=rw", uri=True, timeout=.1)) as db:
+                # Older databases have no requests. A stale router cannot reserve a slot.
+                with db:
+                    row = db.execute("""SELECT h.id,h.offered FROM handoff h JOIN running r USING(id)
+                        WHERE h.seen BETWEEN ? AND ? AND r.seen BETWEEN ? AND ?
+                        ORDER BY h.offered IS NOT NULL,h.offered,h.id LIMIT 1""", (now-40,now+1,now-40,now+1)).fetchone()
+                    if not row:
+                        return False
+                    job, offered = row
+                    if offered is None or now-offered >= 300:
+                        return bool(db.execute("UPDATE handoff SET offered=? WHERE id=? AND offered IS ?",
+                                               (now, job, offered)).rowcount)
+                    return 0 <= now-offered < 20
+        except (OSError, sqlite3.Error):
+            return False
 
     def update(self, reason, failures=(), peer=None):
         now = time.time()
@@ -225,6 +248,7 @@ class Recording:
         self.location = location
         self.last_path = None
         self.advanced = self.at
+        self.pending = False
         self.points = deque([(self.at, 0.)])
         self.pruned = self.at
         try:
@@ -242,6 +266,7 @@ class Recording:
             self.close()
 
     def prune(self, now):
+        self.db.execute("DELETE FROM handoff WHERE seen < ? OR seen > ?", (now-40, now+1))
         self.db.execute("DELETE FROM work WHERE end <= ?", (now - 3600,))
         self.db.execute("DELETE FROM waiting WHERE seen < ? OR seen > ?", (now-WAIT_EXPIRY, now+1))
         self.db.execute("DELETE FROM running WHERE seen < ?", (now - 120,))
@@ -279,6 +304,21 @@ class Recording:
                     raise
         return bool(row and row[0])
 
+    def handoff(self, reason):
+        if self.db is None or (not reason and not self.pending):
+            return
+        try:
+            with self.db:
+                if reason:
+                    self.db.execute("""INSERT INTO handoff(id,reason,seen) VALUES(?,?,?)
+                        ON CONFLICT(id) DO UPDATE SET reason=excluded.reason, seen=excluded.seen""",
+                        (self.id,reason,time.time()))
+                else:
+                    self.db.execute("DELETE FROM handoff WHERE id=?", (self.id,))
+            self.pending = bool(reason)
+        except sqlite3.Error:
+            pass
+
     def update(self, position, outcome=None):
         if self.db is None:
             return
@@ -286,6 +326,8 @@ class Recording:
         position = max(self.position, position)
         if position > self.position:
             self.advanced = now
+        if self.pending and (position > self.position or outcome):
+            self.handoff(None)
         self.points.append((now, position))
         while len(self.points) > 1 and self.points[1][0] <= now - 30:
             self.points.popleft()
@@ -392,6 +434,9 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
                     timings = {job:(max(0,now-started),eta if now-advanced < 10 else None)
                                for job,started,eta,advanced in db.execute("SELECT id,started,eta,advanced FROM timing")}
                 controls = {}
+                holds = {}
+                if all_videos and db.execute("SELECT 1 FROM sqlite_master WHERE name='handoff'").fetchone():
+                    holds = dict(db.execute("SELECT id,reason FROM handoff WHERE seen BETWEEN ? AND ?",(now-40,now+1)))
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name='skip_control'").fetchone():
                     controls = dict(db.execute("SELECT id,requested FROM skip_control"))
                 rows = db.execute("SELECT peer,id,name,duration,position FROM running WHERE seen >= ? ORDER BY id", (now - 45,))
@@ -406,6 +451,8 @@ def snapshots(folders, peers, now=None, all_videos=False, mappings=(), folder_pe
                         result[target]["videos"].append(dict(id=job, name=name, duration=duration, position=position,
                             source_path=paths.get(job),windows_path=windows_path(paths.get(job),mappings),
                             elapsed=elapsed,eta=eta,peer=key,canSkip=job in controls,skipping=bool(controls.get(job))))
+                        if job in holds:
+                            result[target]["videos"][-1]["handoff"] = holds[job]
                 if compact:
                     continue
                 for key, start, end, media, done in db.execute(

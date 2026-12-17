@@ -70,7 +70,7 @@ function videoGuardCard(title,cfg,st){
  const when=value=>guardTime(value)?dt(value>1e11?value/1000:value):'—';
  const jobList=value=>typeof value==='string'&&/^\d+(,\s*\d+)*$/.test(value)?value.split(',').map(x=>'#'+x.trim()).join(', '):'';
  const observed=guardCount(st.observed_seconds)?Math.floor(st.observed_seconds/60)+' min '+st.observed_seconds%60+' s':'—';
- const retry=t('Try another encoder if the transfer stalls before the first frame','Při zastavení před prvním snímkem zkusit jiný kodér');
+ const retry=t('Retry a stalled video on another encoder','Při zaseknutí videa zkusit jiný kodér');
  const source=t('Advanced SSH & Web Terminal checks the video queue and sends reports to Expander. Refresh reads the latest report without starting a recovery.',
   'Agent v Advanced SSH & Web Terminal kontroluje frontu videí a posílá hlášení do Expanderu. Načtení hlášení nespouští obnovu.');
  const notes=t('The first check shows how many slots have neither an encoder nor a router. Automatic recovery requires evidence throughout the observation period. The router can wait for a slot, test a connection or finish a transfer. These jobs are protected from recovery. See Offloading for individual wait reasons.',
@@ -134,8 +134,9 @@ function videoGuardCard(title,cfg,st){
   btn('guardSave',t('Save','Uložit'),'primary',idAttr('video'))+btn('guardRefresh',t('Refresh report','Načíst hlášení'),'',idAttr('video'))+'</div>'+
   '<div class="retry-stalled"><strong>'+safe(retry)+'</strong>'+sw('guardRetry','video',cfg.retryStalled===true,retry)+'</div>'+
   '<p class="video-source">'+safe(t(
-   'Requires automatic recovery. If no video data moves for the observation period (at least 5 minutes), the router checks that the PC is accepting work and another encoder is free. Only the stalled attempt stops. Other videos keep running.',
-   'Vyžaduje zapnutou automatickou obnovu. Pokud se po celou dobu sledování (nejméně 5 minut) nepohnou data videa, směrovač ověří, že počítač přijímá práci a jiný kodér má volno. Ukončí jen zaseknutý pokus. Ostatní videa běží dál.'))+'</p>'+
+   'Requires automatic recovery. The watchdog checks frames, video time, reads and writes throughout encoding on the PC and Raspberry Pi. If nothing moves for the observation period (at least 5 minutes), it checks for a pause and a free alternative. Only the stalled video restarts from the beginning on another encoder. Other conversions keep running.',
+   'Vyžaduje zapnutou automatickou obnovu. Po celou dobu kódování na PC i Raspberry Pi hlídač kontroluje snímky, čas videa, čtení a zápis. Pokud se po celou dobu sledování (nejméně 5 minut) nic nepohne, ověří případnou pauzu a dostupnost náhradního kodéru. Ten začne zaseknuté video kódovat od začátku. Ostatní převody běží dál.'))+'</p>'+
+  '<p class="video-source">'+safe(t('A pending retry can take priority over new work for up to 20 seconds once every five minutes. Check Offloading for the reason.','Čekající převod může dostat přednost před novými úlohami až na 20 sekund jednou za pět minut. Důvod uvidíš v Offloadingu.'))+'</p>'+
   '<p class="video-source">'+safe(source)+'</p><details><summary>'+safe(t('What automatic recovery does','Jak automatická obnova probíhá'))+'</summary><ol>'+
   steps.map(step=>'<li>'+safe(step)+'</li>').join('')+'</ol></details><details><summary>'+safe(t('Activity history','Historie činnosti'))+'</summary>'+
   '<div class="guard-events">'+history()+'</div></details></div>');

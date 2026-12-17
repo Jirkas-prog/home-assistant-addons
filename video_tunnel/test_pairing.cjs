@@ -121,6 +121,18 @@ function queueFixture(language){
  vm.runInContext("model={language:locale,encoders:[],peers:{unit:{name:'Encoder <A>'},two:{name:'Encoder B'}}}",app);
  return app;
 }
+for(const locale of ['en','cs'])test(locale+' watchdog wait reasons are visible on fresh data',()=>{
+ const app=queueFixture(locale);
+ const video={...sample().videos[0],peer:'unit',handoff:'NeedAlternative'};
+ const data={videos:[video],waiting:[{id:'next',name:'other.mp4',reason:'RecoveryPriority',elapsed:2}]};
+ const label=locale==='en'?/another compatible encoder/:/jiný kompatibilní kodér/;
+ const html=app.jobRows({activity:data,stale:false});
+ assert.match(html,label);
+ assert.match(html,locale==='en'?/20 seconds/:/20 sekund/);
+ assert.doesNotMatch(app.jobRows({activity:data,stale:true,age:8}),label);
+ video.handoff='VerifyEncoder';
+ assert.match(app.jobRows({activity:data,stale:false}),locale==='en'?/is paused/:/nemá pauzu/);
+});
 for(const locale of ['en','cs'])test(locale+' active transfers stay separate from routing waits and failed attempts',()=>{
  const app=queueFixture(locale);
  const active={...sample().videos[0],peer:'unit'};

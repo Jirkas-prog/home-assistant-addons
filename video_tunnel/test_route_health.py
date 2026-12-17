@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -12,6 +13,13 @@ import route
 
 
 class RouteHealth(unittest.TestCase):
+    def test_ffmpeg_counters_and_end_marker_are_independent(self):
+        state = route.Progress([])
+        state.read(io.BytesIO(b"frame=750\nout_time_us=30000000\ntotal_size=4567\nprogress=continue\n"))
+        self.assertEqual((state.frames, state.position, state.written, state.ended), (750, 30, 4567, False))
+        state.read(io.BytesIO(b"frame=750\ntotal_size=N/A\nprogress=end\r\n"))
+        self.assertEqual((state.frames, state.position, state.written, state.ended), (750, 30, 4567, True))
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -117,7 +125,7 @@ class RouteHealth(unittest.TestCase):
         self.assertEqual(self.dest.read_bytes(), b"old")
 
     def test_confirmed_stall_stops_only_own_client_and_preserves_output(self):
-        with patch.object(route.sys, "platform", "linux"), patch.object(route.StartupGuard, "stalled", return_value=True):
+        with patch.object(route.sys, "platform", "linux"), patch.object(route.TransferGuard, "stalled", return_value=True):
             self.assertEqual(self.encode(idle_checks=1, online=True), "TransferStalled")
         self.process.kill.assert_called_once()
         self.assertEqual(self.dest.read_bytes(), b"old")
@@ -128,13 +136,13 @@ class RouteHealth(unittest.TestCase):
         def skipped(*_):
             self.rec.skipped.return_value = True
             return True
-        with patch.object(route.sys, "platform", "linux"), patch.object(route.StartupGuard, "stalled", side_effect=skipped):
+        with patch.object(route.sys, "platform", "linux"), patch.object(route.TransferGuard, "stalled", side_effect=skipped):
             with self.assertRaises(route.Skipped):
                 self.encode(idle_checks=1, online=True)
         self.assertEqual(self.dest.read_bytes(), b"old")
 
 
-class StartupGuardTests(unittest.TestCase):
+class TransferGuardTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -144,11 +152,11 @@ class StartupGuardTests(unittest.TestCase):
                          videoGuard=dict(enabled=True, retryStalled=True, minutes=1))
         self.save()
         self.clock = 0
-        self.guard = route.StartupGuard(self.peer, (), (), {"failed"})
+        self.guard = route.TransferGuard(self.peer, (), (), {"failed"})
         self.args = ["-i", "test.mp4", "-c:v", "h264", "/media/encoded-video/out.mp4"]
         self.patch(route, "ROOT", self.root)
         self.patch(route.time, "monotonic", lambda: self.clock)
-        self.sample = self.patch(route, "startup_sample", MagicMock(return_value=(123,)))
+        self.sample = self.patch(route, "transfer_sample", MagicMock(return_value=(123,)))
         self.ready = dict(state="connected", ready=True, jobs=1)
         self.poll = self.patch(route.monitor, "poll", MagicMock(return_value=self.ready))
         self.probe = self.patch(route, "alternative_available", MagicMock(return_value=True))
@@ -172,13 +180,16 @@ class StartupGuardTests(unittest.TestCase):
     def test_full_encoder_accumulates_time_but_two_ready_checks_and_spare_required(self):
         self.poll.return_value = dict(state="connected", ready=False, jobs=2)
         self.watch(end=330)
+        self.assertEqual(self.guard.waiting, "VerifyEncoder")
         self.probe.assert_not_called()
         self.poll.return_value = self.ready
         self.probe.return_value = False
         self.assertFalse(self.check(330))
+        self.assertEqual(self.guard.waiting, "NeedAlternative")
         self.probe.return_value = True
         self.poll.reset_mock()
         self.assertTrue(self.check(345))
+        self.assertIsNone(self.guard.waiting)
         self.assertEqual(self.poll.call_count, 2)
         self.probe.assert_called_with(self.args, {"pc", "failed"})
 
@@ -233,9 +244,20 @@ class StartupGuardTests(unittest.TestCase):
         self.poll.return_value = self.ready
         self.assertFalse(route.probe_alternative(self.args, {"pc"}))
 
+    def test_local_slot_cannot_be_its_own_alternative(self):
+        (self.root / "capacity.lock").touch()
+        self.poll.return_value = dict(state="offline")
+        self.assertFalse(route.probe_alternative(self.args, {"@local"}))
+        self.poll.return_value = self.ready
+        self.assertTrue(route.probe_alternative(self.args, {"@local"}))
+        self.guard = route.TransferGuard(None, (), (), {"failed"})
+        self.watch()
+        self.assertTrue(self.check(300))
+        self.probe.assert_called_with(self.args, {"@local", "failed"})
+
 
 @unittest.skipUnless(sys.platform == "linux", "requires Linux child fdinfo")
-class StartupDescriptors(unittest.TestCase):
+class TransferDescriptors(unittest.TestCase):
     def test_isolated_probe_obeys_and_preserves_a_real_reservation(self):
         from capacity import reserve
         args = ["-i", "test.mp4", "-c:v", "h264", "/media/encoded-video/out.mp4"]
@@ -269,7 +291,7 @@ with open('/proc/self/fd/' + sys.argv[1], 'rb', buffering=0) as src:
             src.write_bytes(b"input")
             dst.touch()
             ids = route.file_id(src.stat()), route.file_id(dst.stat())
-            progress = SimpleNamespace(frames=0, position=0)
+            progress = route.Progress([])
             with src.open("rb") as source, dst.open("r+b") as output, \
                     subprocess.Popen([sys.executable, "-B", "-c", code, str(source.fileno())],
                                      pass_fds=(source.fileno(), output.fileno()),
@@ -279,16 +301,29 @@ with open('/proc/self/fd/' + sys.argv[1], 'rb', buffering=0) as src:
                         proc.stdin.write(b"next\n")
                         proc.stdin.flush()
                         self.assertTrue(proc.stdout.readline())
-                        return route.startup_sample(proc, (src, dst), ids, progress)
+                        return route.transfer_sample(proc, (src, dst), ids, progress)
                     initial = sample()
                     self.assertIsNotNone(initial)
                     self.assertNotEqual(initial, sample())
                     self.assertEqual(source.tell(), 0)
-                    progress.frames = 1
-                    self.assertIsNone(sample())
-                    progress.frames = 0
+                    def current():
+                        return route.transfer_sample(proc, (src, dst), ids, progress)
+                    baseline = current()
+                    for field, value in (("frames", 10), ("position", 0.1), ("written", 64)):
+                        setattr(progress, field, value)
+                        after = current()
+                        self.assertIsNotNone(after)
+                        self.assertNotEqual(baseline, after)
+                        baseline = after
                     dst.write_bytes(b"data")
-                    self.assertIsNone(sample())
+                    after = current()
+                    self.assertIsNotNone(after)
+                    self.assertNotEqual(after, baseline)
+                    before = dst.stat()
+                    os.utime(dst, ns=(before.st_atime_ns, before.st_mtime_ns + 1000000000))
+                    self.assertNotEqual(current(), after)
+                    progress.ended = True
+                    self.assertIsNone(current())
                 finally:
                     proc.stdin.close()
                     proc.wait(timeout=5)

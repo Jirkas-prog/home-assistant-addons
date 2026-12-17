@@ -280,6 +280,8 @@ class Progress:
     def __init__(self, args):
         self.position = 0.
         self.frames = 0
+        self.written = 0
+        self.ended = False
         self.reader = None
         self.error_reader = None
         self.diagnosis = len(_DIAGNOSTICS)
@@ -330,7 +332,14 @@ class Progress:
                 for line in lines:
                     if remote and self.forward and len(line) <= 256 and _PROGRESS_LINE.fullmatch(line):
                         _notify(self.forward, line + b"\n")
-                    if line.startswith(b"frame="):
+                    if line.rstrip() == b"progress=end":
+                        self.ended = True
+                    elif line.startswith(b"total_size="):
+                        try:
+                            self.written = max(self.written, int(line[11:]))
+                        except ValueError:
+                            pass
+                    elif line.startswith(b"frame="):
                         try:
                             self.frames = max(self.frames, int(line[6:]))
                         except ValueError:
@@ -356,12 +365,14 @@ class TransferHealth:
     def __init__(self, address, timeout):
         self.address = address
         self.timeout = timeout
-        self.position = self.size = self.missed = 0
+        self.position = self.size = self.frames = self.missed = 0
 
     def advanced(self, progress, stage):
         position = progress.position
         size = file_size(stage) or 0
-        moved = position > self.position or size > self.size
+        frames = getattr(progress, "frames", 0)
+        moved = position > self.position or size > self.size or frames > self.frames
+        self.frames = max(self.frames, frames)
         self.position = max(self.position, position)
         self.size = max(self.size, size)
         return moved
@@ -383,34 +394,41 @@ def file_id(info):
     return info.st_dev, info.st_ino
 
 
-def startup_sample(process, paths, identities, progress, proc=Path("/proc")):
+def transfer_sample(process, paths, identities, progress, proc=Path("/proc")):
     """Track every actual open of both files, not just the inherited descriptors.
 
     The Go client reopens /proc/self/fd/N. The new descriptors can advance
     while the inherited pair stays at zero. Socket keepalives are not media IO.
     """
-    if process.poll() is not None or progress.frames or progress.position:
+    if process.poll() is not None or progress.ended:
         return None
     source, stage = (p.stat() for p in paths)
-    if ((file_id(source), file_id(stage)) != identities or stage.st_size
-            or not source.st_size or not source.st_nlink or not stage.st_nlink):
+    observed = file_id(source), file_id(stage)
+    if (observed[0] != identities[0] or (identities[1] is not None and observed[1] != identities[1])
+            or observed[0] == observed[1] or not source.st_size or not source.st_nlink or not stage.st_nlink):
         return None
     directory = proc / str(process.pid)
+    # A stopped, traced or uninterruptible process is not proof of a stalled encode.
+    if (directory / "stat").read_text().rsplit(") ", 1)[-1].partition(" ")[0] not in ("S", "R"):
+        return None
     offsets = []
     for fd in (directory / "fd").iterdir():
         identity = file_id(fd.stat())
-        if identity not in identities:
+        if identity not in observed:
             continue
         info = (directory / "fdinfo" / fd.name).read_text()
         match = re.search(r"^pos:\s*(\d+)$", info, re.M)
         if not match or file_id(fd.stat()) != identity:
             return None
-        offsets.append((identities.index(identity), int(fd.name), int(match[1])))
-    if not any(k == 0 and pos > 0 for k, _, pos in offsets) or not any(k == 1 for k, _, _ in offsets):
+        offsets.append((observed.index(identity), int(fd.name), int(match[1])))
+    read_input = any(k == 0 and (pos > 0 or progress.frames or progress.position) for k, _, pos in offsets)
+    if not read_input or not any(k == 1 for k, _, _ in offsets):
         return None
-    if process.poll() is not None or progress.frames or progress.position:
+    if process.poll() is not None or progress.ended:
         return None
-    return (tuple(sorted(offsets)), source.st_size, source.st_mtime_ns, stage.st_size, stage.st_mtime_ns)
+    # Faststart can seek back and rewrite an existing MP4 without increasing its size.
+    return (observed, tuple(sorted(offsets)), source.st_size, source.st_mtime_ns,
+            stage.st_size, stage.st_mtime_ns, progress.frames, progress.position, progress.written)
 
 
 def alternative_available(args, excluded):
@@ -422,16 +440,19 @@ def alternative_available(args, excluded):
     return result.returncode == 0
 
 
-class StartupGuard:
-    """Optional recovery before the first frame, on continuously verified evidence."""
+class TransferGuard:
+    """Track one attempt for its entire encode, up to FFmpeg's end marker."""
     def __init__(self, peer, paths, identities, excluded):
         self.peer = peer
         self.paths = paths
         self.identities = identities
-        self.excluded = set(excluded) | {peer["id"]}
+        self.excluded = set(excluded) | {peer["id"] if peer else "@local"}
         self.previous = None
+        self.waiting = None
 
     def status(self):
+        if self.peer is None:
+            return "ready"
         reading = monitor.poll(self.peer)
         if (reading.get("state") != "connected" or reading.get("localDrain")
                 or reading.get("remoteDrain")):
@@ -444,6 +465,7 @@ class StartupGuard:
         return None
 
     def stalled(self, process, progress, args):
+        self.waiting = None
         previous, self.previous = self.previous, None
         try:
             now = time.monotonic()
@@ -453,27 +475,42 @@ class StartupGuard:
             minutes = policy.get("minutes")
             if (policy.get("enabled") is not True or policy.get("retryStalled") is not True
                     or type(minutes) is not int or minutes <= 0 or cfg.get("version") != 3
-                    or not cfg.get("enabled") or self.peer not in cfg["peers"] or self.peer.get("drain")):
+                    or not cfg.get("enabled") or not cfg.get("peers")):
                 return False
-            sample = startup_sample(process, self.paths, self.identities, progress)
+            if self.peer is None:
+                if not cfg.get("localLimit", 1):
+                    return False
+            elif self.peer not in cfg["peers"] or self.peer.get("drain"):
+                return False
+            sample = transfer_sample(process, self.paths, self.identities, progress)
             if sample is None:
-                return False
-            status = self.status()
-            if not status or time.monotonic() - now > 15:
                 return False
             evidence = raw, sample
             if previous != evidence or not 0 <= now - self.last <= 40:
                 self.since = now
+                self.previous, self.last = evidence, now
+                return False  # Healthy movement needs no extra PC connection.
+            status = self.status()
+            if not status or time.monotonic() - now > 15:
+                return False
             self.previous, self.last = evidence, now
-            if status != "ready" or now - self.since < max(5, minutes) * 60:
+            if now - self.since < max(5, minutes) * 60:
+                return False
+            local = cfg.get("localLimit", 1) and "@local" not in self.excluded
+            remote = any(p["id"] not in self.excluded and not p.get("drain") for p in cfg["peers"])
+            if not (local or remote):
+                return False
+            if status != "ready":
+                self.waiting = "VerifyEncoder"
                 return False
             if not alternative_available(args, self.excluded):
+                self.waiting = "NeedAlternative"
                 return False
             self.previous = None
             # Recheck the live plan and every descriptor after both network
             # probes. A policy edit, pause or single new byte cancels recovery.
             return (self.status() == "ready" and (ROOT / "peer.json").read_bytes() == raw
-                    and startup_sample(process, self.paths, self.identities, progress) == sample
+                    and transfer_sample(process, self.paths, self.identities, progress) == sample
                     and time.monotonic() - now <= 40)
         except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
             self.previous = None
@@ -532,7 +569,7 @@ def encode_peer(peer, translated, args, location, excluded=()):
             fds=(input_file.fileno(),output_file.fileno())
             guard = None
             if not legacy and peer.get("id") and sys.platform == "linux":
-                guard = StartupGuard(peer, (source, stage), tuple(file_id(os.fstat(fd)) for fd in fds), excluded)
+                guard = TransferGuard(peer, (source, stage), tuple(file_id(os.fstat(fd)) for fd in fds), excluded)
             env.update(VIDEO_TUNNEL_INPUT_FD=str(fds[0]),VIDEO_TUNNEL_OUTPUT_FD=str(fds[1]))
             pipes={progress.stream:subprocess.PIPE} if progress.stream else {}
             pipes["stderr"]=subprocess.PIPE
@@ -554,13 +591,18 @@ def encode_peer(peer, translated, args, location, excluded=()):
                 failure = None
                 if health.disconnected(progress, stage):
                     failure = "ConnectionLost"
-                elif guard and not progress.position and not progress.frames and guard.stalled(process, progress, args):
-                    failure = "TransferStalled"
+                elif guard:
+                    if guard.stalled(process, progress, args):
+                        failure = "TransferStalled"
+                    elif recording:
+                        recording.handoff(guard.waiting)
                 if failure:
                     check_skip(recording)
                     code = process.poll()
                     if code is not None:
                         break
+                    if progress.ended and failure == "TransferStalled":
+                        continue
                     process.kill()
                     process.wait()
                     return progress.failure(failure)
@@ -591,16 +633,20 @@ def encode_peer(peer, translated, args, location, excluded=()):
             if stage: stage.unlink(missing_ok=True)
             for sig,handler in handlers.items(): signal.signal(sig,handler)
 
-def local_video(args, recording_source, location):
+class LocalTransferStalled(Exception):
+    """Unwind the temporary directory and local slot before selecting a PC."""
+
+
+def local_video(args, recording_source, location, excluded=()):
     dest = Path(args[-1])
     if "-n" in args and dest.exists():
         return 1
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".video-tunnel-") as tmp:
         staged = Path(tmp) / "output.mp4"
-        return local_staged([*args[:-1], str(staged)], recording_source, location, dest)
+        return local_staged([*args[:-1], str(staged)], recording_source, location, dest, excluded)
 
 
-def local_staged(args, recording_source, location, dest):
+def local_staged(args, recording_source, location, dest, excluded=()):
     argv = list(args)
     progress = Progress(argv)
     pipes = {progress.stream: subprocess.PIPE} if progress.stream else {}
@@ -613,6 +659,13 @@ def local_staged(args, recording_source, location, dest):
             process.send_signal(signum)
         raise SystemExit(128+signum)
     try:
+        guard = None
+        if sys.platform == "linux" and progress.stream:
+            # FFmpeg creates its own staging file. Its identity is included in
+            # each observation, so replacing it restarts the entire interval.
+            guard = TransferGuard(None, (recording_source, Path(args[-1])),
+                                  (file_id(recording_source.stat()), None), excluded)
+        next_check = time.monotonic() + 15
         process = subprocess.Popen([LOCAL, *argv], close_fds=False, **pipes)
         for sig in (signal.SIGTERM,signal.SIGINT) + ((signal.SIGHUP,) if hasattr(signal,"SIGHUP") else ()):
             handlers[sig] = signal.signal(sig,cancel)
@@ -624,6 +677,14 @@ def local_staged(args, recording_source, location, dest):
             except subprocess.TimeoutExpired:
                 check_skip(rec)
                 rec.update(progress.position)
+                if guard and time.monotonic() >= next_check:
+                    next_check = time.monotonic() + 15
+                    if guard.stalled(process, progress, [*args[:-1], str(dest)]):
+                        check_skip(rec)
+                        if process.poll() is None and not progress.ended:
+                            raise LocalTransferStalled()
+                    else:
+                        rec.handoff(guard.waiting)
         check_skip(rec, finish=True)
         if code == 0:
             # Count a local conversion only once the final MP4 is in place.
@@ -676,6 +737,7 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
     if failures is None:
         failures = []
     deadline = time.monotonic() + MAX_QUEUE_WAIT
+    yield_until = time.monotonic() + 20
     next_check = time.monotonic() + MEDIA_RECHECK_SECONDS
     def check_media():
         _, problem = media_status(source, Path(args[-1]))
@@ -697,6 +759,14 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                 raise
             cfg={}
         managed=cfg.get("version",1)>=3
+        policy = cfg.get("videoGuard") or {}
+        if (managed and not once and waiting and not failures and not retry_after
+                and time.monotonic() < yield_until and policy.get("enabled") is True
+                and policy.get("retryStalled") is True and waiting.give_priority()):
+            waiting.update("RecoveryPriority")
+            recheck_on_admission = True
+            time.sleep(1)
+            continue
         if managed:
             from capacity import reserve
         def claim(key, limit):
@@ -726,7 +796,7 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                 blocked, target = "OutageOnly", None
                 break
             command=None if peer is None else remote_args(args,peer.get("codec","nvenc"))
-            if peer is not None and (not command or retry_after.get(key)==float("inf")):
+            if retry_after.get(key)==math.inf or (peer is not None and not command):
                 continue
             can_retry=True
             if peer is not None and peer.get("drain"):
@@ -840,13 +910,19 @@ def route_video(args, source, location):
                 peer,command = next(candidates)
             except RoutingUnavailable as error:
                 return failed(error.reason)
+            excluded = {key for key, until in retry_after.items() if until == math.inf}
             if peer is None:
                 reason=failures[-1]["reason"] if failures else "Local"
-                return finish_local(args,source,location,started,original_size,failures,reason)
+                try:
+                    return finish_local(args,source,location,started,original_size,failures,reason,excluded)
+                except LocalTransferStalled:
+                    retry_after["@local"] = math.inf
+                    failures.append(dict(id="@local", name="Raspberry Pi", reason="TransferStalled",
+                                         detail="TransferStalled", tries=1))
+                    continue
             peer_id=peer.get("id","legacy")
             name=peer.get("name","Notebook")
             try:
-                excluded = {key for key, until in retry_after.items() if until == math.inf}
                 reason=encode_peer(peer,command,args,location,excluded)
             except Skipped:
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Skipped",failures,location())
@@ -889,16 +965,19 @@ def route_video(args, source, location):
             failures.append(entry)
 
 
-def finish_local(args,source,location,started,original_size,failures,reason):
+def finish_local(args,source,location,started,original_size,failures,reason,excluded=()):
     dest=Path(args[-1])
     report("Raspberry",started,reason,None,None,failures)
     if not activity: return subprocess.call([LOCAL,*args])
     attempts=failures or [{"name":"Immich","reason":reason}]
     result="Cancelled"
     try:
-        code=local_video(args,source,location)
+        code=local_video(args,source,location,excluded)
         result="Done" if code == 0 else (media_status(source, dest)[1] or "EncoderExit:"+str(code))
         return code if code>=0 else 128-code
+    except LocalTransferStalled:
+        result = None  # The next attempt publishes a single combined history entry.
+        raise
     except Skipped:
         result="Skipped"
         return skip_result(dest)
@@ -910,8 +989,9 @@ def finish_local(args,source,location,started,original_size,failures,reason):
             return 75
         raise
     finally:
-        activity.save_result(ROOT,source.name,"Raspberry Pi","@local",started,original_size,
-                             file_size(dest) if result=="Done" else None,result,attempts,location())
+        if result is not None:
+            activity.save_result(ROOT,source.name,"Raspberry Pi","@local",started,original_size,
+                                 file_size(dest) if result=="Done" else None,result,attempts,location())
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--probe-alternative"]:
