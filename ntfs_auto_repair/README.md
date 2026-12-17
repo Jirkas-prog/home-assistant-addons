@@ -19,3 +19,5 @@ NTFS Repair is a standalone Home Assistant app. Use the sidebar to select extern
 On the overview, each card shows the USB connection, capacity when available and the last recorded result. Open **History** to filter up to 250 events. In **App settings**, expand **Automatic repair** or **Language** to review and save your preferences.
 
 Install **Automatická oprava NTFS** from this repository in the Home Assistant app store, enable **Start on boot**, then open the web UI. The initial selection is empty. See [the operating guide](DOCS.md) for setup and recovery behavior.
+
+Use **After checks** to start a storage app only when its required partitions have passed verification. This uses the Supervisor manager role. Save a rule before disabling the target app's own automatic start. See [setup and rollback](DOCS.md#after-checks).

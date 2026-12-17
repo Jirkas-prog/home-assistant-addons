@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Add **After checks**. Choose installed Home Assistant apps and the NTFS partitions each one requires. Existing installations have no rules until you add them.
+- Request a start only after every required partition passes a check or verified repair. Show missing disks, failed checks and conflicting boot settings in the panel.
+- Remember each start request across app updates and restarts until the next host boot. Never stop an app or change its own boot switch.
+- This version requests the Supervisor manager role for app discovery and startup. Review the [configuration and rollback steps](DOCS.md#after-checks) before switching a dependent app to manual startup.
+
 ## 1.2.0
 
 - Redesign the standalone panel with a sidebar, volume cards, keyboard search, mobile navigation and expandable settings.

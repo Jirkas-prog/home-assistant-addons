@@ -155,15 +155,15 @@
       "id": "ntfs-auto-repair-ha",
       "name": "Automatická oprava NTFS",
       "category": "homeassistant",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "kind": "ha-addon",
-      "description": "Při startu zkontrolujte vybrané disky NTFS a podle potřeby spusťte opravu. Předem zálohujte důležitá data.",
+      "description": "Zkontrolujte a opravte vybrané disky NTFS. Další doplňky můžete spustit až po úspěšné kontrole. Důležitá data předem zálohujte.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ntfs-auto-repair-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ntfs-auto-repair-ha/preview.jpg",
       "nameEn": "Automatic NTFS Repair",
-      "descriptionEn": "Check selected NTFS drives at startup and optionally repair them. Back up important files first."
+      "descriptionEn": "Check and repair selected NTFS drives. Optionally start other apps only after their drives pass verification. Back up important files first."
     },
     {
       "id": "zephyr-lab-ha",

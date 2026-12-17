@@ -110,6 +110,18 @@ h2 {font-size:1.07rem;font-weight:600}
 .guard strong,.disk-card strong,.operation strong,.fold strong {font-weight:600}
 .guard small,.disk-card small,.operation small {margin-top:3px}
 .guard>svg,.disk-card>.line>svg {width:16px;color:var(--muted)}
+.startup-summary {margin-top:12px}
+.startup-summary>svg:first-child {width:26px;height:26px;color:var(--blue)}
+.startup-picker {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.startup-picker select {flex:1 1 270px;min-width:0;text-overflow:ellipsis}
+.rule-lead {display:grid;gap:3px}
+.requirements {padding:0;border:0;margin:16px 0 0;min-width:0}
+.requirements legend {font-weight:550;margin-bottom:8px;padding:0}
+.requirements label {border-top:1px solid var(--line);padding:11px 0;cursor:pointer}
+.requirements input {width:20px;height:20px;flex:none;accent-color:var(--blue);margin:0}
+.startup-rule summary small {display:block}
+.startup-rule .buttons {margin-top:5px}
+.startup-rule .link {color:var(--red)}
 .cards {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr))}
 .disk-card {
   background:var(--panel);display:flex;align-items:stretch;flex-direction:column;padding:17px 18px;
@@ -246,6 +258,7 @@ dialog p {margin:0 0 20px;color:#d6dbe1}
   .section .link svg {display:none}
 }
 @media(max-width:450px) {
+  .startup-picker button {width:100%}
   .heading:has(.primary) .grow {flex-basis:100%}
   .heading:has(.primary) .primary {width:100%}
   .buttons.end button {width:100%}

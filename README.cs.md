@@ -126,9 +126,9 @@ Na každý počítač, který chcete propojit s doplňkem Immich Expander, nains
 <tr>
 <td width="50%" valign="top"><a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="Náhled aplikace Automatická oprava NTFS"></a></td>
 <td width="50%" valign="top">
-<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.2.0</code><br>
+<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.3.0</code><br>
 <sub>Rozhraní s ukázkovými daty</sub>
-<p>Kontrola a oprava vybraných USB disků s NTFS při spuštění nebo na vyžádání.</p>
+<p>Kontrola vybraných disků NTFS, oprava podporovaných chyb a spuštění dalších doplňků až po úspěšné kontrole.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Automatická oprava NTFS v My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Podrobnosti</a>
 </td>
 </tr>

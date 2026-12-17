@@ -2,12 +2,14 @@
 
 const $ = selector => document.querySelector(selector);
 const view = $("#view"), notice = $("#notice"), dialog = $("#dialog"), find = $("#find");
-const tabs = ["overview", "disks", "actions", "history", "help", "settings"];
+const tabs = ["overview", "disks", "actions", "startup", "history", "help", "settings"];
 const glyphs = {
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   disks: "M2 14l3-10h14l3 10v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 14h20 M6 17.5h.2 M10 17.5h.2",
   actions: "M21.5 6.5a6.3 6.3 0 0 1-8 7.7l-6.7 6.7a2.6 2.6 0 0 1-3.7-3.7l6.7-6.7a6.3 6.3 0 0 1 7.7-8L13.3 7l3.7 3.7z",
   history: "M3 12a9 9 0 1 1 2.6 6.4 M3 5.5V12h6.5 M12 7v5l3 2",
+  startup: "M12 2v9 M6.2 5.1a9 9 0 1 0 11.6 0",
+  add: "M12 5v14M5 12h14",
   settings: "M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10M7 3h4v4H7zM13 10h4v4h-4zM7 17h4v4H7z",
   help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 4.1 2.8c-1 .4-1.1 1-1.1 2.2M12 17h.01",
   menu: "M3 6h18M3 12h18M3 18h18",
@@ -56,6 +58,7 @@ let tab = hash(), language = browserLanguage(), packs = {}, state, diskDraft, pr
 let choice, historyFilter = "", historyQuery = "", historyMode = "each", pageSize = 25;
 let working = false, recovering = false, disconnected = false, revision = 0, pending = false;
 let message = "", settingsQuery = "";
+let startupDraft = null, startupChoice = "";
 function button(label, fn, cls = "", symbol) {
   const b = create("button", cls, symbol ? icon(symbol) : null, label ? text(label) : null);
   b.type = "button";
@@ -160,7 +163,7 @@ function overview() {
     box("grow",create("strong","",text(auto?"autoOn":"autoOff")),small(text(auto?"activeInfo":"inactiveInfo"))),
     icon("next"));
   return [heading("overview","overviewInfo",button("manage",()=>choose("disks"),"primary","disks")),
-    strip, section("managed",span("count",text("onlineCount")+" "+usable().length+" / "+disks.length)),
+    strip, ...startupSummary(), section("managed",span("count",text("onlineCount")+" "+usable().length+" / "+disks.length)),
     disks.length ? box("cards",...disks.map(diskCard)) : empty("none","noDiskHelp"),
     section("recent",button("all",()=>choose("history"),"link","history")),historyTable(state.events.slice(0,5))];
 }
@@ -187,24 +190,29 @@ function diskInfo(disk) {
 function savedSelection() { return new Set(selected().map(keyOf)); }
 function different(a,b) { return a.size!==b.size || [...a].some(key=>!b.has(key)); }
 function hasChanges() {
-  return Boolean(diskDraft && different(diskDraft,savedSelection()) ||
+  return Boolean(startupDraft || diskDraft && different(diskDraft,savedSelection()) ||
     prefsDraft && (prefsDraft.auto!==state.settings.auto || prefsDraft.language!==state.settings.language));
 }
-function saveBar(type, fn) {
-  const save = button(type==="selection"?"saveDisks":"saveSettings",fn,"primary");
-  save.id = type==="selection"?"disks-save":"settings-save";
-  const cancel = button("reset",()=>{diskDraft=prefsDraft=null; draw();},"link");
+function discardDrafts() {
+  diskDraft=prefsDraft=startupDraft=null;
+  startupChoice="";
+}
+function saveBar(type, fn, valid=true) {
+  const save = button(type==="selection"?"saveDisks":type==="startup"?"saveRules":"saveSettings",fn,"primary");
+  save.id = (type==="selection"?"disks":type)+"-save";
+  const cancel = button("reset",()=>{discardDrafts(); draw();},"link");
   const bar = box("save-bar",span("pending",text("pending")),cancel,save);
   function update() {
     const changed = hasChanges();
     cancel.hidden = bar.firstChild.hidden = !changed;
-    save.disabled = !changed || working || disconnected || (type==="selection" && state.busy);
+    save.disabled = !changed || !valid || working || disconnected || (type==="selection" && state.busy);
   }
   update();
   return {bar,update};
 }
 function diskPage() {
   const draft = diskDraft || savedSelection();
+  const required = new Set((state.startup?.rules||[]).flatMap(rule=>rule.disks.map(pair=>JSON.stringify(pair))));
   const {bar,update} = saveBar("selection",()=>transact("selection",[...draft].map(k=>JSON.parse(k))));
   const rows = state.disks.map(disk=>{
     const key = keyOf(disk), label = nameOf(disk);
@@ -212,6 +220,8 @@ function diskPage() {
     check.type="checkbox";
     check.setAttribute("aria-label",text("select")+" · "+label+" · "+disk.uuid);
     check.checked=draft.has(key);
+    check.disabled=required.has(key);
+    if (check.disabled) check.title=text("requiredDisk");
     check.onchange=()=>{
       if (check.checked) draft.add(key); else draft.delete(key);
       diskDraft = different(draft,savedSelection()) ? draft : null;
@@ -224,15 +234,18 @@ function diskPage() {
     if (diskEvents(disk).length)
       controls.append(button("historyFilter",()=>choose("history",()=>{historyFilter=eventKey(disk);}),"link","history"));
     const last = latest(disk);
+    if (check.disabled) controls.append(button("startup",()=>choose("startup"),"link","startup"));
     const details = fold("disk-"+key,"disks",label,
       [disk.model,disk.online?capacity(disk.size):null,disk.uuid].filter(Boolean).join(" · "),
-      connected(disk),diskInfo(disk),last?box("line wrap",stamp(last),result(last.result)):small(text("never")),controls);
+      connected(disk),check.disabled?small(text("requiredDisk")):null,diskInfo(disk),
+      last?box("line wrap",stamp(last),result(last.result)):small(text("never")),controls);
     const row = box("disk-detail",details,check);
     row.dataset.disk = key;
     return row;
   });
   return [heading("disks","diskHelp",tool("checkAgain",()=>refresh(true),"refresh")),
-    ...(rows.length ? rows : [empty("noUsb")]),create("p","note",text("changed")),bar];
+    ...(rows.length ? rows : [empty("noUsb")]),
+    ...(required.size?[create("p","note",text("requiredDisk"))]:[]),create("p","note",text("changed")),bar];
 }
 function confirmRepair(disk) {
   const identity = keyOf(disk), generation = disk.generation;
@@ -343,6 +356,125 @@ function historyPage() {
   render(false);
   return [heading("history","historyInfo",tool("refresh",()=>refresh(true))),filters,output];
 }
+function ruleStatus(rule) {
+  const {apps,available,boot,statuses}=state.startup;
+  const app=apps.find(a=>a.slug===rule.slug);
+  if (!available) return "supervisor_wait";
+  if (!app) return "missing_app";
+  if (app.boot==="auto") return "boot_conflict";
+  if (boot==="manual") return "own_boot";
+  if (!state.settings.auto) return "paused";
+  return statuses[rule.slug] || "supervisor_wait";
+}
+function ruleTone(code) {
+  if (["started","already_running"].includes(code)) return "ok";
+  if (["checking","starting","next_boot"].includes(code)) return "muted";
+  if (["failed","blocked","uncertain","invalid_disk"].includes(code)) return "bad";
+  return "warn";
+}
+function startupSummary() {
+  if (!state.startup?.rules.length) return [];
+  const {apps,rules}=state.startup;
+  const lines=rules.map(rule=>{
+    const code=ruleStatus(rule);
+    const name=apps.find(a=>a.slug===rule.slug)?.name || rule.slug;
+    return create("small",ruleTone(code),name+" · "+text("startup_"+code));
+  });
+  const card=button(null,()=>choose("startup"),"guard startup-summary","startup");
+  card.append(box("grow",create("strong","",text("startup")),...lines),icon("next"));
+  return [card];
+}
+function sameRule(a,b) {
+  const keys=rule=>new Set(rule.disks.map(pair=>JSON.stringify(pair)));
+  return b && !different(keys(a),keys(b));
+}
+function startupPage() {
+  const title=heading("startup","startupInfo",tool("refresh",()=>refresh(true)));
+  if (!state.startup) return [title,empty("startup_unsupported")];
+  const {apps,rules,available,boot}=state.startup;
+  const volumes=new Map(selected().map(disk=>[keyOf(disk),disk]));
+  const draft=startupDraft || rules;
+  const prior=rule=>rules.find(old=>old.slug===rule.slug);
+  const changed=rule=>!sameRule(rule,prior(rule));
+  const name=slug=>apps.find(a=>a.slug===slug)?.name || slug;
+  const removed=rules.filter(old=>!draft.some(rule=>rule.slug===old.slug));
+  const warning=key=>box("advice",icon("error"),span("",text(key)));
+  function edit(next) {
+    startupDraft=next.length!==rules.length || next.some(changed) ? next : null;
+    status("");
+    draw();
+  }
+  const editor=box("startup-editor");
+  if (!available) editor.append(warning("startup_supervisor_wait"));
+  if (boot==="manual") editor.append(warning("startup_own_boot"));
+  if (!state.settings.auto) editor.append(warning("startup_paused"),
+    button("settings",()=>openSection("settings","auto"),"link","settings"));
+  if (!volumes.size) editor.append(box("empty",icon("disks"),text("noDiskHelp"),
+    button("manage",()=>choose("disks"),"primary")));
+  else if (available) {
+    const choices=apps.filter(app=>!draft.some(rule=>rule.slug===app.slug))
+      .sort((a,b)=>a.name.localeCompare(b.name,language));
+    if (!choices.some(app=>app.slug===startupChoice)) startupChoice="";
+    const add=button("addRule",()=>{
+      const slug=startupChoice;
+      if (!slug) return;
+      expanded.add("startup-"+slug);
+      startupChoice="";
+      edit([{slug,disks:[]},...draft]);
+      view.querySelector(".startup-rule input")?.focus();
+    },"secondary","add");
+    add.id="startup-add";
+    add.disabled=!startupChoice;
+    const select=picker("startup-app","pickApp",
+      [["",text(choices.length?"pickApp":"noApps")],...choices.map(a=>[a.slug,a.name+" · "+a.slug])],
+      startupChoice,value=>{startupChoice=value; add.disabled=!value;});
+    select.disabled=!choices.length;
+    editor.append(box("startup-picker",select,add));
+  }
+  editor.append(create("p","note",text("startupSteps")));
+  for (const rule of draft) {
+    const app=apps.find(a=>a.slug===rule.slug);
+    const keys=new Set(rule.disks.map(pair=>JSON.stringify(pair)));
+    const stale=[...keys].filter(key=>!volumes.has(key));
+    const code=changed(rule) ? "next_boot" : ruleStatus(rule);
+    const selectedNames=[...keys].map(key=>volumes.has(key)?nameOf(volumes.get(key)):JSON.parse(key)[1]);
+    const lead=box("rule-lead",span(ruleTone(code),text("startup_"+code)),
+      selectedNames.length?span("muted",selectedNames.join(" · ")):span("warn",text("pickRequired")));
+    const fields=create("fieldset","requirements",create("legend","",text("requiredVolumes")));
+    for (const [key,disk] of [...volumes,...stale.map(key=>[key,null])]) {
+      const check=create("input");
+      check.type="checkbox";
+      check.id="need-"+rule.slug+"-"+fields.children.length;
+      check.checked=keys.has(key);
+      check.disabled=!available || !app;
+      check.onchange=()=>{
+        if (check.checked) keys.add(key); else keys.delete(key);
+        const disks=[...keys].map(key=>JSON.parse(key));
+        edit(draft.map(row=>row===rule?{slug:rule.slug,disks}:row));
+      };
+      fields.append(create("label","line",check,disk ?
+        box("grow",nameOf(disk),small(disk.uuid+" · "+text(disk.online?"linked":"offline"))) :
+        box("grow warn",text("startup_invalid_disk"),small(JSON.parse(key).join(" · ")))));
+    }
+    const remove=button("removeRule",()=>{
+      edit(draft.filter(row=>row!==rule));
+      $("#startup-app")?.focus();
+    },"link","close");
+    remove.setAttribute("aria-label",text("removeRule")+" · "+name(rule.slug));
+    const row=fold("startup-"+rule.slug,"startup",name(rule.slug),lead,
+      small(rule.slug),app?.boot==="auto" && code!=="boot_conflict"?warning("startup_boot_conflict"):null,
+      fields,box("buttons end",remove));
+    row.classList.add("startup-rule");
+    editor.append(row);
+  }
+  if (removed.length) editor.append(box("advice",icon("error"),box("grow",
+    create("strong","",removed.map(row=>name(row.slug)).join(" · ")),create("p","",text("restoreStart")))));
+  if (draft.length || removed.length) editor.append(create("p","note",text("startupUndo")));
+  const valid=draft.every(rule=>!changed(rule) || (available && apps.some(a=>a.slug===rule.slug) &&
+    rule.disks.length && rule.disks.every(pair=>volumes.has(JSON.stringify(pair)))));
+  const {bar}=saveBar("startup",()=>transact("startup",{rules:draft}),valid);
+  return [title,editor,bar];
+}
 function settings() {
   const draft = prefsDraft || options();
   const {bar,update} = saveBar("settings",()=>transact("settings",draft));
@@ -359,7 +491,8 @@ function settings() {
   const lang = picker("language","language",langs,draft.language,v=>edit({language:v}));
   const sections = [
     fold("auto","auto",text("auto"),text(state.settings.auto?"autoOn":"autoOff"),
-      create("label","between",text("toggle"),automatic),create("p","note",text("autoHelp"))),
+      create("label","between",text("toggle"),automatic),create("p","note",text("autoHelp")),
+      state.startup?.rules.length ? create("p","warn",text("startupUndo")) : null),
     fold("language","language",text("language"),langs.find(x=>x[0]===state.settings.language)[1],
       field("language",lang),create("p","note",text("localeHelp")))
   ];
@@ -379,6 +512,8 @@ function help() {
   return [heading("help","helpInfo"),
     fold("setup","disks",text("gettingStarted"),text("setupLead"),paragraph("setupBody"),
       button("manage",()=>choose("disks"),"primary")),
+    fold("startup-help","startup",text("startup"),text("startupInfo"),paragraph("startupSteps"),
+      paragraph("startupSafety"),paragraph("startupUndo"),button("startup",()=>choose("startup"),"secondary")),
     fold("busy","in_use",text("in_use"),text("busyLead"),paragraph("busyBody")),
     fold("limits","auto",text("recovery"),text("repairLead"),paragraph("repairBody"),paragraph("warning")),
     fold("access","offline",text("access"),text("accessLead"),paragraph("accessBody")),
@@ -400,7 +535,7 @@ function choose(next,prepare) {
     history.replaceState(null,"","#"+tab);
     return;
   }
-  if (next!==tab) diskDraft=prefsDraft=null;
+  if (next!==tab) discardDrafts();
   if (next==="history") { historyFilter=historyQuery=""; historyMode="each"; pageSize=25; }
   settingsQuery="";
   if (prepare) prepare();
@@ -480,11 +615,11 @@ function draw() {
     if (tab===k) b.setAttribute("aria-current","page");
     return b;
   }));
-  const pages = {overview,disks:diskPage,actions:manual,history:historyPage,settings,help};
+  const pages = {overview,disks:diskPage,actions:manual,startup:startupPage,history:historyPage,settings,help};
   view.replaceChildren(...pages[tab]());
   view.setAttribute("aria-busy", String(working));
   if (working || disconnected || state.restarting) {
-    for (const el of view.querySelectorAll("input.switch,#target,#language,#repair,#check,#settings-save,#disks-save"))
+    for (const el of view.querySelectorAll("input.switch,#target,#language,#repair,#check,#settings-save,#disks-save,#startup-save,.startup-editor :is(input,button,select)"))
       el.disabled=true;
   }
   syncStatus();
@@ -524,7 +659,7 @@ async function refresh(force=false) {
         (state.revision!==next.revision ||
          JSON.stringify(state.settings)!==JSON.stringify(next.settings) ||
          different(savedSelection(),new Set(next.disks.filter(d=>d.selected).map(keyOf))))) {
-      diskDraft=prefsDraft=null;
+      discardDrafts();
       status("conflict");
     }
     state=next;
@@ -558,11 +693,11 @@ async function transact(path,data) {
   try {
     const response=await request(path,data);
     if (response.restarting) {recovering=true; status("restart"); return;}
-    diskDraft=prefsDraft=null;
+    discardDrafts();
     status(response.result||"saved");
   } catch (e) {
     if (e.message==="412") {
-      diskDraft=prefsDraft=null;
+      discardDrafts();
       status("conflict");
     } else status(e.message==="409"?"busy":"error");
   }

@@ -2,7 +2,6 @@
 import hashlib
 import json
 import logging
-import os
 import socket
 import sqlite3
 import subprocess
@@ -10,19 +9,20 @@ import threading
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
-from urllib import request
-from urllib.error import URLError
 
 from flask import Flask, abort, jsonify, request as incoming, send_from_directory
 from waitress import serve
 
 from disks import inspect_volume, inventory
+from startup import API_ERRORS, Startup, api, connection, identity
 
 DATA = Path("/data")
 WEB = Path(__file__).parent / "web"
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 32768
 operation = threading.Lock()
+dispatch = threading.Lock()
+poll_requested = threading.Event()
 selection_lock = threading.RLock()
 selection = []
 restarting = False
@@ -36,11 +36,12 @@ def database():
 
 
 def setup():
-    global selection
+    global selection, startup
     with database() as db:
         db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER, label TEXT, device TEXT, action TEXT, result TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     selection = json.loads((DATA / "options.json").read_text()).get("partitions", [])
+    startup = Startup(database)
 
 
 def settings():
@@ -48,13 +49,9 @@ def settings():
         return {"auto": True, "language": "auto"} | {key: json.loads(value) for key, value in db.execute("SELECT key,value FROM prefs")}
 
 
-def identity(row):
-    return row.get("by_id") or row["device"], row["uuid"].upper()
-
-
 def revision(prefs):
     """Call under selection_lock. Ignore polling, hardware discovery and events."""
-    snapshot = [prefs, sorted(map(identity, selection))]
+    snapshot = [prefs, sorted(map(identity, selection)), startup.config()]
     return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
 
 
@@ -73,56 +70,57 @@ def event(item, action, result):
 
 
 def perform(row, action):
+    key = connection(row)
+    startup.checks.pop(key, None)
     try:
         result = inspect_volume(row, action != "check")
     except (OSError, ValueError, subprocess.SubprocessError):
         logging.exception("Disk operation failed")
         result = "check_error"
     event(row, action, result)
+    startup.checks[key] = result
     return result
 
 
+def scan():
+    rows = inventory()
+    with selection_lock:
+        allowed = {identity(row) for row in selection}
+    enabled = settings()["auto"] and not restarting
+    current = {connection(row) for row in rows if identity(row) in allowed}
+    for key in list(startup.checks):
+        if not enabled or key not in current:
+            startup.checks.pop(key, None)
+    if enabled:
+        for row in rows:
+            key = connection(row)
+            if key in current and key not in startup.checks and settings()["auto"]:
+                perform(row, "auto")
+
+
 def watch():
-    seen = set()
     while True:
         try:
-            rows = inventory()
-            with selection_lock:
-                allowed = {identity(row) for row in selection}
-            enabled = settings()["auto"] and not restarting
-            current = {(identity(row), row["generation"]) for row in rows if identity(row) in allowed}
-            seen.intersection_update(current if enabled else set())
-            for row in rows:
-                key = identity(row), row["generation"]
-                if enabled and key in current and key not in seen and operation.acquire(blocking=False):
-                    try:
-                        with selection_lock:
-                            active = not restarting and identity(row) in {identity(item) for item in selection}
-                        if active and settings()["auto"]:
-                            perform(row, "auto")
-                            seen.add(key)
-                    finally:
-                        operation.release()
+            with operation:
+                if not restarting:
+                    scan()
+                    with dispatch:
+                        startup.poll(settings()["auto"], set(map(identity, selection)), inventory)
         except Exception:
-            logging.exception("Device discovery failed")
-        time.sleep(10)
+            logging.exception("Device discovery or startup failed")
+        poll_requested.wait(10)
+        poll_requested.clear()
 
 
 def supervisor(path, data):
-    req = request.Request("http://supervisor/addons/self/" + path,
-                          data=json.dumps(data).encode(), method="POST",
-                          headers={"Authorization": "Bearer " + os.environ["SUPERVISOR_TOKEN"],
-                                   "Content-Type": "application/json"})
-    with request.urlopen(req, timeout=20) as resp:
-        if json.load(resp).get("result") != "ok":
-            raise ValueError("Supervisor declined request")
+    return api("addons/self/" + path, data)
 
 
 def restart():
     global restarting
     try:
         supervisor("restart", {})
-    except (URLError, OSError, ValueError):
+    except API_ERRORS:
         logging.exception("Restart request failed")
         restarting = False
 
@@ -161,12 +159,16 @@ def state():
         chosen = {identity(row): dict(row) for row in selection}
         prefs = settings()
         token = revision(prefs)
+        refresh_apps = startup.ui_until < time.monotonic()
+        handoff = startup.snapshot()
+        if refresh_apps:
+            poll_requested.set()
     present = {identity(row) for row in rows}
     disks = [row | {"online": True, "selected": identity(row) in chosen} for row in rows]
     disks += [row | {"device": key[0], "online": False, "selected": True} for key, row in chosen.items() if key not in present]
     with database() as db:
         history = [dict(result) for result in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 250")]
-    return jsonify(disks=disks, events=history, settings=prefs, revision=token,
+    return jsonify(disks=disks, events=history, settings=prefs, revision=token, startup=handoff,
                    restarting=restarting, busy=operation.locked())
 
 
@@ -175,10 +177,33 @@ def update_prefs():
     data = incoming.get_json()
     if not isinstance(data, dict) or type(data.get("auto")) is not bool or data.get("language") not in ("auto", "en", "cs"):
         abort(400)
-    with selection_lock:
+    with dispatch, selection_lock:
         check_revision()
         with database() as db:
             db.executemany("INSERT OR REPLACE INTO prefs VALUES(?,?)", [(k, json.dumps(data[k])) for k in ("auto", "language")])
+        startup.poll_at = 0
+        poll_requested.set()
+    return jsonify(saved=True)
+
+
+@app.post("/api/startup")
+def update_startup():
+    data = incoming.get_json()
+    if not isinstance(data, dict) or set(data) != {"rules"}:
+        abort(400)
+    with dispatch, selection_lock:
+        if restarting:
+            abort(409)
+        if not incoming.headers.get("X-NTFS-Revision"):
+            abort(412)
+        check_revision()
+        try:
+            startup.configure(data["rules"], set(map(identity, selection)))
+        except ValueError:
+            abort(400)
+        except LookupError:
+            abort(409)
+    poll_requested.set()
     return jsonify(saved=True)
 
 
@@ -197,6 +222,8 @@ def update_selection():
             check_revision()
             choices = {identity(row): row for row in [*selection, *inventory()]}
             keys = sorted(set(map(tuple, wanted)))
+            if any(tuple(pair) not in keys for disks in startup.rules.values() for pair in disks):
+                abort(409)
             if any(key not in choices for key in keys):
                 abort(409)
             if set(keys) == set(map(identity, selection)):
@@ -205,7 +232,7 @@ def update_selection():
                         "label": choices[(path, uuid)].get("label") or uuid} for path, uuid in keys]
             try:
                 supervisor("options", {"options": {"partitions": options}})
-            except (URLError, ValueError):
+            except API_ERRORS:
                 logging.exception("Supervisor could not save the selected devices")
                 abort(503)
             selection = options
