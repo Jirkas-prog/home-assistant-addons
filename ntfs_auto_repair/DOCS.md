@@ -1,9 +1,11 @@
 # Operating guide
 
 1. Open **Disks**, select the USB NTFS partitions to manage and save. Home Assistant recreates the app container to grant access to those devices. The app reconnects automatically.
-2. On **Overview**, check selected volumes and the most recent result. Disconnected selections remain listed and can be removed. Device discovery reads kernel and udev metadata without opening the volume.
+2. On **Overview**, open a volume card to see the last recorded check, capacity, UUID and device path. A USB connection alone does not indicate that a volume is mounted. Disconnected selections remain listed and can be removed. Device discovery reads kernel and udev metadata without opening the volume.
 3. In **Actions**, select a saved, connected partition. **Check** reports its condition. **Check and repair** runs a basic NTFS repair if needed. Unmount a shared volume in its storage manager before a manual check. The app skips a busy volume and never unmounts active shares.
-4. In **Settings**, choose the language or pause automatic maintenance. Preferences, selected volumes and the most recent 250 results are retained on the installation.
+4. Open **History** to filter the latest 250 results by volume, action or text. The search at the top of the panel also finds disks by label, model and UUID. Use Ctrl+K or Command+K to focus it.
+5. In **App settings**, expand **Language** or **Automatic repair**, then save. Preferences, selected volumes and results persist across upgrades. Enabling automatic repair can start a check immediately.
+6. Open **Help** for setup instructions and common results. NTFS Repair runs independently of Immich Expander.
 
 ## Startup and recovery
 

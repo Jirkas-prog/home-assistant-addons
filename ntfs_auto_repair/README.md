@@ -14,6 +14,8 @@ Back up the drive and check the selected partition before running a repair.
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ntfs_auto_repair.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ntfs_auto_repair.png" width="780" alt="App preview of Automatická oprava NTFS with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-Manage automatic checks for external USB NTFS volumes in a Home Assistant ingress panel. Select one or more partitions, review the result of each check, or run a manual check and repair. The interface supports English and Czech.
+NTFS Repair is a standalone Home Assistant app. Use the sidebar to select external USB NTFS partitions, review recent checks and run a manual check or repair. Search by disk label, model or UUID with Ctrl+K or Command+K. The interface and built-in help are available in English and Czech.
+
+On the overview, each card shows the USB connection, capacity when available and the last recorded result. Open **History** to filter up to 250 events. In **App settings**, expand **Automatic repair** or **Language** to review and save your preferences.
 
 Install **Automatická oprava NTFS** from this repository in the Home Assistant app store, enable **Start on boot**, then open the web UI. The initial selection is empty. See [the operating guide](DOCS.md) for setup and recovery behavior.

@@ -42,6 +42,32 @@ class InterfaceTest(unittest.TestCase):
         rows = self.client.get("/api/state").json["disks"]
         self.assertEqual([(r["selected"], r["online"]) for r in rows], [(True, True), (True, False)])
 
+    @patch("server.inventory", return_value=[row(1)])
+    @patch("server.supervisor")
+    def test_stale_settings_and_selection_cannot_overwrite_another_window(self, supervisor, inventory):
+        state = self.client.get("/api/state").json
+        headers = self.headers | {"X-NTFS-Revision":state["revision"]}
+        pause = {"auto":False, "language":"en"}
+        self.assertEqual(self.client.post("/api/settings", json=pause, headers=headers).status_code, 200)
+        old = {"auto":True,"language":"cs"}
+        self.assertEqual(self.client.post("/api/settings", json=old, headers=headers).status_code, 412)
+        self.assertEqual(server.settings(),pause)
+        self.assertEqual(self.client.post("/api/selection",json=[],headers=headers).status_code,412)
+        supervisor.assert_not_called()
+
+    @patch("server.inventory", return_value=[row(1)])
+    @patch("server.inspect_volume", return_value="clean")
+    def test_confirmed_repair_only_applies_to_the_same_connection(self, inspect, inventory):
+        server.selection = [row(1)]
+        body = {"device":row(1)["device"],"uuid":"TEST1","action":"repair"}
+        for gen in (None,"7"):
+            headers = self.headers | ({"X-NTFS-Generation":gen} if gen else {})
+            self.assertEqual(self.client.post("/api/action",json=body,headers=headers).status_code,409)
+        inspect.assert_not_called()
+        headers = self.headers | {"X-NTFS-Generation":"9"}
+        self.assertEqual(self.client.post("/api/action",json=body,headers=headers).status_code,200)
+        inspect.assert_called_once_with(row(1),True)
+
     def test_preferences_persist_and_locales_match(self):
         for lang in ("cs", "en"):
             response = self.client.post("/api/settings", json={"auto": False, "language":lang}, headers=self.headers)

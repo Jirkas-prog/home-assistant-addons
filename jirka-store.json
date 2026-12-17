@@ -155,7 +155,7 @@
       "id": "ntfs-auto-repair-ha",
       "name": "Automatická oprava NTFS",
       "category": "homeassistant",
-      "version": "1.1.2",
+      "version": "1.2.0",
       "kind": "ha-addon",
       "description": "Při startu zkontrolujte vybrané disky NTFS a podle potřeby spusťte opravu. Předem zálohujte důležitá data.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

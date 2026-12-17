@@ -1,4 +1,5 @@
 """Ingress UI and serialized disk maintenance."""
+import hashlib
 import json
 import logging
 import os
@@ -49,6 +50,18 @@ def settings():
 
 def identity(row):
     return row.get("by_id") or row["device"], row["uuid"].upper()
+
+
+def revision(prefs):
+    """Call under selection_lock. Ignore polling, hardware discovery and events."""
+    snapshot = [prefs, sorted(map(identity, selection))]
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+def check_revision():
+    expected = incoming.headers.get("X-NTFS-Revision")
+    if expected is not None and revision(settings()) != expected:
+        abort(412)
 
 
 def event(item, action, result):
@@ -146,12 +159,15 @@ def state():
     rows = inventory()
     with selection_lock:
         chosen = {identity(row): dict(row) for row in selection}
+        prefs = settings()
+        token = revision(prefs)
     present = {identity(row) for row in rows}
     disks = [row | {"online": True, "selected": identity(row) in chosen} for row in rows]
     disks += [row | {"device": key[0], "online": False, "selected": True} for key, row in chosen.items() if key not in present]
     with database() as db:
         history = [dict(result) for result in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 250")]
-    return jsonify(disks=disks, events=history, settings=settings(), restarting=restarting, busy=operation.locked())
+    return jsonify(disks=disks, events=history, settings=prefs, revision=token,
+                   restarting=restarting, busy=operation.locked())
 
 
 @app.post("/api/settings")
@@ -159,8 +175,10 @@ def update_prefs():
     data = incoming.get_json()
     if not isinstance(data, dict) or type(data.get("auto")) is not bool or data.get("language") not in ("auto", "en", "cs"):
         abort(400)
-    with database() as db:
-        db.executemany("INSERT OR REPLACE INTO prefs VALUES(?,?)", [(k, json.dumps(data[k])) for k in ("auto", "language")])
+    with selection_lock:
+        check_revision()
+        with database() as db:
+            db.executemany("INSERT OR REPLACE INTO prefs VALUES(?,?)", [(k, json.dumps(data[k])) for k in ("auto", "language")])
     return jsonify(saved=True)
 
 
@@ -176,6 +194,7 @@ def update_selection():
         with selection_lock:
             if restarting:
                 abort(409)
+            check_revision()
             choices = {identity(row): row for row in [*selection, *inventory()]}
             keys = sorted(set(map(tuple, wanted)))
             if any(key not in choices for key in keys):
@@ -211,6 +230,8 @@ def action():
                 abort(409)
             row = next((row for row in inventory() if identity(row) == key), None)
             if not row:
+                abort(409)
+            if data["action"] == "repair" and incoming.headers.get("X-NTFS-Generation") != row["generation"]:
                 abort(409)
         return jsonify(result=perform(row, data["action"]))
     finally:

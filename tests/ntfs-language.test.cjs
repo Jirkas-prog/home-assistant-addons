@@ -55,7 +55,7 @@ test("automatic and saved locales survive reload without changing a volume label
   let doc=await open("cs-CZ");
   check(doc,"cs");
   for(const lang of ["en","cs","auto"]) {
-    doc.querySelectorAll("nav button")[3].click();
+    doc.querySelector("nav button[data-tab=settings]").click();
     const select=doc.querySelector("#view select");
     select.value=lang;
     select.dispatchEvent(new doc.defaultView.Event("change"));
@@ -66,4 +66,49 @@ test("automatic and saved locales survive reload without changing a volume label
     check(doc,lang==="cs"?"cs":"en");
   }
   assert.deepEqual(calls,["api/settings","api/settings","api/settings"]);
+});
+
+test("repair is bound to the displayed disk connection and settings use the loaded revision", async t => {
+  const dom=new JSDOM(read("index.html"),{url:"https://example.org/panel/#actions",runScripts:"outside-only",pretendToBeVisual:true});
+  const w=dom.window, doc=w.document;
+  t.after(()=>w.close());
+  const disk={device:"/dev/example", label:"Example", uuid:"TEST", selected:true, online:true, generation:"5"};
+  const state={settings:{auto:true,language:"en"},disks:[disk],events:[],revision:"first"};
+  const requests=[];
+  let poll;
+  w.setInterval=fn=>{poll=fn;};
+  const dialog=doc.querySelector("dialog");
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;};
+  w.fetch=async (target,options={})=>{
+    const lang=target.match(/locales\/(cs|en)\.json$/)?.[1];
+    if (options.method==="POST") requests.push({target,headers:options.headers});
+    return {ok:true,json:async()=>structuredClone(lang?packs[lang]:target==="api/state"?state:{saved:true})};
+  };
+  w.eval(read("app.js"));
+  await tick();
+  doc.querySelector("#repair").click();
+  assert.equal(doc.activeElement.id,"cancel");
+  disk.generation="6";
+  poll(); await tick();
+  assert.equal(dialog.open,false);
+  assert.equal(requests.length,0);
+  doc.querySelector("#repair").click();
+  doc.querySelector("#confirm").click();
+  await tick();
+  assert.equal(requests[0].headers["X-NTFS-Generation"],"6");
+  doc.querySelector("nav button[data-tab=settings]").click();
+  const select=doc.querySelector("#language");
+  select.value="cs";
+  select.dispatchEvent(new w.Event("change"));
+  state.settings.auto=false;
+  state.revision="second";
+  poll(); await tick();
+  assert.equal(doc.querySelector("#settings-save").disabled,true);
+  assert.equal(doc.querySelector("#automatic").checked,false);
+  assert.ok(doc.querySelector("#notice").textContent.includes(packs.en.conflict));
+  doc.querySelector("#automatic").click();
+  doc.querySelector("#settings-save").click();
+  await tick();
+  assert.equal(requests[1].headers["X-NTFS-Revision"],"second");
 });

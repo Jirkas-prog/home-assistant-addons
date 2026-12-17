@@ -10,14 +10,26 @@
   <script defer src="asset/app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <img src="asset/icon.png" width="48" height="48" alt="">
-      <h1>NTFS Repair</h1>
-    </header>
-    <nav aria-label="Navigation"></nav>
-    <p id="notice" role="status" hidden></p>
-    <section id="view" aria-live="off"></section>
+  <header class="mast">
+    <button id="menu" class="round" aria-controls="sidebar" aria-expanded="false" aria-label="Menu"></button>
+    <button class="brand" id="home"><img src="asset/icon.png" width="36" height="36" alt="">NTFS Repair</button>
+    <div class="finder">
+      <span id="magnifier"></span>
+      <input type="search" id="find" autocomplete="off" aria-controls="matches" aria-keyshortcuts="Control+k Meta+k" disabled>
+      <kbd>Ctrl K</kbd>
+      <div id="matches" hidden></div>
+    </div>
+    <button id="prefs" class="round" aria-label="Settings"></button>
+  </header>
+  <button id="shade" hidden aria-label="Close"></button>
+  <aside id="sidebar">
+    <nav id="nav" aria-label="Navigation"></nav>
+    <footer><span id="online"></span><small>v1.2.0</small></footer>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div id="notice" role="status" hidden></div>
+    <section id="view"><p class="loading" role="status">NTFS Repair…</p></section>
   </main>
+  <dialog id="dialog" aria-labelledby="dialog-title" aria-describedby="warning"></dialog>
 </body>
 </html>

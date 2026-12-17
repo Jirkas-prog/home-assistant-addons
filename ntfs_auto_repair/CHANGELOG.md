@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Redesign the standalone panel with a sidebar, volume cards, keyboard search, mobile navigation and expandable settings.
+- Browse the latest 250 checks with volume, action and text filters. Open the built-in help for explanations and recovery steps in English and Czech.
+- Confirm the exact volume before a repair. Reject an outdated confirmation after reconnecting a disk and protect edits from conflicting changes in another window.
+- Keep existing device access, automatic maintenance, preferences and history.
+
 ## 1.1.2
 
 - Added English and Czech labels for app settings in Home Assistant.
