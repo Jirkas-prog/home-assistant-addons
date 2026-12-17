@@ -19,6 +19,18 @@ function browser(){
  return context;
 }
 
+test('input, output and local software failures have distinct labels in both languages',()=>{
+ const app=browser();
+ for(const lang of [0,1]){
+  app.t=(...texts)=>texts[lang];
+  const codes=['SourceMissing','SourceUnavailable','DestinationUnavailable','ClientMissing','LocalEncoderMissing','FileNotFoundError'];
+  const labels=codes.map(code=>app.reasonText(code));
+  assert.equal(new Set(labels).size,codes.length);
+  assert.ok(labels.every(label=>label&&!codes.includes(label)));
+  assert.match(labels[0],lang?/původní video/:/Original video/);
+ }
+});
+
 function sample(){
  return {videos:[{id:'one',name:'clip.mp4',duration:100,position:30,elapsed:20,eta:70,canSkip:true}],
   history:[],averages:[],coverage:10};

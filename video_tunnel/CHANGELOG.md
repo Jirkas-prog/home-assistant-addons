@@ -1,3 +1,10 @@
+# 0.20.5
+
+- Removed the simulation panel. The two device lists now use the full width of Encoding rules.
+- Check video paths before assigning work and while waiting. Missing input, storage and encoder files now have distinct messages in History. No failed attempt counts as a conversion.
+- Avoid aborting a transfer when a routine skip check briefly encounters a busy activity database.
+- The video watchdog can verify jobs interrupted before encoding by a PostgreSQL restart. It keeps dispatching while evidence is incomplete and gives a progressing batch time to finish. Update the optional Terminal agent as described in the README to enable this change.
+
 # 0.20.4
 
 - Added English and Czech labels for app settings in Home Assistant.

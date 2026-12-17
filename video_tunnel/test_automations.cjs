@@ -126,6 +126,14 @@ test('Router activity is distinct from an unidentified job and a stalled encode'
  assert.match(guardPage('en',{...report,routing:null}),/With the router<\/dt><dd>—/);
 });
 
+test('database restart evidence is distinct from completed video outputs',()=>{
+ const item=guard({active:7,matched:4,suspects:3,via_output:0,via_database:2,state:'awaiting-evidence'});
+ assert.match(guardPage('en',item),/Log \/ MP4 \/ database restart.+?1 \/ 0 \/ 2/);
+ assert.match(guardPage('cs',item),/Protokol \/ MP4 \/ restart databáze.+?1 \/ 0 \/ 2/);
+ assert.match(guardPage('cs',item),/fronta zatím běží/);
+ assert.match(guardPage('en',{...item,via_database:undefined}),/3 \/ 0 \/ 0/);
+});
+
 for(const locale of ['en','cs'])test(locale+' video guard shows actions, evidence and bounded manual observation without exposing raw report markup',()=>{
  const html=guardPage(locale,guard({active:7,matched:5,suspects:2,jobs:'343, 921',observed_seconds:681,events:[
   {at:now-12,state:'recovering',jobs:'<bad>',error:'<img src=x>'},{at:now-5,state:'observing',jobs:'343,921'}

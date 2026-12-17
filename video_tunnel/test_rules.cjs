@@ -137,23 +137,15 @@ test('Live estimate follows saved priority and skips full, paused or unknown dev
  assert.equal(app.nextEncoder(row,null),'');
 });
 
-test('Preview fills parallel devices, then only the first lower encoder, keeping physical capacity distinct',()=>{
+test('All enabled limits count towards the queue even when only one standby device can work',()=>{
  const {app,row}=fixture();
  const plan=app.placeEncoder(app.rulePlan(row),'server',1,0);
- const result=app.simulateRules(plan,7);
- assert.deepEqual([...result.slots],['pc','pc','pc','server','server']);
- assert.equal(result.waiting,2);
- assert.equal(result.next,undefined);
  assert.equal(app.planCapacity(plan),7);
- assert.equal(app.simulateRules(plan,3).next,'server');
- const outage={...plan,policy:'outage'};
- assert.deepEqual([...app.simulateRules(outage,8).slots],['pc','pc','pc']);
- const onlyLower=app.changeRuleDevice(outage,'pc',false);
- assert.deepEqual([...app.simulateRules(onlyLower,2).slots],['server','server']);
+ const onlyLower=app.changeRuleDevice({...plan,policy:'outage'},'pc',false);
+ assert.equal(app.planCapacity(onlyLower),4);
  const local=app.changeRuleDevice(onlyLower,'server',false);
- assert.equal(app.simulateRules(local,1).next,'@local');
+ assert.equal(app.planCapacity(local),2);
  assert.throws(()=>app.routingRequest(row,app.changeRuleDevice(local,'@local',false)));
- assert.deepEqual([...app.simulateRules(app.placeEncoder(plan,'pc',1,0),10).slots],['pc','pc','pc']);
 });
 
 test('Group order, edited limits and per-installation switches round-trip through the saved model',()=>{
@@ -193,7 +185,7 @@ test('Next live encoder respects standby ownership, disabled devices and the out
  assert.match(app.nextEncoder(row,summary),/Raspberry Pi$/);
 });
 
-for(const language of ['en','cs'])test(language+' load balancing markup isolates the simulator and escapes peer names',()=>{
+for(const language of ['en','cs'])test(language+' load balancing shows live device readings without a simulator and escapes peer names',()=>{
  const {app,row,state}=fixture();
  state.language=language;
  state.peers.pc.name='<img onerror=alert()>';
@@ -203,7 +195,9 @@ for(const language of ['en','cs'])test(language+' load balancing markup isolates
  assert.equal((html.match(/data-group=/g)||[]).length,2);
  assert.equal((html.match(/data-rule-device=/g)||[]).length,3);
  assert.equal((html.match(/role="switch"/g)||[]).length,3);
- assert.equal((html.match(/data-act="ruleBatch"/g)||[]).length,6);
+ assert.doesNotMatch(html,/rg-sim|ruleBatch|Simulace|Simulation/);
+ assert.equal((html.match(/data-reading/g)||[]).length,3);
+ assert.match(html,/data-act="routeSave"/);
  assert.match(html,language==='cs'?/Rozdělení zátěže/:/Load distribution/);
  assert.match(html,/data-rule-live/);
  assert.match(html,/data-rule-field="policy"/);

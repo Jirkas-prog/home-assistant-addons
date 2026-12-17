@@ -1,4 +1,4 @@
-"""Positive evidence for older Immich conversions whose success logs rotated."""
+"""Validate completed outputs and attempts interrupted by a database restart."""
 import json
 import math
 import os
@@ -82,5 +82,52 @@ def outputs(immich, rows):
                                      timeout=15,check=True).stdout)
 
 
-if __name__=="__main__" and sys.argv[1:2]==["--probe"]:
-    print(json.dumps(inspect_files(json.loads(sys.argv[2]))))
+def readable_sources(checks):
+    """Check only file metadata as the Immich user. Never return media paths."""
+    found = {}
+    for job, epoch, path in checks:
+        try:
+            src = PurePosixPath(path)
+            if not src.is_absolute() or ".." in src.parts:
+                continue
+            meta = os.lstat(path)
+            if stat.S_ISREG(meta.st_mode) and meta.st_size > 0 and os.access(path, os.R_OK):
+                found[job] = [epoch, meta.st_dev, meta.st_ino, meta.st_size, meta.st_mtime_ns]
+        except (OSError, ValueError, TypeError):
+            continue
+    return found
+
+
+def interrupted(immich, rows):
+    """Require a confirmed PostgreSQL start just after the attempt began."""
+    if not rows:
+        return {}
+    from peer import container
+    refs = {str(uuid.UUID(r["asset"])): r for r in rows}
+    keys = ",".join("'"+k+"'::uuid" for k in refs)
+    query = """SELECT coalesce(json_agg(json_build_array(id,
+        floor(extract(epoch from pg_postmaster_start_time())*1000)::bigint, "originalPath")), '[]')
+        FROM asset WHERE type='VIDEO' AND NOT "isOffline" AND "deletedAt" IS NULL AND id IN (""" + keys + ")"
+    records = json.loads(subprocess.check_output(
+        ["docker","exec",container("_postgres_latest"),"psql","-XqAt","-v","ON_ERROR_STOP=1",
+         "-U","postgres","-d","immich","-c",query], timeout=8, stderr=subprocess.DEVNULL))
+    checks = []
+    now = int(time.time()*1000)
+    for asset, epoch, path in records:
+        row = refs.get(asset)
+        if row and 0 < epoch - row["started"] <= 90_000 and epoch <= now:
+            checks.append([row["id"], epoch, path])
+    if not checks:
+        return {}
+    # Keep original paths out of process arguments, log messages and reports.
+    command = ["docker","exec","-i","-u","abc",immich,"python3","-I","-B","-c",
+               Path(__file__).read_text(),"--sources"]
+    return json.loads(subprocess.run(command,input=json.dumps(checks).encode(),capture_output=True,
+                                     timeout=10,check=True).stdout)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--probe"]:
+        print(json.dumps(inspect_files(json.loads(sys.argv[2]))))
+    elif sys.argv[1:2] == ["--sources"]:
+        print(json.dumps(readable_sources(json.load(sys.stdin))))

@@ -25,6 +25,11 @@ class GroupRouting(unittest.TestCase):
         area = tempfile.TemporaryDirectory()
         self.addCleanup(area.cleanup)
         self.root = Path(area.name)
+        self.args = ARGS.copy()
+        self.args[1] = str(self.root / "test.mp4")
+        self.args[-1] = str(self.root / "encoded-video" / "out.mp4")
+        Path(self.args[1]).write_bytes(b"input")
+        Path(self.args[-1]).parent.mkdir()
         self.lock = self.root / "capacity.lock"
         self.lock.touch()
         self.config = dict(version=3, enabled=True, localLimit=1, policy="overflow",
@@ -107,7 +112,7 @@ with group as selected:
         self.assertEqual(self.select(), "b")
         with patch.object(route, "encode_peer", side_effect=["Offline"]) as encode, \
                 patch.object(route, "local_video", return_value=0):
-            self.assertEqual(route.main(ARGS), 0)
+            self.assertEqual(route.main(self.args), 0)
             self.assertEqual(encode.call_args.args[0]["id"], "b")
 
     def test_external_pc_busy_report_preserves_rank_and_policy(self):
@@ -116,7 +121,7 @@ with group as selected:
                 patch.object(route, "time", wraps=route.time) as clock:
             clock.sleep.side_effect = Waiting
             with self.assertRaises(Waiting):
-                route.main(ARGS)
+                route.main(self.args)
             self.assertEqual(route.monitor.poll.call_count, 1)
         self.assertEqual(self.select(full={"a": route.time.monotonic()+10}), "wait")
         self.write(policy="overflow")

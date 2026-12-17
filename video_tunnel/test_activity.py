@@ -220,6 +220,27 @@ class ActivityTests(unittest.TestCase):
         self.write(job, 3, 152)
         self.assertAlmostEqual(video(152)["eta"], 224)
 
+    def test_skip_poll_defers_on_contention_but_finish_must_confirm(self):
+        job = self.start("pc", "clip.mp4", 60, 100)
+        job.db.execute("PRAGMA busy_timeout = 1")
+        with closing(sqlite3.connect(self.folder / activity.DB)) as writer:
+            writer.execute("BEGIN EXCLUSIVE")
+            writer.execute("UPDATE skip_control SET requested=1 WHERE id=?", (job.id,))
+            route.check_skip(job)
+            with self.assertRaises(sqlite3.OperationalError):
+                job.skipped(finish=True)
+            writer.commit()
+        with self.assertRaises(route.Skipped):
+            route.check_skip(job)
+        self.assertTrue(job.skipped(finish=True))
+        self.assertFalse(job.skipped(finish=True))
+
+    def test_skip_poll_does_not_hide_unrelated_database_errors(self):
+        job = self.start("pc", "clip.mp4", 60, 100)
+        job.db.execute("DROP TABLE skip_control")
+        with self.assertRaises(sqlite3.OperationalError):
+            job.skipped()
+
     def test_database_lock_is_distinct_from_a_completed_job(self):
         job = self.start("pc", "video.mp4", 17, 100)
         with patch.object(activity.sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):

@@ -268,7 +268,15 @@ class Recording:
                 # Close admission atomically before committing an output or trying another encoder.
                 row = self.db.execute("DELETE FROM skip_control WHERE id=? RETURNING requested", (self.id,)).fetchone()
             else:
-                row = self.db.execute("SELECT requested FROM skip_control WHERE id=?", (self.id,)).fetchone()
+                try:
+                    row = self.db.execute("SELECT requested FROM skip_control WHERE id=?", (self.id,)).fetchone()
+                except sqlite3.OperationalError as err:
+                    # A busy poll can wait for the next heartbeat. The final
+                    # DELETE above must still succeed before publishing output.
+                    code = getattr(err, "sqlite_errorcode", None)
+                    if code is not None and (code & 0xFF) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                        return False
+                    raise
         return bool(row and row[0])
 
     def update(self, position, outcome=None):

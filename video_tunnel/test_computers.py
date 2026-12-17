@@ -220,15 +220,19 @@ class Pairing(unittest.TestCase):
 
 class Failover(unittest.TestCase):
     def route_case(self,outcomes,enabled=True,**overrides):
-        args=["-i","original.mp4","-c:v","h264","/data/encoded-video/out.mp4"]
         peers=[{"name":"PC "+str(i+1),"id":str(i+1)} for i in range(3)]
         with tempfile.TemporaryDirectory() as temp,patch.object(route,"ROOT",Path(temp)), \
              patch.object(route,"encode_peer",side_effect=outcomes) as encode,patch.object(route,"local_video",return_value=0) as local:
+            source=Path(temp)/"original.mp4"
+            source.write_bytes(b"input")
+            output=Path(temp)/"encoded-video"/"out.mp4"
+            output.parent.mkdir()
+            args=["-i",str(source),"-c:v","h264",str(output)]
             (Path(temp)/"peer.json").write_text(json.dumps(dict(enabled=enabled,peers=peers,**overrides)))
             route.main(args)
             result=json.loads((Path(temp)/"last.json").read_text())
             self.assertTrue(all(c.args[2]==args for c in encode.call_args_list))
-            if local.called:local.assert_called_once_with(args,Path("original.mp4"),ANY)
+            if local.called:local.assert_called_once_with(args,source,ANY)
             return [c.args[0]["id"] for c in encode.call_args_list],local.called,result
 
     def test_first_wins(self):

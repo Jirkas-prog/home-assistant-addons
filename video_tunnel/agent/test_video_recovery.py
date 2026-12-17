@@ -20,7 +20,7 @@ def sample():
 class VideoWatch(unittest.TestCase):
     def setUp(self):
         for name in ("time", "backup_running", "policy", "snapshot", "success_ids", "restart",
-                     "report", "save", "Drain", "command", "run", "outputs"):
+                     "report", "save", "Drain", "command", "run", "outputs", "interrupted"):
             change = patch.object(guard, name)
             change.start()
             self.addCleanup(change.stop)
@@ -34,6 +34,7 @@ class VideoWatch(unittest.TestCase):
         guard.backup_running.return_value = False
         guard.success_ids.side_effect = lambda unit, rows: {r["id"] for r in rows}
         guard.outputs.return_value = {}
+        guard.interrupted.return_value = {}
         self.hold = guard.Drain.return_value
         self.hold.reply.return_value = b"held"
         self.hold.check.return_value = True
@@ -101,6 +102,36 @@ class VideoWatch(unittest.TestCase):
             self.assertEqual(self.tick(t)["suspects"], 0)
         guard.success_ids.return_value = {"12"}
         self.assertEqual(self.tick(2160)["observed_seconds"], 0)
+        guard.Drain.assert_not_called()
+        guard.restart.assert_not_called()
+
+    def test_unproven_siblings_do_not_occupy_the_queue_during_a_futile_drain(self):
+        self.s["rows"] += [job(13), job(14), job(15, matched=True)]
+        guard.success_ids.side_effect = lambda *_: {"12"}
+        self.before_threshold()
+        self.assertEqual(self.tick(900)["state"], "awaiting-evidence")
+        guard.Drain.assert_not_called()
+        guard.interrupted.return_value = {"13":[123,1,2,3,4], "14":[123,1,3,4,5]}
+        for t in range(960, 1860, 60):
+            state = self.tick(t)
+            self.assertEqual((state["state"], state["via_database"]), ("awaiting-evidence", 2))
+        guard.Drain.assert_not_called()
+        self.assertEqual(self.tick(1860)["state"], "draining")
+        self.s.update(paused=True, busy=True)
+        self.assertEqual(self.tick(1875)["state"], "draining")
+        guard.restart.assert_not_called()
+        self.s.update(busy=False, rows=self.s["rows"][:3])
+        self.assertEqual(self.tick(1890)["state"], "verifying")
+        guard.restart.assert_called_once_with("test_immich", 500, 3)
+
+    def test_source_disappearance_and_epoch_change_prevent_database_recovery(self):
+        guard.success_ids.side_effect = lambda *_: set()
+        guard.interrupted.return_value = {"12":[123,1,2,3,4]}
+        self.before_threshold()
+        guard.interrupted.return_value = {"12":[124,1,2,3,4]}
+        self.assertEqual(self.tick(900)["observed_seconds"], 0)
+        guard.interrupted.return_value = {}
+        self.assertEqual(self.tick(960)["suspects"], 0)
         guard.Drain.assert_not_called()
         guard.restart.assert_not_called()
 
@@ -240,6 +271,19 @@ class VideoWatch(unittest.TestCase):
         self.start_hold()
         guard.backup_running.side_effect = [False, True]
         self.assertEqual(self.tick(915)["state"], "changed")
+        self.hold.close.assert_called_once()
+        guard.restart.assert_not_called()
+
+    def test_drain_waits_for_progressing_batch_but_obeys_absolute_limit(self):
+        self.s.update(busy=True, rows=[job(),job(15,True),job(16,True),job(17,True)])
+        with patch.object(guard,"MAX_DRAIN",30), patch.object(guard,"MAX_TOTAL_DRAIN",55):
+            self.start_hold()
+            self.s["rows"].pop()
+            self.assertEqual(self.tick(920)["state"],"draining")
+            self.assertEqual(self.tick(935)["state"],"draining")
+            self.s["rows"].pop()
+            self.assertEqual(self.tick(940)["state"],"draining")
+            self.assertEqual(self.tick(955)["state"],"cooldown")
         self.hold.close.assert_called_once()
         guard.restart.assert_not_called()
 

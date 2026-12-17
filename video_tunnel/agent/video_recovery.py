@@ -1,4 +1,4 @@
-"""Reconcile successful encodes still occupying an Immich video worker slot."""
+"""Reconcile unfinished jobs after encoding or a PostgreSQL restart."""
 import argparse
 import json
 import os
@@ -11,13 +11,14 @@ from pathlib import Path
 
 from peer import container, policy, report
 from video_probe import PREFIX, SERVICE, snapshot, success_ids
-from video_output import outputs
+from video_output import outputs, interrupted
 
 ROOT = Path(__file__).resolve().parent
 RECEIPT = ROOT / "video-recovery-receipt.json"
 POLL = 60
 DRAIN_POLL = 15
 MAX_DRAIN = 30 * 60
+MAX_TOTAL_DRAIN = 2 * 60 * 60
 COOLDOWN = 60 * 60
 ERRORS = (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError)
 
@@ -150,7 +151,7 @@ class Watch:
         # While an output supplies evidence, revalidate it below instead of
         # repeatedly scanning old logs and resetting a valid observation.
         check = [absent[k] for k,v in self.tracked.items()
-                 if not v["proof"] and not v.get("file") and now >= v["next"]]
+                 if not v["proof"] and not v.get("file") and not v.get("db") and now >= v["next"]]
         if check:
             proven = success_ids(self.immich, check)
             for row in check:
@@ -163,20 +164,33 @@ class Watch:
         files = [absent[k] for k,v in self.tracked.items() if not v["proof"] and
                  int(time.time()*1000) - absent[k]["started"] >= 60000]
         evidence = outputs(self.immich, files) if files else {}
+        # A database restart can strand jobs before the encoder even starts.
+        # Require a narrow start window and stable, readable source metadata.
+        candidates = [r for r in files if r["id"] not in evidence]
+        database = interrupted(self.immich, candidates) if candidates else {}
         for key, entry in self.tracked.items():
             fingerprint = evidence.get(key[1])
-            if entry.get("file") != fingerprint:
-                entry.update(file=fingerprint, since=now)
-        return {k:int(now-v["since"]) for k,v in self.tracked.items() if v["proof"] or v.get("file")}
+            source = database.get(key[1])
+            if entry.get("file") != fingerprint or entry.get("db") != source:
+                entry.update(file=fingerprint, db=source, since=now)
+        return {k:int(now-v["since"]) for k,v in self.tracked.items()
+                if v["proof"] or v.get("file") or v.get("db")}
 
     def recover(self, s, ready, setting, now):
         if not self.drain:
             if s["paused"] or s["unknown"] or backup_running():
                 return "paused" if s["paused"] else "video-busy" if s["unknown"] else "backup-running"
+            # A partial diagnosis cannot pass idle(). Keep dispatching work
+            # instead of repeatedly holding the queue for the entire drain.
+            if any(not r["matched"] and not r.get("routing") and attempt(s, r) not in ready
+                   for r in s["rows"]):
+                return "awaiting-evidence"
             if policy("video") != setting:
                 return "changed"
             self.expected = set(ready)
             self.deadline = now + MAX_DRAIN
+            self.hard_deadline = now + MAX_TOTAL_DRAIN
+            self.remaining = len(s["rows"])
             self.receipt["owner"] = secrets.token_hex(16)
             save(self.receipt)
             self.drain = Drain(self.immich, self.receipt["owner"])
@@ -186,6 +200,10 @@ class Watch:
         if (not self.expected.issubset(ready) or not s["paused"] or s["unknown"]
                 or not self.drain.check()):
             return "changed"
+        # Only a net decrease during our own pause earns more time.
+        if len(s["rows"]) < self.remaining:
+            self.remaining = len(s["rows"])
+            self.deadline = min(now + MAX_DRAIN, self.hard_deadline)
         if now >= self.deadline:
             self.blocked_until = now+COOLDOWN
             return "cooldown"
@@ -253,6 +271,7 @@ class Watch:
             self.release()
         result = stats(s, proven)
         result["via_output"] = sum(bool(self.tracked[k].get("file")) for k in proven)
+        result["via_database"] = sum(bool(self.tracked[k].get("db")) for k in proven)
         result.update(state=state, mode="on" if setting["enabled"] else "off", minutes=setting["minutes"],
                       last_attempt=self.receipt.get("at"), verified_at=self.receipt.get("verified_at"),
                       poll_seconds=DRAIN_POLL if self.drain else POLL)

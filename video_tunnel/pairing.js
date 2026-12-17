@@ -117,7 +117,7 @@ async function pairingClick(b,a,id,article){
   catch(err){toast(err.message==='videoFinished'?t('This transfer has already ended.','Tento převod už skončil.'):pairError(err.message));b.disabled=false;}
   return true;
  }
- if(['resetRule','routeUp','routeDown','routeDrop','routeAdd','ruleMove','ruleToggle','ruleBatch',
+ if(['resetRule','routeUp','routeDown','routeDrop','routeAdd','ruleMove','ruleToggle',
      'ruleEdit','ruleApply','ruleClose','ruleHelp'].includes(a)){editRule(b,a);return true;}
  if(a==='reloadLimits'){await load();render();return true;}
  if(!['newPeer','editPeer','cancelPeer','savePeer','forgetPeer','probePeer','samplePeer','setDrain','routeSave','saveLocal','savePeerLimit','setLocalAdmission','connectQueue','disconnectQueue'].includes(a))return false;
@@ -233,6 +233,12 @@ function reasonText(value){
   Done:['Completed','Dokončeno'],Skipped:['Skipped','Přeskočeno'],Cancelled:['Cancelled','Zrušeno'],
   LocalCodec:['Local codec or options','Místní kodek nebo parametry'],
   WaitTimeout:['Timed out waiting for an encoder','Vypršela doba čekání na kodér'],
+  SourceMissing:['Original video missing from its folder','Ve složce chybí původní video'],
+  SourceUnavailable:['Cannot access the original video or its folder','Původní video nebo jeho složka nejsou dostupné'],
+  DestinationUnavailable:['Cannot access the output folder','Cílová složka není dostupná'],
+  ClientMissing:['Transfer client missing in Immich','V Immichu chybí klient pro přenos videa'],
+  LocalEncoderMissing:['Local FFmpeg missing in Immich','V Immichu chybí místní FFmpeg'],
+  FileNotFoundError:['A required file was not found','Požadovaný soubor nebyl nalezen'],
   AtCapacity:['All slots are busy','Všechna místa jsou obsazená'],
   SoloBusy:['Another encoder is working in the lower group','Ve spodní skupině pracuje jiný kodér'],
   OutageOnly:['Standby starts only when all parallel encoders are unavailable','Záloha se zapojí až při nedostupnosti celé horní skupiny'],

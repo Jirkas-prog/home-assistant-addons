@@ -1,6 +1,10 @@
 import json
 import stat
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,6 +12,31 @@ import video_output as out
 
 
 class OutputProof(unittest.TestCase):
+    def test_database_restart_window_and_in_container_source_check(self):
+        uid = "12345678-9abc-4def-b012-3456789abcde"
+        row = dict(id="14", asset=uid, started=100000)
+        run = subprocess.run
+        def verify(command, **kwargs):
+            self.assertNotIn(str(source), " ".join(command))
+            return run([sys.executable, *command[command.index("-I"):]], **kwargs)
+        with tempfile.TemporaryDirectory() as tmp, patch("peer.container", return_value="pg"), \
+             patch.object(out.subprocess,"check_output") as sql, \
+             patch.object(out.subprocess,"run",side_effect=verify) as probe, \
+             patch.object(out.time,"time",return_value=200):
+            source = Path(tmp)/"source.mp4"
+            source.write_bytes(b"test")
+            for epoch in (99999,100000,190001,200001):
+                sql.return_value = json.dumps([[uid,epoch,str(source)]])
+                self.assertEqual(out.interrupted("immich",[row]),{})
+            probe.assert_not_called()
+            sql.return_value = json.dumps([[uid,190000,str(source)]])
+            self.assertEqual(out.interrupted("immich",[row])["14"][0],190000)
+            source.write_bytes(b"")
+            self.assertEqual(out.interrupted("immich",[row]),{})
+            source.unlink()
+            self.assertEqual(out.interrupted("immich",[row]),{})
+            self.assertEqual(out.readable_sources([["1",1,tmp],["2",1,"relative.mp4"]]),{})
+
     def test_strict_generated_layout(self):
         uid = "12345678-9abc-4def-b012-3456789abcde"
         owner = "87654321-abcd-4ef0-8321-fedcba987654"

@@ -100,6 +100,93 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.result, "WaitTimeout")
         self.assertEqual(self.now, 112)
 
+    def test_missing_source_skips_all_devices_and_next_video_runs(self):
+        self.cfg.update(localLimit=1)
+        (self.root / "peer.json").write_text(json.dumps(self.cfg))
+        missing = [*self.args]
+        missing[1] = str(self.root / "gone.mp4")
+        with patch.object(route, "encode_peer", return_value=None) as remote, \
+                patch.object(route, "local_video") as local, patch.object(route, "skip_result") as skip:
+            self.assertEqual(route.main(missing), 75)
+            remote.assert_not_called()
+            local.assert_not_called()
+            skip.assert_not_called()
+            self.assertEqual(self.now, 100)
+            self.assertIsNone(route.main(self.args))
+            remote.assert_called_once()
+        self.assertEqual(self.out.read_bytes(), b"previous")
+        with closing(sqlite3.connect(self.root / "activity.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT name,result FROM history ORDER BY id").fetchall(),
+                             [("gone.mp4", "SourceMissing"), ("source.mp4", "Done")])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM waiting").fetchone()[0], 0)
+
+    def test_missing_directories_are_not_a_deleted_video(self):
+        for index, path, expected in (
+                (1, self.root / "unmounted" / "source.mp4", "SourceUnavailable"),
+                (-1, self.out.parent / "missing" / "out.mp4", "DestinationUnavailable")):
+            args = self.args.copy()
+            args[index] = str(path)
+            with self.subTest(path=path), patch.object(route, "local_video") as local:
+                self.assertEqual(route.main(args), 75)
+                self.assertEqual(json.loads((self.root / "last.json").read_text())["reason"], expected)
+                local.assert_not_called()
+
+    def test_source_disappears_during_capacity_wait(self):
+        self.peer["drain"] = True
+        (self.root / "peer.json").write_text(json.dumps(self.cfg))
+        def wait(seconds):
+            self.pause(seconds)
+            if self.source.exists():
+                self.source.unlink()
+        with patch.object(route.time, "sleep", side_effect=wait), patch.object(route, "encode_peer") as encode:
+            self.assertEqual(route.main(self.args), 75)
+        self.assertGreater(self.now, 101)
+        self.assertLessEqual(self.now, 130)
+        encode.assert_not_called()
+        self.assertEqual(json.loads((self.root / "last.json").read_text())["reason"], "SourceMissing")
+        self.assertEqual(self.out.read_bytes(), b"previous")
+        with closing(sqlite3.connect(self.root / "activity.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM waiting").fetchone()[0], 0)
+
+    def test_source_disappears_during_remote_probe_without_fallback(self):
+        self.cfg.update(localLimit=1)
+        self.cfg["peers"].append(dict(id="other", name="Other"))
+        (self.root / "peer.json").write_text(json.dumps(self.cfg))
+        def gone(*args):
+            self.source.unlink()
+            self.source.open("rb")
+        with patch.object(route, "encode_peer", side_effect=gone) as remote, \
+                patch.object(route, "local_video") as local:
+            self.assertEqual(route.main(self.args), 75)
+            remote.assert_called_once()
+            local.assert_not_called()
+        self.assertEqual(json.loads((self.root / "last.json").read_text())["reason"], "SourceMissing")
+
+    def test_quickly_released_slot_checks_source_before_dispatch(self):
+        self.peer["drain"] = True
+        plan = self.root / "peer.json"
+        plan.write_text(json.dumps(self.cfg))
+        def resume(seconds):
+            self.pause(seconds)
+            self.source.unlink()
+            self.peer["drain"] = False
+            plan.write_text(json.dumps(self.cfg))
+        with patch.object(route.time, "sleep", side_effect=resume), patch.object(route, "encode_peer") as remote:
+            self.assertEqual(route.main(self.args), 75)
+            remote.assert_not_called()
+        self.assertEqual(self.now, 101)
+        self.assertEqual(json.loads((self.root / "last.json").read_text())["reason"], "SourceMissing")
+
+    def test_missing_encoder_binaries_are_not_missing_sources(self):
+        self.assertEqual(self.simulate([FileNotFoundError(2, "missing", str(self.root / "client"))]), 75)
+        self.assertEqual(self.result, "ClientMissing")
+        (self.root / "peer.json").write_text('{"enabled":false}')
+        with patch.object(route, "local_video", side_effect=FileNotFoundError(2, "missing", route.LOCAL)):
+            self.assertNotEqual(route.main(self.args), 0)
+        with closing(sqlite3.connect(self.root / "activity.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT result FROM history ORDER BY id DESC").fetchone()[0],
+                             "LocalEncoderMissing")
+
     def test_time_spent_encoding_does_not_consume_wait_budget(self):
         def encode(*args):
             if self.now == 100:

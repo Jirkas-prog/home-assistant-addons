@@ -7,6 +7,7 @@ import os
 import re
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,46 @@ def file_size(path):
         return path.stat().st_size
     except OSError:
         return None
+
+
+def media_status(source, dest):
+    """Only call a file missing when its parent is still accessible."""
+    try:
+        info = source.stat()
+    except FileNotFoundError:
+        try:
+            if source.parent.is_dir() and not source.is_symlink():
+                return None, "SourceMissing"
+        except OSError:
+            pass
+        return None, "SourceUnavailable"
+    except OSError:
+        return None, "SourceUnavailable"
+    if not stat.S_ISREG(info.st_mode):
+        return None, "SourceUnavailable"
+    try:
+        if dest.parent.is_dir():
+            return info.st_size, None
+    except OSError:
+        pass
+    return info.st_size, "DestinationUnavailable"
+
+
+def io_reason(err, source, dest):
+    path = Path(err.filename) if err.filename else None
+    if isinstance(err, FileNotFoundError):
+        if path == ROOT / "client":
+            return "ClientMissing"
+        if path == Path(LOCAL):
+            return "LocalEncoderMissing"
+    _, problem = media_status(source, dest)
+    if problem:
+        return problem
+    if path == source:
+        return "SourceUnavailable"
+    if path and (path == dest or dest.parent in path.parents):
+        return "DestinationUnavailable"
+    return None
 
 
 @contextmanager
@@ -504,20 +545,34 @@ def main(args):
 # encoding attempt during that interval. Busy/offline probes are not attempts.
 ENCODER_RETRY_SECONDS = 20
 MAX_QUEUE_WAIT = 300
+MEDIA_RECHECK_SECONDS = 15
 
 
 class RoutingUnavailable(RuntimeError):
-    pass
+    def __init__(self, message, reason=None):
+        super().__init__(message)
+        self.reason = reason or message
 
 
-def slots(args, retry_after, full_until=None, waiting=None, failures=None):
+def slots(args, retry_after, full_until=None, waiting=None, failures=None, source=None):
     """Keep the reservation until the caller finishes or abandons this attempt."""
     if full_until is None:
         full_until = {}
     if failures is None:
         failures = []
     deadline = time.monotonic() + MAX_QUEUE_WAIT
+    next_check = time.monotonic() + MEDIA_RECHECK_SECONDS
+    def check_media():
+        _, problem = media_status(source, Path(args[-1]))
+        if problem:
+            raise RoutingUnavailable(problem)
+        return time.monotonic() + MEDIA_RECHECK_SECONDS
+
+    recheck_on_admission = False
     while True:
+        if source is not None and time.monotonic() >= next_check:
+            next_check = check_media()
+            recheck_on_admission = False
         if time.monotonic() >= deadline:
             raise RoutingUnavailable("WaitTimeout")
         try:
@@ -581,11 +636,16 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None):
                 if full_until.get(key,0)<=time.monotonic():
                     with claim(key,limit) as available:
                         if available:
+                            # The source can disappear during a wait shorter than
+                            # the periodic check or while another device is probed.
+                            if source is not None and recheck_on_admission:
+                                next_check = check_media()
                             if waiting:
                                 waiting.clear()
                             began = time.monotonic()
                             previous = failures[-1] if failures else None
                             yield peer,command
+                            recheck_on_admission = True
                             # The budget covers waiting, never the length of a video.
                             # Keep probe time in the budget for offline/unavailable PCs.
                             if failures and failures[-1] is not previous and failures[-1].get("tries"):
@@ -599,9 +659,11 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None):
                     break  # Never spill from a full solo encoder to the next.
                 parallel_full=True
         if not can_retry:
-            raise RoutingUnavailable("No compatible encoder: local encoding has zero slots")
+            raise RoutingUnavailable("No compatible encoder: local encoding has zero slots",
+                                     failures[-1]["reason"] if failures else "Unsupported")
         if waiting:
             waiting.update(blocked, failures, target)
+        recheck_on_admission = True
         time.sleep(1)
 
 
@@ -611,28 +673,30 @@ PROBE_ERRORS = {"Offline", "NotAccepting", "Draining", "TimeoutError",
 
 def route_video(args, source, location):
     dest=Path(args[-1])
-    original_size=file_size(source)
+    original_size, problem = media_status(source, dest)
     started=time.monotonic()
     failures=[]
     retry_after={}
     full_until={}
     attempts={}
+    def failed(result):
+        if activity:
+            activity.save_result(ROOT,source.name,"Immich Expander",None,started,
+                                 original_size,None,result,failures,location())
+        report("Immich Expander",started,result,attempts=failures)
+        print("Immich Expander:",result,file=sys.stderr)
+        # Release this job to Immich's normal retry policy. No lock or queue edits.
+        return 75
+
+    if problem:
+        return failed(problem)
     status = activity.Waiting(ROOT, source.name) if activity and hasattr(activity, "Waiting") else nullcontext()
-    with status as waiting, closing(slots(args,retry_after,full_until,waiting,failures)) as candidates:
+    with status as waiting, closing(slots(args,retry_after,full_until,waiting,failures,source)) as candidates:
         while True:
             try:
                 peer,command = next(candidates)
             except RoutingUnavailable as error:
-                result = "WaitTimeout" if str(error) == "WaitTimeout" else (
-                    failures[-1]["reason"] if failures else "Unsupported")
-                if activity:
-                    activity.save_result(ROOT,source.name,"Immich Expander",None,started,
-                                         original_size,None,result,failures,location())
-                report("Immich Expander",started,result,attempts=failures)
-                print("Immich Expander:",result,file=sys.stderr)
-                # Non-zero status lets Immich release the job and retain it
-                # for normal retries. Never change active jobs or their locks.
-                return 75
+                return failed(error.reason)
             if peer is None:
                 reason=failures[-1]["reason"] if failures else "Local"
                 return finish_local(args,source,location,started,original_size,failures,reason)
@@ -647,6 +711,10 @@ def route_video(args, source, location):
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Cancelled",failures,location())
                 raise
             except (OSError,ValueError,KeyError,subprocess.SubprocessError) as err:
+                if isinstance(err, OSError):
+                    problem = io_reason(err, source, dest)
+                    if problem:
+                        return failed(problem)
                 reason=type(err).__name__
             if reason is None:
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,file_size(dest),"Done",failures,location())
@@ -680,13 +748,17 @@ def finish_local(args,source,location,started,original_size,failures,reason):
     result="Cancelled"
     try:
         code=local_video(args,source,location)
-        result="Done" if code == 0 else "EncoderExit:"+str(code)
+        result="Done" if code == 0 else (media_status(source, dest)[1] or "EncoderExit:"+str(code))
         return code if code>=0 else 128-code
     except Skipped:
         result="Skipped"
         return skip_result(dest)
     except OSError as err:
-        result=type(err).__name__
+        problem = io_reason(err, source, dest)
+        result = problem or type(err).__name__
+        report("Raspberry", started, result, attempts=failures)
+        if problem:
+            return 75
         raise
     finally:
         activity.save_result(ROOT,source.name,"Raspberry Pi","@local",started,original_size,

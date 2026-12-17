@@ -1,14 +1,12 @@
 'use strict';
 
-const ruleBatch=new Map();
 Object.assign(icons,{
  rgParallel:'M3 12h2a5 5 0 0 0 5-5 2 2 0 0 1 2-2h9m-3-3 3 3-3 3M5 12a5 5 0 0 1 5 5 2 2 0 0 0 2 2h9m-3-3 3 3-3 3',
  rgSolo:'M7 4h13M7 12h10M7 20h7M3 4h.3M3 12h.3M3 20h.3',
  rgGrip:'M8 5h.02M16 5h.02M8 12h.02M16 12h.02M8 19h.02M16 19h.02',
  rgTo1:'M12 3v13m-5-5 5 5 5-5M4 21h16',rgTo0:'M12 21V8m-5 5 5-5 5 5M4 3h16',
- rgPlus:'M5 12h14M12 5v14',rgMinus:'M5 12h14',rgClose:'m6 6 12 12M6 18 18 6',
- rgPreview:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M10 8l6 4-6 4z',
- rgArrow:'M3 12h18m-6-6 6 6-6 6',rgLaptop:'M4 4h16v12H4z M2 19h20M10 16h4'
+ rgClose:'m6 6 12 12M6 18 18 6',
+ rgLaptop:'M4 4h16v12H4z M2 19h20M10 16h4'
 });
 function modeName(mode){
  return ({local:t('Raspberry Pi only','Pouze Raspberry Pi'),remote:t('Computers only','Pouze počítače'),
@@ -81,23 +79,6 @@ function routingRequest(row,plan){
   solo:[...solo],policy,disabled:[...disabled],limits:{...limits}};
 }
 
-// A what-if batch uses the draft alone. Live data and queue writes never enter the simulation.
-function simulateRules(plan,n){
- const [top,bottom]=ruleGroups(plan).map(ids=>ids.filter(id=>ruleOn(plan,id)));
- const spare=(plan.policy==='overflow'||!top.length)?bottom[0]:null;
- const slots=[...top,...(spare?[spare]:[])].flatMap(id=>Array(ruleLimit(plan,id)).fill(id));
- const active=Object.fromEntries(fullOrder(plan).map(id=>[id,0]));
- for(const id of slots.slice(0,n))active[id]++;
- const next=slots[n],busy=Math.min(n,slots.length);
- const reason=!slots.length?t('Enable at least one encoder.','Zapni alespoň jeden kodér.'):
-  next&&next===spare?(top.length?t('The parallel group is full. The first standby encoder has room.','Horní skupina je plná. První dostupná záloha má volno.'):
-   t('No parallel encoder is enabled.','V horní skupině není zapnutý žádný kodér.')):
-  next?t('First free encoder in priority order.','Má nejvyšší prioritu z volných kodérů.'):
-  spare?t('The selected standby encoder is full. The others wait.','Vybraný samostatný kodér má plno. Ostatní dole čekají.'):
-  bottom.length?t('Standby encoders wait until every parallel encoder is unavailable.','Záloha čeká, až budou všechny horní kodéry nedostupné.'):
-  t('All enabled encoders are full.','Zapnuté kodéry mají plno.');
- return {slots,active,next,busy,waiting:n-busy,reason};
-}
 function policyStatus(row,id,summary){
  const local=id==='@local',p=model.peers[id],s=summary?.peers?.[id];
  const limit=local?row.localLimit:p?.limit??1;
@@ -187,25 +168,6 @@ function ruleGroup(plan,ids,g){
   <div><h3>${groupName(g)}<span>${ids.length}</span></h3><p>${desc}</p></div></div>
   <div class="rg-entries" role="list">${items}</div>${policy}</section>`;
 }
-function ruleSimulation(slug,plan){
- const n=ruleBatch.get(slug)??5,sim=simulateRules(plan,n);
- const max=Math.max(32,sim.slots.length+1);
- const items=sim.slots.map((id,k)=>`<span class="rg-slot ${ruleColor(id)}${k<n?' rg-filled':''}" title="${safe((k+1)+' · '+encoderName(id))}">${k<n?icon('film'):k+1}</span>`).join('');
- const rows=ruleGroups(plan).flat().map(id=>`<div class="rg-legend ${ruleColor(id)}"><span><i></i>${safe(encoderName(id))}</span><b>${sim.active[id]}</b></div>`).join('');
- const steps=[1,5,7,10].map(i=>ruleButton('ruleBatch',i,t('Set batch size to ','Počet videí ')+i,`data-batch="${i}" aria-pressed="${i===n}"`,'rg-pick')).join('');
- const counter=(delta,disabled)=>ruleButton('ruleBatch',icon(delta>0?'rgPlus':'rgMinus'),
-  delta>0?t('Add one video','Přidat jedno video'):t('Remove one video','Odebrat jedno video'),
-  `data-delta="${delta}" data-batch="${n+delta}"${disabled?' disabled':''}`);
- return `<div class="rg-sim-title">${icon('rgPreview')}<h3>${t('Simulation','Simulace')}</h3></div>
-  <div class="rg-batch"><span>${t('Videos in batch','Počet videí')}</span><div class="rg-counter">${counter(-1,!n)}<strong>${n}</strong>${counter(1,n>=max)}</div></div>
-  <div class="rg-picks">${steps}</div>
-  <div class="rg-allocation"><div class="rg-spread"><b>${t('Occupied slots','Obsazená místa')}</b><span>${sim.busy} / ${sim.slots.length}</span></div>
-   <div class="rg-slots" aria-hidden="true">${items||`<p>${t('Encoding is disabled.','Kódování je vypnuté.')}</p>`}</div>
-   ${rows}<div class="rg-legend rg-wait${sim.waiting?' rg-amber':''}"><span>${icon('clock')}${t('Queued','Čeká ve frontě')}</span><b>${sim.waiting}</b></div></div>
-  <div class="rg-next" aria-live="polite"><small>${t('Next video','Další video')}</small><strong class="${sim.next?'':'rg-amber'}">${icon('rgArrow')}${sim.next?safe(encoderName(sim.next)):t('Stays queued','Zůstane ve frontě')}</strong><p>${sim.reason}</p></div>
-  <p class="rg-caption">${t('Preview only. Assumes all enabled devices are online, idle and compatible. No videos are sent.',
-   'Pouze simulace. Počítá se všemi zapnutými kodéry jako volnými a kompatibilními. Žádné video neodešle.')}</p>`;
-}
 function ruleEditor(row){
  const slug=row.slug,attr=idAttr(slug),draft=drafts.get(slug),plan=draft||rulePlan(row);
  const count=planCapacity(plan),actual=row.queueSync?.actual;
@@ -218,8 +180,8 @@ function ruleEditor(row){
   <p>${t('Drag encoders to set priority. Select a name to edit limits. The rows show live readings for the saved rules.',
    'Přetáhni kodéry podle priority. Kliknutím na název změníš limit. V řádcích vidíš aktuální stav podle uložených pravidel.')}</p></div>
   ${ruleButton('ruleHelp',icon('help'),t('How distribution works','Jak rozdělování funguje'))}</div>
-  <div class="rg-layout"><div class="rg-lists">${ruleGroups(plan).map((ids,g)=>ruleGroup(plan,ids,g)).join('')}${add}
-  <div class="rg-live" data-rule-live></div></div><aside class="rg-sim" aria-label="${t('Simulation','Simulace')}">${ruleSimulation(slug,plan)}</aside></div>
+  <div class="rg-lists">${ruleGroups(plan).map((ids,g)=>ruleGroup(plan,ids,g)).join('')}${add}
+  <div class="rg-live" data-rule-live></div></div>
   <div class="rule-footer${draft?' editing':''}"><div><strong>${draft?t('Capacity after saving','Kapacita po uložení'):t('Configured capacity','Nastavená kapacita')} · ${count}</strong>
    <small>${t('Immich queue limit','Limit fronty Immichu')} · <span data-rule-actual>${safe(actual??'—')}</span></small></div>
    <div class="rule-actions">${draft?btn('resetRule',t('Discard','Zahodit'),'',attr):''}
@@ -292,8 +254,8 @@ function ruleDialog(root,row,plan,id){
    <h3>${t('When does the second group start?','Kdy se zapojí spodní skupina?')}</h3>
    <p>${t('Choose whether full parallel encoders are enough or all must be unavailable. An empty upper list allows the lower group in both cases.',
     'Vyber, zda stačí zaplnění horní skupiny, nebo musí být všechny její kodéry nedostupné. Prázdný horní seznam dovolí použít spodní v obou případech.')}</p>
-   <h3>${t('Try a batch','Zkus si rozdělit videa')}</h3><p>${t('Drag the six dots or use the arrows. Click a device name to edit its limit and priority. The preview recalculates immediately. Only Save rules changes routing.',
-    'Táhni za šest teček nebo použij šipky. Kliknutím na název změníš limit a prioritu. Simulace se přepočítá hned. Směrování změní až tlačítko Uložit pravidla.')}</p>
+   <h3>${t('Edit priorities and limits','Úprava priorit a limitů')}</h3><p>${t('Drag the six dots or use the arrows. Click a device name to edit its limit and priority. Changes take effect when you click Save rules.',
+    'Táhni za šest teček nebo použij šipky. Kliknutím na název změníš limit a prioritu. Změny se projeví po kliknutí na Uložit pravidla.')}</p>
    <div class="rg-foot">${btn('ruleClose',t('Got it','Rozumím'),'primary')}</div>`;
  }
  dialog.innerHTML=body;
@@ -324,15 +286,6 @@ function editRule(control,action){
  const root=control.closest('[data-rules]'),slug=root.dataset.rules;
  const row=model.encoders.find(r=>r.slug===slug),id=control.dataset.peer;
  let plan=drafts.get(slug)||rulePlan(row);
- if(action==='ruleBatch'){
-  const sim=root.querySelector('.rg-sim');
-  ruleBatch.set(slug,Number(control.dataset.batch));
-  sim.innerHTML=ruleSimulation(slug,plan);
-  const target=Array.from(sim.querySelectorAll('button')).find(b=>control.dataset.delta?
-   b.dataset.delta===control.dataset.delta:!b.dataset.delta&&b.dataset.batch===control.dataset.batch);
-  (target?.disabled?sim.querySelector('[data-delta]:enabled'):target)?.focus({preventScroll:true});
-  return;
- }
  if(action==='ruleEdit'||action==='ruleHelp'){ruleDialog(root,row,plan,id);return;}
  if(action==='ruleClose'){control.closest('dialog').close();return;}
  if(action==='ruleApply'){

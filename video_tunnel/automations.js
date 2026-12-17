@@ -5,6 +5,7 @@ const guardTime=value=>Number.isFinite(value)&&value>0&&value<=8640000000000;
 function videoState(code){
  const labels={
   observing:t('Checking unfinished jobs','Ověřuji neuzavřené úlohy'),
+  'awaiting-evidence':t('Checking other jobs before pausing intake','Ověřuji ostatní úlohy, fronta zatím běží'),
   draining:t('New video jobs on hold while encoders finish','Nové převody pozastaveny, běžící videa se dokončují'),
   paused:t('Video queue paused','Fronta videí je pozastavená'),
   cooldown:t('Waiting after a recovery attempt','Prodleva po pokusu o obnovu'),
@@ -51,10 +52,12 @@ function videoGuardCard(title,cfg,st){
  const steps=[
   t('A job must still hold a lock after encoding, with no matching conversion during the whole observation period. The agent checks the success log or verifies a stable final MP4 created during this attempt, including its video track and duration.',
    'Úloha musí po celou dobu sledování držet zámek bez běžícího převodu. Hlídač ověří úspěch v protokolu nebo neměnný výsledný soubor MP4 z tohoto pokusu včetně obrazové stopy a délky.'),
+  t('If PostgreSQL restarted within 90 seconds of a job starting, the agent can also verify a stalled job before encoding. The original must stay readable and unchanged. All jobs without an encoder or router must pass the checks before intake pauses.',
+   'Pokud se PostgreSQL znovu spustilo do 90 sekund od začátku úlohy, hlídač ověří i úlohu bez hotového videa. Originál musí zůstat čitelný a beze změny. Příjem pozastaví až po ověření všech úloh bez kodéru a směrovače.'),
   t('Before recovery, it temporarily stops dispatching new video jobs and lets running conversions finish. A backup or a manually paused queue defers recovery.',
    'Před obnovou dočasně zastaví přidělování nových videí a nechá doběhnout rozpracované převody. Při záloze nebo ručně pozastavené frontě obnovu odloží.'),
-  t('Monitoring continues with actions off. Enabling recovery can act on a previously confirmed stall. If conversions are still running after 30 minutes, the agent restores intake and waits an hour before trying again.',
-   'Sledování pokračuje i s vypnutými zásahy. Po zapnutí může hlídač reagovat na už potvrzené zaseknutí. Pokud převody nedoběhnou do 30 minut, obnoví příjem videí a další pokus odloží o hodinu.'),
+  t('Monitoring continues with actions off. When enabled, the agent can act on a confirmed stall. It resumes intake after 30 minutes without a drop in active jobs or two hours in total, then waits an hour before trying again.',
+   'Sledování pokračuje i s vypnutými zásahy. Po zapnutí může hlídač reagovat na už potvrzené zaseknutí. Pokud 30 minut neubude žádná aktivní úloha nebo čekání dosáhne dvou hodin, obnoví příjem a další pokus odloží o hodinu.'),
   t('After a final check it restarts the Immich background workers, restores the queue and verifies recovery. Other background work can pause briefly. It never clears the queue or deletes original files.',
    'Po závěrečné kontrole restartuje pracovníky Immichu, obnoví stav fronty a ověří výsledek. Ostatní úlohy na pozadí se mohou na chvíli přerušit. Hlídač nemaže frontu ani originály.')
  ];
@@ -70,7 +73,10 @@ function videoGuardCard(title,cfg,st){
    [t('Queued in Immich','Čekající v Immichu'),count(st.waiting)]
   ];
   const details=[
-   ...(st.suspects&&guardCount(st.via_output)?[[t('Verified by log / MP4','Ověřeno z protokolu / MP4'),(st.suspects-st.via_output)+' / '+st.via_output]]:[]),
+   ...(guardCount(st.suspects)&&st.suspects&&guardCount(st.via_output)&&guardCount(st.via_database??0)
+       &&st.suspects>=st.via_output+(st.via_database??0)?
+       [[t('Log / MP4 / database restart','Protokol / MP4 / restart databáze'),
+         [st.suspects-st.via_output-(st.via_database??0),st.via_output,st.via_database??0].join(' / ')]]:[]),
    [t('Last check','Poslední kontrola'),stamp],
    [t('Reported mode','Režim hlášený agentem'),st.mode==='on'?t('Enabled','Zapnuto'):st.mode==='off'?t('Monitor only','Pouze sledování'):'—'],
    [t('Last recovery attempt','Poslední pokus o obnovu'),when(st.last_attempt)],
