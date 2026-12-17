@@ -1,0 +1,7 @@
+configuration:
+  replace_existing_scheduler:
+    name: Nahradit stávající instalaci Scheduleru
+    description: >-
+      Povolí nahrazení oficiální integrace Scheduler verzí WorkFlow Timers.
+      Nejprve zálohujte Home Assistant a vypněte aktualizace Scheduleru v HACS.
+      Pro novou instalaci nebo aktualizaci WorkFlow Timers ponechte vypnuté.

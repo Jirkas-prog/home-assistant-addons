@@ -1,3 +1,10 @@
+# 1.0.6
+
+- Show the Scheduler replacement option and backup instructions in English and Czech in Supervisor.
+- Show saving progress and localized JSON errors in the dashboard card and sidebar panel. Ignore inactive fields when validating a plan and wrap long labels on small screens.
+- Remove an unused network session and deprecated configuration flow metadata. The integration keeps its existing plans, tags and entity IDs.
+- After updating, run the installer once, restart Core and update the existing dashboard module URL to `/local/workflow-timers/workflow-timers.js?v=1.0.6`. Fully reload the browser.
+
 # 1.0.5
 
 - Add English/Czech interface selection, following Home Assistant by default and remembering explicit browser choices.

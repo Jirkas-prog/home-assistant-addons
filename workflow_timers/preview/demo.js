@@ -1,4 +1,4 @@
-import '../www/workflow-timers/workflow-timers.js?v=1.0.5';
+import '../www/workflow-timers/workflow-timers.js?v=1.0.6';
 import {buildSchedule,DAYS,localDate,SKIP} from '../www/workflow-timers/model.js';
 const states={
  'light.aquarium':{state:'on',attributes:{friendly_name:'Osvětlení akvária'}},
@@ -41,7 +41,7 @@ const hass={language:navigator.language,states,config:{time_zone:'Europe/Prague'
      return {id,name:msg.name};
    }
    if(msg.type==='config/entity_registry/list')return Object.keys(states).filter(id=>id.startsWith('input_boolean.')).map(id=>({platform:'input_boolean',unique_id:id.split('.')[1],entity_id:id}));
-   if(msg.type==='scheduler/workflow_info')return {version:'1.0.5',today:localDate('Europe/Prague'),time_zone:'Europe/Prague'};
+   if(msg.type==='scheduler/workflow_info')return {version:'1.0.6',today:localDate('Europe/Prague'),time_zone:'Europe/Prague'};
    if(msg.type==='scheduler')return structuredClone(schedules);
    const s=schedules.find(s=>s.schedule_id===msg.schedule_id);
    if(msg.type==='scheduler/item')return structuredClone(s);
@@ -57,7 +57,9 @@ const hass={language:navigator.language,states,config:{time_zone:'Europe/Prague'
    save();return {success:true};
  }
 };
-const card=document.querySelector('workflow-timers-card');card.setConfig({});card.demoMode=true;card.hass=hass;
+let card=document.querySelector('workflow-timers-card');
+if(new URLSearchParams(location.search).has('panel')){const panel=document.createElement('workflow-timers-panel');card.replaceWith(panel);card=panel;}
+card.setConfig({});card.demoMode=true;card.hass=hass;
 function translatePreview(){const cs=card.language==='cs';document.documentElement.lang=card.language;document.title=cs?'WorkFlow Časovače — interaktivní demo':'WorkFlow Timers — interactive demo';document.querySelector('#demo-notice').textContent=cs?'INTERAKTIVNÍ DEMO · Ukázková zařízení, žádné spojení s domácností. Změny se ukládají jen v tomto prohlížeči.':'INTERACTIVE DEMO · Fictional devices, no connection to a home. Changes are stored only in this browser.';document.querySelector('#reset').textContent=cs?'Obnovit ukázku':'Reset demo';}
 card.addEventListener('workflow-language-changed',translatePreview);translatePreview();
 document.querySelector('#reset').onclick=()=>{localStorage.removeItem('workflow-timers-demo');localStorage.removeItem('workflow-timers-demo-helpers');location.reload();};

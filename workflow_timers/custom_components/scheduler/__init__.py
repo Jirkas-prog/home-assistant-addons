@@ -15,7 +15,6 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, asyncio, CoreState, callback
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_registry import async_get as get_entity_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.dispatcher import (
@@ -42,9 +41,8 @@ async def async_setup(hass, config):
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Set up Scheduler integration from a config entry."""
-    session = async_get_clientsession(hass)
     store = await async_get_registry(hass)
-    coordinator = SchedulerCoordinator(hass, session, entry, store)
+    coordinator = SchedulerCoordinator(hass, entry, store)
 
     device_registry = dr.async_get(hass)
     device_registry.async_get_or_create(
@@ -220,7 +218,7 @@ async def async_remove_entry(hass, entry):
 class SchedulerCoordinator(DataUpdateCoordinator):
     """Define an object to hold scheduler data."""
 
-    def __init__(self, hass, session, entry, store):
+    def __init__(self, hass, entry, store):
         """Initialize."""
         self.id = entry.unique_id
         self.hass = hass

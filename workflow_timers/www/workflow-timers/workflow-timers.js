@@ -1,6 +1,6 @@
-import {t,normalizeLanguage,readPreference,savePreference,errorText} from './i18n.js?v=1.0.5';
-import css from './styles.js?v=1.0.5';
-import {TAG,DAYS,DAY_NAMES,escapeHTML as e,localDate,timeLabel,dayLabel,isManaged,isSkipped,entityIds,editable,toDraft,buildSchedule,targetChoices,groupName,groupedSchedules,createVirtualSwitch} from './model.js?v=1.0.5';
+import {t,normalizeLanguage,readPreference,savePreference,errorText} from './i18n.js?v=1.0.6';
+import css from './styles.js?v=1.0.6';
+import {TAG,DAYS,DAY_NAMES,escapeHTML as e,localDate,timeLabel,dayLabel,isManaged,isSkipped,entityIds,editable,toDraft,buildSchedule,targetChoices,groupName,groupedSchedules,createVirtualSwitch} from './model.js?v=1.0.6';
 
 const paths = {
   clock:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3M18 5l2 2"/>',
@@ -181,8 +181,14 @@ class WorkFlowTimers extends HTMLElement {
     this.$('dialog').showModal();
   }
   showDays(){this.shadowRoot.querySelectorAll('[data-day]').forEach(b=>b.setAttribute('aria-pressed',this.draft.days.includes(b.dataset.day)));}
-  showTimeInputs(phase){const fixed=this.draft[phase].mode==='time';this.$(`[data-time-label="${phase}"]`).hidden=!fixed;this.$(`[data-offset-label="${phase}"]`).hidden=fixed;}
-  showRepeat(){const date=this.$('[name=repeat]').value==='date';this.$('#date-label').hidden=!date;this.$('[name=date]').required=date;this.$('#weekdays').hidden=date;}
+  showTimeInputs(phase){
+    const fixed=this.draft[phase].mode==='time';
+    for(const field of ['time','offset']){
+      const label=this.$(`[data-${field}-label="${phase}"]`);
+      label.hidden=label.querySelector('input').disabled=(field==='time')!==fixed;
+    }
+  }
+  showRepeat(){const date=this.$('[name=repeat]').value==='date';this.$('#date-label').hidden=!date;this.$('[name=date]').disabled=!date;this.$('[name=date]').required=date;this.$('#weekdays').hidden=date;}
   renderTargets(changedId){
     const query=this.$('#target-search').value;
     const choices=targetChoices(this._hass.states,this.draft.targets.map(t=>t.id),(this.allSchedules||this.schedules).map(s=>s.entity_id),query);
@@ -221,19 +227,19 @@ class WorkFlowTimers extends HTMLElement {
   }
   async saveEditor(){
     if(this.busy)return;
-    const error=this.$('.form-error'),submit=this.$('[type=submit]');error.textContent='';
+    const error=this.$('.form-error'),submit=this.$('[type=submit]'),form=this.$('form'),label=submit.textContent;error.textContent='';
     try{
       this.draft.name=this.$('[name=name]').value;this.draft.date=this.$('[name=repeat]').value==='date'?this.$('[name=date]').value:'';
       const group=this.$('[name=group]').value;this.draft.group=group==='new'?this.$('[name=new-group]').value:group===''?'':this.groupOptions[Number(group)];
       if(group==='new' && !this.draft.group.trim())throw Error(this.t("Zadejte název nové skupiny."));
       const payload=buildSchedule(this.draft,this.editing);
       if(this.draft.date && this.draft.date<this.today)throw Error(this.t("Vyberte dnešní nebo budoucí datum."));
-      this.busy=true;submit.disabled=true;
+      this.busy=true;submit.disabled=true;submit.textContent=this.t("Ukládání…");form.setAttribute("aria-busy","true");this.render();
       if(this.editing){const current=await this._hass.callWS({type:'scheduler/item',schedule_id:this.editing.schedule_id});if(!current||fingerprint(current)!==this.editFingerprint)throw Error(this.t("Plán mezitím někdo změnil. Zavřete editor a otevřete ho znovu."));}
       await this._hass.callApi('POST',this.editing?'scheduler/edit':'scheduler/add',{...payload,...(this.editing?{schedule_id:this.editing.schedule_id}:{})});
       this.$('dialog').close();await this.refresh();this.toast(()=>this.t("Časovač uložen."));
     }catch(err){error.textContent=errorText(this.language,err);}
-    finally{this.busy=false;submit.disabled=false;this.render();}
+    finally{this.busy=false;submit.disabled=false;submit.textContent=label;form.removeAttribute("aria-busy");this.render();}
   }
 }
 if(!customElements.get('workflow-timers-card'))customElements.define('workflow-timers-card',WorkFlowTimers);

@@ -1,5 +1,7 @@
 // UI strings only. Schedule names, entity names and service data are never translated.
 const en = {
+  "Ukládání…": "Saving…",
+  "Parametry musí být platný JSON.": "Parameters must be valid JSON.",
   "Časovač již neexistuje.": "This timer no longer exists.",
   "Tento časovač nespravuje WorkFlow.": "This timer is not managed by WorkFlow.",
   "Otevřít postranní lištu": "Open sidebar",

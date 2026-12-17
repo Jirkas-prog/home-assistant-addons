@@ -1,4 +1,4 @@
-import {t as translate,uiError} from './i18n.js?v=1.0.5';
+import {t as translate,uiError} from './i18n.js?v=1.0.6';
 export const TAG = 'workflow-timers:v1';
 export const SKIP = 'workflow-skip:';
 export const GROUP = 'workflow-group:';
@@ -84,7 +84,9 @@ export function editable(s) {
 }
 function service(id,on) {const domain=id.split('.')[0];return `${domain}.${domain==='cover'?(on?'open_cover':'close_cover'):(on?'turn_on':'turn_off')}`;}
 function parameters(value) {
-  const data = typeof value==='string' ? JSON.parse(value || '{}') : value || {};
+  let data;
+  try { data = typeof value==='string' ? JSON.parse(value || '{}') : value || {}; }
+  catch { throw uiError('Parametry musí být platný JSON.'); }
   if (!data || Array.isArray(data) || typeof data!=='object') throw Error('Parametry musí být JSON objekt.');
   if (['entity_id','device_id','area_id','target'].some(k=>k in data)) throw Error('Cíl vyberte v seznamu zařízení, ne v parametrech.');
   return data;

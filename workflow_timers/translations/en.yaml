@@ -1,0 +1,7 @@
+configuration:
+  replace_existing_scheduler:
+    name: Replace an existing Scheduler installation
+    description: >-
+      Allow replacing the official Scheduler integration with WorkFlow Timers.
+      Back up Home Assistant and disable Scheduler updates in HACS first.
+      Leave this off for a new installation or a WorkFlow Timers update.

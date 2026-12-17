@@ -1,4 +1,4 @@
-"""Run in Linux with Home Assistant 2026.10.3: python tests/test_core.py."""
+"""Exercise the integration inside an isolated Home Assistant environment."""
 import asyncio
 from datetime import datetime, timedelta
 import json
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-import homeassistant
+from homeassistant import config_entries, loader
 from homeassistant.core import HomeAssistant, CoreState
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry, device_registry
@@ -27,6 +27,9 @@ from custom_components.scheduler.workflow_rules import MANAGED_TAG, SKIP_PREFIX
 async def main():
     with tempfile.TemporaryDirectory() as folder:
         hass = HomeAssistant(folder)
+        loader.async_setup(hass)
+        hass.config_entries = config_entries.ConfigEntries(hass, {})
+        await hass.config_entries.async_initialize()
         hass.config.time_zone = "Europe/Prague"
         dt_util.set_default_time_zone(ZoneInfo("Europe/Prague"))
         hass.state = CoreState.running

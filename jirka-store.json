@@ -76,10 +76,12 @@
     {
       "id": "workflow-timers-ha",
       "name": "WorkFlow Timers",
+      "nameEn": "WorkFlow Timers",
       "category": "homeassistant",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "kind": "ha-addon",
       "description": "Plánujte zapínání a vypínání zařízení podle dne, data, východu nebo západu slunce.",
+      "descriptionEn": "Schedule devices to turn on and off by weekday, date, sunrise or sunset.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-timers-ha/icon.png",

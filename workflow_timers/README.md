@@ -1,5 +1,7 @@
 # WorkFlow Timers
 
+[English](README.md) · [Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
+
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
 
@@ -87,9 +89,15 @@ python tests/test_core.py
 python tests/test_bootstrap.py
 ```
 
-The original scheduler integration was validated with Home Assistant Core 2026.10.3
-and Python 3.14. Version 1.0.5 was checked with 9 model/language tests, 6 Chromium
-language scenarios and 3 local installer/storage-preservation tests. The full Core
-tests were not rerun for this interface-only update. The add-on installer
-uses Python 3.13. Physical devices and a real Home Assistant Supervisor installation
-still require an installation smoke test. This version is marked experimental.
+Version 1.0.6 was tested with isolated Home Assistant Core 2026.12.2 and
+Python 3.14. The installer uses Python 3.13. Browser tests exercise the card
+and sidebar panel with fictional devices. These checks do not establish
+compatibility with every Supervisor installation or physical device.
+
+## Updates and license
+
+Back up Home Assistant, update the app, press **Start** once and restart Core.
+Update the existing dashboard resource to
+`/local/workflow-timers/workflow-timers.js?v=1.0.6` and fully reload the browser.
+See the [guide](DOCS.md) for recovery. Distributed under [GPL-3.0](LICENSE).
+Report problems in [Issues](https://github.com/Jirkas-prog/home-assistant-addons/issues).
