@@ -1,3 +1,9 @@
+# 0.20.8
+
+- Keep the original video job while eligible encoders are busy, paused or temporarily offline. Waiting for capacity no longer fails after five minutes.
+- Share offline checks between jobs for up to 15 seconds. Skip unreachable computers before reserving a slot and continue in the configured order, including fallback rules.
+- Keep waiting jobs visible during status checks and let a stalled conversion request priority even after a long wait. Preserve device limits, retry limits and media checks.
+
 # 0.20.7
 
 - Extend the optional stalled-video retry to the middle of remote and Raspberry Pi conversions. The existing switch and timeout are preserved.

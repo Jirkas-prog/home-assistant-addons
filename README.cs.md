@@ -59,7 +59,7 @@ Na každý počítač, který chcete propojit s doplňkem Immich Expander, nains
 <tr>
 <td width="50%" valign="top">
 <a href="video_tunnel/README.md"><img src="docs/catalog/images/video_tunnel.png" width="470" alt="Náhled aplikace Immich Expander"></a><br>
-<img src="video_tunnel/icon.png" width="21" alt="" align="middle"> <strong><a href="video_tunnel/README.md">Immich Expander</a></strong> <code>v0.20.7</code><br>
+<img src="video_tunnel/icon.png" width="21" alt="" align="middle"> <strong><a href="video_tunnel/README.md">Immich Expander</a></strong> <code>v0.20.8</code><br>
 <sub>Ilustrační náhled</sub>
 <p>Převod videí z Immichu na připojených počítačích a správa fronty úloh.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Immich Expander v My Home Assistant"></a> &nbsp; <a href="video_tunnel/README.md">Podrobnosti</a>

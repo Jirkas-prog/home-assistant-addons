@@ -1,6 +1,8 @@
 import io
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -31,6 +33,57 @@ class ActivityTests(unittest.TestCase):
     def write(self, job, position, at, outcome=None):
         with patch("activity.time.time", return_value=at):
             job.update(position, outcome)
+
+    def test_offline_cooldown_shared_only_by_the_same_pairing(self):
+        peer = dict(id="paired-device", address="192.0.2.5:5050", secret="test pairing credential")
+        child = """
+import activity, json, sys
+from pathlib import Path
+activity.time.time = lambda: 1000
+activity.time.monotonic = lambda: 250
+activity.mark_offline(Path(sys.argv[1]), json.load(sys.stdin))
+"""
+        self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+        self.assertFalse((self.folder / activity.DB).exists())
+        subprocess.run([sys.executable, "-B", "-c", child, str(self.folder)], cwd=Path(__file__).parent,
+                       input=json.dumps(peer), text=True, check=True, timeout=15)
+        raw = (self.folder / activity.DB).read_bytes()
+        for value in peer.values():
+            self.assertNotIn(value.encode(), raw)
+        with patch.object(activity, "time") as clock:
+            clock.time.return_value, clock.monotonic.return_value = 1004.5, 254.5
+            for field in peer:
+                replaced = dict(peer, **{field: "different"})
+                self.assertEqual(activity.offline_seconds(self.folder, replaced), 0)
+                activity.clear_offline(self.folder, replaced)
+            self.assertEqual(activity.offline_seconds(self.folder, dict(peer, limit=2)), 10.5)
+            clock.time.return_value, clock.monotonic.return_value = 1015, 265
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+            activity.mark_offline(self.folder, peer)
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 15)
+            activity.clear_offline(self.folder, peer)
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+
+    def test_offline_cooldown_fails_open_on_uncertain_clocks_and_db_locks(self):
+        peer = dict(id="pc", address="192.0.2.6:5050", secret="test")
+        with patch.object(activity, "time") as clock:
+            clock.time.return_value, clock.monotonic.return_value = 1000, 250
+            activity.mark_offline(self.folder, peer)
+            for wall, tick in [(999, 251), (1001, 0), (1010, 251), (float("nan"), 252)]:
+                clock.time.return_value, clock.monotonic.return_value = wall, tick
+                self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+            clock.time.side_effect = OSError("clock unavailable")
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+            clock.time.side_effect = None
+            clock.time.return_value, clock.monotonic.return_value = 1002, 252
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 13)
+            with closing(sqlite3.connect(self.folder / activity.DB)) as db:
+                db.execute("BEGIN EXCLUSIVE")
+                self.assertEqual(activity.offline_seconds(self.folder, peer), 0)
+                activity.mark_offline(self.folder, peer)
+                activity.clear_offline(self.folder, peer)
+            self.assertEqual(activity.offline_seconds(self.folder, peer), 13)
+            self.assertEqual(activity.offline_seconds(self.folder, {}), 0)
 
     def test_handoff_priority_expires_and_clears_on_progress(self):
         job=self.start("pc", "clip.mp4", 60, 100)

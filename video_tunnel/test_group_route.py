@@ -115,6 +115,19 @@ with group as selected:
             self.assertEqual(route.main(self.args), 0)
             self.assertEqual(encode.call_args.args[0]["id"], "b")
 
+    def test_offline_probe_shared_across_jobs_preserves_outage_fallback(self):
+        pc = self.config["peers"][0]
+        pc.update(address="example.invalid:5050", secret="example-only")
+        self.write(policy="outage")
+        with patch.object(route.monitor, "poll", return_value=dict(state="offline")):
+            self.assertEqual(route.encode_peer(pc, [], self.args, lambda: None), "Offline")
+        self.assertEqual(self.select(), "b")
+        with self.worker("b", True), self.worker("b", True):
+            self.assertEqual(self.select(), "wait")
+        with patch.object(route.monitor, "poll", return_value=dict(state="connected", jobs=1, ready=False)):
+            self.assertEqual(route.poll_encoder(pc)["state"], "connected")
+        self.assertEqual(self.select(), "a")
+
     def test_external_pc_busy_report_preserves_rank_and_policy(self):
         self.write(policy="outage")
         with patch.object(route.monitor, "poll", return_value=dict(state="connected", ready=False, jobs=1)), \

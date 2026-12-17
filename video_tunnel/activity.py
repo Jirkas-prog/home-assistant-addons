@@ -1,5 +1,7 @@
 """One hour of per-computer encoding activity, recorded by the Immich router."""
+import hmac
 import json
+import math
 import re
 from collections import deque
 import sqlite3
@@ -13,6 +15,7 @@ MIN_ETA_MEDIA_SECONDS = 1.0
 DB = "activity.sqlite3"
 WAIT_HEARTBEAT = 5
 WAIT_EXPIRY = 20
+OFFLINE_TTL = 15.0
 FAILURE_DETAILS = frozenset({
     "ConnectionLost", "Timeout", "Refused", "Authentication", "Capacity", "VaapiDevice",
     "UnsupportedFormat", "FilterFailed", "InvalidInput", "InputOutput", "OutOfMemory",
@@ -23,6 +26,7 @@ FAILURE_DETAILS = frozenset({
 _observed = {}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS peers (id TEXT PRIMARY KEY, since REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS offline_peers (pairing BLOB PRIMARY KEY, seen REAL NOT NULL, tick REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS running (
  id TEXT PRIMARY KEY, peer TEXT NOT NULL, name TEXT NOT NULL, duration REAL,
  position REAL NOT NULL, seen REAL NOT NULL);
@@ -44,6 +48,53 @@ CREATE TRIGGER IF NOT EXISTS remove_running_path AFTER DELETE ON running
 CREATE TRIGGER IF NOT EXISTS remove_history_path AFTER DELETE ON history
  BEGIN DELETE FROM source_paths WHERE id='history:'||OLD.id; END;
 """
+
+
+def _offline(folder, peer, action):
+    """Best-effort negative cache shared by the routers of one installation."""
+    try:
+        key, address, secret = peer["id"], peer["address"], peer["secret"]
+        if not all(isinstance(s, str) and s for s in (key, address, secret)):
+            return 0.0
+        pairing = hmac.digest(secret.encode(), json.dumps([key, address]).encode(), "sha256")
+        path = folder / DB
+        if path.is_symlink() or (action != "mark" and not path.is_file()):
+            return 0.0
+        mode = {"read": "ro", "clear": "rw", "mark": "rwc"}[action]
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True, timeout=.02)) as db, db:
+            if action == "clear":
+                db.execute("DELETE FROM offline_peers WHERE pairing=?", (pairing,))
+                return 0.0
+            now, tick = time.time(), time.monotonic()
+            if not (math.isfinite(now) and math.isfinite(tick)):
+                return 0.0
+            if action == "mark":
+                db.executescript(SCHEMA)
+                db.execute("DELETE FROM offline_peers WHERE seen <= ? OR seen > ?", (now - OFFLINE_TTL, now))
+                db.execute("INSERT OR REPLACE INTO offline_peers VALUES (?,?,?)", (pairing, now, tick))
+            else:
+                row = db.execute("SELECT seen,tick FROM offline_peers WHERE pairing=?", (pairing,)).fetchone()
+                if row:
+                    # Ignore entries surviving a clock jump, suspend or reboot.
+                    wall_age, age = now - row[0], tick - row[1]
+                    if min(wall_age, age) >= 0 and abs(wall_age - age) <= 1:
+                        return max(0.0, OFFLINE_TTL - max(wall_age, age))
+    except (OSError, sqlite3.Error, TypeError, KeyError, ValueError, OverflowError):
+        pass  # An uncertain reading must never suppress a connection attempt.
+    return 0.0
+
+
+def offline_seconds(folder, peer):
+    """Seconds until the next probe, or zero when no recent failure is known."""
+    return _offline(folder, peer, "read")
+
+
+def mark_offline(folder, peer):
+    _offline(folder, peer, "mark")
+
+
+def clear_offline(folder, peer):
+    _offline(folder, peer, "clear")
 
 
 def save_result(folder, source, engine, peer, started, input_bytes, output_bytes, result, attempts, source_path=None):

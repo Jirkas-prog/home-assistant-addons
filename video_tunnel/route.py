@@ -517,12 +517,22 @@ class TransferGuard:
             return False
 
 
-def encode_peer(peer, translated, args, location, excluded=()):
+def poll_encoder(peer):
+    status = monitor.poll(peer)
+    if activity and hasattr(activity, "mark_offline"):
+        if status["state"] == "offline":
+            activity.mark_offline(ROOT, peer)
+        elif status["state"] == "connected":
+            activity.clear_offline(ROOT, peer)
+    return status
+
+
+def encode_peer(peer, translated, args, location, excluded=(), waiting=None):
     if peer.get("drain"):
         return "Draining"
     legacy = not activity
     if activity:
-        status = monitor.poll(peer)
+        status = poll_encoder(peer)
         if status["state"] == "offline":
             return "Offline"
         if status["state"] == "connected":
@@ -542,6 +552,8 @@ def encode_peer(peer, translated, args, location, excluded=()):
     if legacy:
         with socket.create_connection(address, timeout=timeout):
             pass
+    if waiting:
+        waiting.clear()
     dest=Path(args[-1])
     source=Path(args[args.index("-i")+1]).resolve(strict=True)
     stage=None
@@ -720,7 +732,6 @@ def main(args):
 # The Linux service can take 15 s to restart. Don't burn the one extra
 # encoding attempt during that interval. Busy/offline probes are not attempts.
 ENCODER_RETRY_SECONDS = 20
-MAX_QUEUE_WAIT = 300
 MEDIA_RECHECK_SECONDS = 15
 
 
@@ -736,8 +747,8 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
         full_until = {}
     if failures is None:
         failures = []
-    deadline = time.monotonic() + MAX_QUEUE_WAIT
-    yield_until = time.monotonic() + 20
+    # Waiting for capacity is not an encoding failure. Keep the same job
+    # while an eligible encoder can return, re-reading the plan every pass.
     next_check = time.monotonic() + MEDIA_RECHECK_SECONDS
     def check_media():
         _, problem = media_status(source, Path(args[-1]))
@@ -750,8 +761,6 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
         if source is not None and time.monotonic() >= next_check:
             next_check = check_media()
             recheck_on_admission = False
-        if time.monotonic() >= deadline:
-            raise RoutingUnavailable("WaitTimeout")
         try:
             cfg=json.loads((ROOT/"peer.json").read_text())
         except FileNotFoundError:
@@ -760,10 +769,10 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
             cfg={}
         managed=cfg.get("version",1)>=3
         policy = cfg.get("videoGuard") or {}
-        if (managed and not once and waiting and not failures and not retry_after
-                and time.monotonic() < yield_until and policy.get("enabled") is True
+        if (managed and not once and waiting and policy.get("enabled") is True
+                and not any(f.get("tries") for f in failures)
                 and policy.get("retryStalled") is True and waiting.give_priority()):
-            waiting.update("RecoveryPriority")
+            waiting.update("RecoveryPriority", failures)
             recheck_on_admission = True
             time.sleep(1)
             continue
@@ -806,9 +815,18 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                     blocked, target = "Draining", key
                 continue
             if peer is not None and retry_after.get(key,0)>time.monotonic():
+                if parallel_full:
+                    continue
                 last = next((f["reason"] for f in failures if f["id"]==key), None)
                 blocked = last if last in ("Offline","NotAccepting","Draining") else "Retrying"
                 target = key
+                continue
+            # Skip a recently unreachable PC before taking any reservation.
+            # This is not a full parallel device: outage fallback is allowed.
+            if (peer is not None and activity and hasattr(activity, "offline_seconds")
+                    and activity.offline_seconds(ROOT, peer) > 0):
+                if not parallel_full:
+                    blocked, target = "Offline", key
                 continue
             election=elect_solo(ROOT/"solo.lock",key) if exclusive else nullcontext(True)
             with election as selected:
@@ -826,26 +844,28 @@ def slots(args, retry_after, full_until=None, waiting=None, failures=None, sourc
                             # the periodic check or while another device is probed.
                             if source is not None and recheck_on_admission:
                                 next_check = check_media()
-                            if waiting:
+                            if waiting and peer is None:
                                 waiting.clear()
-                            began = time.monotonic()
                             previous = failures[-1] if failures else None
                             yield peer,command
                             recheck_on_admission = True
-                            # The budget covers waiting, never the length of a video.
-                            # Keep probe time in the budget for offline/unavailable PCs.
-                            if failures and failures[-1] is not previous and failures[-1].get("tries"):
-                                deadline += time.monotonic() - began
-                                if failures[-1]["reason"] == "TransferStalled":
-                                    # The alternative was checked against today's plan,
-                                    # not the one loaded when the long transfer began.
-                                    reload_plan = True
-                                    break
+                            if retry_after.get(key) == math.inf:
+                                # Drop exhausted devices immediately. A verified
+                                # handoff also belongs to the current plan.
+                                reload_plan = True
+                                break
                             if peer is None:
                                 return
                             # The attempted peer failed or declined the job.
                             if full_until.get(key,0)<=time.monotonic():
+                                if failures and failures[-1] is not previous and not parallel_full:
+                                    target = key
+                                    reason = failures[-1]["reason"]
+                                    blocked = reason if reason in PROBE_ERRORS else "Retrying"
                                 continue
+                # Show what will unblock the job. Keep the offline PC in the
+                # diagnostic list instead of showing it as the selected target.
+                blocked, target = "AtCapacity", key
                 if exclusive:
                     break  # Never spill from a full solo encoder to the next.
                 parallel_full=True
@@ -869,7 +889,7 @@ def probe_alternative(args, excluded):
         for peer, _ in candidates:
             if peer is None:
                 return os.path.isfile(LOCAL) and os.access(LOCAL, os.X_OK)
-            status = monitor.poll(peer)
+            status = poll_encoder(peer)
             if status["state"] != "connected":
                 continue
             jobs = status["jobs"]
@@ -923,7 +943,7 @@ def route_video(args, source, location):
             peer_id=peer.get("id","legacy")
             name=peer.get("name","Notebook")
             try:
-                reason=encode_peer(peer,command,args,location,excluded)
+                reason=encode_peer(peer,command,args,location,excluded,waiting)
             except Skipped:
                 if activity: activity.save_result(ROOT,source.name,name,peer_id,started,original_size,None,"Skipped",failures,location())
                 return skip_result(dest)
@@ -951,7 +971,6 @@ def route_video(args, source, location):
                     continue
             elif reason == "TransferStalled":
                 # Never repeat a stalled transfer on the same PC for this job.
-                # Mark it as an attempt so encoding time stays out of the wait budget.
                 entry.update(tries=attempts.get(peer_id, 0) + 1, detail=reason)
                 retry_after[peer_id] = math.inf
             elif reason.startswith("EncoderExit:") or reason in ("ConnectionLost","InvalidOutput"):
