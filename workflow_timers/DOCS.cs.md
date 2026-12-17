@@ -7,7 +7,7 @@
 Po načtení integrace se v postranní liště objeví **WorkFlow Timers**. Stejné plány můžete spravovat také přímo v přehledu. Další karta plány neduplikuje.
 
 1. Pokud nevidíte zdroje přehledů, zapněte v profilu pokročilý režim.
-2. V **Nastavení → Přehledy → Zdroje** přidejte modul JavaScriptu s adresou `/local/workflow-timers/workflow-timers.js?v=1.2.3`. Při aktualizaci upravte stávající zdroj.
+2. V **Nastavení → Přehledy → Zdroje** přidejte modul JavaScriptu s adresou `/local/workflow-timers/workflow-timers.js?v=1.2.4`. Při aktualizaci upravte stávající zdroj.
 3. Ve všech otevřených oknech Home Assistantu obnovte stránku pomocí Ctrl+F5. Pouhé přepnutí záložky může ponechat původní seznam zdrojů v paměti.
 4. Pro celou šířku zvolte zobrazení **Panel (1 karta)**. Vložte ruční kartu s tímto obsahem.
 

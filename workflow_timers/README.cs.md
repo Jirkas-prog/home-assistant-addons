@@ -2,7 +2,7 @@
 
 [English](README.md) · [Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
 
-**Home Assistant** · `aarch64` · `amd64` · experimentální verze 1.2.3
+**Home Assistant** · `aarch64` · `amd64` · experimentální verze 1.2.4
 
 [Všechny aplikace](../README.md) · [Návod](DOCS.cs.md) · [Historie změn](CHANGELOG.md) · [Konfigurace](config.yaml)
 
@@ -37,12 +37,12 @@ Instalátor standardně odmítne přepsat oficiální [Scheduler](https://github
 
 Výchozí jazyk odpovídá profilu Home Assistantu. Volbu **CZ** nebo **EN** v horní liště si prohlížeč zapamatuje. Změna jazyka profilu počká na zavření editoru či potvrzovacího okna. Názvy, skupiny a parametry zůstávají beze změny. Přepnutí jazyka nespouští žádnou akci.
 
-Po aktualizaci v obchodě spusťte instalátor jednou a restartujte Core. U stávajícího zdroje karty nastavte `/local/workflow-timers/workflow-timers.js?v=1.2.3` a obnovte stránku pomocí Ctrl+F5. [Návod](DOCS.cs.md) popisuje také obnovení zálohy.
+Po aktualizaci v obchodě spusťte instalátor jednou a restartujte Core. U stávajícího zdroje karty nastavte `/local/workflow-timers/workflow-timers.js?v=1.2.4` a obnovte stránku pomocí Ctrl+F5. [Návod](DOCS.cs.md) popisuje také obnovení zálohy.
 
 ## Ukázka a ověření
 
 Příkaz `python preview/serve.py` vypíše místní adresu ukázky. Používá smyšlené entity a ukládá změny jen do prohlížeče. Parametr `?panel=1` zobrazí panel, `?many=1` přidá 400 zařízení. [Příkazy pro testy](README.md#preview-and-checks) platí pro oba jazyky.
 
-Verzi 1.2.3 jsme ověřili v izolovaném Home Assistant Core 2026.12.2 s Pythonem 3.14. Instalátor používá Python 3.13. Testy s ukázkovými zařízeními nepokrývají všechny instalace Supervisoru ani fyzická zařízení.
+Verzi 1.2.4 jsme ověřili v izolovaném Home Assistant Core 2026.12.2 s Pythonem 3.14. Instalátor používá Python 3.13. Testy s ukázkovými zařízeními nepokrývají všechny instalace Supervisoru ani fyzická zařízení.
 
 Platí [licence GPL-3.0](LICENSE). Podrobnosti najdete v [přehledu původu kódu](THIRD_PARTY.md). Problémy můžete [nahlásit na GitHubu](https://github.com/Jirkas-prog/home-assistant-addons/issues).

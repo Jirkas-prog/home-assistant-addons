@@ -1,5 +1,5 @@
-import { escapeHTML as e, groupName, entityIds } from './model.js?v=1.2.3';
-import { I } from './artwork.js?v=1.2.3';
+import { escapeHTML as e, groupName, entityIds } from './model.js?v=1.2.4';
+import { I } from './artwork.js?v=1.2.4';
 
 export function orderedGroups(schedules, saved = []) {
   const rest = new Map(schedules.map(s=>[s.schedule_id,s]));

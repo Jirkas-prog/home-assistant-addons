@@ -1,5 +1,6 @@
 """Isolated Linux integration startup test; never connects to a real household."""
 import asyncio
+import json
 from copy import deepcopy
 from types import SimpleNamespace
 import logging
@@ -48,7 +49,7 @@ async def main():
             assert coordinator.async_get_schedules()[0]["entity_id"] == entity_id
             assert coordinator.async_get_schedules()[0]["name"] == "Renamed QA timer"
             assert "workflow-timers" in hass.data["frontend_panels"]
-            from custom_components.scheduler.workflow import websocket_layout
+            from homeassistant.components.websocket_api.connection import ActiveConnection
             from custom_components.scheduler.workflow_layout import current_layout
             from custom_components.scheduler.store import ScheduleStorage
             sid = schedule["schedule_id"]
@@ -59,38 +60,53 @@ async def main():
             prior = deepcopy(coordinator.async_get_schedules()[0])
             assert len(prior["timestamps"]) == 6
             assert "scheduler/workflow_layout" in hass.data["websocket_api"]
-            history = []
-            connection = SimpleNamespace(require_admin=lambda: history.append("admin"), send_result=lambda *args: history.append("saved"), send_error=lambda _, code, text: history.append(code))
+            # Dispatch through the real connection, including schema validation and permissions.
+            replies = asyncio.Queue()
+            user = SimpleNamespace(is_admin=False, id="qa", name="QA")
+            def receive(frame):
+                replies.put_nowait(json.loads(frame) if isinstance(frame, (bytes, str)) else frame)
+
+            connection = ActiveConnection(logging.getLogger("qa"), hass, receive, user, None, None)
+
+            async def command(kind, **fields):
+                request_id = connection.last_id + 1
+                connection.async_handle({"id": request_id, "type": "scheduler/workflow_" + kind, **fields})
+                reply = await asyncio.wait_for(replies.get(), timeout=10)
+                assert reply["id"] == request_id, reply
+                return reply
+
             before = current_layout(coordinator.store)
             assert before == [{"name": "", "ids": [sid]}]
             after = [{"name": "Pond", "ids": [sid]}, {"name": "Empty", "ids": []}]
-            handle = websocket_layout
-            while hasattr(handle, "__wrapped__"):
-                handle = handle.__wrapped__
-            for layout in [[], after, after]:
-                await handle(hass, connection, {"id": 1, "before": before, "layout": layout})
-            assert history == ["admin", "invalid_format", "admin", "saved", "admin", "layout_conflict"], history
+            for kind, fields in [
+                ("usage", {}),
+                ("device", {"entity_id": "switch.qa", "include": False}),
+                ("layout", {"before": before, "layout": after}),
+                ("skip", {"schedule_id": sid, "skip": True}),
+            ]:
+                response = await command(kind, **fields)
+                assert response["error"]["code"] == "unauthorized", response
+            assert not coordinator.store.workflow_devices
+            assert current_layout(coordinator.store) == before
+            user.is_admin = True
+            response = await command("layout", before=before, layout=[])
+            assert response["error"]["code"] == "invalid_format", response
+            assert (await command("layout", before=before, layout=after))["success"]
+            response = await command("layout", before=before, layout=after)
+            assert response["error"]["code"] == "layout_conflict", response
             saved = coordinator.async_get_schedules()[0]
             assert saved["timeslots"] == prior["timeslots"] and saved["timestamps"] == prior["timestamps"]
             assert set(saved["tags"]) == set(prior["tags"]) | {"workflow-group:Pond"}
-            from custom_components.scheduler.workflow import websocket_device, websocket_usage
-            assert not coordinator.store.workflow_devices
-            assert "scheduler/workflow_usage" in hass.data["websocket_api"]
-            history.clear()
-            results = []
-            connection.send_result = lambda _, value: results.append(value)
-            usage = websocket_usage
-            while hasattr(usage, "__wrapped__"):
-                usage = usage.__wrapped__
-            usage(hass, connection, {"id": 1})
-            assert results[-1].get("switch.qa") == 1, results
-            change = websocket_device
-            while hasattr(change, "__wrapped__"):
-                change = change.__wrapped__
+            usage = await command("usage")
+            assert usage["success"] and usage["result"].get("switch.qa") == 1, usage
             hass.states.async_set("light.spare", "off")
-            for target, include in [("switch.qa", False), ("light.spare", True), ("sensor.invalid", True)]:
-                await change(hass, connection, {"id": 1, "entity_id": target, "include": include})
-            assert history == ["admin", "admin", "admin", "admin", "invalid_target"], history
+            for target, include in [("switch.qa", False), ("light.spare", True)]:
+                response = await command("device", entity_id=target, include=include)
+                assert response["success"] and response["result"][target] is include, response
+            invalid = await command("device", entity_id="sensor.invalid", include=True)
+            assert invalid["error"]["code"] == "invalid_target", invalid
+            assert (await command("skip", schedule_id=sid, skip=True))["success"]
+            assert (await command("skip", schedule_id=sid, skip=False))["success"]
             assert hass.states.get("light.spare").state == "off"
             restored = ScheduleStorage(hass)
             await restored.async_load()
@@ -98,7 +114,7 @@ async def main():
             assert restored.workflow_devices == {'switch.qa': False, 'light.spare': True}
             assert [slot["start"] for slot in restored.async_get_schedule(sid)["timeslots"]] == times
             assert await hass.config_entries.async_unload(flow["result"].entry_id)
-            print("PASS: full Home Assistant bootstrap, config flow, schedule entity, six actions, layout persistence, conflict checks, rename, sidebar panel and unload")
+            print("PASS: HA bootstrap, ActiveConnection admin and non-admin dispatch, usage, devices, skip, layout, persistence, panel and unload")
         finally:
             await hass.async_stop(force=True)
 

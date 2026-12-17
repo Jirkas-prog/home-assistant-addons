@@ -1,8 +1,8 @@
-import { t, normalizeLanguage, readPreference, savePreference, errorText } from './i18n.js?v=1.2.3';
-import { listedDevices, manageDevices } from './devices.js?v=1.2.3';
-import { organize } from './organizer.js?v=1.2.3';
-import timelineCss from './timeline-style.js?v=1.2.3';
-import css from './styles.js?v=1.2.3';
+import { t, normalizeLanguage, readPreference, savePreference, errorText } from './i18n.js?v=1.2.4';
+import { listedDevices, manageDevices } from './devices.js?v=1.2.4';
+import { organize } from './organizer.js?v=1.2.4';
+import timelineCss from './timeline-style.js?v=1.2.4';
+import css from './styles.js?v=1.2.4';
 import {
   DAYS,
   service,
@@ -19,12 +19,12 @@ import {
   groupName,
   entityIds,
   createVirtualSwitch,
-} from './model.js?v=1.2.3';
+} from './model.js?v=1.2.4';
 
-import { I as icon } from './artwork.js?v=1.2.3';
-import { renderViews } from './views.js?v=1.2.3';
-import { VIEWS, SWITCHERS, readView, rememberView, readSwitcher, saveSwitcher, switcher } from './switcher.js?v=1.2.3';
-import { registerFonts } from './fonts.js?v=1.2.3';
+import { I as icon } from './artwork.js?v=1.2.4';
+import { renderViews } from './views.js?v=1.2.4';
+import { VIEWS, SWITCHERS, readView, rememberView, readSwitcher, saveSwitcher, switcher } from './switcher.js?v=1.2.4';
+import { registerFonts } from './fonts.js?v=1.2.4';
 registerFonts();
 const fingerprint = (s) =>
   JSON.stringify([s.name, s.weekdays, s.start_date, s.end_date, s.repeat_type, s.timeslots, s.tags]);

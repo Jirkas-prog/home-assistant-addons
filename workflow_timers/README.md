@@ -90,7 +90,7 @@ python tests/test_core.py
 python tests/test_bootstrap.py
 ```
 
-Version 1.2.3 was tested with isolated Home Assistant Core 2026.12.2 and
+Version 1.2.4 was tested with isolated Home Assistant Core 2026.12.2 and
 Python 3.14. The installer uses Python 3.13. Browser tests exercise the card
 and sidebar panel with fictional devices. These checks do not establish
 compatibility with every Supervisor installation or physical device.
@@ -99,6 +99,6 @@ compatibility with every Supervisor installation or physical device.
 
 Back up Home Assistant, update the app, press **Start** once and restart Core.
 Update the existing dashboard resource to
-`/local/workflow-timers/workflow-timers.js?v=1.2.3` and fully reload the browser.
+`/local/workflow-timers/workflow-timers.js?v=1.2.4` and fully reload the browser.
 See the [guide](DOCS.md) for recovery. Distributed under [GPL-3.0](LICENSE).
 Report problems in [Issues](https://github.com/Jirkas-prog/home-assistant-addons/issues).

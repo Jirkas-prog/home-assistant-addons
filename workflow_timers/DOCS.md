@@ -9,7 +9,7 @@ use the card in dashboards:
 
 1. Enable Advanced mode in your Home Assistant user profile if Resources is hidden.
 2. Open **Settings → Dashboards → Resources → Add resource**.
-3. URL: `/local/workflow-timers/workflow-timers.js?v=1.2.3`; type: **JavaScript Module**.
+3. URL: `/local/workflow-timers/workflow-timers.js?v=1.2.4`; type: **JavaScript Module**.
 4. Fully reload every Home Assistant browser window that was already open when
    the resource was added or updated (Ctrl+F5 on Windows). Switching views alone
    can leave an old resource list in memory and show a configuration error.
@@ -91,7 +91,7 @@ disable its old Node-RED scheduling to avoid two systems controlling it.
 
 Update this add-on through the store and press **Start** again to copy the new
 files, then restart Home Assistant Core. In Dashboard Resources, update the existing
-WorkFlow JavaScript module URL to `/local/workflow-timers/workflow-timers.js?v=1.2.3`
+WorkFlow JavaScript module URL to `/local/workflow-timers/workflow-timers.js?v=1.2.4`
 and fully reload each browser. Edit the existing resource instead of adding a duplicate.
 The sidebar panel receives the versioned URL automatically after Core restarts. Keep the slug `workflow_timers` unchanged.
 The installer touches only `custom_components/scheduler` and `www/workflow-timers`.

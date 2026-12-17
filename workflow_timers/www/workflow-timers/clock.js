@@ -1,4 +1,4 @@
-import { DAYS, parseTime, localDate } from './model.js?v=1.2.3';
+import { DAYS, parseTime, localDate } from './model.js?v=1.2.4';
 
 export const hm = (m) => [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, '0')).join(':');
 export function clockIn(zone, now = new Date()) {

@@ -1,4 +1,4 @@
-import '../www/workflow-timers/workflow-timers.js?v=1.2.3';
+import '../www/workflow-timers/workflow-timers.js?v=1.2.4';
 import {buildSchedule,DAYS,localDate,SKIP,GROUP} from '../www/workflow-timers/model.js';
 const states={
  'light.aquarium':{state:'on',attributes:{friendly_name:'Osvětlení akvária'}},
@@ -26,7 +26,7 @@ const seed=()=>[
  plan('Koupelna · odvětrání',['fan.bathroom'],at('18:00'),at('18:30')),
  plan('Rolety · víkend',['cover.shades'],at('08:30'),{mode:'sunset',offset:15,time:'19:00'},DAYS.slice(5)),
 ];
-import { orderedGroups } from '../www/workflow-timers/organizer.js?v=1.2.3';
+import { orderedGroups } from '../www/workflow-timers/organizer.js?v=1.2.4';
 let schedules, savedLayout=[], devices={};
 try { devices=JSON.parse(localStorage.getItem('workflow-timers-demo-devices')||'{}'); } catch {}
 try { savedLayout=JSON.parse(localStorage.getItem('workflow-timers-demo-layout')||'[]'); } catch {}
@@ -45,7 +45,7 @@ const hass={language:navigator.language,states,config:{time_zone:'Europe/Prague'
      return {id,name:msg.name};
    }
    if(msg.type==='config/entity_registry/list')return Object.keys(states).filter(id=>id.startsWith('input_boolean.')).map(id=>({platform:'input_boolean',unique_id:id.split('.')[1],entity_id:id}));
-   if(msg.type==='scheduler/workflow_info')return {devices:{...devices},layout:layout(),version:'1.2.3',today:localDate('Europe/Prague'),time_zone:'Europe/Prague'};
+   if(msg.type==='scheduler/workflow_info')return {devices:{...devices},layout:layout(),version:'1.2.4',today:localDate('Europe/Prague'),time_zone:'Europe/Prague'};
    if(msg.type==='scheduler/workflow_usage')return {'light.aquarium':2,'switch.air_pump':1,'light.hall':3};
    if(msg.type==='scheduler/workflow_device'){
      const next={...devices,[msg.entity_id]:msg.include};

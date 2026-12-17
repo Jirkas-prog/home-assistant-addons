@@ -1,3 +1,9 @@
+# 1.2.4
+
+- Fix Home Assistant automation counts, saving the shared device list, arranging timers and skipping today. These commands use Home Assistant's built-in administrator check.
+- Test all four commands through Home Assistant's WebSocket dispatcher for both administrators and non-administrators.
+- Run the installer once, restart Core and update the dashboard resource to /local/workflow-timers/workflow-timers.js?v=1.2.4.
+
 # 1.2.3
 
 - Manage a shared device list from Edit overview. Search by name or ID and see distinct WorkFlow timer and Home Assistant automation counts. Removing a list entry leaves the entity and its schedules unchanged.

@@ -5,10 +5,10 @@ import {
   groupName,
   entityIds,
   editable,
-} from './model.js?v=1.2.3';
-import { clockIn, hm, position, scheduledToday, intervals } from './clock.js?v=1.2.3';
-import { I, sketch } from './artwork.js?v=1.2.3';
-import { orderedGroups } from './organizer.js?v=1.2.3';
+} from './model.js?v=1.2.4';
+import { clockIn, hm, position, scheduledToday, intervals } from './clock.js?v=1.2.4';
+import { I, sketch } from './artwork.js?v=1.2.4';
+import { orderedGroups } from './organizer.js?v=1.2.4';
 const enabledStates = ['on', 'opening', 'open'];
 const normalize = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const action = (a, txt, cls = '', attrs = '') =>

@@ -71,15 +71,15 @@ async def main():
         await execute("turn_on")
         assert calls == ["turn_off", "turn_on"], calls
 
-        # Execute the actual WebSocket handler: admin check, persistence, stable timer.
-        connection = SimpleNamespace(require_admin=lambda: writes.append("admin"), send_result=lambda *args: writes.append(args), send_error=lambda *args: (_ for _ in ()).throw(AssertionError(args)))
+        # Check the skip implementation. The bootstrap test exercises real WebSocket permissions.
+        connection = SimpleNamespace(send_result=lambda *args: writes.append(args), send_error=lambda *args: (_ for _ in ()).throw(AssertionError(args)))
         # HA decorators retain the coroutine in __wrapped__.
         handler = websocket_skip
         while hasattr(handler, "__wrapped__"):
             handler = handler.__wrapped__
         await handler(hass, connection, {"id": 1, "schedule_id": "test", "skip": True})
         assert SKIP_PREFIX + today in tags
-        assert "admin" in writes
+        assert (1, {"success": True}) in writes
 
         # Real storage round-trip retains skip tags and action parameters.
         payload = const.ADD_SCHEDULE_SCHEMA({"name": "Test", "weekdays": ["mon"], "repeat_type": "repeat", "timeslots": [{"start": "07:00:00", "actions": [{"entity_id": "switch.test", "service": "switch.turn_on", "service_data": {}}]}, {"start": "09:00:00", "actions": [{"entity_id": "switch.test", "service": "switch.turn_off", "service_data": {}}]}]})

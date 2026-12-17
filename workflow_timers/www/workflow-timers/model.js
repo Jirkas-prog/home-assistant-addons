@@ -1,4 +1,4 @@
-import {t as translate,uiError} from './i18n.js?v=1.2.3';
+import {t as translate,uiError} from './i18n.js?v=1.2.4';
 export const TAG = 'workflow-timers:v1';
 export const SKIP = 'workflow-skip:';
 export const GROUP = 'workflow-group:';

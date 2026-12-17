@@ -17,7 +17,7 @@ from .workflow_rules import MANAGED_TAG, SKIP_PREFIX
 @callback
 def websocket_info(hass, connection, msg):
     connection.send_result(msg["id"], {
-        "version": "1.2.3",
+        "version": "1.2.4",
         "layout": current_layout(hass.data["scheduler"]["coordinator"].store),
         "devices": hass.data["scheduler"]["coordinator"].store.workflow_devices
         if connection.user.is_admin else {},
@@ -31,9 +31,9 @@ def websocket_info(hass, connection, msg):
     vol.Required("schedule_id"): str,
     vol.Required("skip"): bool,
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def websocket_skip(hass, connection, msg):
-    connection.require_admin()
     coordinator = hass.data["scheduler"]["coordinator"]
     async with hass.data["scheduler"]["workflow_lock"]:
         if coordinator.async_get_schedule(msg["schedule_id"]) is None:
@@ -62,9 +62,9 @@ _GROUP_SCHEMA = {vol.Required("name"): str, vol.Required("ids"): [str]}
     vol.Required("before"): [_GROUP_SCHEMA],
     vol.Required("layout"): [_GROUP_SCHEMA],
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def websocket_layout(hass, connection, msg):
-    connection.require_admin()
     data = hass.data["scheduler"]
     coordinator = data["coordinator"]
     async with data["workflow_lock"]:
@@ -84,10 +84,10 @@ async def websocket_layout(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "scheduler/workflow_usage"})
+@websocket_api.require_admin
 @callback
 def websocket_usage(hass, connection, msg):
     """Count each HA automation once, including references to the parent device."""
-    connection.require_admin()
     registry = er.async_get(hass)
     usage = {}
     for automation_id in hass.states.async_entity_ids("automation"):
@@ -104,10 +104,10 @@ def websocket_usage(hass, connection, msg):
     vol.Required("entity_id"): cv.entity_id,
     vol.Required("include"): bool,
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def websocket_device(hass, connection, msg):
     """Override membership of one target without editing plans or the HA registry."""
-    connection.require_admin()
     data = hass.data["scheduler"]
     entity_id = msg["entity_id"]
     async with data["workflow_lock"]:
@@ -144,6 +144,6 @@ async def async_setup_workflow(hass):
         webcomponent_name="workflow-timers-panel",
         sidebar_title="WorkFlow Timers",
         sidebar_icon="mdi:timer-outline",
-        module_url="/local/workflow-timers/workflow-timers.js?v=1.2.3",
+        module_url="/local/workflow-timers/workflow-timers.js?v=1.2.4",
         trust_external=True,
     )

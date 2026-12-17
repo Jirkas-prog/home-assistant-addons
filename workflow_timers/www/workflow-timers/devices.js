@@ -1,5 +1,5 @@
-import { I } from './artwork.js?v=1.2.3';
-import { escapeHTML as e, entityIds, targetChoices } from './model.js?v=1.2.3';
+import { I } from './artwork.js?v=1.2.4';
+import { escapeHTML as e, entityIds, targetChoices } from './model.js?v=1.2.4';
 
 export function timerCounts(schedules) {
   const counts = new Map();
