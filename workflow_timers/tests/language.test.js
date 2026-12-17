@@ -5,9 +5,9 @@ import {timeLabel,dayLabel,createVirtualSwitch} from '../www/workflow-timers/mod
 import {errorText,normalizeLanguage,t} from '../www/workflow-timers/i18n.js';
 
 test('UI labels, validation errors and placeholders have English counterparts',()=>{
-  for(const file of ['workflow-timers.js','model.js']){
+  for(const file of ['workflow-timers.js','model.js','devices.js']){
     const source=readFileSync(new URL('../www/workflow-timers/'+file,import.meta.url),'utf8');
-    for(const [,key] of source.matchAll(/(?:this\.t|throw Error|uiError)\(['"]([^'"]+)['"]/g)){
+    for(const [,key] of source.matchAll(/(?:\bt|throw Error|uiError)\(['"]([^'"]+)['"]/g)){
       const english=t('en',key);
       assert.notEqual(english,key,key);
       assert.deepEqual(english.match(/\{\w+\}/g),key.match(/\{\w+\}/g),key);

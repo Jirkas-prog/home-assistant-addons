@@ -152,6 +152,8 @@ class ScheduleStorage:
         self.hass = hass
         self.schedules: MutableMapping[str, ScheduleEntry] = {}
         self.tags: MutableMapping[str, TagEntry] = {}
+        self.workflow_layout = []
+        self.workflow_devices = {}
         self.time_shutdown = None
         self._store = MigratableStore(hass, STORAGE_VERSION, STORAGE_KEY)
 
@@ -189,6 +191,8 @@ class ScheduleStorage:
 
         self.schedules = schedules
         self.tags = tags
+        self.workflow_layout = (data or {}).get("workflow_layout", [])
+        self.workflow_devices = (data or {}).get("workflow_devices", {})
 
     @callback
     def async_schedule_save(self) -> None:
@@ -202,7 +206,7 @@ class ScheduleStorage:
     @callback
     def _data_to_save(self) -> dict:
         """Return data for the registry for schedules to store in a file."""
-        store_data = {}
+        store_data = {"workflow_layout": self.workflow_layout, "workflow_devices": self.workflow_devices}
 
         store_data["schedules"] = []
         store_data["tags"] = []
@@ -248,6 +252,8 @@ class ScheduleStorage:
         _LOGGER.warning("Removing scheduler configuration data!")
         self.schedules = {}
         self.tags = {}
+        self.workflow_layout = []
+        self.workflow_devices = {}
         await self._store.async_remove()
 
     @callback

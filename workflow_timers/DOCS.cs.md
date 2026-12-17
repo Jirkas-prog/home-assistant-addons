@@ -7,7 +7,7 @@
 Po načtení integrace se v postranní liště objeví **WorkFlow Timers**. Stejné plány můžete spravovat také přímo v přehledu. Další karta plány neduplikuje.
 
 1. Pokud nevidíte zdroje přehledů, zapněte v profilu pokročilý režim.
-2. V **Nastavení → Přehledy → Zdroje** přidejte modul JavaScriptu s adresou `/local/workflow-timers/workflow-timers.js?v=1.0.6`. Při aktualizaci upravte stávající zdroj.
+2. V **Nastavení → Přehledy → Zdroje** přidejte modul JavaScriptu s adresou `/local/workflow-timers/workflow-timers.js?v=1.2.3`. Při aktualizaci upravte stávající zdroj.
 3. Ve všech otevřených oknech Home Assistantu obnovte stránku pomocí Ctrl+F5. Pouhé přepnutí záložky může ponechat původní seznam zdrojů v paměti.
 4. Pro celou šířku zvolte zobrazení **Panel (1 karta)**. Vložte ruční kartu s tímto obsahem.
 
@@ -56,3 +56,36 @@ Odinstalováním instalátoru se integrace ani plány nesmažou. Pro úplný ná
 - Když po aktualizaci zmizí možnost vynechání, ověřte, zda HACS nepřepsal upravený Scheduler. V takovém případě spusťte instalátor znovu a restartujte Core.
 
 Panel i karta využívají přihlášení do Home Assistantu. Nepotřebují samostatný token, port, Ingress ani externí zdroj JavaScriptu. [Licence](LICENSE) · [Podpora](https://github.com/Jirkas-prog/home-assistant-addons/issues)
+
+## Zobrazení časovačů
+
+V záhlaví vyberte časovou osu, ciferník nebo skupiny. Prohlížeč si pamatuje poslední pohled. Sledované plány, jazyk a oprávnění zůstávají stejné. Na ciferníku se zobrazuje až dvanáct intervalů včetně vybraného. Další vyberete v seznamu. Značka ≈ označuje orientační polohu podle nejbližšího slunečního jevu. Časovač nadále řídí Scheduler.
+
+V panelu i na kartě vyberte **Upravit přehled → Způsob přepínání**. Změnu si uloží jen tento prohlížeč. V konfiguraci konkrétní karty můžete přepínač určit napevno pomocí `view_switcher`. Pak se volba v režimu úprav skryje. Podporované hodnoty jsou `tabs` (výchozí tlačítka), `menu` (nabídka), `dock` (spodní lišta) a `gallery` (náhledy).
+
+~~~yaml
+type: custom:workflow-timers-card
+view_switcher: tabs
+~~~
+
+## Časová osa a úpravy
+
+Tlačítka v záhlaví přepínají časovou osu, ciferník a skupiny. Na časové ose vidíte vždy celý den a všechny skupiny. Hledání a filtry stavů platí jen na ciferníku a ve skupinách. Po klepnutí na **Upravit přehled** se pozadí zbarví do jantarova a objeví se volba vzhledu osy. Vzhled si pamatuje každý prohlížeč zvlášť. Značka vlevo ukazuje stav zařízení. Po klepnutí uvidíte názvy, jednotlivé stavy, dny opakování i přesné nastavení podle slunce. Přepínač vpravo povoluje plán. Zařízení může být zapnuté, i když je plán pozastavený nebo právě neběží.
+
+Editor otevřete pouze v režimu **Upravit přehled**. Pak zvolte **Upravit**, klepněte na název či interval na časové ose nebo vyberte **Nový časovač**. Editor má na počítači i telefonu dvě záložky **Časový plán** a **Zařízení**. Výchozí zobrazení akcí je **Řádky**. Tlačítkem **Dokončit úpravy** režim ukončíte.
+
+V běžném režimu můžete klepnout na stav zařízení vlevo a v detailu každé zařízení ihned vypnout nebo zapnout. Ruční změna nemění plán ani nevynechá jeho další akci. Pravý přepínač na řádku povoluje samotný časovač.
+
+V okně **Uspořádat** přetáhněte úchyt nebo použijte šipky. V nabídce u časovače ho přesunete do jiné skupiny. Po odebrání skupiny zůstanou její časovače v části **Bez skupiny**. Před uložením lze změny vrátit nebo zrušit. Správce ukládá pořadí na server pro všechna tři zobrazení. Pokud skupiny mezitím někdo změnil, otevřete okno znovu.
+
+### Více intervalů a ruční ovládání
+
+Tlačítkem **Přidat interval** vložíte další zapnutí a vypnutí. **Řádky** zobrazí každou akci samostatně, **Dvojice** ukážou oba časy vedle sebe. Přepnutí zachová rozepsané hodnoty. Všechny intervaly jednoho plánu sdílejí dny, zařízení, podmínky a parametry. Koš vedle dvojice odebere oba její časy. Pro více intervalů v jednom konkrétním datu použijte pevné časy. U pevných časů editor kontroluje překryvy. Časy podle slunce se v průběhu roku mění a mohou se překrýt.
+
+V části **Zařízení** přepínač u každého vybraného zařízení odešle příkaz okamžitě. Zavřením editoru tento příkaz nevrátíte. Pro rolety znamená zapnutí otevření a vypnutí zavření. Časovač běží dál podle plánu. U nedostupných zařízení je přepínač neaktivní.
+
+### Správa zařízení
+
+Otevřete **Upravit přehled → Správa zařízení**. V seznamu jsou zpočátku cíle časovačů WorkFlow. Přes **Přidat zařízení** vyhledejte podporované entity Home Assistantu podle názvu nebo ID. Tlačítka plus a minus ukládají změnu okamžitě pro celou domácnost. V editoru se zařízení ze seznamu nabízejí hned pod zaškrtnutými. Odebrání ze seznamu zachová všechny plány, automatizace i entity.
+
+**Časovače** udávají počet různých plánů WorkFlow včetně vypnutých. Více intervalů téhož plánu se počítá jednou. **Automatizace HA** počítají načtené automatizace, ve kterých Home Assistant eviduje přímý odkaz na entitu nebo její zařízení. Nepřímé vazby přes skripty, oblasti, šablony a Node-RED se nemusí započítat. Pomlčka znamená, že počet není k dispozici.

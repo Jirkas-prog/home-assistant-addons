@@ -89,7 +89,7 @@ Na každý počítač, který chcete propojit s doplňkem Immich Expander, nains
 <tr>
 <td width="50%" valign="top">
 <a href="workflow_timers/README.cs.md"><img src="docs/catalog/images/workflow_timers.png" width="470" alt="Náhled aplikace WorkFlow Timers"></a><br>
-<img src="docs/catalog/images/workflow_timers-icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_timers/README.cs.md">WorkFlow Timers</a></strong> <code>v1.0.6</code><br>
+<img src="docs/catalog/images/workflow_timers-icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_timers/README.cs.md">WorkFlow Timers</a></strong> <code>v1.2.3</code><br>
 <sub>Rozhraní s ukázkovými daty</sub>
 <p>Časové plány pro zařízení podle dnů, konkrétního data nebo východu a západu slunce.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít WorkFlow Timers v My Home Assistant"></a> &nbsp; <a href="workflow_timers/README.cs.md">Podrobnosti</a>

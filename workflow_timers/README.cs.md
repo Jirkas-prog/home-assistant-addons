@@ -2,7 +2,7 @@
 
 [English](README.md) · [Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
 
-**Home Assistant** · `aarch64` · `amd64` · experimentální verze 1.0.6
+**Home Assistant** · `aarch64` · `amd64` · experimentální verze 1.2.3
 
 [Všechny aplikace](../README.md) · [Návod](DOCS.cs.md) · [Historie změn](CHANGELOG.md) · [Konfigurace](config.yaml)
 
@@ -12,9 +12,12 @@ Repozitář přidejte jen jednou. Pokud jste dříve přidali adresu s koncovkou
 
 [![Přehled časovačů s ukázkovými daty](../docs/catalog/images/workflow_timers.png)](../docs/catalog/images/workflow_timers.png)
 
-V panelu a na kartě má každý časovač vlastní řádek. Vyberete zařízení, čas zapnutí a vypnutí, dny nebo jedno datum. Časy lze navázat na východ či západ slunce s posunem až dvě hodiny oběma směry. Plány běží v Home Assistant Core i po zavření prohlížeče.
+Panel i karta zobrazují stejné plány na časové ose, na ciferníku nebo ve skupinách. V nabídce **Upravit přehled → Způsob přepínání** si zvolíte tlačítka v záhlaví, rozbalovací nabídku, plovoucí lištu nebo výběr z náhledů. Prohlížeč si zapamatuje poslední pohled i způsob přepínání.
+
+Vyberete zařízení, čas zapnutí a vypnutí, dny nebo jedno datum. Časy lze navázat na východ či západ slunce s posunem až dvě hodiny oběma směry. Plány běží v Home Assistant Core i po zavření prohlížeče.
 
 - Světla, přepínače, ventilátory, rolety i vlastní virtuální přepínače můžete ovládat společně.
+- V nabídce **Upravit přehled → Správa zařízení** uvidíte názvy, ID a samostatné počty časovačů i automatizací HA. Přidání nebo odebrání položky v seznamu nemění zařízení ani jejich plány.
 - Zařízení vyhledáte podle názvu i ID. Vybraná zařízení a jejich počet zůstanou nahoře.
 - Každému cíli lze nastavit vlastní akce, jas, otáčky nebo parametry ve formátu JSON.
 - Související plány seskupíte pod společný název. V přehledu uvidíte skutečný stav zařízení.
@@ -34,12 +37,12 @@ Instalátor standardně odmítne přepsat oficiální [Scheduler](https://github
 
 Výchozí jazyk odpovídá profilu Home Assistantu. Volbu **CZ** nebo **EN** v horní liště si prohlížeč zapamatuje. Změna jazyka profilu počká na zavření editoru či potvrzovacího okna. Názvy, skupiny a parametry zůstávají beze změny. Přepnutí jazyka nespouští žádnou akci.
 
-Po aktualizaci v obchodě spusťte instalátor jednou a restartujte Core. U stávajícího zdroje karty nastavte `/local/workflow-timers/workflow-timers.js?v=1.0.6` a obnovte stránku pomocí Ctrl+F5. [Návod](DOCS.cs.md) popisuje také obnovení zálohy.
+Po aktualizaci v obchodě spusťte instalátor jednou a restartujte Core. U stávajícího zdroje karty nastavte `/local/workflow-timers/workflow-timers.js?v=1.2.3` a obnovte stránku pomocí Ctrl+F5. [Návod](DOCS.cs.md) popisuje také obnovení zálohy.
 
 ## Ukázka a ověření
 
 Příkaz `python preview/serve.py` vypíše místní adresu ukázky. Používá smyšlené entity a ukládá změny jen do prohlížeče. Parametr `?panel=1` zobrazí panel, `?many=1` přidá 400 zařízení. [Příkazy pro testy](README.md#preview-and-checks) platí pro oba jazyky.
 
-Verzi 1.0.6 jsme ověřili v izolovaném Home Assistant Core 2026.12.2 s Pythonem 3.14. Instalátor používá Python 3.13. Testy s ukázkovými zařízeními nepokrývají všechny instalace Supervisoru ani fyzická zařízení.
+Verzi 1.2.3 jsme ověřili v izolovaném Home Assistant Core 2026.12.2 s Pythonem 3.14. Instalátor používá Python 3.13. Testy s ukázkovými zařízeními nepokrývají všechny instalace Supervisoru ani fyzická zařízení.
 
 Platí [licence GPL-3.0](LICENSE). Podrobnosti najdete v [přehledu původu kódu](THIRD_PARTY.md). Problémy můžete [nahlásit na GitHubu](https://github.com/Jirkas-prog/home-assistant-addons/issues).

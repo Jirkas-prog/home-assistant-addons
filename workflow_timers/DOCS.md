@@ -9,7 +9,7 @@ use the card in dashboards:
 
 1. Enable Advanced mode in your Home Assistant user profile if Resources is hidden.
 2. Open **Settings → Dashboards → Resources → Add resource**.
-3. URL: `/local/workflow-timers/workflow-timers.js?v=1.0.6`; type: **JavaScript Module**.
+3. URL: `/local/workflow-timers/workflow-timers.js?v=1.2.3`; type: **JavaScript Module**.
 4. Fully reload every Home Assistant browser window that was already open when
    the resource was added or updated (Ctrl+F5 on Windows). Switching views alone
    can leave an old resource list in memory and show a configuration error.
@@ -91,7 +91,7 @@ disable its old Node-RED scheduling to avoid two systems controlling it.
 
 Update this add-on through the store and press **Start** again to copy the new
 files, then restart Home Assistant Core. In Dashboard Resources, update the existing
-WorkFlow JavaScript module URL to `/local/workflow-timers/workflow-timers.js?v=1.0.6`
+WorkFlow JavaScript module URL to `/local/workflow-timers/workflow-timers.js?v=1.2.3`
 and fully reload each browser. Edit the existing resource instead of adding a duplicate.
 The sidebar panel receives the versioned URL automatically after Core restarts. Keep the slug `workflow_timers` unchanged.
 The installer touches only `custom_components/scheduler` and `www/workflow-timers`.
@@ -142,3 +142,36 @@ Imported plans may include shared on/off state conditions. The editor shows them
 under Conditions and preserves them unless unchecked. Per-device checkboxes select
 which of the two scheduled actions applies; this supports off-only companion
 devices while retaining at least one action at each scheduled time.
+
+## Timer views
+
+Use the header to choose Timeline, Dial or Groups. The browser remembers the last view. Schedules, language and permissions stay the same. The dial shows up to twelve intervals including the selection. Select any other timer in the list. An ≈ indicates an estimated position based on the next solar event. Scheduler continues to run the timer.
+
+Select **Edit overview → View switcher** in the sidebar panel or card to save your choice in this browser. To lock the style on a particular card and hide this preference, set `view_switcher` in the card configuration. Use `tabs` (default), `menu` (dropdown), `dock` (bottom bar) or `gallery` (visual picker).
+
+~~~yaml
+type: custom:workflow-timers-card
+view_switcher: tabs
+~~~
+
+## Timeline and editing
+
+The buttons in the header switch between Timeline, Dial and Groups. The timeline always shows the full day and all groups. Search and status filters apply only to Dial and Groups. **Edit overview** highlights the page in amber and reveals the timeline style selector. Your browser remembers the style. The indicator on the left shows the device state. Select it for the target names, individual states, repeat days and exact solar rules. The switch on the right enables the plan. A device can be on while the current plan is paused or outside its interval.
+
+The timer editor is only available in **Edit overview** mode. Choose **Edit**, select a timeline name or interval, or use **New timer**. The editor uses **Schedule** and **Devices** tabs on every screen, with **Rows** as the default action layout. Finish editing to return to the regular view.
+
+In the regular view, select the device indicator on the left to turn individual targets on or off immediately. This leaves the plan and its next action intact. The switch on the right of the row enables the timer.
+
+In **Arrange**, drag a handle or use the arrows. Use a timer's group menu to move it to another group. Removing a group keeps all its timers under **Ungrouped**. You can undo changes or cancel before saving. An administrator saves the order for all three views on the server. If another user has changed the groups, reopen the organizer before trying again.
+
+### Multiple intervals and manual control
+
+Select **Add interval** to add another on and off pair. **Rows** gives each action its own line. **Pairs** shows the two times side by side. Switching preserves your draft. All intervals in a plan share days, targets, conditions and parameters. The trash button removes both actions of a pair. Use fixed times for multiple intervals on a single date. The editor checks fixed intervals for overlaps. Solar times can overlap as the seasons change.
+
+Under **Devices**, the switch next to a selected target sends a command immediately. Closing the editor does not undo that command. For covers, the switch opens or closes the cover. The timer continues to follow the schedule. Unavailable targets have disabled switches.
+
+### Manage devices
+
+Open **Edit overview → Manage devices**. The list starts with the targets of your WorkFlow timers. Use **Add devices** to search supported Home Assistant entities by name or ID. A plus or minus saves the change immediately for this Home Assistant instance. The editor offers listed devices just below the checked targets. Removing a device from the list leaves all plans, automations and entities intact.
+
+**Timers** counts distinct WorkFlow timers, including disabled ones. Multiple intervals in one timer count once. **HA automations** counts loaded automations with a direct reference to the entity or its parent device, once per automation. Indirect references through scripts, areas, templates and Node-RED may be absent. A dash means the count is unavailable.

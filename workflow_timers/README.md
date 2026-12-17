@@ -16,7 +16,7 @@ This experimental installer uses Scheduler. Read the setup instructions before r
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers.png" width="780" alt="App preview of WorkFlow Timers with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-An English/Czech timer panel for Home Assistant, with one full-width row per plan.
+The Home Assistant panel and dashboard card show the same timers on a timeline, a 24-hour dial or grouped cards. Under **Edit overview → View switcher**, choose header buttons, a dropdown menu, a floating bar or a visual picker. The browser remembers both the switcher and the last view.
 Create a plan, choose one or more entities, set on/off times and selected weekdays,
 and optionally configure sunrise/sunset offsets or a single calendar date.
 No Node-RED wiring or per-timer YAML is needed.
@@ -36,6 +36,7 @@ then runs inside Home Assistant Core, including when browsers are closed.
 - Related timers grouped under a shared heading, with group selection in the editor.
 - Create named virtual switches (native input boolean helpers) directly in the editor.
 - Actual target states, search, filters, edit mode and a responsive layout.
+- **Edit overview → Manage devices** lists names, entity IDs and separate timer and HA automation counts. Add or remove shortcuts without changing the devices or their schedules.
 
 ## Install from the existing repository
 
@@ -89,7 +90,7 @@ python tests/test_core.py
 python tests/test_bootstrap.py
 ```
 
-Version 1.0.6 was tested with isolated Home Assistant Core 2026.12.2 and
+Version 1.2.3 was tested with isolated Home Assistant Core 2026.12.2 and
 Python 3.14. The installer uses Python 3.13. Browser tests exercise the card
 and sidebar panel with fictional devices. These checks do not establish
 compatibility with every Supervisor installation or physical device.
@@ -98,6 +99,6 @@ compatibility with every Supervisor installation or physical device.
 
 Back up Home Assistant, update the app, press **Start** once and restart Core.
 Update the existing dashboard resource to
-`/local/workflow-timers/workflow-timers.js?v=1.0.6` and fully reload the browser.
+`/local/workflow-timers/workflow-timers.js?v=1.2.3` and fully reload the browser.
 See the [guide](DOCS.md) for recovery. Distributed under [GPL-3.0](LICENSE).
 Report problems in [Issues](https://github.com/Jirkas-prog/home-assistant-addons/issues).

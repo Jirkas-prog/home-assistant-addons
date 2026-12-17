@@ -1,3 +1,36 @@
+# 1.2.3
+
+- Manage a shared device list from Edit overview. Search by name or ID and see distinct WorkFlow timer and Home Assistant automation counts. Removing a list entry leaves the entity and its schedules unchanged.
+- Upgrade from 1.0.6 with three views, grouped ordering, multiple intervals, quick controls and a separate edit mode. Existing schedules are preserved.
+- Run the installer once, restart Core and update the dashboard resource to /local/workflow-timers/workflow-timers.js?v=1.2.3.
+
+# 1.2.2
+
+- Show all groups across the full day on the timeline. Keep search and status filters in Dial and Groups.
+- Highlight edit mode with a tinted background, a labeled bar and a checkmark to finish. Choose the timeline style in edit mode.
+- Run the installer once, restart Core and update the dashboard resource to /local/workflow-timers/workflow-timers.js?v=1.2.2.
+
+# 1.2.1
+
+- Open the timer editor only in Edit overview mode. Use the same tabbed editor on desktop and mobile, with actions shown in rows by default.
+- Control each device directly from the timeline status popover. Manual commands leave the schedule and its next action intact.
+- Run the installer once, restart Core and update the dashboard resource to /local/workflow-timers/workflow-timers.js?v=1.2.1.
+
+# 1.2.0
+
+- Add multiple on/off intervals to one timer. Switch between individual action rows and side-by-side pairs without losing edits.
+- Control selected devices directly in the editor without modifying the schedule.
+- Pick a timeline style, see device state separately from the plan switch and read the times directly on the chart.
+- Arrange timers and groups by dragging, using arrows or choosing a destination. Removing a group keeps its timers. Layout changes do not reschedule actions.
+- Edit schedules and targets side by side or switch between them on a small screen.
+- Run the installer once, restart Core and update the dashboard resource to /local/workflow-timers/workflow-timers.js?v=1.2.0.
+
+# 1.1.0
+
+- Switch between Timeline, Dial and Groups in the dashboard card and sidebar panel. The browser remembers the last view independently of timer data.
+- Choose tabs, a menu, a floating dock or a visual picker in Edit overview. Searches and timer settings survive view changes.
+- Run the installer once, restart Core and update the existing dashboard module to /local/workflow-timers/workflow-timers.js?v=1.1.0. Reload the browser.
+
 # 1.0.6
 
 - Show the Scheduler replacement option and backup instructions in English and Czech in Supervisor.

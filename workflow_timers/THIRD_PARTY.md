@@ -16,3 +16,7 @@ The WorkFlow frontend, installer, examples and tests are also provided under
 GPL-3.0. The upstream scheduler-card was researched but its frontend code is not
 included. HACS updates of the official scheduler-component replace this fork;
 use the WorkFlow installer to update this installation.
+
+## Local typefaces
+
+DM Sans, Fraunces, IBM Plex Sans, JetBrains Mono and Space Grotesk are distributed as Latin and Latin Extended WOFF2 subsets from Fontsource under the SIL Open Font License 1.1. The accompanying copyright notices and licenses are in www/workflow-timers/fonts. No external font service is used.

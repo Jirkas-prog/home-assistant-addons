@@ -1,4 +1,4 @@
-import {t as translate,uiError} from './i18n.js?v=1.0.6';
+import {t as translate,uiError} from './i18n.js?v=1.2.3';
 export const TAG = 'workflow-timers:v1';
 export const SKIP = 'workflow-skip:';
 export const GROUP = 'workflow-group:';
@@ -78,11 +78,12 @@ const simpleCondition = c => /^\w+\.\w+$/.test(c.entity_id) && !c.attribute && c
 export function editable(s) {
   return isManaged(s) && ['repeat','pause'].includes(s.repeat_type) && s.start_date===s.end_date
     && s.weekdays.every(d=>d==='daily'||DAYS.includes(d))
-    && s.timeslots?.length===2 && s.timeslots.every(t=>!t.stop && !t.track_conditions && (!t.condition_type || t.condition_type==='and') && (t.conditions || []).every(simpleCondition) && t.actions.length>0)
-    && JSON.stringify(slotConditions(s.timeslots[0]))===JSON.stringify(slotConditions(s.timeslots[1]))
-    && s.timeslots.every((t,i)=>t.actions.every(a=>DOMAINS.includes(a.entity_id?.split('.')[0]) && a.service===service(a.entity_id,i===0)));
+    && s.timeslots?.length>=2 && s.timeslots.length%2===0 && s.timeslots.every(t=>!t.stop && !t.track_conditions && (!t.condition_type || t.condition_type==='and') && (t.conditions || []).every(simpleCondition) && t.actions.length>0)
+    && s.timeslots.every((slot,i)=>JSON.stringify(slotConditions(slot))===JSON.stringify(slotConditions(s.timeslots[0]))
+      && (i<2 || JSON.stringify(slot.actions)===JSON.stringify(s.timeslots[i%2].actions)))
+    && s.timeslots.every((t,i)=>t.actions.every(a=>DOMAINS.includes(a.entity_id?.split('.')[0]) && a.service===service(a.entity_id,i%2===0)));
 }
-function service(id,on) {const domain=id.split('.')[0];return `${domain}.${domain==='cover'?(on?'open_cover':'close_cover'):(on?'turn_on':'turn_off')}`;}
+export function service(id,on) {const domain=id.split('.')[0];return `${domain}.${domain==='cover'?(on?'open_cover':'close_cover'):(on?'turn_on':'turn_off')}`;}
 function parameters(value) {
   let data;
   try { data = typeof value==='string' ? JSON.parse(value || '{}') : value || {}; }
@@ -104,20 +105,36 @@ export function buildSchedule(draft, old) {
   const conditions=(draft.conditions || []).filter(c=>c.enabled!==false).map(({entity_id,match_type,value})=>({entity_id,match_type,value}));
   if (!conditions.every(simpleCondition)) throw Error('Neplatná podmínka plánu.');
   if (['onEnabled','offEnabled'].some(key=>!draft.targets.some(t=>t[key]!==false))) throw Error('Pro každý čas vyberte alespoň jednu akci.');
-  const on = encodeTime(draft.on), off = encodeTime(draft.off);
-  if (on===off) throw Error('Zapnutí a vypnutí musí mít rozdílné časy.');
-  if (draft.on.mode==='time' && draft.off.mode==='time' && on>off && draft.days.length!==7) throw Error('Pro čas přes půlnoc vyberte každý den. Obě akce jinak platí jen pro označené dny.');
+  const pairs=[draft,...(draft.extra||[])].map(pair=>[encodeTime(pair.on),encodeTime(pair.off)]);
+  const used=new Set(), ranges=[];
+  for(const [on,off] of pairs) {
+    if(on===off) throw Error('Zapnutí a vypnutí musí mít rozdílné časy.');
+    if(used.has(on)||used.has(off)) throw Error('Každá akce musí mít jiný čas.');
+    used.add(on);used.add(off);
+    if(on.startsWith('sun')||off.startsWith('sun')) {
+      if(draft.date && pairs.length>1) throw Error('Pro více intervalů v konkrétní den zadejte pevné časy.');
+      continue;
+    }
+    if(on>off && draft.date) throw Error('Jednorázový plán musí začít i skončit ve vybraném dni.');
+    if(on>off && draft.days.length!==7) throw Error('Pro čas přes půlnoc vyberte každý den. Obě akce jinak platí jen pro označené dny.');
+    if(on>off) ranges.push([on,'24:00:00'],['00:00:00',off]);
+    else ranges.push([on,off]);
+  }
+  ranges.sort(([a],[b])=>a.localeCompare(b));
+  if(ranges.some(([a],i)=>i && a<ranges[i-1][1]))throw Error('Časové intervaly se překrývají.');
+  if(draft.date) pairs.sort(([a],[b])=>a.localeCompare(b));
   if (!draft.date && (!draft.days.length || draft.days.some(d=>!DAYS.includes(d)))) throw Error('Vyberte alespoň jeden den.');
   if (draft.date && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date) || new Date(draft.date+'T12:00:00Z').toISOString().slice(0,10)!==draft.date)) throw Error('Neplatné datum.');
-  if (draft.date && draft.on.mode==='time' && draft.off.mode==='time' && on>off) throw Error('Jednorázový plán musí začít i skončit ve vybraném dni.');
   return {
     name, weekdays:draft.date || draft.days.length===7?['daily']:draft.days,
     start_date:draft.date || null, end_date:draft.date || null, repeat_type:draft.date?'pause':'repeat',
     tags:[...new Set([...(old?.tags || []).filter(tag=>!tag.startsWith(GROUP) || (group && tag===GROUP+group)),TAG,...(group?[GROUP+group]:[])])],
-    timeslots:[on,off].map((start,i)=>({start,...(conditions.length?{conditions,condition_type:'and'}:{}),actions:draft.targets.filter(t=>t[i===0?'onEnabled':'offEnabled']!==false).map(t=>({entity_id:t.id,service:service(t.id,i===0),service_data:parameters(i===0?t.on:t.off)}))})),
+    timeslots:pairs.flat().map((start,i)=>({start,...(conditions.length?{conditions,condition_type:'and'}:{}),actions:draft.targets.filter(t=>t[i%2===0?'onEnabled':'offEnabled']!==false).map(t=>({entity_id:t.id,service:service(t.id,i%2===0),service_data:parameters(i%2===0?t.on:t.off)}))})),
   };
 }
 export function toDraft(s) {
-  if (!s) return {name:'',group:'',days:[...DAYS],date:'',on:parseTime('07:00:00'),off:parseTime('09:00:00'),targets:[],conditions:[]};
-  return {name:s.name,group:groupName(s), days:s.weekdays.includes('daily')?[...DAYS]:[...s.weekdays],date:s.start_date===s.end_date?s.start_date||'':'',on:parseTime(s.timeslots[0].start),off:parseTime(s.timeslots[1].start),conditions:slotConditions(s.timeslots[0]),targets:entityIds(s).map(id=>({id,onEnabled:s.timeslots[0].actions.some(a=>a.entity_id===id),offEnabled:s.timeslots[1].actions.some(a=>a.entity_id===id),on:s.timeslots[0].actions.find(a=>a.entity_id===id)?.service_data || {},off:s.timeslots[1].actions.find(a=>a.entity_id===id)?.service_data || {}}))};
+  if (!s) return {name:'',group:'',extra:[],days:[...DAYS],date:'',on:parseTime('07:00:00'),off:parseTime('09:00:00'),targets:[],conditions:[]};
+  const extra=[];
+  for(let i=2;i<s.timeslots.length;i+=2) extra.push({on:parseTime(s.timeslots[i].start),off:parseTime(s.timeslots[i+1].start)});
+  return {name:s.name,group:groupName(s),extra, days:s.weekdays.includes('daily')?[...DAYS]:[...s.weekdays],date:s.start_date===s.end_date?s.start_date||'':'',on:parseTime(s.timeslots[0].start),off:parseTime(s.timeslots[1].start),conditions:slotConditions(s.timeslots[0]),targets:entityIds(s).map(id=>({id,onEnabled:s.timeslots[0].actions.some(a=>a.entity_id===id),offEnabled:s.timeslots[1].actions.some(a=>a.entity_id===id),on:structuredClone(s.timeslots[0].actions.find(a=>a.entity_id===id)?.service_data || {}),off:structuredClone(s.timeslots[1].actions.find(a=>a.entity_id===id)?.service_data || {})}))};
 }

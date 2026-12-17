@@ -86,7 +86,7 @@
       "name": "WorkFlow Timers",
       "nameEn": "WorkFlow Timers",
       "category": "homeassistant",
-      "version": "1.0.6",
+      "version": "1.2.3",
       "kind": "ha-addon",
       "description": "Plánujte zapínání a vypínání zařízení podle dne, data, východu nebo západu slunce.",
       "descriptionEn": "Schedule devices to turn on and off by weekday, date, sunrise or sunset.",

@@ -53,12 +53,15 @@ test('invalid hidden fields do not block solar plans, progress and names survive
   await open(page);await editor(page);
   const ui=card(page),dialog=ui.locator('dialog');
   await ui.locator('[name=name]').fill('Západ – Časovače');
+  await ui.locator('.editor-tabs [data-step=targets]').click();
   await ui.locator('[data-target="light.aquarium"]').check();
+  await ui.locator('.editor-tabs [data-step=schedule]').click();
   await ui.locator('[data-phase=on][data-field=time]').fill('');
   for(const [phase,mode,offset] of [['on','sunset','-15'],['off','sunrise','25']]){
     await ui.locator('select[data-phase='+phase+']').selectOption(mode);
     await ui.locator('[data-phase='+phase+'][data-field=offset]').fill(offset);
   }
+  await ui.locator('.editor-tabs [data-step=targets]').click();
   await ui.locator('#parameters summary').click();
   await ui.locator('[data-param=on]').fill('{');
   await ui.locator('[type=submit]').click();
@@ -81,7 +84,7 @@ test('invalid hidden fields do not block solar plans, progress and names survive
   const row=ui.locator('.row').filter({hasText:'Západ – Časovače'});
   await expect(row.locator('.time')).toHaveText(['Sunset −15 min','Sunrise +25 min']);
   await ui.locator('#edit-mode').click();
-  await row.locator('[data-action=edit]').click();
+  await row.locator('.row-edit [data-action=edit]').click();
   expect(JSON.parse(await ui.locator('[data-param=on]').inputValue())).toEqual({effect:'Zrušit',brightness_pct:45});
   await ui.locator('[type=submit]').click();
   await expect(dialog).not.toBeVisible();
@@ -92,9 +95,11 @@ test('empty filter, long names and pending confirmation on mobile',async({page})
   await page.setViewportSize({width:360,height:800});
   await open(page);
   const ui=card(page);
+  await ui.locator('[data-view=dial]').click();
   await ui.locator('#search').fill('zz-no-match');
   await expect(ui.locator('.empty h2')).toHaveText('No matching timer');
   await ui.locator('#search').fill('');
+  await ui.locator('[data-view=timeline]').click();
   await ui.evaluate(c=>{c.schedules[0].name='Ž'.repeat(100);c._hass.states['light.aquarium'].attributes.friendly_name='Á'.repeat(100);c.render();});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await ui.locator('#edit-mode').click();
@@ -111,17 +116,21 @@ test('changes labels, preserves exact user names and filters, and sends no comma
   const before=await page.evaluate(()=>{
     const c=document.querySelector('workflow-timers-card,workflow-timers-panel');c.schedules[0].name='Časovače';c.schedules[0].tags.push('workflow-group:Nová skupina');c._hass.states['light.aquarium'].attributes.friendly_name='Zrušit';c.render();return JSON.stringify(c.schedules);
   });
+  await card(page).locator('[data-view=dial]').click();
   await card(page).locator('#search').fill('Časovače');
   await card(page).locator('#language').selectOption('cs');
-  await expect(card(page).locator('#title')).toHaveText('Časovače');
+  await expect(card(page).locator('#title')).toHaveText('Rytmus dne');
   await expect(card(page).locator('.device-title')).toHaveText('Časovače');
-  await expect(card(page).locator('.group-head h2')).toHaveText('Nová skupina');
+  await expect(card(page).locator('.group-head .group-name > span')).toHaveText('Nová skupina');
   await expect(card(page).locator('.entity-state')).toContainText('Zrušit');
   await card(page).locator('#language').selectOption('en');
-  await expect(card(page).locator('#title')).toHaveText('Timers');
+  await expect(card(page).locator('#title')).toHaveText('Rhythm of the day');
   await expect(card(page).locator('#search')).toHaveValue('Časovače');
   await expect(card(page).locator('.device-title')).toHaveText('Časovače');
-  await expect(card(page).locator('.day')).toHaveText('Every day');
+  await card(page).locator('[data-view=timeline]').click();
+  await expect(card(page).locator('.srow')).toHaveCount(6);
+  const renamed=card(page).locator('.srow').filter({hasText:'Časovače'});
+  await expect(renamed.locator('.day')).toHaveText('Every day');
   expect(await page.evaluate(()=>JSON.stringify(document.querySelector('workflow-timers-card,workflow-timers-panel').schedules))).toBe(before);
   expect(await page.evaluate(()=>window.writes)).toEqual([]);
   await card(page).locator('#language').selectOption('cs');await page.reload();
@@ -134,6 +143,7 @@ test('a Home Assistant language change preserves the active editor until it clos
   await card(page).locator('[name=name]').fill('Časovače <draft>');
   await card(page).locator('[name=group]').selectOption('new');
   await card(page).locator('[name=new-group]').fill('Zrušit');
+  await card(page).locator('.editor-tabs [data-step=targets]').click();
   await card(page).locator('[data-target="light.aquarium"]').check();
   await card(page).locator('#parameters details').locator('summary').click();
   await card(page).locator('[data-param=on]').fill('{"note":"Zrušit"}');
