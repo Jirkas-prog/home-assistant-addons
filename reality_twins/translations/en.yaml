@@ -1,0 +1,16 @@
+configuration:
+  queue_dir:
+    name: Queue folder
+    description: >-
+      Writable folder for prepared image and caption copies, for example
+      /share/reality_twins/PLANNED. Reordering renames these copies.
+      Changing this path does not move existing files.
+  timezone:
+    name: Initial time zone
+    description: >-
+      IANA time zone used to initialize app settings, for example Europe/Prague.
+      Existing saved settings take precedence; check the time zone inside the app.
+network:
+  8098/tcp: >-
+    Optional media and OAuth listener for an HTTPS reverse proxy with the official
+    API method. Not needed for browser sign-in; the dashboard uses Ingress.

@@ -13,7 +13,7 @@ function showError(selector, error) {
   node.hidden = !error;
 }
 
-function actionDialog({ title, description = '', label = '', value = '', choices = null, submit = 'Potvrdit', onSubmit }) {
+function actionDialog({ title, description = '', label = '', value = '', choices = null, submit = t("Potvrdit"), onSubmit }) {
   const dialog = $('#action-dialog');
   $('#action-title').textContent = title;
   $('#action-description').textContent = description;
@@ -58,8 +58,8 @@ async function getFolderSettings() {
 function renderRecentProjects() {
   const list = $('#recent-projects');
   list.replaceChildren();
-  const query = $('#project-search').value.toLocaleLowerCase('cs');
-  const projects = state.projects.filter((p) => `${p.name} ${p.externalPath || ''}`.toLocaleLowerCase('cs').includes(query));
+  const query = $('#project-search').value.toLocaleLowerCase(OLeafI18n.locale);
+  const projects = state.projects.filter((p) => `${p.name} ${p.externalPath || ''}`.toLocaleLowerCase(OLeafI18n.locale).includes(query));
   for (const project of projects) {
     const button = document.createElement('button');
     button.className = 'project-card';
@@ -67,15 +67,15 @@ function renderRecentProjects() {
     const title = document.createElement('strong');
     title.textContent = project.name;
     const location = document.createElement('small');
-    location.textContent = project.externalPath || 'Soukromý prostor addonu';
+    location.textContent = project.externalPath || t("Soukromý prostor addonu");
     const date = document.createElement('time');
-    date.textContent = new Date(project.updatedAt).toLocaleDateString('cs');
+    date.textContent = new Date(project.updatedAt).toLocaleDateString(OLeafI18n.locale);
     copy.append(title, location);
     button.append(OLeafUI.icon('folder'), copy, date, OLeafUI.icon('right'));
     button.onclick = async () => {
       button.disabled = true;
       try { await activateProject(project.id); $('#projects-dialog').close(); }
-      catch (error) { reportError(error, 'Otevření projektu'); }
+      catch (error) { reportError(error, t("Otevření projektu")); }
       finally { button.disabled = false; }
     };
     list.append(button);
@@ -83,7 +83,7 @@ function renderRecentProjects() {
   if (!projects.length) {
     const empty = document.createElement('p');
     empty.className = 'empty-message';
-    empty.textContent = state.projects.length ? 'Žádný projekt neodpovídá hledání.' : 'Ještě tu není žádný projekt. Otevřete složku v Home Assistantu nebo vytvořte první dokument.';
+    empty.textContent = state.projects.length ? t("Žádný projekt neodpovídá hledání.") : t("Ještě tu není žádný projekt. Otevřete složku v Home Assistantu nebo vytvořte první dokument.");
     list.append(empty);
   }
 }
@@ -93,7 +93,7 @@ async function showProjects() {
   renderRecentProjects();
   $('#projects-dialog').showModal();
   try { state.projects = await api('api/projects'); renderRecentProjects(); }
-  catch (error) { reportError(error, 'Načtení projektů'); }
+  catch (error) { reportError(error, t("Načtení projektů")); }
 }
 
 async function activateProject(id) {
@@ -110,8 +110,8 @@ function renderFolderList() {
   const list = $('#folder-list');
   list.replaceChildren();
   if (!folderView) return;
-  const query = $('#folder-search').value.toLocaleLowerCase('cs');
-  const directories = folderView.directories.filter((item) => item.name.toLocaleLowerCase('cs').includes(query));
+  const query = $('#folder-search').value.toLocaleLowerCase(OLeafI18n.locale);
+  const directories = folderView.directories.filter((item) => item.name.toLocaleLowerCase(OLeafI18n.locale).includes(query));
   for (const item of directories) {
     const button = document.createElement('button');
     button.className = 'folder-row';
@@ -124,7 +124,7 @@ function renderFolderList() {
   if (!directories.length) {
     const message = document.createElement('p');
     message.className = 'empty-message';
-    message.textContent = query ? 'Žádná složka neodpovídá hledání.' : 'Žádné další podsložky. Můžete vybrat tuto složku.';
+    message.textContent = query ? t("Žádná složka neodpovídá hledání.") : t("Žádné další podsložky. Můžete vybrat tuto složku.");
     list.append(message);
   }
 }
@@ -133,7 +133,7 @@ async function browseFolder(path) {
   const request = ++folderRequest;
   folderView = null;
   $('#folder-path').value = path;
-  $('#folder-list').textContent = 'Načítám složky…';
+  $('#folder-list').textContent = t("Načítám složky…");
   $('#folder-detail').textContent = '';
   $('#folder-breadcrumbs').replaceChildren();
   $('#folder-select').disabled = true;
@@ -150,8 +150,8 @@ async function browseFolder(path) {
     $('#folder-select').disabled = folderMode === 'open' && view.roots.includes(view.path);
     $('#folder-search').value = '';
     $('#folder-detail').textContent = folderMode === 'open'
-      ? `${view.texFiles.length ? `TeX soubory: ${view.texFiles.join(', ')}. ` : ''}Změny se budou ukládat přímo do této složky.`
-      : 'Vyberte tuto složku nebo přejděte do některé podsložky.';
+      ? t("{0}Změny se budou ukládat přímo do této složky.", [view.texFiles.length ? t("TeX soubory: {0}. ", [view.texFiles.join(', ')]) : ''])
+      : t("Vyberte tuto složku nebo přejděte do některé podsložky.");
     const parts = view.path.replaceAll('\\', '/').split('/').filter(Boolean);
     parts.forEach((part, index) => {
       const crumb = document.createElement('button');
@@ -166,22 +166,22 @@ async function browseFolder(path) {
   } catch (error) {
     if (request !== folderRequest) return;
     $('#folder-list').replaceChildren();
-    showError('#folder-error', `Složku nelze otevřít: ${error.message} Vyberte připojené úložiště níže nebo upravte cestu.`);
+    showError('#folder-error', t("Složku nelze otevřít: {0} Vyberte připojené úložiště níže nebo upravte cestu.", [error.message]));
   }
 }
 
 async function showFolderBrowser(mode = 'open', initialPath = '', onPick = null) {
   folderMode = mode;
   folderPicked = onPick;
-  $('#folder-title').textContent = mode === 'open' ? 'Otevřít složku jako projekt' : 'Vybrat složku';
-  $('#folder-select').textContent = mode === 'open' ? 'Otevřít tuto složku' : 'Vybrat tuto složku';
+  $('#folder-title').textContent = mode === 'open' ? t("Otevřít složku jako projekt") : t("Vybrat složku");
+  $('#folder-select').textContent = mode === 'open' ? t("Otevřít tuto složku") : t("Vybrat tuto složku");
   $('#folder-roots').replaceChildren();
-  $('#folder-list').textContent = 'Načítám úložiště…';
+  $('#folder-list').textContent = t("Načítám úložiště…");
   $('#folder-select').disabled = true;
   $('#folder-dialog').showModal();
   try {
     const settings = await getFolderSettings();
-    const choices = [{ name: 'Výchozí složka', path: settings.projectsDirectory }, ...settings.roots.map((path) => ({ name: '/' + path.replaceAll('\\', '/').split('/').pop(), path }))];
+    const choices = [{ name: t("Výchozí složka"), path: settings.projectsDirectory }, ...settings.roots.map((path) => ({ name: '/' + path.replaceAll('\\', '/').split('/').pop(), path }))];
     for (const choice of choices) {
       const button = document.createElement('button');
       button.className = 'button';
@@ -212,8 +212,8 @@ function updateDestination() {
   const privateProject = $('#new-project-private').checked;
   $('#new-project-parent').disabled = privateProject;
   $('#new-project-browse').disabled = privateProject;
-  $('#new-project-destination').textContent = privateProject ? 'Projekt bude uložen v soukromém prostoru aktuálního účtu.'
-    : `Vznikne složka: ${$('#new-project-parent').value.replace(/[\\/]$/, '')}/${$('#new-project-name').value || 'název projektu'}`;
+  $('#new-project-destination').textContent = privateProject ? t("Projekt bude uložen v soukromém prostoru aktuálního účtu.")
+    : t("Vznikne složka: {0}/{1}", [$('#new-project-parent').value.replace(/[\\/]$/, ''), $('#new-project-name').value || t("název projektu")]);
 }
 
 function initProjectUX() {
@@ -234,7 +234,7 @@ function initProjectUX() {
   $('#folder-create').onclick = () => {
     if (!folderView) return;
     const parent = folderView.path;
-    actionDialog({ title: 'Nová složka', description: parent, label: 'Název složky', submit: 'Vytvořit složku', onSubmit: async (name) => {
+    actionDialog({ title: t("Nová složka"), description: parent, label: t("Název složky"), submit: t("Vytvořit složku"), onSubmit: async (name) => {
       const result = await api('api/folders', { method: 'POST', body: JSON.stringify({ parentPath: parent, name }) });
       await browseFolder(result.path);
       return true;
@@ -249,7 +249,7 @@ function initProjectUX() {
         if (state.dirty) await saveCurrent();
         const project = await api('api/projects/open-folder', { method: 'POST', body: JSON.stringify({ path: folderView.path }) });
         await activateProject(project.id);
-        toast('Projekt je otevřen. Změny se ukládají do původní složky.');
+        toast(t("Projekt je otevřen. Změny se ukládají do původní složky."));
       } else if (folderPicked) await folderPicked(folderView.path);
       $('#folder-dialog').close();
     } catch (error) { showError('#folder-error', error); }
@@ -269,7 +269,7 @@ function initProjectUX() {
       const project = await api('api/projects', { method: 'POST', body: JSON.stringify({ name: $('#new-project-name').value, parentPath: $('#new-project-private').checked ? null : $('#new-project-parent').value }) });
       await activateProject(project.id);
       $('#new-project-dialog').close();
-      toast('Nový projekt je připraven.');
+      toast(t("Nový projekt je připraven."));
     } catch (error) { showError('#new-project-error', error); }
     finally { button.disabled = false; }
   };
@@ -278,15 +278,15 @@ function initProjectUX() {
     if (!state.project) return;
     try {
       state.project = await api(`api/projects/${state.project.id}/settings`, { method: 'PUT', body: JSON.stringify({ entry: elements.entryFile.value }) });
-      toast('Hlavní soubor byl uložen.');
-    } catch (error) { reportError(error, 'Hlavní soubor'); }
+      toast(t("Hlavní soubor byl uložen."));
+    } catch (error) { reportError(error, t("Hlavní soubor")); }
   });
 }
 
 function renderFilteredTree() {
-  const query = $('#file-search').value.toLocaleLowerCase('cs');
+  const query = $('#file-search').value.toLocaleLowerCase(OLeafI18n.locale);
   const filter = (nodes) => nodes.flatMap((node) => {
-    if (!query || node.path.toLocaleLowerCase('cs').includes(query)) return [node];
+    if (!query || node.path.toLocaleLowerCase(OLeafI18n.locale).includes(query)) return [node];
     if (node.type !== 'directory') return [];
     const children = filter(node.children || []);
     return children.length ? [{ ...node, children }] : [];
@@ -294,6 +294,6 @@ function renderFilteredTree() {
   const nodes = filter(state.projectTree);
   elements.fileTree.replaceChildren(renderTree(nodes, true));
   if (query) elements.fileTree.querySelectorAll('.collapsed').forEach((node) => node.classList.remove('collapsed'));
-  if (!nodes.length) elements.fileTree.textContent = query ? 'Žádný odpovídající soubor.' : 'Projekt zatím neobsahuje soubory.';
+  if (!nodes.length) elements.fileTree.textContent = query ? t("Žádný odpovídající soubor.") : t("Projekt zatím neobsahuje soubory.");
   syncActiveFileRows();
 }

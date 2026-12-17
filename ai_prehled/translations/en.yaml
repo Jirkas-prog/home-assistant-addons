@@ -1,0 +1,17 @@
+configuration:
+  gemini_limits:
+    name: "Gemini limits"
+    description: "Enter limits separately for each connection and model."
+    fields:
+      connection_id:
+        name: "Connection ID"
+      model:
+        name: "Model"
+      observed_on:
+        name: "Date limits were recorded"
+      rpm:
+        name: "Requests per minute"
+      input_tpm:
+        name: "Input tokens per minute"
+      rpd:
+        name: "Requests per day"

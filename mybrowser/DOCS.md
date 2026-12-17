@@ -4,7 +4,7 @@ MyBrowser is a Home Assistant panel for device setup pages. Keep the original we
 
 English is used by default. Open **Edit panel → Interface language** to choose English or Czech. This setting, saved links, pins, and tab order survive restarts and upgrades.
 
-On a fresh installation, **MyBrowser Guide** appears in the library. It is a real hosted website with a short introduction to uploads, previews, the public gateway, and server management. You can edit or permanently remove it.
+On a fresh installation, **MyBrowser Guide** appears in the library. It is a real hosted website with a short introduction to uploads, previews, the public gateway, and server management. It follows the saved panel language. Reload an open guide after changing languages. The add-on translates only its original, unmodified guide at request time, including copies from version 0.9.1. It never replaces your project files. Editing the guide’s index page makes it your own content, so it will be served as saved. You can also remove the guide permanently.
 
 ## Quick start
 

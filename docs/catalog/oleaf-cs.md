@@ -1,8 +1,26 @@
 # O-Leaf pro Home Assistant
 
+[English](../../oleaf/README.md) · [Všechny aplikace](../../README.md) · [Další projekty](https://github.com/Jirkas-prog)
+
+## Jazyk editoru
+
+Od verze **0.9.0** můžete v záhlaví vybrat **Čeština / English**. Volba se ukládá v tomto prohlížeči a obnoví se i po novém otevření Ingressu. Starší profil bez uložené volby zůstane český. Jazyk voleb doplňku v Supervisoru je samostatné nastavení Home Assistantu.
+
+Při přepnutí se uloží rozepsaný soubor a znovu otevře stejný projekt. Počkejte na dokončení případné kompilace. Zdroj TeXu, názvy projektů a souborů ani výstup kompilátoru se nepřekládají. Pro zapamatování volby musí být povolené úložiště prohlížeče.
+
 ## Instalace
 
 Přidejte [sdílený repozitář](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons), vyhledejte **O-Leaf** a potvrďte instalaci. Po dokončení sestavení spusťte aplikaci. První sestavení vyžaduje internet kvůli stažení Node.js a TeX Live. Po instalaci lze pracovat offline.
+
+[![Otevřít O-Leaf v My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+
+Pokud už používáte zdroj s koncovkou `.git`, zachovejte jej a použijte [odkaz pro stávající instalaci](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
+
+## Aktualizace a odinstalace
+
+Před aktualizací vytvořte zálohu doplňku v Home Assistantu a samostatně zálohujte projekty v `/media` a `/share`. U stávajícího doplňku zvolte **Aktualizovat**. Verze 0.9.0 zachovává datové cesty, účty, pluginy i nastavení složek verze 0.8.0. Neměňte registraci repozitáře.
+
+Při potížích obnovte zálohu doplňku a podle potřeby samostatnou zálohu sdílených souborů. Před odinstalací exportujte soukromé projekty do ZIPu: odinstalace může odstranit soukromé úložiště doplňku. O-Leaf je experimentální; kompilujte důvěryhodné projekty a uchovávejte zálohy zdrojů. Součásti třetích stran mají vlastní licence.
 
 Máte-li místní instalaci `local_oleaf`, před změnou zálohujte aplikaci i dokumenty. Instalace ze sdíleného repozitáře má vlastní soukromé úložiště. Soukromé projekty exportujte do ZIP a v nové instalaci je importujte. Sdílené složky znovu otevřete přímo. [Postup přechodu](../../oleaf/DOCS.md#existing-installations)
 

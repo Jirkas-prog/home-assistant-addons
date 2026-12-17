@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- Added English and Czech labels for app settings in Home Assistant.
+- Keep the selected language across the dashboard and task results when the browser blocks storage. Preserve the current folder.
+
 ## 1.4.0
 
 - Open directly on a searchable list of models. See the remaining percentage, the limiting window and the next known reset. Expand a model to inspect the accounts and limits behind its result.

@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n');
+
 const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -8,17 +10,17 @@ const { ensureDir, readJson, writeJson } = require('./files');
 const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 function normalizeUsername(value) {
-  if (typeof value !== 'string') throw new Error('Uživatelské jméno chybí.');
+  if (typeof value !== 'string') throw new Error(t("Uživatelské jméno chybí."));
   const username = value.trim();
   if (!/^[\p{L}\p{N}_.-]{3,32}$/u.test(username)) {
-    throw new Error('Jméno musí mít 3–32 znaků a smí obsahovat písmena, čísla, tečku, pomlčku a podtržítko.');
+    throw new Error(t("Jméno musí mít 3–32 znaků a smí obsahovat písmena, čísla, tečku, pomlčku a podtržítko."));
   }
   return username;
 }
 
 function assertPassword(password) {
   if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
-    throw new Error('Heslo musí mít 8–200 znaků.');
+    throw new Error(t("Heslo musí mít 8–200 znaků."));
   }
 }
 
@@ -63,9 +65,9 @@ class AuthStore {
     assertPassword(password);
     const store = await readJson(this.usersFile, { version: 1, nextCompileUid: 20001, users: [] });
     if (store.users.some((user) => user.username.toLocaleLowerCase('cs') === username.toLocaleLowerCase('cs'))) {
-      throw new Error('Účet s tímto jménem už existuje.');
+      throw new Error(t("Účet s tímto jménem už existuje."));
     }
-    if (store.nextCompileUid > 60000) throw new Error('Byl dosažen limit lokálních účtů.');
+    if (store.nextCompileUid > 60000) throw new Error(t("Byl dosažen limit lokálních účtů."));
     const user = {
       id: crypto.randomUUID(),
       username,
@@ -82,7 +84,7 @@ class AuthStore {
     const username = normalizeUsername(rawUsername);
     const store = await readJson(this.usersFile, { users: [] });
     const user = store.users.find((item) => item.username.toLocaleLowerCase('cs') === username.toLocaleLowerCase('cs'));
-    if (!user || !verifyPassword(password, user.passwordHash)) throw new Error('Nesprávné jméno nebo heslo.');
+    if (!user || !verifyPassword(password, user.passwordHash)) throw new Error(t("Nesprávné jméno nebo heslo."));
     return this.createSession(user);
   }
 

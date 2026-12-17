@@ -1,3 +1,8 @@
+# 2.1.5
+
+- Localize the player landmarks, artwork description, settings heading and resume label in English and Czech.
+- Format file sizes and ratings using the selected language. Keep titles, filenames and subtitle tracks unchanged.
+
 # 2.1.4
 
 Distribute FastShare Play alongside WorkFlow FastShare in the shared

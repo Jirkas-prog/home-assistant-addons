@@ -169,4 +169,12 @@ dialog .button { min-height: 40px; font-size: 13px; }
 }
 
 .files-section { min-height: 0; }
+.language-picker { width: auto; min-width: 90px; max-width: 125px; min-height: 36px; border-radius: 0; }
+.project-card strong, .dialog-body, dialog p { overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .topbar { flex-wrap: wrap; }
+  .top-actions { margin-left: auto; gap: 5px; }
+  .brand { font-size: 18px; }
+  .brand small { display: none; }
+}
 .project-location { max-height: 4.8em; overflow: auto; }

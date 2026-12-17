@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n');
+
 const path = require('node:path');
 
 const numericFields = new Set(['Page', 'Line', 'Column', 'x', 'y', 'h', 'v', 'W', 'H']);
@@ -29,11 +31,11 @@ function parseSyncTex(output) {
 }
 
 function projectRelativeInput(projectRoot, input) {
-  if (typeof input !== 'string' || !input.trim()) throw new Error('SyncTeX nevrátil zdrojový soubor.');
+  if (typeof input !== 'string' || !input.trim()) throw new Error(t("SyncTeX nevrátil zdrojový soubor."));
   const absolute = path.resolve(projectRoot, input.trim());
   const relative = path.relative(projectRoot, absolute);
   if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error('SyncTeX ukázal mimo otevřený projekt.');
+    throw new Error(t("SyncTeX ukázal mimo otevřený projekt."));
   }
   return relative.split(path.sep).join('/');
 }
@@ -43,13 +45,13 @@ function firstForwardRecord(output) {
     Number.isInteger(item.Page) && item.Page > 0
     && Number.isFinite(item.x) && Number.isFinite(item.y)
   ));
-  if (!record) throw new Error('Pro tento řádek nebyla v PDF nalezena odpovídající pozice.');
+  if (!record) throw new Error(t("Pro tento řádek nebyla v PDF nalezena odpovídající pozice."));
   return { page: record.Page, x: record.x, y: record.y, width: record.W, height: record.H };
 }
 
 function firstReverseRecord(output, projectRoot) {
   const record = parseSyncTex(output).find((item) => item.Input && Number.isFinite(item.Line));
-  if (!record) throw new Error('Na tomto místě PDF nebyl nalezen odpovídající zdrojový řádek.');
+  if (!record) throw new Error(t("Na tomto místě PDF nebyl nalezen odpovídající zdrojový řádek."));
   return {
     path: projectRelativeInput(projectRoot, record.Input),
     line: Math.max(1, Math.round(record.Line)),

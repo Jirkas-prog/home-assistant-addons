@@ -100,7 +100,7 @@ class OLeafDropdown {
     this.button = root.querySelector('.dropdown-toggle');
     this.label = root.querySelector('.dropdown-label');
     this.menu = root.querySelector('.dropdown-menu');
-    this.placeholder = root.dataset.placeholder || 'Vyberte';
+    this.placeholder = root.dataset.placeholder || t("Vyberte");
     this.onChange = onChange;
     this.items = [];
     this._value = '';
@@ -201,7 +201,7 @@ const editor = CodeMirror.fromTextArea($('#editor'), {
 OLeafUI.init({ editor });
 
 const projectDropdown = new OLeafDropdown($('#project-dropdown'), (value) => {
-  (value ? activateProject(value) : selectProject(value)).catch((error) => reportError(error, 'Výběr projektu'));
+  (value ? activateProject(value) : selectProject(value)).catch((error) => reportError(error, t("Výběr projektu")));
 });
 const pluginDropdown = new OLeafDropdown($('#plugin-dropdown'), () => {
   $('#apply-plugin').disabled = !state.project || !pluginDropdown.value;
@@ -497,7 +497,7 @@ function relativeUrl(part) {
 }
 
 function timestamp() {
-  return new Intl.DateTimeFormat('cs-CZ', {
+  return new Intl.DateTimeFormat(OLeafI18n.locale, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3,
   }).format(new Date());
 }
@@ -528,8 +528,8 @@ async function api(part, options = {}, quiet = false) {
     credentials: 'same-origin',
     cache: 'no-store',
     ...options,
-    headers: options.body instanceof FormData ? options.headers : { 'Content-Type': 'application/json', ...(options.headers || {}) },
-  });
+    headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}), 'X-OLeaf-Language': OLeafI18n.language },
+  }).catch(() => { throw new Error(t('Spojení se serverem se nezdařilo. Zkuste to znovu.')); });
   const contentType = response.headers.get('content-type') || '';
   const body = contentType.includes('application/json') ? await response.json() : await response.text();
   if (!quiet) debug(`${response.status} ${method} ${part.split('?')[0]} (${Math.round(performance.now() - started)} ms)`);
@@ -542,7 +542,7 @@ async function api(part, options = {}, quiet = false) {
   return body;
 }
 
-function reportError(error, context = 'Chyba') {
+function reportError(error, context = t("Chyba")) {
   appendConsole(`ERROR ${context}: ${error.stack || error.message}`);
   setConsoleStatus('error', context);
   toast(error.message, true);
@@ -559,7 +559,7 @@ function toast(message, error = false) {
 function setDirty(value) {
   state.dirty = value;
   elements.dirtyDot.hidden = !value;
-  elements.saveState.textContent = value ? 'Neuloženo' : 'Uloženo';
+  elements.saveState.textContent = value ? t("Neuloženo") : t("Uloženo");
 }
 
 function enableProjectActions(enabled) {
@@ -572,8 +572,8 @@ function enableProjectActions(enabled) {
 
 async function loadSession() {
   state.session = await api('api/session');
-  elements.workspaceBadge.textContent = state.session.authenticated ? state.session.user.username : 'Host';
-  elements.accountButton.textContent = state.session.authenticated ? 'Odhlásit' : 'Přihlásit';
+  elements.workspaceBadge.textContent = state.session.authenticated ? state.session.user.username : t("Host");
+  elements.accountButton.textContent = state.session.authenticated ? t("Odhlásit") : t("Přihlásit");
   debug(`Pracovní prostor: ${state.session.authenticated ? `uživatel ${state.session.user.username}` : 'guest'}`);
 }
 
@@ -596,8 +596,8 @@ function clearProject() {
   state.project = null;
   $('#editor-welcome').hidden = false;
   editor.getWrapperElement().hidden = true;
-  $('#header-project').textContent = 'Váš prostor pro psaní.';
-  $('#project-location').textContent = 'Soukromé projekty i složky z Home Assistantu.';
+  $('#header-project').textContent = t("Váš prostor pro psaní.");
+  $('#project-location').textContent = t("Soukromé projekty i složky z Home Assistantu.");
   state.projectTree = [];
   state.pinnedFiles = [];
   state.file = null;
@@ -606,12 +606,12 @@ function clearProject() {
   clearFilePreview();
   editor.setValue('');
   editor.setOption('readOnly', true);
-  elements.currentPath.textContent = 'Žádný otevřený soubor';
+  elements.currentPath.textContent = t("Žádný otevřený soubor");
   elements.fileTree.className = 'file-tree empty-state';
-  elements.fileTree.textContent = 'Otevřete složku nebo vytvořte nový projekt.';
+  elements.fileTree.textContent = t("Otevřete složku nebo vytvořte nový projekt.");
   elements.pinnedSection.hidden = true;
   elements.pinnedFiles.className = 'pinned-files empty-state';
-  elements.pinnedFiles.textContent = 'Zatím není nic připnuto.';
+  elements.pinnedFiles.textContent = t("Zatím není nic připnuto.");
   $('#save-file').disabled = true;
   $('#delete-file').disabled = true;
   enableProjectActions(false);
@@ -633,7 +633,7 @@ async function selectProject(projectId) {
   state.collapsedDirs.clear();
   editor.setValue('');
   editor.setOption('readOnly', true);
-  elements.currentPath.textContent = state.project ? 'Vyberte soubor' : 'Žádný otevřený soubor';
+  elements.currentPath.textContent = state.project ? t("Vyberte soubor") : t("Žádný otevřený soubor");
   $('#save-file').disabled = true;
   $('#delete-file').disabled = true;
   enableProjectActions(Boolean(state.project));
@@ -643,7 +643,7 @@ async function selectProject(projectId) {
     $('#editor-welcome').hidden = true;
     editor.getWrapperElement().hidden = false;
     $('#header-project').textContent = state.project.name;
-    $('#project-location').textContent = state.project.externalPath || 'Soukromý prostor addonu';
+    $('#project-location').textContent = state.project.externalPath || t("Soukromý prostor addonu");
     debug(`Otevřen projekt: ${state.project.name} (${state.project.id})`);
     await loadTree();
   } else clearProject();
@@ -663,7 +663,7 @@ async function loadTree() {
   elements.fileTree.replaceChildren(renderTree(tree, true));
   if (!tree.length) {
     elements.fileTree.className = 'file-tree empty-state';
-    elements.fileTree.textContent = 'Projekt zatím neobsahuje žádné soubory.';
+    elements.fileTree.textContent = t("Projekt zatím neobsahuje žádné soubory.");
   }
   const texFiles = [];
   const visit = (nodes) => nodes.forEach((node) => node.type === 'directory' ? visit(node.children || []) : /\.tex$/i.test(node.path) && texFiles.push(node.path));
@@ -687,14 +687,14 @@ function makePinButton(filePath) {
   button.type = 'button';
   button.className = `pin-button${pinned ? ' pinned' : ''}`;
   button.innerHTML = pinIcon();
-  button.title = pinned ? `Odepnout ${filePath}` : `Připnout ${filePath}`;
+  button.title = pinned ? t("Odepnout {0}", [filePath]) : t("Připnout {0}", [filePath]);
   button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-pressed', String(pinned));
   button.addEventListener('keydown', (event) => event.stopPropagation());
   button.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
-    togglePinnedFile(filePath).catch((error) => reportError(error, 'Připnutí souboru'));
+    togglePinnedFile(filePath).catch((error) => reportError(error, t("Připnutí souboru")));
   });
   return button;
 }
@@ -704,7 +704,7 @@ function renderPinnedFiles() {
   elements.pinnedFiles.replaceChildren();
   if (!state.pinnedFiles.length) {
     elements.pinnedFiles.className = 'pinned-files empty-state';
-    elements.pinnedFiles.textContent = 'Zatím není nic připnuto.';
+    elements.pinnedFiles.textContent = t("Zatím není nic připnuto.");
     return;
   }
   elements.pinnedFiles.className = 'pinned-files';
@@ -750,7 +750,7 @@ async function togglePinnedFile(filePath) {
   syncActiveFileRows();
   const pinned = state.pinnedFiles.includes(filePath);
   debug(`${pinned ? 'Připnut' : 'Odepnut'} soubor: ${filePath}`);
-  toast(pinned ? 'Soubor byl připnut.' : 'Soubor byl odepnut.');
+  toast(pinned ? t("Soubor byl připnut.") : t("Soubor byl odepnut."));
 }
 
 function renderTree(nodes, root = false) {
@@ -823,7 +823,7 @@ function formatBytes(bytes) {
     scaled /= 1024;
     unit = units[index];
   }
-  return `${new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: scaled < 10 ? 2 : 1 }).format(scaled)} ${unit}`;
+  return `${OLeafI18n.number(scaled, { maximumFractionDigits: scaled < 10 ? 2 : 1 })} ${unit}`;
 }
 
 function rawFileUrl(filePath, download = false) {
@@ -863,8 +863,8 @@ function previewToolbar(file, label) {
   const download = document.createElement('a');
   download.className = 'button small file-download';
   download.href = rawFileUrl(file.path, true);
-  download.textContent = 'Stáhnout';
-  download.title = `Stáhnout ${file.path}`;
+  download.textContent = t("Stáhnout");
+  download.title = t("Stáhnout {0}", [file.path]);
   summary.append(kind, meta);
   toolbar.append(summary, download);
   return toolbar;
@@ -887,8 +887,8 @@ async function renderFilePreview(file) {
     const renderer = document.createElement('div');
     renderer.className = 'source-pdf-renderer';
     renderer.tabIndex = 0;
-    renderer.setAttribute('aria-label', `Náhled ${file.path}`);
-    const waiting = mediaErrorMessage('Zjišťuji počet stran PDF…');
+    renderer.setAttribute('aria-label', t("Náhled {0}", [file.path]));
+    const waiting = mediaErrorMessage(t("Zjišťuji počet stran PDF…"));
     renderer.append(waiting);
     elements.filePreview.append(renderer);
     try {
@@ -906,15 +906,15 @@ async function renderFilePreview(file) {
         badge.textContent = `${page} / ${info.pages}`;
         const status = document.createElement('span');
         status.className = 'source-pdf-page-status';
-        status.textContent = `Načítám stranu ${page}…`;
+        status.textContent = t("Načítám stranu {0}…", [page]);
         const image = document.createElement('img');
-        image.alt = `Strana ${page} souboru ${file.path}`;
+        image.alt = t("Strana {0} souboru {1}", [page, file.path]);
         image.loading = page <= 2 ? 'eager' : 'lazy';
         image.decoding = 'async';
         image.addEventListener('load', () => { card.dataset.state = 'loaded'; });
         image.addEventListener('error', () => {
           card.dataset.state = 'error';
-          status.textContent = `Stranu ${page} se nepodařilo vykreslit.`;
+          status.textContent = t("Stranu {0} se nepodařilo vykreslit.", [page]);
         });
         image.src = relativeUrl(`api/projects/${state.project.id}/file/pdf/page/${page}?path=${encodeURIComponent(file.path)}&v=${encodeURIComponent(info.version)}`);
         card.append(image, badge, status);
@@ -924,21 +924,21 @@ async function renderFilePreview(file) {
       debug(`Náhled PDF: ${file.path} (${info.pages} stran)`);
     } catch (error) {
       if (token !== state.filePreviewToken) return;
-      renderer.replaceChildren(mediaErrorMessage(`PDF nelze zobrazit: ${error.message}`));
-      reportError(error, 'Náhled PDF souboru');
+      renderer.replaceChildren(mediaErrorMessage(t('PDF nelze zobrazit: {0}', [error.message])));
+      reportError(error, t("Náhled PDF souboru"));
     }
     return;
   }
 
   if (file.kind === 'image') {
-    elements.filePreview.append(previewToolbar(file, 'Obrázek'));
+    elements.filePreview.append(previewToolbar(file, t("Obrázek")));
     const stage = document.createElement('div');
     stage.className = 'file-media-stage image-stage';
     const image = document.createElement('img');
     image.className = 'file-image-preview';
     image.alt = file.path;
     image.src = rawFileUrl(file.path);
-    image.addEventListener('error', () => stage.append(mediaErrorMessage('Obrázek se nepodařilo zobrazit.')));
+    image.addEventListener('error', () => stage.append(mediaErrorMessage(t("Obrázek se nepodařilo zobrazit."))));
     stage.append(image);
     elements.filePreview.append(stage);
     return;
@@ -946,7 +946,7 @@ async function renderFilePreview(file) {
 
   if (file.kind === 'audio' || file.kind === 'video') {
     const video = file.kind === 'video';
-    elements.filePreview.append(previewToolbar(file, video ? 'Video' : 'Zvuk'));
+    elements.filePreview.append(previewToolbar(file, video ? 'Video' : t("Zvuk")));
     const stage = document.createElement('div');
     stage.className = `file-media-stage ${video ? 'video-stage' : 'audio-stage'}`;
     const media = document.createElement(video ? 'video' : 'audio');
@@ -954,25 +954,25 @@ async function renderFilePreview(file) {
     media.controls = true;
     media.preload = 'metadata';
     media.src = rawFileUrl(file.path);
-    media.addEventListener('error', () => stage.append(mediaErrorMessage('Prohlížeč tento mediální soubor nedokáže přehrát.')));
+    media.addEventListener('error', () => stage.append(mediaErrorMessage(t("Prohlížeč tento mediální soubor nedokáže přehrát."))));
     stage.append(media);
     elements.filePreview.append(stage);
     return;
   }
 
-  elements.filePreview.append(previewToolbar(file, 'Binární soubor'));
+  elements.filePreview.append(previewToolbar(file, t("Binární soubor")));
   const card = document.createElement('section');
   card.className = 'binary-preview-card';
   const mark = document.createElement('div');
   mark.className = 'binary-preview-mark';
   mark.textContent = '0101';
   const title = document.createElement('h3');
-  title.textContent = 'Tento soubor není textový';
+  title.textContent = t("Tento soubor není textový");
   const description = document.createElement('p');
-  description.textContent = 'O-Leaf ho ponechává beze změny. Níže je bezpečný náhled prvních bajtů; celý soubor lze stáhnout.';
+  description.textContent = t("O-Leaf ho ponechává beze změny. Níže je bezpečný náhled prvních bajtů; celý soubor lze stáhnout.");
   const hex = document.createElement('pre');
   hex.className = 'binary-hex';
-  hex.textContent = file.hex || 'Soubor je prázdný.';
+  hex.textContent = file.hex || t("Soubor je prázdný.");
   card.append(mark, title, description, hex);
   elements.filePreview.append(card);
 }
@@ -1012,7 +1012,7 @@ async function openFile(filePath) {
     if (file.kind === 'text') editor.focus();
     return true;
   } catch (error) {
-    reportError(error, 'Otevření souboru');
+    reportError(error, t("Otevření souboru"));
     return false;
   } finally {
     state.loadingFile = false;
@@ -1026,7 +1026,7 @@ async function saveCurrent() {
   const projectId = state.project.id;
   const filePath = state.file;
   const content = editor.getValue();
-  elements.saveState.textContent = 'Ukládám…';
+  elements.saveState.textContent = t("Ukládám…");
   state.savePromise = api(`api/projects/${projectId}/file`, {
     method: 'PUT',
     body: JSON.stringify({ path: filePath, content }),
@@ -1035,8 +1035,8 @@ async function saveCurrent() {
     await state.savePromise;
     if (state.project?.id === projectId && state.file === filePath && editor.getValue() === content) setDirty(false);
   } catch (error) {
-    elements.saveState.textContent = 'Chyba ukládání';
-    reportError(error, 'Ukládání souboru');
+    elements.saveState.textContent = t("Chyba ukládání");
+    reportError(error, t("Ukládání souboru"));
     throw error;
   } finally {
     state.saving = false;
@@ -1126,7 +1126,7 @@ function loadPdfPage(page) {
   const image = node.querySelector('img');
   const status = node.querySelector('.pdf-page-status');
   node.dataset.state = 'loading';
-  status.textContent = `Načítám stranu ${page}…`;
+  status.textContent = t("Načítám stranu {0}…", [page]);
 
   node._loadPromise = new Promise((resolve, reject) => {
     image.onload = () => {
@@ -1140,9 +1140,9 @@ function loadPdfPage(page) {
     image.onerror = () => {
       if (token !== state.pdfLoadToken) return resolve();
       node.dataset.state = 'error';
-      status.textContent = `Stranu ${page} se nepodařilo načíst. Klikněte pro opakování.`;
+      status.textContent = t("Stranu {0} se nepodařilo načíst. Klikněte pro opakování.", [page]);
       node._loadPromise = null;
-      reject(new Error(`Nepodařilo se vykreslit stranu ${page}.`));
+      reject(new Error(t("Nepodařilo se vykreslit stranu {0}.", [page])));
     };
     image.src = pdfPageUrl(page);
   });
@@ -1209,10 +1209,10 @@ async function showPdfLocation(result) {
   showMobilePreview(true);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const node = pdfPageNode(result.page);
-  if (!node) throw new Error(`Strana ${result.page} v PDF neexistuje.`);
+  if (!node) throw new Error(t("Strana {0} v PDF neexistuje.", [result.page]));
   await loadPdfPage(result.page);
   const image = node.querySelector('img');
-  if (!image.naturalWidth || !image.naturalHeight) throw new Error('Stranu PDF se nepodařilo zaměřit.');
+  if (!image.naturalWidth || !image.naturalHeight) throw new Error(t("Stranu PDF se nepodařilo zaměřit."));
   elements.pdfPages.querySelectorAll('.synctex-marker').forEach((marker) => marker.remove());
   const left = clamp((Number(result.x) * 2 / image.naturalWidth) * 100, 0, 100);
   const top = clamp((Number(result.y) * 2 / image.naturalHeight) * 100, 0, 100);
@@ -1220,7 +1220,7 @@ async function showPdfLocation(result) {
   marker.className = 'synctex-marker';
   marker.style.left = `${left}%`;
   marker.style.top = `${top}%`;
-  marker.setAttribute('aria-label', 'Nalezené místo v PDF');
+  marker.setAttribute('aria-label', t("Nalezené místo v PDF"));
   node.append(marker);
   setCurrentPdfPage(result.page);
   const targetTop = node.offsetTop + (top / 100) * node.offsetHeight - elements.pdfRenderer.clientHeight / 2;
@@ -1248,7 +1248,7 @@ async function syncEditorToPdf() {
     await showPdfLocation(result);
     debug(`SyncTeX zdroj → PDF: ${state.file}:${cursor.line + 1} → strana ${result.page}`);
   } catch (error) {
-    if (request === state.syncRequest) reportError(error, 'Křížová navigace do PDF');
+    if (request === state.syncRequest) reportError(error, t("Křížová navigace do PDF"));
   } finally {
     if (request === state.syncRequest) setSyncBusy(false);
   }
@@ -1276,9 +1276,9 @@ async function syncPdfToEditor(event, node) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     highlightSourceLocation(result.line, result.column);
     debug(`SyncTeX PDF → zdroj: strana ${page} → ${result.path}:${result.line}`);
-    toast(`${result.path}, řádek ${result.line}`);
+    toast(t("{0}, řádek {1}", [result.path, result.line]));
   } catch (error) {
-    if (request === state.syncRequest) reportError(error, 'Křížová navigace do zdroje');
+    if (request === state.syncRequest) reportError(error, t("Křížová navigace do zdroje"));
   } finally {
     if (request === state.syncRequest) setSyncBusy(false);
   }
@@ -1296,16 +1296,16 @@ async function renderPdfPages() {
     node.dataset.state = 'waiting';
     node.style.setProperty('--pdf-page-width', `${defaultWidth}px`);
     node.style.setProperty('--pdf-page-height', `${defaultWidth * Math.SQRT2}px`);
-    node.setAttribute('aria-label', `Strana PDF ${page} z ${state.pdfPages}`);
+    node.setAttribute('aria-label', t("Strana PDF {0} z {1}", [page, state.pdfPages]));
 
     const badge = document.createElement('span');
     badge.className = 'pdf-page-badge';
     badge.textContent = String(page);
     const status = document.createElement('span');
     status.className = 'pdf-page-status';
-    status.textContent = `Strana ${page}`;
+    status.textContent = t("Strana {0}", [page]);
     const image = document.createElement('img');
-    image.alt = `Strana ${page} z ${state.pdfPages}`;
+    image.alt = t("Strana {0} z {1}", [page, state.pdfPages]);
     image.decoding = 'async';
     image.loading = page <= 2 ? 'eager' : 'lazy';
     sizePdfPage(node, image);
@@ -1342,13 +1342,13 @@ async function loadPdf() {
   debug(`Načítám PDF pro ${entry}`);
   const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) {
-    let message = `PDF server odpověděl HTTP ${response.status}.`;
+    let message = t("PDF server odpověděl HTTP {0}.", [response.status]);
     try { message = (await response.json()).error || message; } catch {}
     throw new Error(message);
   }
   const blob = await response.blob();
   const signature = await blob.slice(0, 5).text();
-  if (signature !== '%PDF-') throw new Error(`Server nevrátil platné PDF (typ ${blob.type || 'neznámý'}, ${blob.size} B).`);
+  if (signature !== '%PDF-') throw new Error(t("Server nevrátil platné PDF (typ {0}, {1} B).", [blob.type || t("neznámý"), blob.size]));
   releasePdf();
   state.pdfBlob = blob;
   state.pdfObjectUrl = URL.createObjectURL(blob);
@@ -1371,8 +1371,8 @@ function setCompileProgress(progress, phase) {
   document.body.classList.add('compiling');
   elements.progressBar.style.width = `${rounded}%`;
   elements.progressPercent.textContent = `${rounded} %`;
-  elements.progressLabel.textContent = phase || 'Probíhá kompilace';
-  elements.consoleSummary.textContent = phase || 'Kompiluji';
+  elements.progressLabel.textContent = OLeafI18n.phase(phase);
+  elements.consoleSummary.textContent = OLeafI18n.phase(phase);
 }
 
 function finishCompileProgress(success, phase) {
@@ -1394,11 +1394,11 @@ async function compile() {
     hidePdf();
     state.compileCommandLogged = false;
     button.disabled = true;
-    OLeafUI.setActionLabel(button, 'Kompiluji…');
+    OLeafUI.setActionLabel(button, t("Kompiluji…"));
     button.setAttribute('aria-busy', 'true');
-    elements.saveState.textContent = 'Probíhá kompilace';
-    setConsoleStatus('running', 'Spouštím kompilátor');
-    setCompileProgress(1, 'Odesílám úlohu');
+    elements.saveState.textContent = t("Probíhá kompilace");
+    setConsoleStatus('running', t("Spouštím kompilátor"));
+    setCompileProgress(1, t("Odesílám úlohu"));
     appendConsole(`\n${'─'.repeat(72)}\n[${timestamp()}] COMPILE projekt=${state.project.id} entry=${elements.entryFile.value.trim() || 'main.tex'}\n`, { raw: true });
 
     const started = await api(`api/projects/${state.project.id}/compile/start`, {
@@ -1422,28 +1422,28 @@ async function compile() {
         continue;
       }
 
-      const result = status.result || { ok: false, error: 'Chybí výsledek kompilace.' };
+      const result = status.result || { ok: false, error: t("Chybí výsledek kompilace.") };
       state.compileJobId = null;
       appendConsole(`RESULT status=${status.status} exitCode=${result.exitCode ?? 'null'} duration=${result.durationMs ?? '?'}ms timedOut=${Boolean(result.timedOut)}`);
-      if (!result.ok) throw new Error(result.error || (result.timedOut ? 'Kompilace překročila časový limit.' : `Kompilace skončila s kódem ${result.exitCode}.`));
+      if (!result.ok) throw new Error(result.error || (result.timedOut ? t("Kompilace překročila časový limit.") : t("Kompilace skončila s kódem {0}.", [result.exitCode])));
 
-      setConsoleStatus('success', `Hotovo za ${((result.durationMs || 0) / 1000).toFixed(1)} s`);
-      elements.saveState.textContent = 'Načítám PDF';
+      setConsoleStatus('success', t("Hotovo za {0} s", [OLeafI18n.number((result.durationMs || 0) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })]));
+      elements.saveState.textContent = t("Načítám PDF");
       await loadPdf();
-      elements.saveState.textContent = 'PDF je aktuální';
-      finishCompileProgress(true, 'PDF zobrazeno');
-      toast('Kompilace byla úspěšná a PDF bylo automaticky obnoveno.');
+      elements.saveState.textContent = t("PDF je aktuální");
+      finishCompileProgress(true, t("PDF zobrazeno"));
+      toast(t("Kompilace byla úspěšná a PDF bylo automaticky obnoveno."));
       return;
     }
   } catch (error) {
     state.compileJobId = null;
-    setConsoleStatus('error', 'Kompilace selhala');
-    elements.saveState.textContent = 'Kompilace selhala';
-    finishCompileProgress(false, 'Kompilace selhala');
-    reportError(error, 'Kompilace');
+    setConsoleStatus('error', t("Kompilace selhala"));
+    elements.saveState.textContent = t("Kompilace selhala");
+    finishCompileProgress(false, t("Kompilace selhala"));
+    reportError(error, t("Kompilace"));
   } finally {
     button.disabled = !state.project;
-    OLeafUI.setActionLabel(button, 'Kompilovat');
+    OLeafUI.setActionLabel(button, t("Kompilovat"));
     button.removeAttribute('aria-busy');
   }
 }
@@ -1452,14 +1452,14 @@ async function createNode(type) {
   if (!state.project) return;
   const isDirectory = type === 'directory';
   const parent = state.file?.includes('/') ? state.file.slice(0, state.file.lastIndexOf('/') + 1) : '';
-  await actionDialog({ title: isDirectory ? 'Nová podsložka' : 'Nový soubor',
-    description: 'Cesta je relativní k otevřenému projektu. Pro podsložky použijte lomítko.',
-    label: 'Cesta v projektu', value: parent + (isDirectory ? 'kapitoly' : 'kapitola.tex'), submit: 'Vytvořit',
+  await actionDialog({ title: isDirectory ? t("Nová podsložka") : t("Nový soubor"),
+    description: t("Cesta je relativní k otevřenému projektu. Pro podsložky použijte lomítko."),
+    label: t("Cesta v projektu"), value: parent + (isDirectory ? 'kapitoly' : 'kapitola.tex'), submit: t("Vytvořit"),
     onSubmit: async (nodePath) => {
       await api(`api/projects/${state.project.id}/node`, { method: 'POST', body: JSON.stringify({ path: nodePath, type }) });
       await loadTree();
       if (!isDirectory) await openFile(nodePath.replaceAll('\\', '/'));
-      toast(isDirectory ? 'Podsložka byla vytvořena.' : 'Soubor byl vytvořen.');
+      toast(isDirectory ? t("Podsložka byla vytvořena.") : t("Soubor byl vytvořen."));
       return true;
     },
   });
@@ -1467,7 +1467,7 @@ async function createNode(type) {
 
 async function deleteFile() {
   if (!state.project || !state.file) return;
-  if (!await actionDialog({ title: 'Smazat soubor?', description: `Soubor ${state.file} bude odstraněn${state.project.externalPath ? ' i z původní složky v Home Assistantu' : ''}.`, submit: 'Smazat soubor', onSubmit: async () => true })) return;
+  if (!await actionDialog({ title: t("Smazat soubor?"), description: t("Soubor {0} bude odstraněn{1}.", [state.file, state.project.externalPath ? t(" i z původní složky v Home Assistantu") : '']), submit: t("Smazat soubor"), onSubmit: async () => true })) return;
   try {
     await api(`api/projects/${state.project.id}/node?path=${encodeURIComponent(state.file)}`, { method: 'DELETE' });
     state.file = null;
@@ -1476,34 +1476,38 @@ async function deleteFile() {
     clearFilePreview();
     editor.setValue('');
     editor.setOption('readOnly', true);
-    elements.currentPath.textContent = 'Vyberte soubor';
+    elements.currentPath.textContent = t("Vyberte soubor");
     $('#save-file').disabled = true;
     $('#delete-file').disabled = true;
     await loadTree();
-  } catch (error) { reportError(error, 'Mazání souboru'); }
+  } catch (error) { reportError(error, t("Mazání souboru")); }
 }
 
 async function uploadProject(file) {
+  elements.saveState.textContent = t('Importuji projekt…');
   const form = new FormData();
   form.append('file', file);
   const project = await api('api/projects/import', { method: 'POST', body: form });
   await loadProjects(project.id);
-  toast('Projekt byl importován.');
+  elements.saveState.textContent = t('Připraveno');
+  toast(t("Projekt byl importován."));
 }
 
 async function uploadPlugin(file) {
+  elements.saveState.textContent = t('Importuji plugin…');
   const form = new FormData();
   form.append('file', file);
   const plugin = await api('api/plugins/import', { method: 'POST', body: form });
   await loadPlugins();
   pluginDropdown.setValue(plugin.id);
   $('#apply-plugin').disabled = !state.project;
-  toast(`Plugin ${plugin.name} byl nainstalován.`);
+  elements.saveState.textContent = t('Připraveno');
+  toast(t("Plugin {0} byl nainstalován.", [plugin.name]));
 }
 
 async function applyPlugin() {
   if (!state.project || !pluginDropdown.value) return;
-  const choice = await actionDialog({ title: 'Použít plugin', description: 'Vyberte, jak naložit se soubory, které už v projektu existují.', label: 'Způsob použití', choices: [{ value: 'doplnit', label: 'Pouze doplnit chybějící soubory' }, { value: 'přepsat', label: 'Přepsat i existující soubory' }], submit: 'Použít plugin', onSubmit: async (value) => value });
+  const choice = await actionDialog({ title: t("Použít plugin"), description: t("Vyberte, jak naložit se soubory, které už v projektu existují."), label: t("Způsob použití"), choices: [{ value: 'doplnit', label: t("Pouze doplnit chybějící soubory") }, { value: 'přepsat', label: t("Přepsat i existující soubory") }], submit: t("Použít plugin"), onSubmit: async (value) => value });
   if (!choice) return;
   const overwrite = choice === 'přepsat';
   try {
@@ -1512,17 +1516,17 @@ async function applyPlugin() {
       body: JSON.stringify({ pluginId: pluginDropdown.value, overwrite }),
     });
     await loadTree();
-    toast('Plugin byl použit na aktivní projekt.');
-  } catch (error) { reportError(error, 'Použití pluginu'); }
+    toast(t("Plugin byl použit na aktivní projekt."));
+  } catch (error) { reportError(error, t("Použití pluginu")); }
 }
 
 function showAuth(mode = 'login') {
   state.authMode = mode;
   const register = mode === 'register';
-  elements.authTitle.textContent = register ? 'Vytvoření účtu' : 'Přihlášení';
-  elements.authDescription.textContent = register ? 'Účet dostane vlastní oddělený pracovní prostor.' : 'Po přihlášení uvidíte pouze svůj pracovní prostor.';
-  elements.authSubmit.textContent = register ? 'Vytvořit účet' : 'Přihlásit';
-  elements.authSwitch.textContent = register ? 'Už mám účet' : 'Vytvořit účet';
+  elements.authTitle.textContent = register ? t("Vytvoření účtu") : t("Přihlášení");
+  elements.authDescription.textContent = register ? t("Účet dostane vlastní oddělený pracovní prostor.") : t("Po přihlášení uvidíte pouze svůj pracovní prostor.");
+  elements.authSubmit.textContent = register ? t("Vytvořit účet") : t("Přihlásit");
+  elements.authSwitch.textContent = register ? t("Už mám účet") : t("Vytvořit účet");
   elements.authPassword.autocomplete = register ? 'new-password' : 'current-password';
   elements.authError.hidden = true;
   if (!elements.authDialog.open) elements.authDialog.showModal();
@@ -1543,7 +1547,7 @@ async function submitAuth(event) {
     state.project = null;
     await loadSession();
     await loadProjects();
-    toast(state.authMode === 'register' ? 'Účet byl vytvořen.' : 'Přihlášení bylo úspěšné.');
+    toast(state.authMode === 'register' ? t("Účet byl vytvořen.") : t("Přihlášení bylo úspěšné."));
   } catch (error) {
     elements.authError.textContent = error.message;
     elements.authError.hidden = false;
@@ -1577,7 +1581,7 @@ function applyAppearance() {
   $('#word-wrap-setting').checked = Boolean(appearance.wordWrap);
   $('#console-height-setting').value = appearance.consoleHeight;
   $('#console-height-output').textContent = `${appearance.consoleHeight} px`;
-  $('#toggle-console').title = appearance.consoleCollapsed ? 'Rozbalit konzoli' : 'Sbalit konzoli';
+  $('#toggle-console').title = appearance.consoleCollapsed ? t("Rozbalit konzoli") : t("Sbalit konzoli");
   renderEditorZoom();
   renderPdfZoom();
 }
@@ -1611,6 +1615,29 @@ function downloadCurrentPdf() {
 
 initProjectUX();
 
+$('#ui-language').addEventListener('change', async (event) => {
+  const picker = event.target;
+  picker.disabled = true;
+  const readOnly = editor.getOption('readOnly');
+  try {
+    if (state.compileJobId) throw new Error(t('Počkejte na dokončení kompilace.'));
+    editor.setOption('readOnly', true);
+    while (state.saving) await wait(50);
+    if (state.dirty) await saveCurrent();
+    try {
+      sessionStorage.setItem('oleafLocaleReturn', JSON.stringify({ project: state.project?.id, file: state.file }));
+      OLeafI18n.setLanguage(picker.value);
+    } catch { throw new Error(t('Jazyk nelze uložit. Povolte úložiště prohlížeče a zkuste to znovu.')); }
+    window.location.reload();
+  } catch (error) {
+    picker.value = OLeafI18n.language;
+    reportError(error, t('Jazyk rozhraní'));
+  } finally {
+    picker.disabled = false;
+    editor.setOption('readOnly', readOnly);
+  }
+});
+
 $('#new-project').addEventListener('click', createNewProject);
 $('#new-file').addEventListener('click', () => createNode('file'));
 $('#new-folder').addEventListener('click', () => createNode('directory'));
@@ -1618,7 +1645,7 @@ $('#delete-file').addEventListener('click', deleteFile);
 $('#save-file').addEventListener('click', () => saveCurrent().catch(() => {}));
 $('#compile').addEventListener('click', compile);
 $('#pane-toggle').addEventListener('click', () => OLeafUI.togglePane());
-$('#refresh-pdf').addEventListener('click', () => loadPdf().catch((error) => reportError(error, 'Obnovení PDF')));
+$('#refresh-pdf').addEventListener('click', () => loadPdf().catch((error) => reportError(error, t("Obnovení PDF"))));
 elements.pdfPrev.addEventListener('click', () => showPdfPage(state.pdfPage - 1));
 elements.pdfNext.addEventListener('click', () => showPdfPage(state.pdfPage + 1));
 $('#editor-zoom-out').addEventListener('click', () => setEditorZoom(state.appearance.editorZoom - 10));
@@ -1646,17 +1673,17 @@ $('#export-project').addEventListener('click', () => {
 });
 elements.projectUpload.addEventListener('change', () => {
   const [file] = elements.projectUpload.files;
-  if (file) uploadProject(file).catch((error) => reportError(error, 'Import projektu'));
+  if (file) uploadProject(file).catch((error) => { elements.saveState.textContent = t('Chyba'); reportError(error, t("Import projektu")); });
   elements.projectUpload.value = '';
 });
 elements.pluginUpload.addEventListener('change', () => {
   const [file] = elements.pluginUpload.files;
-  if (file) uploadPlugin(file).catch((error) => reportError(error, 'Import pluginu'));
+  if (file) uploadPlugin(file).catch((error) => { elements.saveState.textContent = t('Chyba'); reportError(error, t("Import pluginu")); });
   elements.pluginUpload.value = '';
 });
 elements.accountButton.addEventListener('click', async () => {
   if (!state.session.authenticated) return showAuth('login');
-  if (!await actionDialog({ title: 'Odhlásit se?', description: 'Přepnete do prostoru pro hosta. Vaše projekty zůstanou uložené.', submit: 'Odhlásit', onSubmit: async () => { if (state.dirty) await saveCurrent(); return true; } })) return;
+  if (!await actionDialog({ title: t("Odhlásit se?"), description: t("Přepnete do prostoru pro hosta. Vaše projekty zůstanou uložené."), submit: t("Odhlásit"), onSubmit: async () => { if (state.dirty) await saveCurrent(); return true; } })) return;
   await api('api/auth/logout', { method: 'POST', body: '{}' });
   state.project = null;
   await loadSession();
@@ -1667,8 +1694,14 @@ elements.authSwitch.addEventListener('click', () => showAuth(state.authMode === 
 $('#auth-close').addEventListener('click', () => elements.authDialog.close());
 $('#settings-button').addEventListener('click', async () => {
   applyAppearance(); showError('#settings-error', null); elements.settingsDialog.showModal();
-  try { $('#projects-directory').value = (await getFolderSettings()).projectsDirectory; }
+  const field = $('#projects-directory');
+  const submit = elements.settingsForm.querySelector('button[type="submit"]');
+  field.disabled = true;
+  submit.disabled = true;
+  elements.settingsForm.setAttribute('aria-busy', 'true');
+  try { field.value = (await getFolderSettings()).projectsDirectory; }
   catch (error) { showError('#settings-error', error); }
+  finally { field.disabled = false; submit.disabled = false; elements.settingsForm.removeAttribute('aria-busy'); }
 });
 $('#settings-close').addEventListener('click', () => elements.settingsDialog.close());
 elements.settingsForm.addEventListener('submit', async (event) => {
@@ -1677,7 +1710,7 @@ elements.settingsForm.addEventListener('submit', async (event) => {
   try {
     const directory = $('#projects-directory').value;
     if (directory !== folderSettings?.projectsDirectory) folderSettings = await api('api/settings', { method: 'PUT', body: JSON.stringify({ projectsDirectory: directory }) });
-    saveAppearanceFromForm(); elements.settingsDialog.close(); toast('Nastavení bylo uloženo.');
+    saveAppearanceFromForm(); elements.settingsDialog.close(); toast(t("Nastavení bylo uloženo."));
   } catch (error) { showError('#settings-error', error); }
   finally { button.disabled = false; }
 });
@@ -1691,8 +1724,8 @@ $('#reset-appearance').addEventListener('click', () => {
 $('#toggle-console').addEventListener('click', toggleConsole);
 $('#clear-console').addEventListener('click', () => { state.consoleBuffer = ''; elements.debugConsole.textContent = ''; debug('Konzole byla vyčištěna.'); });
 $('#copy-console').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(state.consoleBuffer); toast('Konzole byla zkopírována.'); }
-  catch (error) { reportError(error, 'Kopírování konzole'); }
+  try { await navigator.clipboard.writeText(state.consoleBuffer); toast(t("Konzole byla zkopírována.")); }
+  catch (error) { reportError(error, t("Kopírování konzole")); }
 });
 
 window.addEventListener('beforeunload', (event) => {
@@ -1710,6 +1743,15 @@ window.addEventListener('unload', releasePdf);
     editor.setOption('readOnly', true);
     await loadSession();
     await Promise.all([loadProjects(), loadPlugins()]);
-    setConsoleStatus('success', 'Připraveno');
-  } catch (error) { reportError(error, 'Inicializace O-Leafu'); }
+    let previous;
+    try {
+      previous = JSON.parse(sessionStorage.getItem('oleafLocaleReturn') || 'null');
+      sessionStorage.removeItem('oleafLocaleReturn');
+    } catch { /* Opening an empty workspace still works without browser storage. */ }
+    if (previous?.project && state.projects.some((project) => project.id === previous.project)) {
+      await activateProject(previous.project);
+      if (previous.file && previous.file !== state.file) await openFile(previous.file);
+    }
+    setConsoleStatus('success', t("Připraveno"));
+  } catch (error) { reportError(error, t("Inicializace O-Leafu")); }
 })();

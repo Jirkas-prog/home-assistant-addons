@@ -1,0 +1,4 @@
+configuration:
+  editor_user_ids:
+    name: "Users allowed to edit limits"
+    description: "Enter the Home Assistant user IDs allowed to change memory limits."

@@ -4,8 +4,18 @@ import {rankedApps} from './ranking.js';
 import {readRoute} from './navigation.js';
 
 const $ = id => document.getElementById(id);
-let lang = localStorage.getItem('memoryManagerLanguage') || (navigator.language.startsWith('cs') ? 'cs':'en');
-if (!strings[lang]) lang = 'en';
+// Ingress may run in a frame without persistent storage.
+const preferences = new Map();
+function preference(key) {
+  if (preferences.has(key)) return preferences.get(key);
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function remember(key, value) {
+  preferences.set(key, value);
+  try { localStorage.setItem(key, value); } catch { /* use the in-memory preference */ }
+}
+let lang = preference('memoryManagerLanguage');
+if (lang !== 'en' && lang !== 'cs') lang = navigator.language.startsWith('cs') ? 'cs' : 'en';
 let state, route = readRoute(location.hash);
 let refreshTask = null, busy = false, sampling = false, sampleFailed = false;
 let measurements = new Map(), lastSample = null;
@@ -42,7 +52,7 @@ function renderNavigation() {
   const {section,view,list,slug} = route;
   $('branches').hidden = section === 'dashboard';
   $('branchTitle').textContent = t(section === 'settings' ? 'settings' : 'apps');
-  const preferred = localStorage.getItem('memoryManagerRulesOnly') === 'true' ? 'rules' : 'all';
+  const preferred = preference('memoryManagerRulesOnly') === 'true' ? 'rules' : 'all';
   $('appsTab').hash = '#apps/'+(list || preferred);
   for (const link of document.querySelectorAll('[data-section]')) {
     if (link.dataset.section === section) link.setAttribute('aria-current',view === 'dashboard' ? 'page' : 'location');
@@ -249,7 +259,7 @@ async function act(action, appSlug) {
 
 window.addEventListener('hashchange',()=>{
   route=readRoute(location.hash);
-  if (route.section==='apps') localStorage.setItem('memoryManagerRulesOnly',String(route.list==='rules'));
+  if (route.section==='apps') remember('memoryManagerRulesOnly',String(route.list==='rules'));
   editorSlug=null; live=null; ruleMessage=''; statusMessage='';
   render(); refreshView();
   $('pageTitle').focus({preventScroll:true});
@@ -257,14 +267,14 @@ window.addEventListener('hashchange',()=>{
 });
 $('lang').onchange=()=>{
   lang=$('lang').value;
-  localStorage.setItem('memoryManagerLanguage',lang);
+  remember('memoryManagerLanguage',lang);
   render();
 };
 $('filter').oninput=()=>{if (state) renderList();};
 $('size').oninput=()=>{$('size').dataset.dirty='1';};
-const savedSort=localStorage.getItem('memoryManagerSort');
+const savedSort=preference('memoryManagerSort');
 $('sort').value=['name','ratio','used'].includes(savedSort) ? savedSort : 'used';
-$('sort').onchange=()=>{localStorage.setItem('memoryManagerSort',$('sort').value); if (state) renderList();};
+$('sort').onchange=()=>{remember('memoryManagerSort',$('sort').value); if (state) renderList();};
 new ResizeObserver(()=>{if (state && route.view==='dashboard') drawActivity(state.activity,lang,t);}).observe($('swapChart'));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && !busy)void refresh();});
 $('ruleForm').onsubmit=e=>{

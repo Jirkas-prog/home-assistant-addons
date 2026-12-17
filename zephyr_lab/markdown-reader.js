@@ -1,16 +1,16 @@
 // Called through the web workbench's embedder command API. Render only passive
 // elements; Markdown content never becomes executable HTML in the HA origin.
-function zephyrLabDisplayReader(title, nodes, fragment) {
+function zephyrLabDisplayReader(title, nodes, fragment, labels) {
   const panel = document.createElement('dialog');
   panel.className = 'zephyr-markdown-reader';
-  panel.setAttribute('aria-label', 'Formátovaný Markdown');
+  panel.setAttribute('aria-label', labels.reader);
   const bar = document.createElement('header');
   const name = document.createElement('strong');
   name.textContent = title;
   const source = document.createElement('button');
   source.type = 'button';
-  source.textContent = 'Kód';
-  source.title = 'Zpět do editoru Markdownu (Esc)';
+  source.textContent = labels.source;
+  source.title = labels.backToSource;
   bar.append(name, source);
   const article = document.createElement('article');
   article.tabIndex = 0;
@@ -24,11 +24,11 @@ function zephyrLabDisplayReader(title, nodes, fragment) {
       const [tag, props, children] = item;
       if (!allowed.has(tag)) continue;
       if (tag === 'img' && !/^data:image\/(?:jpeg|png|gif|webp);base64,/.test(props.image || '')) {
-        parent.append(props.alt || 'Obrázek');
+        parent.append(props.alt ?? labels.image);
         continue;
       }
       const el = document.createElement(tag);
-      if (tag === 'img') { el.src = props.image; el.alt = props.alt; }
+      if (tag === 'img') { el.src = props.image; el.alt = props.alt ?? labels.image; }
       if (/^h[1-6]$/.test(tag) && props.id) headings.set(props.id, el);
       if (tag === 'ol' && props.start) el.start = Number(props.start);
       if (tag === 'a' && props.link) {
@@ -72,7 +72,7 @@ const ZEPHYR_READER_CSS = `
 .zephyr-markdown-reader::backdrop { background:rgb(0 0 0 / 45%); }
 .zephyr-markdown-reader header { display:flex; align-items:center; justify-content:space-between; gap:1em; padding:5px 12px; border-bottom:1px solid var(--vscode-panel-border); }
 .zephyr-markdown-reader header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.zephyr-markdown-reader button { min-height:40px; padding:0 16px; border:0; border-radius:4px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); font:inherit; cursor:pointer; }
+.zephyr-markdown-reader button { min-height:44px; flex-shrink:0; padding:0 16px; border:0; border-radius:4px; background:var(--vscode-button-background); color:var(--vscode-button-foreground); font:inherit; cursor:pointer; }
 .zephyr-markdown-reader article { flex:1; overflow:auto; overflow-wrap:anywhere; padding:0 clamp(12px,4vw,36px) 2em; }
 .zephyr-markdown-reader :is(h1,h2,h3,h4) { line-height:1.25; font-weight:600; margin:1.15em 0 .45em; }
 .zephyr-markdown-reader h1 { font-size:1.8em; }

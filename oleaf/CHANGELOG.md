@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- Add a Czech / English selector to the editor and project manager, with a saved browser preference.
+- Localize dialogs, empty states, accessible labels, save and compilation status, dates, numbers and application errors.
+- Preserve existing Czech profiles, appearance, folder settings, accounts and documents. Save pending edits and reopen the same project when changing language.
+- Keep TeX sources, project names, compiler output and protocol values unchanged.
+- Improve narrow-screen language controls and display feedback while importing projects and plugins.
+- Bundle both languages locally so editing and compilation continue to work offline.
+
 ## 0.8.0
 
 - WorkFlow Angular: modrošedé pozadí, limetkové akce, ostré rohy a jemné diagonály.

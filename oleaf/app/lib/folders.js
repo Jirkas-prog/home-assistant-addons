@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n');
+
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -17,17 +19,17 @@ class FolderBrowser {
 
   async resolve(input) {
     if (typeof input !== 'string' || !path.isAbsolute(input) || input.includes('\0')) {
-      throw new Error('Zadejte úplnou cestu ke složce v Home Assistantu.');
+      throw new Error(t("Zadejte úplnou cestu ke složce v Home Assistantu."));
     }
     const target = path.resolve(input);
     const root = this.roots.find((candidate) => inside(candidate, target));
-    if (!root) throw new Error('Složka musí být v připojeném úložišti /media nebo /share.');
+    if (!root) throw new Error(t("Složka musí být v připojeném úložišti /media nebo /share."));
     // Reject links in every component, including the mount itself.
     let current = root;
     for (const part of ['', ...path.relative(root, target).split(path.sep).filter(Boolean)]) {
       current = part ? path.join(current, part) : current;
       const stat = await fsp.lstat(current);
-      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Vyberte skutečnou složku, nikoli symbolický odkaz.');
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(t("Vyberte skutečnou složku, nikoli symbolický odkaz."));
     }
     return { target, root };
   }
@@ -49,7 +51,7 @@ class FolderBrowser {
     const { target } = await this.resolve(parent);
     if (typeof name !== 'string' || !name.trim() || name !== name.trim() || name.length > 100
         || /[<>:"/\\|?*\u0000-\u001f]/.test(name) || name.startsWith('.') || name.endsWith('.')) {
-      throw new Error('Název složky nesmí obsahovat lomítka, tečky na okrajích ani speciální znaky.');
+      throw new Error(t("Název složky nesmí obsahovat lomítka, tečky na okrajích ani speciální znaky."));
     }
     const destination = path.join(target, name);
     await fsp.mkdir(destination, { mode: 0o755 });
@@ -62,7 +64,7 @@ async function writeShared(file, content) {
   await fsp.mkdir(path.dirname(file), { recursive: true, mode: 0o755 });
   let stat;
   try { stat = await fsp.lstat(file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  if (stat && !stat.isFile()) throw new Error('Cílová položka není běžný soubor.');
+  if (stat && !stat.isFile()) throw new Error(t("Cílová položka není běžný soubor."));
   const temporary = `${file}.${crypto.randomUUID()}.tmp`;
   try {
     await fsp.writeFile(temporary, content, { mode: stat ? stat.mode & 0o777 : 0o644, flag: 'wx' });
@@ -75,7 +77,7 @@ async function snapshotSources(source, destination) {
   await fsp.mkdir(destination, { recursive: true });
   for (const item of await fsp.readdir(source, { withFileTypes: true })) {
     if (item.name === '.git' || item.name.startsWith('.oleaf-')) continue;
-    if (item.isSymbolicLink()) throw new Error('Projekt obsahuje symbolický odkaz. Před kompilací jej odstraňte.');
+    if (item.isSymbolicLink()) throw new Error(t("Projekt obsahuje symbolický odkaz. Před kompilací jej odstraňte."));
     const from = path.join(source, item.name);
     const to = path.join(destination, item.name);
     if (item.isDirectory()) await snapshotSources(from, to);

@@ -5,6 +5,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../app/static/browser.js'), 'utf8');
+const markup = fs.readFileSync(path.join(__dirname, '../app/static/browser.html'), 'utf8');
+const languageKey = 'reality-twins-language';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function deferred() {
   let resolve;
@@ -12,7 +14,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture({ hold = {}, fail = {} } = {}) {
+function fixture({ hold = {}, fail = {}, storage = new Map([[languageKey, 'en']]), storageUnavailable = false } = {}) {
   const nodes = new Map(), windowEvents = new Map(), documentEvents = new Map();
   const requests = [], timers = new Map(), frames = [], revoked = [];
   let nextTimer = 0, inFlight = 0, maxInFlight = 0;
@@ -30,11 +32,17 @@ function fixture({ hold = {}, fail = {} } = {}) {
     });
     return nodes.get(selector);
   }
+  const translatedNodes = [...markup.matchAll(/<[^>]+data-text="([^"]+)"[^>]*>/g)].map(([tag, key]) => {
+    const id = tag.match(/\bid="([^"]+)"/);
+    const item = node(id ? `#${id[1]}` : `[data-text="${key}"]`);
+    item.dataset.text = key;
+    return item;
+  });
   const browserStatus = { active: true, mode: 'desktop', width: 1100, height: 760, connected: false, url: 'https://www.instagram.com/accounts/login/' };
   const context = {
-    document: { hidden: false, documentElement: {}, querySelector: node, querySelectorAll: () => [], addEventListener: (type, callback) => documentEvents.set(type, callback) },
+    document: { hidden: false, documentElement: {}, querySelector: node, querySelectorAll: selector => selector === '[data-text]' ? translatedNodes : [], addEventListener: (type, callback) => documentEvents.set(type, callback) },
     window: { addEventListener: (type, callback) => windowEvents.set(type, callback) },
-    location: { href: '' }, localStorage: { getItem: () => 'en' }, AbortController,
+    location: { href: '' }, localStorage: { getItem: key => { if (storageUnavailable) throw new Error('Storage unavailable'); return storage.get(key) ?? null; } }, AbortController,
     URL: { createObjectURL: () => { const url = `blob:frame-${frames.length}`; frames.push(url); return url; }, revokeObjectURL: url => revoked.push(url) },
     setTimeout: (callback, delay) => { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
     clearTimeout: id => timers.delete(id),
@@ -50,13 +58,13 @@ function fixture({ hold = {}, fail = {} } = {}) {
           const mode = JSON.parse(options.body).mode;
           Object.assign(browserStatus, { mode, width: mode === 'mobile' ? 390 : 1100, height: mode === 'mobile' ? 844 : 760 });
         }
-        return { ok: !message, json: async () => message ? { error: message } : endpoint === 'browser/finish' ? { connected: true, username: 'example' } : endpoint === 'browser/close' ? { active: false } : browserStatus, blob: async () => ({ type: 'image/jpeg' }) };
+        return { ok: !message, json: async () => message ? (typeof message === 'string' ? { error: message } : message) : endpoint === 'browser/finish' ? { connected: true, username: 'example' } : endpoint === 'browser/close' ? { active: false } : browserStatus, blob: async () => ({ type: 'image/jpeg' }) };
       } finally { inFlight--; }
     }
   };
   vm.runInNewContext(source, context, { filename: 'browser.js' });
   return {
-    requests, frames, revoked, node,
+    requests, frames, revoked, node, context, translatedNodes,
     get maxInFlight() { return maxInFlight; },
     event(selector, type, data = {}) { return node(selector).events.get(type)({ preventDefault() {}, ...data }); },
     pagehide() { windowEvents.get('pagehide')(); },
@@ -163,4 +171,54 @@ test('a failed mode switch clears the stale clickable screenshot and never retri
   assert.equal(ui.requests.filter(r => r.endpoint === 'browser/mode').length, 1);
   assert.equal(ui.node('#browser-screen').hidden, true);
   assert.equal(ui.node('#browser-error').textContent, 'Emulation unavailable.');
+});
+
+for (const profile of ['clean', 'migrated']) {
+  test(`${profile} login view restores the selected language across reloads`, async () => {
+    const storage = new Map(profile === 'clean' ? [] : [[languageKey, 'cs'], ['unrelated-preference', 'keep']]);
+    const expected = {
+      cs: { title: 'Přihlášení k Instagramu', finish: 'Hotovo, ověřit účet', active: 'Prohlížeč je připravený', screen: 'Instagram v prohlížeči doplňku' },
+      en: { title: 'Sign in to Instagram', finish: 'Done, verify account', active: 'Browser ready', screen: 'Instagram in the add-on browser' }
+    };
+    for (const language of ['cs', 'en', 'en', 'cs']) {
+      // Settings owns the choice; a new VM represents reopening this page.
+      if (language === 'en' || storage.has(languageKey)) storage.set(languageKey, language);
+      const ui = fixture({ storage });
+      await flush();
+      assert.equal(ui.context.document.documentElement.lang, language);
+      assert.equal(ui.node('[data-text="title"]').textContent, expected[language].title);
+      assert.equal(ui.node('#browser-finish').textContent, expected[language].finish);
+      assert.equal(ui.node('#browser-status').textContent, expected[language].active);
+      assert.equal(ui.node('#browser-screen').getAttribute('aria-label'), expected[language].screen);
+      assert.ok(ui.translatedNodes.every(node => typeof node.textContent === 'string' && node.textContent.length > 0), 'every rendered data-text key has copy');
+      assert.ok(ui.requests.every(request => request.options.headers['X-RT-Language'] === language));
+      ui.pagehide(); await flush();
+    }
+    if (profile === 'migrated') assert.equal(storage.get('unrelated-preference'), 'keep');
+  });
+}
+
+test('login connection failures use the restored language and keep unknown diagnostics intact', async () => {
+  for (const language of ['cs', 'en']) {
+    const storage = new Map([[languageKey, language]]);
+    const failure = { error: 'Browser is busy.', error_cs: 'Prohlížeč je zaneprázdněný.' };
+    const ui = fixture({ storage, fail: { 'browser/start': failure } });
+    await flush();
+    assert.equal(ui.node('#browser-error').textContent, language === 'cs' ? failure.error_cs : failure.error);
+    assert.equal(ui.node('#browser-error').hidden, false);
+    assert.equal(ui.node('#browser-restart').hidden, false);
+    const unknown = fixture({ storage, fail: { 'browser/start': 'Diagnostic CODE_42' } });
+    await flush();
+    assert.equal(unknown.node('#browser-error').textContent, 'Diagnostic CODE_42');
+  }
+});
+
+test('missing, unsupported or inaccessible language storage keeps the login view usable in Czech', async () => {
+  for (const options of [{ storage: new Map() }, { storage: new Map([[languageKey, 'cz']]) }, { storageUnavailable: true }]) {
+    const ui = fixture(options);
+    await flush();
+    assert.equal(ui.context.document.documentElement.lang, 'cs');
+    assert.equal(ui.node('#browser-finish').textContent, 'Hotovo, ověřit účet');
+    assert.equal(ui.node('#browser-finish').disabled, false);
+  }
 });

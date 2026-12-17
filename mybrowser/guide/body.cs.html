@@ -1,0 +1,56 @@
+<body>
+  <header class="top">
+    <img src="./icon.png" alt="Ikona MyBrowseru">
+    <div><strong>MyBrowser</strong><span>Vestavěný průvodce</span></div>
+    <nav><a href="#getting-started">Začínáme</a><a href="#previews">Náhledy</a><a href="#management">Správa</a></nav>
+  </header>
+  <main>
+    <div class="hero">
+      <div>
+        <div class="eyebrow">Vítejte v MyBrowseru</div>
+        <h1>Všechny weby na jednom místě.</h1>
+        <p>Tento web běží přímo v doplňku. Ukážeme vám, jak přidat projekt, nahrát soubory a otevřít web v hlavním panelu.</p>
+      </div>
+      <aside class="hero-card">
+        <img src="./icon.png" alt=""><h2>Průvodce běží</h2>
+        <div class="status"><span class="dot"></span> Statický web přes bránu</div>
+        <div class="address">http://HOME_ASSISTANT_IP:3000/mybrowser-guide/</div>
+      </aside>
+    </div>
+    <section id="getting-started">
+      <h2>První web ve třech krocích</h2>
+      <p class="lead">Zvolte <strong>Upravit panel → Přidat hostovaný web</strong>. U zařízení s vlastním webem vyberte <strong>Přidat zařízení nebo web</strong> a zadejte jeho místní adresu.</p>
+      <div class="grid">
+        <article class="card"><span class="number">1</span><h3>Pojmenujte web</h3>
+          <p>MyBrowser připraví složku, například <code>/share/Websites/001_WebsiteName</code>. Ve výchozím nastavení bude web přístupný přes sdílenou bránu.</p></article>
+        <article class="card"><span class="number">2</span><h3>Přetáhněte soubory</h3>
+          <p>Do levého panelu přetáhněte soubory nebo celou složku. Nahrávání začne ihned a po vytvoření webu pokračuje na pozadí.</p></article>
+        <article class="card"><span class="number">3</span><h3>Připněte stránku</h3>
+          <p>V režimu Upravit panel připněte nový web. Po stisknutí tlačítka Hotovo můžete karty používat. Přetahovat je a přesouvat šipkami lze pouze při úpravách. Odepnutý web zůstane v knihovně.</p></article>
+      </div>
+    </section>
+    <section id="previews">
+      <h2>Úvodní obrázky a automatické náhledy</h2>
+      <div class="grid">
+        <article class="card wide"><h3>Vlastní obrázek má přednost</h3>
+          <p>Do pravého panelu přetáhněte JPG, PNG, WebP, GIF nebo AVIF. Jinak MyBrowser jednou vykreslí úvodní stránku v rozlišení 1900 × 1069 px a uloží náhled jako PNG.</p></article>
+        <article class="card"><h3>Kdy se náhled obnoví?</h3>
+          <p>Náhled je uložený snímek stránky. Nový vznikne až po změně souborů webu.</p></article>
+      </div>
+    </section>
+    <section id="management">
+      <h2>Brána a správa serveru</h2>
+      <div class="grid">
+        <article class="card"><h3>Jedna veřejná brána</h3>
+          <p>Výchozí port je <code>3000</code>. Každý web má vlastní cestu, například <code>/my-website/</code>.</p></article>
+        <article class="card"><h3>Tři způsoby přístupu</h3>
+          <p>Můžete použít výchozí bránu, zadat veřejnou adresu své reverzní proxy nebo projektu vyhradit vlastní port.</p></article>
+        <article class="card"><h3>Správa a soubory</h3>
+          <p>Ve správě serveru najdete spuštění, restart, protokoly a nastavení. Na kartě Soubory můžete vytvářet složky, vybírat více položek, kopírovat, přesouvat, přejmenovávat, stahovat i mazat.</p></article>
+      </div>
+      <p class="tip"><strong>Tip</strong> V nabídce tří teček zkopírujete adresu, otevřete nastavení nebo skryjete kartu na úvodní stránce. Web zůstane v knihovně. Vyhledávání v záhlaví otevře výsledky přímo v MyBrowseru. Aktuální stránku můžete uložit do knihovny pro práci offline.</p>
+      <p class="tip"><strong>Průvodce je běžný hostovaný web.</strong> Můžete procházet a upravovat jeho soubory nebo ho odebrat. Po odebrání se znovu automaticky nevytvoří.</p>
+    </section>
+    <div class="footer">MyBrowser · vestavěný průvodce doplňkem</div>
+  </main>
+</body>

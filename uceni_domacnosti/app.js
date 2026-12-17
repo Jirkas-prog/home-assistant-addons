@@ -2,7 +2,7 @@
 
 const copy = {
   cs: {
-    title: "Naučit domácnost", subtitle: "Vlastní hlasové povely pro Assist",
+    title: "Naučit domácnost", subtitle: "Assist rozpoznává vlastní povely pouze v češtině.",
     language: "Jazyk", sections: "Části doplňku", chatTab: "Naučit", ruleTab: "Povely", historyTab: "Historie", backupTab: "Zálohy",
     chatHeading: "Naučit hlasový povel", reviewWaiting: "Zkontrolovat návrh", conversation: "Zprávy v tomto rozhovoru", question: "Co chcete změnit?",
     messageHint: "Popište, co se má rozsvítit a co má zůstat zhasnuté.", example: "Vložit příklad", prepare: "Připravit návrh",
@@ -45,7 +45,7 @@ const copy = {
     haBackup: "Plná záloha Home Assistantu", haBackupHelp: "Pro úplnou obnovu databáze a nastavení zahrňte tento doplněk do zálohy Home Assistantu.", openHaBackup: "Otevřít zálohy Home Assistantu",
   },
   en: {
-    title: "Teach your home", subtitle: "Custom voice commands for Assist",
+    title: "Teach your home", subtitle: "Assist recognizes custom commands in Czech only.",
     language: "Language", sections: "App sections", chatTab: "Teach", ruleTab: "Commands", historyTab: "History", backupTab: "Backups",
     chatHeading: "Teach a voice command", reviewWaiting: "Review draft", conversation: "Messages in this chat", question: "What would you like to change?",
     messageHint: "In Czech, describe which lights should turn on and which should stay off.", example: "Insert Czech example", prepare: "Prepare draft",

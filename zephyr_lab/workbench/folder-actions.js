@@ -2,11 +2,8 @@ const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const labels = {
-  build: 'Sestavit',
-  run: 'Spustit poslední sestavení',
-  buildRun: 'Sestavit a spustit'
-};
+const { t, language } = require('./messages');
+const actions = ['build', 'run', 'buildRun'];
 const boards = ['qemu_x86', 'qemu_cortex_m0', 'qemu_cortex_m3', 'qemu_cortex_r5'];
 const taskType = 'zephyr-lab-folder';
 
@@ -21,7 +18,7 @@ async function readOptional(file) {
 
 async function projectFor(uri) {
   const workspace = vscode.workspace.getWorkspaceFolder(uri);
-  if (!workspace) throw new Error('Zvol složku uvnitř pracovního prostoru.');
+  if (!workspace) throw new Error(t('inWorkspace'));
   let folder = uri.fsPath;
   while (true) {
     const cmake = await readOptional(path.join(folder, 'CMakeLists.txt'));
@@ -29,7 +26,7 @@ async function projectFor(uri) {
     if (folder === workspace.uri.fsPath || folder === path.dirname(folder)) break;
     folder = path.dirname(folder);
   }
-  throw new Error('Zvol konkrétní projekt s CMakeLists.txt, například hello nebo pokusy/rr100.');
+  throw new Error(t('chooseFolder'));
 }
 
 async function suggestedBoard({ folder, cmake }) {
@@ -47,8 +44,10 @@ async function suggestedBoard({ folder, cmake }) {
 
 function registerFolderActions(context) {
   const stop = vscode.window.createStatusBarItem('zephyrLab.stop', vscode.StatusBarAlignment.Left, 11000);
-  stop.text = '$(debug-stop) Zastavit';
-  stop.name = 'Zastavit úlohu Zephyr Lab';
+  stop.text = '$(debug-stop) ' + t('stop');
+  stop.name = t('stopTask');
+  stop.tooltip = stop.name;
+  stop.accessibilityInformation = { label: stop.name };
   stop.command = 'zephyrLab.stop';
   const executions = () => vscode.tasks.taskExecutions.filter(e => e.task.definition.type === taskType);
   function refreshStop() {
@@ -61,14 +60,14 @@ function registerFolderActions(context) {
   let launching = false;
 
   async function launch(action, uri) {
-    if (!vscode.workspace.isTrusted) throw new Error('Pro spuštění úloh povol důvěru pracovnímu prostoru.');
+    if (!vscode.workspace.isTrusted) throw new Error(t('trust'));
     if (launching) return;
-    if (executions().length) throw new Error('Nejdřív ukonči běžící úlohu tlačítkem Zastavit.');
+    if (executions().length) throw new Error(t('busy'));
     launching = true;
     try {
       if (!uri) {
         const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true,
-          canSelectMany: false, openLabel: 'Vybrat projekt Zephyr', defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri });
+          canSelectMany: false, openLabel: t('pickProject'), defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri });
         if (!picked) return;
         uri = picked[0];
       }
@@ -80,8 +79,8 @@ function registerFolderActions(context) {
         let board = action !== 'selectBoard' && (previous || await suggestedBoard(project));
         if (!board) {
           const order = [previous, ...boards].filter((b, i, all) => b && all.indexOf(b) === i);
-          board = await vscode.window.showQuickPick(order, { title: 'Cílová deska · ' + path.basename(project.folder),
-            placeHolder: 'Volba se uloží pro tento projekt' });
+          board = await vscode.window.showQuickPick(order, { title: t('target', { project: path.basename(project.folder) }),
+            placeHolder: t('remember') });
           if (!board) return;
         }
         await context.workspaceState.update(key, board);
@@ -89,14 +88,14 @@ function registerFolderActions(context) {
         const prefix = project.folder + path.sep;
         for (const doc of vscode.workspace.textDocuments) {
           if (doc.isDirty && doc.uri.fsPath.startsWith(prefix) && !(await doc.save())) {
-            throw new Error('Soubor se nepodařilo uložit: ' + doc.fileName);
+            throw new Error(t('saveError', { file: doc.fileName }));
           }
         }
         args.push(board);
       }
       const task = new vscode.Task({ type: taskType, action, project: project.folder },
-        project.workspace, labels[action] + ' · ' + path.basename(project.folder), 'Zephyr Lab',
-        new vscode.ProcessExecution('/opt/venv/bin/python', args, { cwd: project.folder }));
+        project.workspace, t(action) + ' · ' + path.basename(project.folder), 'Zephyr Lab',
+        new vscode.ProcessExecution('/opt/venv/bin/python', args, { cwd: project.folder, env: { ZEPHYR_LAB_UI_LANGUAGE: language } }));
       task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: true,
         panel: vscode.TaskPanelKind.Shared, clear: true, showReuseMessage: false };
       await vscode.tasks.executeTask(task);
@@ -112,11 +111,11 @@ function registerFolderActions(context) {
       catch (error) { vscode.window.showErrorMessage(error.message); }
     }));
   }
-  for (const id of [...Object.keys(labels), 'selectBoard']) register(id, uri => launch(id, uri));
+  for (const id of [...actions, 'selectBoard']) register(id, uri => launch(id, uri));
   register('stop', () => { for (const execution of executions()) execution.terminate(); });
   register('actions', async () => {
-    const choices = Object.entries(labels).map(([id, label]) => ({ id, label }));
-    const selected = await vscode.window.showQuickPick(choices, { title: 'Zephyr Lab · Akce projektu' });
+    const choices = actions.map(id => ({ id, label: t(id) }));
+    const selected = await vscode.window.showQuickPick(choices, { title: 'Zephyr Lab · ' + t('actions') });
     if (selected) await launch(selected.id);
   });
 }

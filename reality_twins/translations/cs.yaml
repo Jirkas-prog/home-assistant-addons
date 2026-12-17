@@ -1,0 +1,16 @@
+configuration:
+  queue_dir:
+    name: Složka fronty
+    description: >-
+      Zapisovatelná složka s kopiemi hotových obrázků a popisků, například
+      /share/reality_twins/PLANNED. Změna pořadí tyto kopie přejmenuje.
+      Změna cesty nepřesune existující soubory.
+  timezone:
+    name: Výchozí časové pásmo
+    description: >-
+      Časové pásmo IANA pro první nastavení aplikace, například Europe/Prague.
+      Uložená nastavení mají přednost; časové pásmo ověřte uvnitř aplikace.
+network:
+  8098/tcp: >-
+    Volitelný port pro média a OAuth za HTTPS reverzní proxy při použití oficiálního
+    API. Přihlášení v prohlížeči jej nepotřebuje; rozhraní používá Ingress.

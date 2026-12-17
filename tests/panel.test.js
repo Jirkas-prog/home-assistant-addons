@@ -90,8 +90,11 @@ test('real Brave preserves device forms; the panel locks layout, persists pins, 
     [a]: { name: 'Desk lights', url: `http://127.0.0.1:${devicePort}/a`, favorite: true, favoriteOrder: 0, archives: [] },
     [b]: { name: 'Hall lights', url: `http://127.0.0.1:${devicePort}/b`, favorite: false, archives: [] }
   } }));
-  const browser = spawn(braveBin, ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  const browser = spawn(braveBin, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync',
+    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
     `--user-data-dir=${path.join(temp, 'profile')}`, `--remote-debugging-port=${debugPort}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  const browserClosed = once(browser, 'close');
   const brave = new BraveDesktop({ port: debugPort });
   let app, output = '';
   const startApp = () => {
@@ -105,9 +108,14 @@ test('real Brave preserves device forms; the panel locks layout, persists pins, 
   t.after(async () => {
     await stopApp();
     try { const target = (await brave.targets())[0]; if (target) await brave.command(target, 'Browser.close'); } catch {}
-    if (browser.exitCode === null) { const closed = once(browser, 'close'); browser.kill(); await closed; }
+    // On Windows, killing an exiting browser can leave its subprocesses holding the profile.
+    if (browser.exitCode === null && browser.signalCode === null) {
+      await Promise.race([browserClosed, new Promise(resolve => setTimeout(resolve, 8000).unref())]);
+      if (browser.exitCode === null && browser.signalCode === null) browser.kill();
+    }
+    await browserClosed;
     device.closeAllConnections(); await new Promise(resolve => device.close(resolve));
-    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 12, retryDelay: 300 });
   });
   const origin = `http://127.0.0.1:${uiPort}`;
   const api = async (route, method = 'GET', body) => {
@@ -120,7 +128,12 @@ test('real Brave preserves device forms; the panel locks layout, persists pins, 
     return result.result?.value;
   };
   try {
-    await until(() => brave.targets()); startApp();
+    // The debugging port can answer before the initial renderer is ready.
+    await until(async () => {
+      const blank = (await brave.targets()).find(target => target.url === 'about:blank');
+      return blank && await evaluate(blank, 'document.readyState === "complete"');
+    }, 30000);
+    startApp();
     let state = await until(() => api('state'));
     assert.equal(state.links.find(x => x.id === a).pinned, true, 'Existing favorites migrate without being deleted');
     assert.equal(state.links.find(x => x.id === b).pinned, false);

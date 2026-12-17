@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n');
+
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -32,17 +34,17 @@ async function writeJson(file, data) {
 }
 
 function normalizeRelative(input) {
-  if (typeof input !== 'string' || input.includes('\0')) throw new Error('Neplatná cesta.');
+  if (typeof input !== 'string' || input.includes('\0')) throw new Error(t("Neplatná cesta."));
   const portable = input.replaceAll('\\', '/').replace(/^\.\//, '');
   if (!portable || portable.startsWith('/') || /^[A-Za-z]:/.test(portable)) {
-    throw new Error('Je vyžadována relativní cesta.');
+    throw new Error(t("Je vyžadována relativní cesta."));
   }
   const parts = portable.split('/');
   if (parts.some((part) => !part || part === '.' || part === '..')) {
-    throw new Error('Cesta obsahuje nepovolenou část.');
+    throw new Error(t("Cesta obsahuje nepovolenou část."));
   }
   if (parts[0] === '.oleaf-build' || parts[0] === '.oleaf-project.json') {
-    throw new Error('Tato interní cesta není přístupná.');
+    throw new Error(t("Tato interní cesta není přístupná."));
   }
   return parts.join('/');
 }
@@ -52,13 +54,13 @@ function resolveInside(root, relative) {
   const resolvedRoot = path.resolve(root);
   const target = path.resolve(resolvedRoot, clean);
   if (target !== resolvedRoot && !target.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error('Cesta opouští pracovní prostor.');
+    throw new Error(t("Cesta opouští pracovní prostor."));
   }
   let component = resolvedRoot;
   for (const part of clean.split('/')) {
     component = path.join(component, part);
     try {
-      if (fs.lstatSync(component).isSymbolicLink()) throw new Error('Symbolické odkazy nejsou povoleny.');
+      if (fs.lstatSync(component).isSymbolicLink()) throw new Error(t("Symbolické odkazy nejsou povoleny."));
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
   return { clean, target };
@@ -70,7 +72,7 @@ function validIdentifier(value) {
 
 async function setOwnershipRecursive(target, uid, gid = uid) {
   const stat = await fsp.lstat(target);
-  if (stat.isSymbolicLink()) throw new Error('Symbolické odkazy nejsou povoleny.');
+  if (stat.isSymbolicLink()) throw new Error(t("Symbolické odkazy nejsou povoleny."));
   await fsp.chown(target, uid, gid).catch((error) => {
     if (error.code !== 'EPERM') throw error;
   });
@@ -84,7 +86,7 @@ async function setOwnershipRecursive(target, uid, gid = uid) {
 
 async function copyTree(source, destination, { overwrite = false } = {}) {
   const stat = await fsp.lstat(source);
-  if (stat.isSymbolicLink()) throw new Error('Plugin obsahuje nepovolený symbolický odkaz.');
+  if (stat.isSymbolicLink()) throw new Error(t("Plugin obsahuje nepovolený symbolický odkaz."));
   if (stat.isDirectory()) {
     await ensureDir(destination);
     for (const entry of await fsp.readdir(source)) {

@@ -5,25 +5,29 @@
       "id": "oleaf-ha",
       "name": "O-Leaf",
       "category": "homeassistant",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "kind": "ha-addon",
-      "description": "Pište v LaTeXu a sledujte vedle editoru náhled PDF. O-Leaf kompiluje dokumenty lokálně pomocí XeLaTeXu.",
+      "description": "Pište v LaTeXu v češtině nebo angličtině a sledujte vedle editoru náhled PDF. Otevírejte složky v Home Assistantu nebo importujte ZIP. O-Leaf kompiluje lokálně pomocí XeLaTeXu a po instalaci funguje offline. Instalaci a aktualizace zajišťuje Home Assistant.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/oleaf-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/oleaf-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/oleaf-ha/preview.jpg",
+      "nameEn": "O-Leaf",
+      "descriptionEn": "Write LaTeX with a Czech or English interface and preview the PDF beside the editor. Open Home Assistant folders or import a ZIP. O-Leaf compiles locally with XeLaTeX and works offline after setup. Home Assistant manages installation and updates."
     },
     {
       "id": "fastshare-play-ha",
       "name": "FastShare Play",
       "category": "homeassistant",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "kind": "ha-addon",
       "description": "Přidejte odkazy z FastShare do fronty a pokračujte ve sledování filmů tam, kde jste skončili.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fastshare_play&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/fastshare-play-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/fastshare-play-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/fastshare-play-ha/preview.jpg",
+      "nameEn": "FastShare Play",
+      "descriptionEn": "Queue FastShare links and resume watching films where you left off."
     },
     {
       "id": "knowledge-atlas-ha",
@@ -53,25 +57,29 @@
       "id": "video-tunnel-ha",
       "name": "Immich Expander",
       "category": "homeassistant",
-      "version": "0.20.3",
+      "version": "0.20.4",
       "kind": "ha-addon",
       "description": "Rozdělte převod videí z Immichu mezi připojené počítače. Tato část spravuje frontu na straně Home Assistantu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/video-tunnel-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/video-tunnel-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/video-tunnel-ha/preview.jpg",
+      "nameEn": "Immich Expander",
+      "descriptionEn": "Distribute Immich video transcoding across connected computers and manage the queue from Home Assistant."
     },
     {
       "id": "mybrowser-ha",
       "name": "MyBrowser",
       "category": "homeassistant",
-      "version": "0.9.1",
+      "version": "0.9.2",
       "kind": "ha-addon",
       "description": "Otevírejte weby z bočního panelu Home Assistantu. Ukládejte stránky pro práci offline a hostujte vlastní projekty.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_mybrowser&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/mybrowser-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/mybrowser-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/mybrowser-ha/preview.jpg",
+      "nameEn": "MyBrowser",
+      "descriptionEn": "Open websites from the Home Assistant sidebar. Save pages for offline use and host your own projects."
     },
     {
       "id": "workflow-timers-ha",
@@ -91,73 +99,85 @@
       "id": "uceni-domacnosti-ha",
       "name": "Naučit domácnost",
       "category": "homeassistant",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "kind": "ha-addon",
-      "description": "Naučte hlasového asistenta povely pro osvětlení v jednotlivých místnostech.",
+      "description": "Naučte Assist ovládat světla českými povely. Rozhraní nabízí češtinu i angličtinu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/uceni-domacnosti-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/uceni-domacnosti-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/uceni-domacnosti-ha/preview.jpg",
+      "nameEn": "Teach Your Home",
+      "descriptionEn": "Teach Assist Czech phrases for room lighting. The interface is available in English and Czech."
     },
     {
       "id": "ai-prehled-ha",
       "name": "AI přehled",
       "category": "homeassistant",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "kind": "ha-addon",
       "description": "Sledujte zbývající kvóty a historii spotřeby AI služeb přes OmniRoute.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ai-prehled-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ai-prehled-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ai-prehled-ha/preview.jpg",
+      "nameEn": "AI Overview",
+      "descriptionEn": "Track remaining AI model quotas and usage history across OmniRoute accounts."
     },
     {
       "id": "resource-limits-ha",
       "name": "App Memory Manager",
       "category": "homeassistant",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "kind": "ha-addon",
       "description": "Sledujte využití paměti jednotlivých doplňků a nastavte pro ně limity operační a odkládací paměti.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/resource-limits-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/resource-limits-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/resource-limits-ha/preview.jpg",
+      "nameEn": "App Memory Manager",
+      "descriptionEn": "Check memory usage and set RAM and swap limits for individual Home Assistant apps."
     },
     {
       "id": "reality-twins-ha",
       "name": "Czech This View Publisher",
       "category": "homeassistant",
-      "version": "0.6.6",
+      "version": "0.6.7",
       "kind": "ha-addon",
       "description": "Plánujte publikování fotografií z fronty na Instagram pomocí kalendáře Home Assistantu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/reality-twins-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/reality-twins-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/reality-twins-ha/preview.jpg",
+      "nameEn": "Czech This View Publisher",
+      "descriptionEn": "Schedule Instagram photos from a queue using the Home Assistant calendar."
     },
     {
       "id": "ntfs-auto-repair-ha",
       "name": "Automatická oprava NTFS",
       "category": "homeassistant",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "kind": "ha-addon",
       "description": "Při startu zkontrolujte vybrané disky NTFS a podle potřeby spusťte opravu. Předem zálohujte důležitá data.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ntfs-auto-repair-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ntfs-auto-repair-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/ntfs-auto-repair-ha/preview.jpg",
+      "nameEn": "Automatic NTFS Repair",
+      "descriptionEn": "Check selected NTFS drives at startup and optionally repair them. Back up important files first."
     },
     {
       "id": "zephyr-lab-ha",
       "name": "Zephyr Lab",
       "category": "homeassistant",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "kind": "ha-addon",
       "description": "Sestavujte projekty Zephyr na Raspberry Pi a spusťte je v QEMU přímo z prohlížeče.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_zephyr_lab&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/zephyr-lab-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/zephyr-lab-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/zephyr-lab-ha/preview.jpg",
+      "nameEn": "Zephyr Lab",
+      "descriptionEn": "Build Zephyr projects on a Raspberry Pi and run them in QEMU from your browser."
     },
     {
       "id": "knowledge-atlas-dev-ha",
@@ -181,7 +201,9 @@
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-fastshare-ha/icon.png",
-      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-fastshare-ha/preview.jpg"
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/workflow-fastshare-ha/preview.jpg",
+      "nameEn": "WorkFlow FastShare · Legacy",
+      "descriptionEn": "Legacy download queue for existing installations. For new installations, use FastShare Play."
     }
   ]
 }

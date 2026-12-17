@@ -29,6 +29,18 @@ class SetupGuide(unittest.TestCase):
                 self.assertEqual(studio.read("settings", {})["guideStep"], step)
                 self.assertEqual(webui.state(self.core)["guideStep"], step)
 
+    def test_language_is_shared_across_sessions_and_keeps_guide_position(self):
+        second = SimpleNamespace(targets=lambda: [])
+        self.assertIsNone(studio.config()["language"])
+        webui.handle(self.core, {"action": "language", "language": "cs"})
+        webui.handle(self.core, {"action": "guideStep", "step": 2})
+        self.assertEqual(webui.state(second)["language"], "cs")
+        webui.handle(second, {"action": "language", "language": "en"})
+        for session in (self.core, second):
+            state = webui.state(session)
+            self.assertEqual(state["language"], "en")
+            self.assertEqual(state["guideStep"], 2)
+
     def test_guide_requires_a_valid_language(self):
         for bad in (None, "", "de", 1, []):
             with self.subTest(language=bad), self.assertRaisesRegex(ValueError, "^invalid$"):

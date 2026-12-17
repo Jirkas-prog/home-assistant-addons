@@ -25,3 +25,11 @@ The editor saves shared files in place. Back up your sources before editing. [Re
 Use the project tree to edit UTF-8 text files, inspect PDFs and images, and play audio or video. SyncTeX helps you move between the source and the compiled page. Choose a default folder in settings or keep the project in private app storage.
 
 The first build requires internet access. After installation, editing and compilation run locally.
+
+## Language and updates
+
+Version **0.9.0** includes **Čeština / English** in the top bar. The choice is saved in this browser independently of Home Assistant's language. Existing profiles remain in Czech until you choose otherwise. Changing language saves pending edits and reopens the current project; TeX, filenames and compiler output stay unchanged.
+
+Update this app through the Home Assistant app store using its existing repository registration. Back up the app and shared project folders first. Settings, accounts and projects remain in their current locations. [Backup, restore and uninstall](DOCS.md#updates-and-removal).
+
+O-Leaf is experimental. Compile trusted projects and keep backups of source files. Third-party components retain their own licenses. [Other projects](https://github.com/Jirkas-prog).

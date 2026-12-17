@@ -1,0 +1,4 @@
+configuration:
+  editor_user_ids:
+    name: "Uživatelé s právem upravovat limity"
+    description: "Zadejte ID uživatelů Home Assistantu, kteří smějí měnit limity paměti."

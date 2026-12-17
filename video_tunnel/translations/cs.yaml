@@ -1,0 +1,9 @@
+configuration:
+  windows_paths:
+    name: "Cesty ve Windows"
+    description: "Převod cest pro zobrazení a kopírování ve Windows nemění umístění souborů."
+    fields:
+      source:
+        name: "Původní cesta"
+      destination:
+        name: "Odpovídající cesta ve Windows"

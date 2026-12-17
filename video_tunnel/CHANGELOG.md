@@ -1,3 +1,7 @@
+# 0.20.4
+
+- Added English and Czech labels for app settings in Home Assistant.
+
 # 0.20.3
 
 - Offloading now shows the number of videos successfully converted across all devices in the last 60 minutes above the device cards. Incomplete readings are marked as stale.

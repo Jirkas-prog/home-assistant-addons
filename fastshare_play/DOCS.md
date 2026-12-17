@@ -4,6 +4,10 @@ A complete Home Assistant app for FastShare downloads and your film collection. 
 from each movie, a sharp navy-and-lime library, saved playback position and NOVA
 resume compatibility. No API keys, metadata accounts or cloud lookup required.
 
+The player and download queue share the language selected in **Settings**.
+Choose English or Czech and save. Reload an already open second tab to pick up
+the new language. Media titles, filenames and subtitle tracks stay as supplied.
+
 Version 2.1 includes the established WorkFlow FastShare download queue, email
 monitor, FastShare sign-in, MQTT diagnostics and dashboard card. Open Library &
 player for the enhanced cinema. Play can also index films obtained elsewhere.

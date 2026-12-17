@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.7
+
+- Refresh an unavailable calendar's label when switching interface language while the selector is focused, without changing its selection.
+- Update cached calendar and sign-in errors and visible error notifications immediately when the language changes, without repeating a calendar request or login.
+- Cover Czech and English language persistence across reloads in the calendar and Instagram sign-in panel, including errors and accessible labels.
+- Add Czech and English Supervisor option descriptions and bilingual installation, update, backup and recovery instructions.
+- Correct the standalone Docker instructions to use the distributed Dockerfile.
+- Preserve Linux line endings in the entrypoint when checking out the source on Windows.
+
 ## 0.6.6
 
 - Match the mobile Story editor to the 9:16 card so viewport-sized canvases do not stretch the post vertically.

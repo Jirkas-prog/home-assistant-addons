@@ -1,0 +1,13 @@
+configuration:
+  partitions:
+    name: "Oddíly NTFS"
+    description: "Vyberte oddíly ke kontrole. Před opravou zálohujte důležité soubory."
+    fields:
+      device:
+        name: "Blokové zařízení"
+      by_id:
+        name: "Cesta podle ID zařízení"
+      uuid:
+        name: "UUID souborového systému"
+      label:
+        name: "Jmenovka svazku"

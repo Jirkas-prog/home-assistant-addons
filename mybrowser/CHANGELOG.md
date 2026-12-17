@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+- Show the original bundled guide, gateway index and gateway status messages in the saved panel language (English or Czech).
+- Keep edited guide files and other hosted sites untouched, including after a restart or upgrade.
+
 ## 0.9.1
 
 - placed pinned tabs, Library, and Edit panel in one compact row and removed the panel branding;

@@ -1,0 +1,9 @@
+configuration:
+  windows_paths:
+    name: "Windows paths"
+    description: "Mapping paths for display and copying in Windows does not move your files."
+    fields:
+      source:
+        name: "Source path"
+      destination:
+        name: "Corresponding Windows path"

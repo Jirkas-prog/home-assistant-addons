@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- Added English and Czech labels for app settings in Home Assistant.
+- Keep language, sorting and navigation usable when the browser blocks saved preferences.
+
 ## 1.3.0
 
 - Open on a dedicated host dashboard with RAM, swap and a ten-minute swap activity chart.

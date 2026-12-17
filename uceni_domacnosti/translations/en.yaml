@@ -1,0 +1,23 @@
+configuration:
+  room_name:
+    name: "Room name"
+  room_forms:
+    name: "Alternative forms of the room name"
+    description: "Enter forms of the name used in Czech voice commands."
+  lights:
+    name: "Lights"
+    fields:
+      role:
+        name: "Light role"
+      name:
+        name: "Light name"
+      aliases:
+        name: "Aliases"
+      entity_id:
+        name: "Light entity ID"
+  llm_base_url:
+    name: "Language model service URL"
+  llm_model:
+    name: "Language model name"
+  llm_api_key:
+    name: "Language model API key"

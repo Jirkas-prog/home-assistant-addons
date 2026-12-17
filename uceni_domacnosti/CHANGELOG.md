@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Added English and Czech labels for app settings in Home Assistant.
+- Clarify in both languages that custom voice commands currently use Czech. Switching the interface language does not translate saved commands.
+
 ## 1.2.0
 
 - Switch between Commands, Teach, History and Backups using the mobile navigation bar. The app remembers your last section on this device.

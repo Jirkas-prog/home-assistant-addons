@@ -25,7 +25,7 @@ class Reader(HTMLParser):
         if tag == "a":
             props["link"] = attrs.get("data-href") or attrs.get("href") or ""
         if tag == "img":
-            props["alt"] = attrs.get("alt") or "Obrázek"
+            props["alt"] = attrs.get("alt")
             props["link"] = attrs.get("data-src") or attrs.get("src") or ""
         if tag.startswith("h") and attrs.get("id"):
             props["id"] = attrs["id"]

@@ -143,10 +143,22 @@ const messages = {
 };
 const languageKey = "ai_prehled.language";
 let language = navigator.language.startsWith("cs") ? "cs" : "en";
+const temporaryLanguage = typeof location !== "undefined" && new URLSearchParams(location.search).get("uiLang");
 try {
   const saved = localStorage.getItem(languageKey);
   if (saved === "en" || saved === "cs") language = saved;
 } catch {}
+const temporary = temporaryLanguage === "cs" || temporaryLanguage === "en";
+if (temporary) language = temporaryLanguage;
+function pageLink(href) {
+  if (!temporary) return href;
+  const url = new URL(href, location.href);
+  url.searchParams.set("uiLang", language);
+  return url.href;
+}
+for (const link of document.querySelectorAll('a[href="./"],a[href="./results"]')) {
+  if (temporary) link.href = pageLink(link.href);
+}
 const locale = language === "cs" ? "cs-CZ" : "en-GB";
 const t = key => language === "cs" ? (messages[key] ?? key) : key;
 document.documentElement.lang = language;
@@ -157,6 +169,14 @@ for (const node of document.querySelectorAll("[data-i18n-placeholder]")) node.pl
 const languageSelect = document.getElementById("language");
 languageSelect.value = language;
 languageSelect.onchange = () => {
-  try { localStorage.setItem(languageKey, languageSelect.value); } catch { return; }
-  location.reload();
+  const url = new URL(location.href);
+  try {
+    localStorage.setItem(languageKey, languageSelect.value);
+    url.searchParams.delete("uiLang");
+  } catch {
+    // In embedded browsers storage can be disabled. Keep the choice on internal links.
+    url.searchParams.set("uiLang", languageSelect.value);
+  }
+  if (url.href === location.href) location.reload();
+  else location.replace(url.href);
 };

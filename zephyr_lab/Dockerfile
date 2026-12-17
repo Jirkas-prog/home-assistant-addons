@@ -32,7 +32,7 @@ RUN mkdir /opt/course && git -C /opt/course init \
     && git -C /opt/course checkout --detach FETCH_HEAD && rm -rf /opt/course/.git
 RUN useradd --no-create-home --home-dir /data/student --shell /bin/bash student
 COPY nginx.conf /etc/nginx/nginx.conf
-COPY start.sh student.sh venv.bash /opt/zephyr-lab/
+COPY start.sh student.sh venv.bash register-language-pack.py /opt/zephyr-lab/
 COPY verify.sh /usr/local/bin/zephyr-check
 RUN chmod 0755 /opt/zephyr-lab/*.sh /usr/local/bin/zephyr-check
 RUN cd /opt/zephyrproject && west config --local zephyr.base zephyr

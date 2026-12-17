@@ -1,5 +1,7 @@
 # Czech This View Publisher
 
+[English](README.md) · [Česky](README.cs.md) · [More projects](https://github.com/Jirkas-prog)
+
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
 
@@ -34,3 +36,5 @@ Install from [Jirkas-prog/home-assistant-addons](https://github.com/Jirkas-prog/
 Open **Settings → Instagram → Open Instagram sign-in**, complete the real Instagram page, then verify the displayed account. The browser runs inside the app, so the same private session is available for scheduled posts. The dashboard and browser view stay behind Home Assistant Ingress. Instagram may request further verification or change its web interface. See [setup, calendar and recovery instructions](DOCS.md).
 
 The navy-to-teal interface supports desktop and narrow screens. **Publish next now** sends one extra post without moving calendar events. Companion Stories use the same private browser session and have their own result in History. Existing direct/API connections remain advanced alternatives for feed posts. The technical slug, calendar, queue and existing `reality_twins` data paths remain unchanged. Automated tests cover queue integrity, scheduling, authorization and simulated publishing; they do not establish that a real account login or publication has been verified.
+
+Use **CS / EN** in the header to change the interface language. The choice is saved in this browser and reused by the sign-in view. Captions, filenames and Instagram’s own page are not translated. See [language settings](DOCS.md#interface-language) and [updates, backups and removal](DOCS.md#backups-updates-and-removal).

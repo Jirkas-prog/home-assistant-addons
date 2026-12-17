@@ -1,0 +1,23 @@
+configuration:
+  room_name:
+    name: "Název místnosti"
+  room_forms:
+    name: "Další tvary názvu místnosti"
+    description: "Uveďte tvary názvu, které používáte v českých hlasových povelech."
+  lights:
+    name: "Světla"
+    fields:
+      role:
+        name: "Úloha světla"
+      name:
+        name: "Název světla"
+      aliases:
+        name: "Další názvy"
+      entity_id:
+        name: "ID entity světla"
+  llm_base_url:
+    name: "Základní adresa služby jazykového modelu"
+  llm_model:
+    name: "Název jazykového modelu"
+  llm_api_key:
+    name: "Klíč API jazykového modelu"

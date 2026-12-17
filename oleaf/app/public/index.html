@@ -7,13 +7,14 @@
   <title>O-Leaf</title>
   <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
   <link rel="stylesheet" href="vendor/codemirror/theme/material-darker.css">
-  <link rel="stylesheet" href="assets/styles.css?v=0.8.0">
-  <link rel="stylesheet" href="assets/workflow.css?v=0.8.0">
+  <link rel="stylesheet" href="assets/styles.css?v=0.9.0">
+  <link rel="stylesheet" href="assets/workflow.css?v=0.9.0">
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path fill="#83b7a8" d="M3 8h21l-8 10H3zM3 22h13l8 10H3z"/><path fill="#c2f86b" d="M27 3h10v24L25 37H15l12-14z"/></svg><span>O-Leaf<small>WORKFLOW / LATEX STUDIO</small></span></div><span id="header-project" class="header-project">Váš prostor pro psaní.</span>
     <div class="top-actions">
+      <select id="ui-language" class="language-picker" aria-label="Jazyk rozhraní" title="Jazyk rozhraní"><option value="cs" lang="cs">Čeština</option><option value="en" lang="en">English</option></select>
       <span id="workspace-badge" class="badge">Host</span>
       <button id="settings-button" class="button ghost" data-icon="settings" title="Nastavení">Nastavení</button>
       <button id="account-button" class="button ghost">Přihlásit</button>
@@ -29,7 +30,7 @@
     <button id="save-file" class="button" data-icon="save" title="Uložit" aria-label="Uložit" disabled>Uložit</button>
     <button id="compile" class="button primary" data-icon="compile" title="Kompilovat" aria-label="Kompilovat" disabled>Kompilovat</button>
     <button id="pane-toggle" class="button pane-toggle" data-icon="pdf" title="Zobrazit PDF" aria-label="Zobrazit PDF">PDF</button>
-    <span id="save-state" class="save-state">Připraveno</span>
+    <span id="save-state" class="save-state" role="status" aria-live="polite">Připraveno</span>
   </nav>
   <div id="compile-progress-wrap" class="compile-progress-wrap" hidden>
     <div class="compile-progress-track"><div id="compile-progress-bar" class="compile-progress-bar"></div></div>
@@ -264,10 +265,12 @@
   <input id="project-upload" type="file" accept=".zip,application/zip" hidden>
   <input id="plugin-upload" type="file" accept=".zip,application/zip" hidden>
 
+  <script src="assets/locales.js?v=0.9.0"></script>
+  <script src="assets/i18n.js?v=0.9.0"></script>
   <script src="vendor/codemirror/codemirror.js"></script>
   <script src="vendor/codemirror/mode/stex/stex.js"></script>
-  <script src="assets/layout.js?v=0.8.0"></script>
-  <script src="assets/projects.js?v=0.8.0"></script>
-  <script src="assets/app.js?v=0.8.0"></script>
+  <script src="assets/layout.js?v=0.9.0"></script>
+  <script src="assets/projects.js?v=0.9.0"></script>
+  <script src="assets/app.js?v=0.9.0"></script>
 </body>
 </html>

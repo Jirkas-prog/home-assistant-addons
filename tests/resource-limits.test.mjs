@@ -163,3 +163,20 @@ test('missing samples, long gaps and counter resets never produce a false rate',
   assert.equal(series.snapshot(115000).points.length,2);
   assert.equal(series.snapshot(720000).points.length,0);
 });
+
+test('both locales distinguish read-only access, active swap, planned swap and navigation labels',()=>{
+  for (const [locale,readOnly,active,next] of [
+    ['en','read-only','Active capacity','Size for next boot'],
+    ['cs','pouze pro čtení','Aktivní kapacita','Velikost pro příští start']
+  ]) {
+    const terms=strings[locale];
+    assert.ok(terms.readOnly.includes(readOnly));
+    assert.equal(terms.activeSwap,active);
+    assert.equal(terms.nextBoot,next);
+    for(const key of ['mainNav','sectionNav','internal','unavailable','backList'])
+      assert.ok(terms[key]?.trim(),locale+' '+key);
+    assert.notEqual(terms.readOnly,terms.canEdit);
+  }
+  assert.notEqual(strings.cs.internal,strings.en.internal);
+  assert.notEqual(strings.cs.mainNav,strings.en.mainNav);
+});

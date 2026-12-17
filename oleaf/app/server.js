@@ -1,5 +1,7 @@
 'use strict';
 
+const { t, languageContext } = require('./lib/i18n');
+
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
@@ -73,7 +75,7 @@ async function cachedPdfPreviewPage(pdfPath, pdfStat, page) {
           '-f', String(page), '-l', String(page), '-singlefile', '-png', '-r', '144', pdfPath, outputPrefix,
         ], { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
         const renderedStat = await fsp.stat(temporaryPath);
-        if (!renderedStat.isFile() || renderedStat.size <= 8) throw new Error('Vykreslená strana PDF je prázdná.');
+        if (!renderedStat.isFile() || renderedStat.size <= 8) throw new Error(t("Vykreslená strana PDF je prázdná."));
         await fsp.rename(temporaryPath, cachedPath);
       } finally {
         await fsp.rm(temporaryPath, { force: true });
@@ -90,9 +92,9 @@ async function cachedPdfPreviewPage(pdfPath, pdfStat, page) {
 }
 
 function cleanProjectName(value) {
-  if (typeof value !== 'string') throw new Error('Název projektu chybí.');
+  if (typeof value !== 'string') throw new Error(t("Název projektu chybí."));
   const name = value.trim().replace(/[\u0000-\u001f]/g, '');
-  if (!name || name.length > 80) throw new Error('Název projektu musí mít 1–80 znaků.');
+  if (!name || name.length > 80) throw new Error(t("Název projektu musí mít 1–80 znaků."));
   return name;
 }
 
@@ -144,7 +146,7 @@ async function ensureWorkspace(context) {
 }
 
 async function projectRecord(projectsRoot, projectId) {
-  if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new Error('Neplatný identifikátor projektu.');
+  if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new Error(t("Neplatný identifikátor projektu."));
   const root = path.join(projectsRoot, projectId);
   const metadata = await readJson(path.join(root, '.oleaf-project.json'), null);
   if (!metadata) {
@@ -210,7 +212,7 @@ async function touchProject(project) {
 
 async function linkProject(context, selectedPath) {
   const { target, root: mountRoot } = await folders.resolve(selectedPath);
-  if (target === mountRoot) throw new Error('Vyberte konkrétní složku projektu uvnitř úložiště.');
+  if (target === mountRoot) throw new Error(t("Vyberte konkrétní složku projektu uvnitř úložiště."));
   await fsp.access(target, fs.constants.R_OK | fs.constants.W_OK);
   const existing = (await listProjects(context)).find((item) => item.externalPath === target);
   if (existing) return existing;
@@ -238,7 +240,7 @@ async function prepareCompilation(project, uid) {
 const activeBuilds = new Set();
 async function compileProject(project, options) {
   if (activeBuilds.has(project.buildRoot)) {
-    const error = new Error('Tento projekt se už kompiluje.'); error.status = 409; throw error;
+    const error = new Error(t("Tento projekt se už kompiluje.")); error.status = 409; throw error;
   }
   activeBuilds.add(project.buildRoot);
   try {
@@ -256,11 +258,16 @@ async function main() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  app.use((req, _res, next) => {
+    const language = req.get('X-OLeaf-Language') === 'en' ? 'en' : 'cs';
+    languageContext.run(language, next);
+  });
+
   app.use((req, res, next) => {
     const remote = req.socket.remoteAddress || '';
     const allowed = process.env.OLEAF_ALLOW_DIRECT === 'true'
       || ['172.30.32.2', '::ffff:172.30.32.2', '127.0.0.1', '::1'].includes(remote);
-    if (!allowed) return res.status(403).send('O-Leaf je dostupný pouze přes Home Assistant Ingress.');
+    if (!allowed) return res.status(403).send(t("O-Leaf je dostupný pouze přes Home Assistant Ingress."));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -350,7 +357,7 @@ async function main() {
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const entry = resolveInside(project.root, req.body.entry);
-    if (!/\.tex$/i.test(entry.clean) || !(await fsp.lstat(entry.target)).isFile()) throw new Error('Vyberte existující soubor .tex.');
+    if (!/\.tex$/i.test(entry.clean) || !(await fsp.lstat(entry.target)).isFile()) throw new Error(t("Vyberte existující soubor .tex."));
     project.metadata.entry = entry.clean;
     await touchProject(project);
     res.json(project.metadata);
@@ -372,7 +379,7 @@ Nový dokument.
 `);
       return res.status(201).json(await linkProject(req.oleaf, destination));
     }
-    const project = await createProject(req.oleaf, req.body.name || 'Nový projekt');
+    const project = await createProject(req.oleaf, req.body.name || t("Nový projekt"));
     res.status(201).json(project);
   });
 
@@ -412,7 +419,7 @@ Nový dokument.
 
   app.put('/api/projects/:projectId/pins', async (req, res) => {
     if (!Array.isArray(req.body.paths) || req.body.paths.length > 100) {
-      throw new Error('Seznam připnutých souborů je neplatný nebo příliš dlouhý.');
+      throw new Error(t("Seznam připnutých souborů je neplatný nebo příliš dlouhý."));
     }
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
@@ -420,7 +427,7 @@ Nový dokument.
     for (const candidate of req.body.paths) {
       const { clean, target } = resolveInside(project.root, candidate);
       const stat = await fsp.lstat(target);
-      if (!stat.isFile()) throw new Error(`Připnout lze pouze soubor: ${clean}`);
+      if (!stat.isFile()) throw new Error(t("Připnout lze pouze soubor: {0}", [clean]));
       if (!paths.includes(clean)) paths.push(clean);
     }
     project.metadata.pinnedFiles = paths;
@@ -433,7 +440,7 @@ Nový dokument.
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const { clean, target } = resolveInside(project.root, String(req.query.path || ''));
     const stat = await fsp.lstat(target);
-    if (!stat.isFile()) throw new Error('Vybraná položka není soubor.');
+    if (!stat.isFile()) throw new Error(t("Vybraná položka není soubor."));
     const editable = stat.size <= 5 * 1024 * 1024;
     const handle = await fsp.open(target, 'r');
     let probe;
@@ -455,7 +462,7 @@ Nový dokument.
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const file = resolveInside(project.root, String(req.query.path || ''));
     const stat = await fsp.lstat(file.target);
-    if (!stat.isFile()) throw new Error('Vybraná položka není soubor.');
+    if (!stat.isFile()) throw new Error(t("Vybraná položka není soubor."));
     return { ...file, stat };
   };
 
@@ -483,7 +490,7 @@ Nový dokument.
     const probe = Buffer.alloc(5);
     const handle = await fsp.open(file.target, 'r');
     try { await handle.read(probe, 0, 5, 0); } finally { await handle.close(); }
-    if (probe.toString('ascii') !== '%PDF-') throw new Error('Vybraný soubor není platné PDF.');
+    if (probe.toString('ascii') !== '%PDF-') throw new Error(t("Vybraný soubor není platné PDF."));
   };
 
   app.get('/api/projects/:projectId/file/pdf/info', async (req, res) => {
@@ -491,7 +498,7 @@ Nový dokument.
     await assertPdfFile(file);
     const { stdout } = await execFileAsync('pdfinfo', [file.target], { encoding: 'utf8', timeout: 10_000, maxBuffer: 1024 * 1024 });
     const pages = Number.parseInt((/^Pages:\s+(\d+)/m.exec(stdout) || [])[1], 10);
-    if (!Number.isInteger(pages) || pages < 1 || pages > 500) throw new Error('Nelze určit počet stran PDF.');
+    if (!Number.isInteger(pages) || pages < 1 || pages > 500) throw new Error(t("Nelze určit počet stran PDF."));
     const version = crypto.createHash('sha256').update(`${file.target}\0${file.stat.size}\0${file.stat.mtimeMs}`).digest('hex').slice(0, 20);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ path: file.clean, pages, bytes: file.stat.size, version });
@@ -499,7 +506,7 @@ Nový dokument.
 
   app.get('/api/projects/:projectId/file/pdf/page/:page', async (req, res) => {
     const page = Number.parseInt(req.params.page, 10);
-    if (!Number.isInteger(page) || page < 1 || page > 500) throw new Error('Neplatné číslo strany PDF.');
+    if (!Number.isInteger(page) || page < 1 || page > 500) throw new Error(t("Neplatné číslo strany PDF."));
     const file = await rawProjectFile(req);
     await assertPdfFile(file);
     const previewPath = await cachedPdfPreviewPage(file.target, file.stat, page);
@@ -509,12 +516,12 @@ Nový dokument.
 
   app.put('/api/projects/:projectId/file', async (req, res) => {
     if (typeof req.body.content !== 'string' || Buffer.byteLength(req.body.content) > 5 * 1024 * 1024) {
-      throw new Error('Obsah souboru je příliš velký nebo neplatný.');
+      throw new Error(t("Obsah souboru je příliš velký nebo neplatný."));
     }
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const { clean, target } = resolveInside(project.root, req.body.path);
-    if (fs.existsSync(target) && (await fsp.lstat(target)).isSymbolicLink()) throw new Error('Symbolické odkazy nejsou povoleny.');
+    if (fs.existsSync(target) && (await fsp.lstat(target)).isSymbolicLink()) throw new Error(t("Symbolické odkazy nejsou povoleny."));
     await (project.metadata.externalPath ? writeShared : atomicWrite)(target, req.body.content);
     await touchProject(project);
     if (!project.metadata.externalPath) await setOwnershipRecursive(project.root, req.oleaf.uid);
@@ -525,7 +532,7 @@ Nový dokument.
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const { clean, target } = resolveInside(project.root, req.body.path);
-    if (fs.existsSync(target)) throw new Error('Soubor nebo složka už existuje.');
+    if (fs.existsSync(target)) throw new Error(t("Soubor nebo složka už existuje."));
     if (req.body.type === 'directory') await fsp.mkdir(target, { recursive: true, mode: project.metadata.externalPath ? 0o755 : 0o700 });
     else await (project.metadata.externalPath ? writeShared : atomicWrite)(target, '');
     await touchProject(project);
@@ -538,7 +545,7 @@ Nový dokument.
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const source = resolveInside(project.root, req.body.from);
     const destination = resolveInside(project.root, req.body.to);
-    if (fs.existsSync(destination.target)) throw new Error('Cílová cesta už existuje.');
+    if (fs.existsSync(destination.target)) throw new Error(t("Cílová cesta už existuje."));
     await fsp.mkdir(path.dirname(destination.target), { recursive: true, mode: project.metadata.externalPath ? 0o755 : 0o700 });
     await fsp.rename(source.target, destination.target);
     if (Array.isArray(project.metadata.pinnedFiles)) {
@@ -572,9 +579,9 @@ Nový dokument.
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
     const entry = normalizeRelative(req.body.entry || 'main.tex');
-    if (!entry.toLowerCase().endsWith('.tex')) throw new Error('Hlavní soubor musí mít příponu .tex.');
+    if (!entry.toLowerCase().endsWith('.tex')) throw new Error(t("Hlavní soubor musí mít příponu .tex."));
     const entryPath = resolveInside(project.root, entry).target;
-    if (!(await fsp.lstat(entryPath)).isFile()) throw new Error('Hlavní TeX soubor neexistuje.');
+    if (!(await fsp.lstat(entryPath)).isFile()) throw new Error(t("Hlavní TeX soubor neexistuje."));
     return { project, entry };
   };
 
@@ -586,7 +593,7 @@ Nový dokument.
     const active = [...compileJobs.values()].find((job) => (
       job.owner === owner && job.projectId === req.params.projectId && job.status === 'running'
     ));
-    if (active) return res.status(409).json({ error: 'Tento projekt se už kompiluje.', jobId: active.id });
+    if (active) return res.status(409).json({ error: t("Tento projekt se už kompiluje."), jobId: active.id });
 
     const job = {
       id: crypto.randomUUID(),
@@ -644,7 +651,7 @@ Nový dokument.
 
   app.get('/api/compile/:jobId/status', async (req, res) => {
     const job = compileJobs.get(req.params.jobId);
-    if (!job || job.owner !== compilationOwner(req)) return res.status(404).json({ error: 'Kompilační úloha nebyla nalezena.' });
+    if (!job || job.owner !== compilationOwner(req)) return res.status(404).json({ error: t("Kompilační úloha nebyla nalezena.") });
     const requestedOffset = Math.max(0, Number.parseInt(String(req.query.offset || '0'), 10) || 0);
     const effectiveOffset = Math.max(job.logBase, requestedOffset);
     const localOffset = effectiveOffset - job.logBase;
@@ -683,7 +690,7 @@ Nový dokument.
     const pdfName = `${path.basename(entry, path.extname(entry))}.pdf`;
     const pdfPath = path.join(project.buildRoot, '.oleaf-build', pdfName);
     const pdfStat = await fsp.stat(pdfPath);
-    if (!pdfStat.isFile() || pdfStat.size < 5) throw new Error('Výstupní PDF neexistuje nebo je prázdné.');
+    if (!pdfStat.isFile() || pdfStat.size < 5) throw new Error(t("Výstupní PDF neexistuje nebo je prázdné."));
     const syncName = `${path.basename(entry, path.extname(entry))}.synctex.gz`;
     const syncPath = path.join(project.buildRoot, '.oleaf-build', syncName);
     return { project, entry, pdfName, pdfPath, pdfStat, syncPath };
@@ -693,10 +700,10 @@ Nový dokument.
     const artifact = await compiledPdf(req);
     try {
       const syncStat = await fsp.stat(artifact.syncPath);
-      if (!syncStat.isFile() || syncStat.size < 10) throw new Error('Mapa SyncTeX je prázdná.');
+      if (!syncStat.isFile() || syncStat.size < 10) throw new Error(t("Mapa SyncTeX je prázdná."));
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      const missing = new Error('Toto PDF ještě nemá mapu SyncTeX. Zkompilujte projekt znovu.');
+      const missing = new Error(t("Toto PDF ještě nemá mapu SyncTeX. Zkompilujte projekt znovu."));
       missing.status = 409;
       throw missing;
     }
@@ -711,7 +718,7 @@ Nový dokument.
       return { artifact, stdout };
     } catch (error) {
       const detail = String(error.stdout || error.stderr || '').trim();
-      const syncError = new Error(detail || 'SyncTeX nedokázal propojit zvolené místo.');
+      const syncError = new Error(detail || t("SyncTeX nedokázal propojit zvolené místo."));
       syncError.status = 422;
       throw syncError;
     }
@@ -723,11 +730,11 @@ Nový dokument.
     const source = resolveInside(project.root, String(req.body.path || ''));
     const sourceStat = await fsp.stat(source.target);
     if (!sourceStat.isFile() || !source.clean.toLowerCase().endsWith('.tex')) {
-      throw new Error('Dopřednou navigaci lze použít pouze v souboru .tex.');
+      throw new Error(t("Dopřednou navigaci lze použít pouze v souboru .tex."));
     }
     const line = Number.parseInt(req.body.line, 10);
     const column = Number.parseInt(req.body.column, 10);
-    if (!Number.isInteger(line) || line < 1 || line > 1_000_000) throw new Error('Neplatný řádek zdrojového souboru.');
+    if (!Number.isInteger(line) || line < 1 || line > 1_000_000) throw new Error(t("Neplatný řádek zdrojového souboru."));
     const safeColumn = Number.isInteger(column) ? Math.max(0, Math.min(1_000_000, column)) : 0;
     const { stdout } = await syncTexOutput(req, 'view', `${line}:${safeColumn}:${path.join(project.buildRoot, source.clean)}`);
     res.setHeader('Cache-Control', 'no-store');
@@ -741,12 +748,12 @@ Nový dokument.
     if (!Number.isInteger(page) || page < 1 || page > 500
         || !Number.isFinite(x) || x < 0 || x > 10000
         || !Number.isFinite(y) || y < 0 || y > 10000) {
-      throw new Error('Neplatná pozice v PDF.');
+      throw new Error(t("Neplatná pozice v PDF."));
     }
     const { artifact, stdout } = await syncTexOutput(req, 'edit', ({ pdfPath }) => `${page}:${x.toFixed(3)}:${y.toFixed(3)}:${pdfPath}`);
     const result = firstReverseRecord(stdout, artifact.project.buildRoot);
     const source = resolveInside(artifact.project.root, result.path);
-    if (!(await fsp.stat(source.target)).isFile()) throw new Error('Nalezený zdrojový soubor už neexistuje.');
+    if (!(await fsp.stat(source.target)).isFile()) throw new Error(t("Nalezený zdrojový soubor už neexistuje."));
     res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   });
@@ -766,7 +773,7 @@ Nový dokument.
       maxBuffer: 1024 * 1024,
     });
     const pages = Number.parseInt((/^Pages:\s+(\d+)/m.exec(stdout) || [])[1], 10);
-    if (!Number.isInteger(pages) || pages < 1 || pages > 500) throw new Error('Nelze určit počet stran PDF.');
+    if (!Number.isInteger(pages) || pages < 1 || pages > 500) throw new Error(t("Nelze určit počet stran PDF."));
     const version = crypto.createHash('sha256')
       .update(`${pdfPath}\0${pdfStat.size}\0${pdfStat.mtimeMs}`)
       .digest('hex')
@@ -777,7 +784,7 @@ Nový dokument.
 
   app.get('/api/projects/:projectId/pdf/page/:page', async (req, res) => {
     const page = Number.parseInt(req.params.page, 10);
-    if (!Number.isInteger(page) || page < 1 || page > 500) throw new Error('Neplatné číslo strany PDF.');
+    if (!Number.isInteger(page) || page < 1 || page > 500) throw new Error(t("Neplatné číslo strany PDF."));
     const { pdfPath, pdfStat } = await compiledPdf(req);
     const previewPath = await cachedPdfPreviewPage(pdfPath, pdfStat, page);
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
@@ -785,7 +792,7 @@ Nový dokument.
   });
 
   app.post('/api/projects/import', upload.single('file'), async (req, res) => {
-    if (!req.file) throw new Error('Vyberte ZIP projektu.');
+    if (!req.file) throw new Error(t("Vyberte ZIP projektu."));
     const fallbackName = path.basename(req.file.originalname, path.extname(req.file.originalname));
     const metadata = await createProject(req.oleaf, req.body.name || fallbackName || 'Importovaný projekt', false);
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
@@ -820,7 +827,7 @@ Nový dokument.
   });
 
   app.post('/api/plugins/import', upload.single('file'), async (req, res) => {
-    if (!req.file) throw new Error('Vyberte ZIP pluginu.');
+    if (!req.file) throw new Error(t("Vyberte ZIP pluginu."));
     const importsRoot = path.join(CONFIG_ROOT, '.plugin-imports');
     const temporary = path.join(importsRoot, crypto.randomUUID());
     await ensureDir(temporary);
@@ -829,13 +836,13 @@ Nový dokument.
       const manifest = await readJson(path.join(temporary, 'oleaf-plugin.json'), null);
       if (!manifest || manifest.schemaVersion !== 1 || !validIdentifier(manifest.id)
           || typeof manifest.name !== 'string' || typeof manifest.version !== 'string') {
-        throw new Error('Plugin nemá platný manifest oleaf-plugin.json.');
+        throw new Error(t("Plugin nemá platný manifest oleaf-plugin.json."));
       }
       const contentRoot = normalizeRelative(manifest.contentRoot || 'template');
       const contentPath = path.join(temporary, contentRoot);
-      if (!(await fsp.lstat(contentPath)).isDirectory()) throw new Error('Obsahová složka pluginu neexistuje.');
+      if (!(await fsp.lstat(contentPath)).isDirectory()) throw new Error(t("Obsahová složka pluginu neexistuje."));
       const destination = path.join(PLUGINS_ROOT, manifest.id);
-      if (fs.existsSync(destination)) throw new Error('Plugin se stejným ID už je nainstalovaný.');
+      if (fs.existsSync(destination)) throw new Error(t("Plugin se stejným ID už je nainstalovaný."));
       await fsp.rename(temporary, destination);
       await setOwnershipRecursive(destination, 0, 0);
       await fsp.chmod(destination, 0o755);
@@ -846,10 +853,10 @@ Nový dokument.
   });
 
   app.post('/api/projects/:projectId/apply-plugin', async (req, res) => {
-    if (!validIdentifier(req.body.pluginId)) throw new Error('Neplatné ID pluginu.');
+    if (!validIdentifier(req.body.pluginId)) throw new Error(t("Neplatné ID pluginu."));
     const pluginRoot = path.join(PLUGINS_ROOT, req.body.pluginId);
     const manifest = await readJson(path.join(pluginRoot, 'oleaf-plugin.json'), null);
-    if (!manifest) throw new Error('Plugin nebyl nalezen.');
+    if (!manifest) throw new Error(t("Plugin nebyl nalezen."));
     const source = resolveInside(pluginRoot, manifest.contentRoot || 'template').target;
     const { projectsRoot } = await ensureWorkspace(req.oleaf);
     const project = await projectRecord(projectsRoot, req.params.projectId);
@@ -857,7 +864,7 @@ Nový dokument.
       const copyShared = async (from, to) => {
         for (const item of await fsp.readdir(from, { withFileTypes: true })) {
           const dest = resolveInside(project.root, path.relative(project.root, path.join(to, item.name))).target;
-          if (item.isSymbolicLink()) throw new Error('Symbolické odkazy nejsou povoleny.');
+          if (item.isSymbolicLink()) throw new Error(t("Symbolické odkazy nejsou povoleny."));
           if (item.isDirectory()) { await fsp.mkdir(dest, { recursive: true, mode: 0o755 }); await copyShared(path.join(from, item.name), dest); }
           else if (item.isFile() && (req.body.overwrite || !fs.existsSync(dest))) await writeShared(dest, await fsp.readFile(path.join(from, item.name)));
         }
@@ -883,7 +890,14 @@ Nový dokument.
   app.use((error, _req, res, _next) => {
     const status = error.status || (error.code === 'ENOENT' ? 404 : 400);
     console.error(error);
-    res.status(status).json({ error: error.message || 'Neočekávaná chyba.' });
+    const messages = {
+      ENOENT: 'Soubor nebo složka nebyly nalezeny.',
+      EACCES: 'K této položce nemáte oprávnění.',
+      EPERM: 'K této položce nemáte oprávnění.',
+      LIMIT_FILE_SIZE: 'Import překračuje povolenou velikost.',
+    };
+    const message = messages[error.code] || (error.type === 'entity.parse.failed' ? 'Požadavek obsahuje neplatná data.' : null);
+    res.status(status).json({ error: message ? t(message) : error.message || t("Neočekávaná chyba.") });
   });
 
   setInterval(() => auth.consumeRecovery().catch((error) => console.error(error)), 5000).unref();

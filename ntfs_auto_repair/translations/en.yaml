@@ -1,0 +1,13 @@
+configuration:
+  partitions:
+    name: "NTFS partitions"
+    description: "Select partitions to check. Back up important files before running a repair."
+    fields:
+      device:
+        name: "Block device"
+      by_id:
+        name: "Device path by ID"
+      uuid:
+        name: "File system UUID"
+      label:
+        name: "Volume label"

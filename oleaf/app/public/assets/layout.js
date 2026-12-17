@@ -90,8 +90,8 @@
       try { localStorage.setItem(storageKey(), JSON.stringify(layout)); } catch { /* Private browsing can disable storage. */ }
     };
     document.querySelectorAll('[data-icon]').forEach((button) => setActionLabel(button, button.textContent.trim()));
-    setActionLabel($('copy-console'), 'Kopírovat celý log', 'copy');
-    setActionLabel($('clear-console'), 'Vyčistit konzoli', 'clear');
+    setActionLabel($('copy-console'), t("Kopírovat celý log"), 'copy');
+    setActionLabel($('clear-console'), t("Vyčistit konzoli"), 'clear');
 
     function arrow(button, name, label) {
       button.replaceChildren(icon(name));
@@ -108,13 +108,13 @@
       workbench.style.setProperty('--pdf-share', `${1 - visibleRatio}fr`);
       const value = layout.mode === 'pdf' ? 0 : layout.mode === 'editor' ? 100 : Math.round(visibleRatio * 100);
       resize.setAttribute('aria-valuenow', String(value));
-      resize.setAttribute('aria-valuetext', layout.mode === 'split' ? `Editor ${value} %, PDF ${100 - value} %` : layout.mode === 'pdf' ? 'Pouze PDF' : 'Pouze editor');
+      resize.setAttribute('aria-valuetext', layout.mode === 'split' ? `Editor ${value} %, PDF ${100 - value} %` : layout.mode === 'pdf' ? t("Pouze PDF") : t("Pouze editor"));
     }
     function render() {
       workspace.classList.toggle('sidebar-collapsed', !layout.sidebar);
       sidebar.hidden = !layout.sidebar;
       sidebarToggle.setAttribute('aria-expanded', String(layout.sidebar));
-      arrow(sidebarToggle, layout.sidebar ? 'left' : 'right', layout.sidebar ? 'Skrýt navigaci' : 'Otevřít navigaci');
+      arrow(sidebarToggle, layout.sidebar ? 'left' : 'right', layout.sidebar ? t("Skrýt navigaci") : t("Otevřít navigaci"));
       backdrop.hidden = !compact.matches || !layout.sidebar;
       workbench.inert = !backdrop.hidden;
       $('console-pane').inert = !backdrop.hidden;
@@ -123,14 +123,14 @@
       $('preview-pane').hidden = layout.mode === 'editor';
       applyTracks();
       if (layout.mode === 'pdf') {
-        arrow(left, 'right', 'Vrátit rozdělení editoru a PDF');
-        arrow(right, 'doubleRight', 'Editor přes celou pracovní plochu');
+        arrow(left, 'right', t("Vrátit rozdělení editoru a PDF"));
+        arrow(right, 'doubleRight', t("Editor přes celou pracovní plochu"));
       } else if (layout.mode === 'editor') {
-        arrow(left, 'doubleLeft', 'PDF přes celou pracovní plochu');
-        arrow(right, 'left', 'Vrátit rozdělení editoru a PDF');
+        arrow(left, 'doubleLeft', t("PDF přes celou pracovní plochu"));
+        arrow(right, 'left', t("Vrátit rozdělení editoru a PDF"));
       } else {
-        arrow(left, 'left', 'PDF přes celou pracovní plochu');
-        arrow(right, 'right', 'Editor přes celou pracovní plochu');
+        arrow(left, 'left', t("PDF přes celou pracovní plochu"));
+        arrow(right, 'right', t("Editor přes celou pracovní plochu"));
       }
       setActionLabel($('pane-toggle'), layout.mode === 'pdf' ? 'Editor' : 'PDF', layout.mode === 'pdf' ? 'editor' : 'pdf');
       $('pane-toggle').setAttribute('aria-pressed', String(layout.mode === 'pdf'));

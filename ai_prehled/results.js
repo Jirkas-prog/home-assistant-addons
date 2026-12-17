@@ -10,7 +10,7 @@ let previewRequest = 0;
 
 document.title = t("Task results") + " · " + t("AI overview");
 function folderURL(path) {
-  return "./results" + (path ? "?" + new URLSearchParams({folder:path}) : "");
+  return pageLink("./results" + (path ? "?" + new URLSearchParams({folder:path}) : ""));
 }
 function fileURL(action, name) {
   return "./api/" + action + "?" + new URLSearchParams({folder, name});

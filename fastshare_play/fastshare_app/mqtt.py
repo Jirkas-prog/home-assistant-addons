@@ -33,7 +33,7 @@ class Publisher:
         cfg = self.config
         topic = cfg['mqtt_topic']
         device = {'identifiers': ['workflow_fastshare'], 'name': 'FastShare Play',
-                  'manufacturer': 'WorkFlow', 'model': 'FastShare add-on', 'sw_version': '2.1.4'}
+                  'manufacturer': 'WorkFlow', 'model': 'FastShare add-on', 'sw_version': '2.1.5'}
         definitions = [
             ('sensor', 'downloads', 'Downloading', 'active', 'mdi:download', None),
             ('sensor', 'queued', 'Queued', 'queued', 'mdi:playlist-play', None),

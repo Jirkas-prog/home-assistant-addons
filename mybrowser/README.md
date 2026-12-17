@@ -22,7 +22,7 @@ A Home Assistant sidebar panel for the original setup pages of your local device
 - Saved but unpinned pages remain in the library.
 - LAN access without internet, plus separate read-only historical copies.
 - Optional static, npm, and Bun hosting with drag-and-drop uploads and file management.
-- English by default, with a persistent Czech language setting.
+- Choose English or Czech in **Edit panel**. The built-in guide and gateway messages follow the saved language. Edited sites keep their own content.
 
 Enable **Show in sidebar**, open **Edit panel**, and add a device URL such as `http://device.local/`. The original device page opens below the tab strip. See [DOCS.md](DOCS.md) for configuration, offline limitations, and hosting.
 

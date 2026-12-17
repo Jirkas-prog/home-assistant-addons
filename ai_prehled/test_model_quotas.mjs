@@ -105,3 +105,37 @@ test("the tightest live window wins on each account, including upper estimates a
   const two={...limits,other:metric("estimated",35)};
   assert.equal(app.modelEntry(model,accounts,two,true).selected.ref.id,"b");
 });
+
+test("a blocked preference store preserves the locale, folder and fragment on both screens",()=>{
+  function open(href, storage) {
+    const select={}, link={href:new URL("./results",href).href};
+    const document={documentElement:{},getElementById:()=>select,
+      querySelectorAll:rule=>rule.startsWith("a[")?[link]:[]};
+    const location={href,search:new URL(href).search,replace(value){this.href=value}};
+    const ctx=vm.createContext({document,location,URL,URLSearchParams,navigator:{language:"en-GB"}});
+    Object.defineProperty(ctx,"localStorage",{get(){if(!storage)throw Error("blocked");return storage}});
+    vm.runInContext(source("language.js"),ctx);
+    return {select,link,document,location,ctx};
+  }
+  const start="https://example.org/ingress/results?folder=A%26B#latest";
+  const first=open(start);
+  first.select.value="cs";
+  first.select.onchange();
+  const next=new URL(first.location.href);
+  assert.equal(next.searchParams.get("folder"),"A&B");
+  assert.equal(next.hash,"#latest");
+  const second=open(next.href);
+  assert.equal(second.document.documentElement.lang,"cs");
+  assert.equal(new URL(second.link.href).searchParams.get("uiLang"),"cs");
+  assert.equal(vm.runInContext('t("Task results")',second.ctx),"Výsledky úloh");
+  second.select.value="en";
+  second.select.onchange();
+  assert.equal(open(second.location.href).document.documentElement.lang,"en");
+  let value;
+  const writable=open(next.href,{getItem(){return value},setItem(_,v){value=v}});
+  writable.select.value="en";
+  writable.select.onchange();
+  assert.equal(value,"en");
+  assert.equal(new URL(writable.location.href).searchParams.has("uiLang"),false);
+  assert.equal(open(start+"?uiLang=constructor").select.value,"en");
+});

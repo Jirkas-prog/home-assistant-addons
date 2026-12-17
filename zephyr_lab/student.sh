@@ -19,6 +19,7 @@ fi
 if [[ ! -e "$HOME/.cs-pack-1.131.0" ]]; then
     code-server --install-extension /opt/setup/czech.vsix && touch "$HOME/.cs-pack-1.131.0"
 fi
+python3 /opt/zephyr-lab/register-language-pack.py "$HOME/.local/share/code-server"
 if [[ ! -e "$HOME/.verified-0.1.2" ]]; then
     (set -o pipefail
      if zephyr-check 2>&1 | tee "$HOME/zephyr-check.log"; then

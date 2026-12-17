@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Added English and Czech labels for app settings in Home Assistant.
+
 ## 1.1.1
 
 - Recognize an isolated mismatch in the mirror of NTFS volume record 3 during automatic and manual checks.

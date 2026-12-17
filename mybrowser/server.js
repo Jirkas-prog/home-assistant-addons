@@ -458,7 +458,7 @@ function installBundledGuide() {
     favorite: true
   });
   try {
-    fs.cpSync(bundledGuideDir, result.site.path, { recursive: true });
+    fs.copyFileSync(path.join(bundledGuideDir, 'index.html'), path.join(result.site.path, 'index.html'));
     fs.copyFileSync(path.join(__dirname, 'icon.png'), path.join(result.site.path, 'icon.png'));
     result.site.bundledGuide = true;
     result.site.updatedAt = new Date().toISOString();
@@ -1150,6 +1150,25 @@ const mimeTypes = {
   '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm'
 };
 
+// Keep the installed English example byte-for-byte compatible with 0.9.1.
+// Localize only a pristine managed copy, never an edited page or another site.
+const guideSource = fs.readFileSync(path.join(bundledGuideDir, 'index.html'));
+const czechGuide = Buffer.from(guideSource.toString('utf8')
+  .replace('<html lang="en">', '<html lang="cs">')
+  .replace('<title>MyBrowser Guide</title>', '<title>Průvodce MyBrowserem</title>')
+  .replace('</style>', 'body{overflow-wrap:anywhere}</style>')
+  .replace(/<body>[\s\S]*?<\/body>/, () => fs.readFileSync(path.join(bundledGuideDir, 'body.cs.html'), 'utf8').trim()));
+
+function localizedGuide(site, root, real, stat) {
+  if (state.language !== 'cs' || !site.bundledGuide || site.rootMode !== 'managed' ||
+      real !== path.join(root, 'index.html') || stat.size !== guideSource.length) return null;
+  return fs.readFileSync(real).equals(guideSource) ? czechGuide : null;
+}
+
+function gatewayText(en, cs) {
+  return state.language === 'cs' ? cs : en;
+}
+
 async function serveStaticSite(site, req, res) {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -1172,21 +1191,23 @@ async function serveStaticSite(site, req, res) {
     const real = fs.realpathSync(candidate);
     if (!isInside(root, real)) throw httpError(403, 'Access outside the website folder is forbidden');
     const stat = fs.statSync(real);
+    const guide = localizedGuide(site, root, real, stat);
     const headers = {
       'content-type': mimeTypes[path.extname(real).toLowerCase()] || 'application/octet-stream',
-      'content-length': stat.size,
+      'content-length': guide ? guide.length : stat.size,
       'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'strict-origin-when-cross-origin'
     };
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
+    if (guide) return res.end(guide);
     fs.createReadStream(real).pipe(res);
   } catch (error) {
     if (res.headersSent) return res.destroy();
     const code = error.statusCode || 500;
     res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(code === 404 ? '404 – page not found' : error.message);
+    res.end(code === 404 ? gatewayText('404 – page not found', '404 – stránka nenalezena') : error.message);
   }
 }
 
@@ -1207,9 +1228,11 @@ function gatewayIndex(res) {
   const sites = Object.entries(state.sites).filter(([, site]) => usesGateway(site));
   const rows = sites.map(([id, site]) => {
     const running = runtimeFor(id).status === 'running';
-    return `<li><a href="/${encodeURIComponent(site.slug)}/">${escapeHtml(site.name)}</a> <small>${running ? 'running' : 'stopped'}</small></li>`;
+    return `<li><a href="/${encodeURIComponent(site.slug)}/">${escapeHtml(site.name)}</a> <small>${running ? gatewayText('running', 'běží') : gatewayText('stopped', 'zastaveno')}</small></li>`;
   }).join('');
-  const body = Buffer.from(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MyBrowser</title><style>body{margin:0;background:#17181b;color:#f7f7f8;font:16px system-ui;padding:48px}main{max-width:760px;margin:auto}a{color:#5db8f4}li{margin:14px 0}small{color:#aeb2bc}</style><main><h1>MyBrowser</h1><p>Websites available through the public gateway:</p><ul>${rows || '<li>No websites are available yet.</li>'}</ul></main></html>`);
+  const body = Buffer.from(`<!doctype html><html lang="${state.language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MyBrowser</title><style>body{margin:0;background:#17181b;color:#f7f7f8;font:16px system-ui;padding:48px}main{max-width:760px;margin:auto}a{color:#5db8f4}li{margin:14px 0}small{color:#aeb2bc}</style><main><h1>MyBrowser</h1>
+    <p>${gatewayText('Websites available through the public gateway:', 'Weby dostupné přes veřejnou bránu')}</p>
+    <ul>${rows || `<li>${gatewayText('No websites are available yet.', 'Zatím není dostupný žádný web.')}</li>`}</ul></main></html>`);
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(body);
 }
@@ -1227,7 +1250,7 @@ function proxyGatewayRequest(target, req, res, forwardedPath) {
   });
   upstream.on('error', error => {
     if (res.headersSent) return res.destroy(error);
-    const body = Buffer.from(`Website ${target.site.name} is currently unavailable.`);
+    const body = Buffer.from(gatewayText(`Website ${target.site.name} is currently unavailable.`, `Web ${target.site.name} je nyní nedostupný.`));
     res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store' });
     res.end(body);
   });
@@ -1239,7 +1262,7 @@ async function serveGateway(req, res) {
   if (url.pathname === '/') return gatewayIndex(res);
   const target = gatewayTarget(url.pathname);
   if (!target) {
-    const body = Buffer.from('404 – website not found');
+    const body = Buffer.from(gatewayText('404 – website not found', '404 – web nenalezen'));
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store' });
     return res.end(body);
   }
@@ -1248,7 +1271,7 @@ async function serveGateway(req, res) {
     return res.end();
   }
   if (runtimeFor(target.id).status !== 'running') {
-    const body = Buffer.from(`Website ${target.site.name} is stopped.`);
+    const body = Buffer.from(gatewayText(`Website ${target.site.name} is stopped.`, `Web ${target.site.name} je zastavený.`));
     res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store' });
     return res.end(body);
   }
@@ -1436,9 +1459,9 @@ const uiServer = http.createServer(async (req, res) => {
       let slug;
       try { slug = decodeURIComponent(embeddedSiteRoute[1]); } catch { throw httpError(400, 'Invalid website address'); }
       const entry = Object.entries(state.sites).find(([, site]) => site.slug === slug);
-      if (!entry) throw httpError(404, 'Website not found');
+      if (!entry) throw httpError(404, gatewayText('Website not found', 'Web nenalezen'));
       const [id, site] = entry;
-      if (runtimeFor(id).status !== 'running') throw httpError(503, `Website ${site.name} is stopped`);
+      if (runtimeFor(id).status !== 'running') throw httpError(503, gatewayText(`Website ${site.name} is stopped`, `Web ${site.name} je zastavený`));
       const marker = url.pathname.lastIndexOf('/api/gateway/');
       const actualPrefix = `${url.pathname.slice(0, marker)}/api/gateway/${encodeURIComponent(site.slug)}`;
       const target = { id, site, prefix: actualPrefix, remainder: embeddedSiteRoute[2] || '/' };

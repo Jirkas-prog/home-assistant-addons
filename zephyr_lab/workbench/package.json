@@ -2,7 +2,7 @@
   "name": "zephyr-lab-workbench",
   "publisher": "zephyr-lab",
   "displayName": "Zephyr Lab Workbench",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "engines": { "vscode": "^1.90.0" },
   "main": "./extension.js",
   "extensionKind": ["workspace"],
@@ -13,38 +13,38 @@
     "commands": [
       {
         "command": "zephyrLab.previewMarkdown",
-        "title": "Zobrazit formátovaný Markdown",
+        "title": "%previewMarkdown%",
         "category": "Zephyr Lab",
         "icon": "$(open-preview)"
       },
       {
         "command": "zephyrLab.build",
-        "title": "Sestavit",
+        "title": "%build%",
         "category": "Zephyr Lab"
       },
       {
         "command": "zephyrLab.run",
-        "title": "Spustit poslední sestavení",
+        "title": "%run%",
         "category": "Zephyr Lab"
       },
       {
         "command": "zephyrLab.buildRun",
-        "title": "Sestavit a spustit",
+        "title": "%buildRun%",
         "category": "Zephyr Lab"
       },
       {
         "command": "zephyrLab.selectBoard",
-        "title": "Vybrat cílovou desku",
+        "title": "%selectBoard%",
         "category": "Zephyr Lab"
       },
       {
         "command": "zephyrLab.stop",
-        "title": "Zastavit",
+        "title": "%stop%",
         "category": "Zephyr Lab"
       },
       {
         "command": "zephyrLab.actions",
-        "title": "Akce projektu",
+        "title": "%actions%",
         "category": "Zephyr Lab",
         "icon": "$(tools)"
       }
@@ -98,7 +98,7 @@
           "type": "boolean",
           "scope": "window",
           "default": false,
-          "description": "Start with the file tree closed and show the Files shortcut. The automatic default follows the device width."
+          "description": "%compactExplorer%"
         }
       }
     },

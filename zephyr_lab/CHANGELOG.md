@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- Restore the installed Czech language pack in the display-language picker on new and existing profiles.
+
+- Project actions, board selection, task messages and Markdown reader controls follow the editor's display language. Compiler and program output retain their original text.
+- The display language can be switched between English and Czech with the editor's existing language command.
+
 ## 0.1.7
 
 - Read formatted Markdown over local HTTP or HTTPS. Tap **Náhled** in a Markdown editor and **Kód** to return to the editable source. The reader includes unsaved edits, tables, code blocks and workspace links.

@@ -1,24 +1,25 @@
 const vscode = require('vscode');
 const { registerFolderActions } = require('./folder-actions');
+const { t } = require('./messages');
 const { registerMarkdown } = require('./markdown');
 
 async function activate(context) {
   registerFolderActions(context);
   registerMarkdown(context);
-  const czech = vscode.env.language.startsWith('cs');
   const compact = vscode.workspace.getConfiguration('zephyrLab').get('compactExplorer');
   const views = [
-    ['terminal', czech ? 'Terminál' : 'Terminal', 'workbench.action.terminal.focus'],
-    ['problems', czech ? 'Problémy' : 'Problems', 'workbench.panel.markers.view.focus'],
-    ['output', czech ? 'Výstup' : 'Output', 'workbench.panel.output.focus']
+    ['terminal', t('terminal'), 'workbench.action.terminal.focus'],
+    ['problems', t('problems'), 'workbench.panel.markers.view.focus'],
+    ['output', t('output'), 'workbench.panel.output.focus']
   ];
   if (compact) {
-    views.unshift(['files', czech ? 'Soubory' : 'Files', 'workbench.view.explorer']);
+    views.unshift(['files', t('files'), 'workbench.view.explorer']);
   }
   // The native panel tab strip collapses into an overflow menu on narrow screens.
   for (const [index, [id, label, command]] of views.entries()) {
     const button = vscode.window.createStatusBarItem(id, vscode.StatusBarAlignment.Left, 10000 - index);
     button.name = label;
+    button.accessibilityInformation = { label };
     button.text = label;
     button.tooltip = label;
     button.command = command;

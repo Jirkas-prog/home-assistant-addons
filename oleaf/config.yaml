@@ -1,5 +1,5 @@
 name: O-Leaf
-version: "0.8.0"
+version: "0.9.0"
 slug: oleaf
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/oleaf
 description: Local LaTeX editor with XeLaTeX compilation and live PDF preview

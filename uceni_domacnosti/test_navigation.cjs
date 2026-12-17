@@ -11,7 +11,7 @@ const sectionKey = "uceni_domacnosti.section";
 const record = {id:"1".repeat(32),room:"Pracovna",name:"Čtení",phrase:"čtení v pracovně",on:["light_1"],off:[]};
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 
-async function panel(t, {saved, hash="", records=[record], blockedStorage=false}={}) {
+async function panel(t, {saved, hash="", records=[record], blockedStorage=false, locale}={}) {
   const dom=new JSDOM(source("index.html"),{url:"https://example.com/panel/"+hash,runScripts:"outside-only"});
   const win=dom.window;
   t.after(()=>win.close());
@@ -24,6 +24,7 @@ async function panel(t, {saved, hash="", records=[record], blockedStorage=false}
     this.open=false;
     setImmediate(()=>this.dispatchEvent(new win.Event("close")));
   };
+  if(locale)win.localStorage.setItem("uceni_domacnosti.language",locale);
   if(saved)win.localStorage.setItem(sectionKey,saved);
   if(blockedStorage)Object.defineProperty(win,"localStorage",{get(){throw Error("Unavailable");}});
   const state={configured:true,revision:1,room:"Pracovna",active:{rules:records},history:[],records,lights:[{id:"light_1",name:"Lampa"}],messages:[],proposal:null};
@@ -146,4 +147,21 @@ test("backup sections leave one primary action and retain controls after an expo
   by("language").dispatchEvent(new win.Event("change"));
   assert.equal(by("prepare-database").textContent,"Try again");
   assert.deepEqual([...doc.querySelectorAll("[role=tab]")].map(tab=>tab.textContent),["Commands","Teach","History","Backups"]);
+});
+
+test("the interface language survives reopening without translating or sending a command",async t=>{
+  const first=await panel(t);
+  const subtitle=panel=>panel.doc.querySelector('[data-i18n="subtitle"]').textContent;
+  assert.match(subtitle(first),/pouze v češtině/);
+  first.by("language").value="en";
+  first.by("language").dispatchEvent(new first.win.Event("change"));
+  const locale=first.win.localStorage.getItem("uceni_domacnosti.language");
+  assert.equal(locale,"en");
+  const second=await panel(t,{locale});
+  assert.equal(second.doc.documentElement.lang,"en");
+  assert.match(subtitle(second),/Czech only/);
+  assert.ok(second.doc.body.textContent.includes(record.phrase));
+  second.by("tab-history").click();
+  assert.equal(second.selected().textContent.trim(),"History");
+  for(const p of [first,second])assert.equal(p.calls.filter(c=>c.method==="POST").length,0);
 });

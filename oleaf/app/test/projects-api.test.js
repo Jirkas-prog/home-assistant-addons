@@ -35,11 +35,19 @@ test('projects API: linked folders, persistence, isolation and legacy ZIP projec
       child.once('exit', (code) => { clearTimeout(timeout); reject(new Error(`Server exited: ${code}`)); });
     });
   };
-  const request = async (url, body, method = body ? 'POST' : 'GET', cookie = '') => {
-    const response = await fetch(`http://127.0.0.1:${port}/api/${url}`, { method, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const request = async (url, body, method = body ? 'POST' : 'GET', cookie = '', language = 'cs') => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/${url}`, { method, headers: { 'Content-Type': 'application/json', 'X-OLeaf-Language': language, ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, data: response.status === 204 ? null : await response.json(), cookie: response.headers.get('set-cookie')?.split(';')[0] };
   };
   await start();
+  await t.test('errors follow each request language without changing project names or contents', async () => {
+    const errors = await Promise.all(['cs', 'en'].map((language) => request('auth/login', { username: 'missinguser', password: 'temporary-test-password' }, 'POST', '', language)));
+    assert.equal(errors[0].data.error, 'Nesprávné jméno nebo heslo.');
+    assert.equal(errors[1].data.error, 'Incorrect username or password.');
+    const bad = await request('projects', { name: 'x'.repeat(81) }, 'POST', '', 'en');
+    assert.equal(bad.status, 400);
+    assert.equal(bad.data.error, 'Project name must contain 1–80 characters.');
+  });
   await t.test('persist and validate the default folder', async () => {
     assert.equal((await request('settings', { projectsDirectory: path.dirname(projectPath) }, 'PUT')).status, 200);
     assert.equal((await request('folders')).data.path, path.dirname(projectPath));
@@ -54,6 +62,8 @@ test('projects API: linked folders, persistence, isolation and legacy ZIP projec
     assert.equal((await request('projects/open-folder', { path: projectPath })).data.id, linked.id);
     assert.deepEqual(await fs.readdir(projectPath), ['report.tex']);
     assert.equal((await request(`projects/${linked.id}/file?path=report.tex`)).data.content, 'original');
+    assert.equal((await request(`projects/${linked.id}/file?path=report.tex`, null, 'GET', '', 'en')).data.content, 'original');
+    assert.equal((await request('projects', null, 'GET', '', 'en')).data.find((item) => item.id === linked.id).name, 'Český projekt');
     assert.equal((await request(`projects/${linked.id}/file`, { path: 'report.tex', content: 'saved in place' }, 'PUT')).status, 200);
     assert.equal(await fs.readFile(path.join(projectPath, 'report.tex'), 'utf8'), 'saved in place');
     assert.equal((await request(`projects/${linked.id}/settings`, { entry: 'report.tex' }, 'PUT')).status, 200);

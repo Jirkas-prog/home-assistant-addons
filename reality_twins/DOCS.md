@@ -1,5 +1,7 @@
 # Czech This View Publisher
 
+[English](DOCS.md) · [Česky](DOCS.cs.md) · [Overview](README.md) · [More projects](https://github.com/Jirkas-prog)
+
 Publish one prepared Instagram photo post at the start of each timed event in a selected Home Assistant calendar. Drag queue cards to change their order; the image and matching caption file are renamed together.
 
 New installations are paused. Browser sign-in and Home Assistant calendars are the defaults. No calendar, import folder or Instagram account is selected automatically.
@@ -14,26 +16,45 @@ The package declares aarch64 and amd64 architectures. Raspberry Pi 5 with 64-bit
 4. Keep `queue_dir` set to `/share/reality_twins/PLANNED` and `timezone` set to `Europe/Prague`, or configure another shared queue folder and IANA time zone. A host computer's drive path is not a container path.
 5. Start the app and open its web interface. Enable its sidebar entry if desired.
 
+If the repository already ends in `.git`, keep it and update that existing installation. The [legacy installation link](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git) opens that identity. Adding the address without `.git` creates a separate app identity; it does not migrate your data.
+
 The name changed in 0.2.0. The repository, technical slug `reality_twins` and data directories remain unchanged; update the existing app to retain its queue, settings and history.
 
 Management traffic uses Ingress on port 8099. The `homeassistant_api` permission allows calendar reads through the Supervisor proxy; its token stays on the server. Browser sign-in needs no public port mapping, domain or reverse proxy. Protection mode can remain enabled.
 
 For local development, copy the entire `reality_twins` directory to the device's local apps folder, for example `/addons/reality_twins`, and reload the store. A Samba or SSH app must have access to that folder. This is separate from `/config/custom_components`.
 
+## Supervisor options and interface language
+
+The Home Assistant Configuration tab exposes these options; calendar, account, import and Story settings are managed inside the app.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `queue_dir` | `/share/reality_twins/PLANNED` | Writable folder containing prepared image/caption copies. Moving this setting does not move existing files. |
+| `timezone` | `Europe/Prague` | IANA time zone used when initializing app settings. Existing saved settings take precedence; review the time zone inside the app when changing an established installation. |
+| `8098/tcp` | Disabled | Optional media/OAuth listener for the official API method. It does not expose the dashboard and is unnecessary for browser sign-in. |
+
+### Interface language
+
+Select **CS / EN** in the header. The app saves the choice in this browser’s local storage and restores it after a page reload or browser restart. The app’s sign-in view reads the same saved choice. Each browser/device has its own preference. If local storage is unavailable or cleared, the app defaults to Czech; switching remains available for the current page.
+
+The Supervisor option labels follow Home Assistant’s language. Instagram’s external page has its own language. Changing the app language does not translate captions, filenames, account names, calendar titles or other user data. It also does not change the required language of your prepared Instagram content.
+
 ## Standalone Docker
 
-Home Assistant Container does not include the Supervisor app store. Use the compose.yaml distributed with this source bundle for standalone operation:
+Home Assistant Container does not include the Supervisor app store. From the repository root, build this app and run it with persistent volumes:
 
 ~~~console
-docker compose up -d --build
-docker compose logs --tail=100
+docker build -t czech-this-view:local reality_twins
+docker run -d --name czech-this-view --restart unless-stopped -e RT_STANDALONE=1 -p 127.0.0.1:8099:8099 -p 127.0.0.1:8098:8098 -v czech-this-view-data:/data -v czech-this-view-share:/share czech-this-view:local
+docker logs --tail=100 czech-this-view
 ~~~
 
-Open [http://localhost:8099](http://localhost:8099) on the Docker host. Private state is stored in ./data and shared files in ./share. Both host ports bind to 127.0.0.1 by default. Use an SSH tunnel or an authenticated internal proxy for remote management rather than exposing the dashboard publicly.
+Open [http://localhost:8099](http://localhost:8099) on the Docker host. Private state is stored in the `czech-this-view-data` volume and shared files in `czech-this-view-share`. Both host ports bind to `127.0.0.1`. Use an SSH tunnel or an authenticated internal proxy for remote management. Never expose the dashboard publicly. Upload image/TXT pairs through the dashboard, or deliberately mount your prepared import directory read-only below `/media`.
 
-The built-in Home Assistant calendar connection requires a Supervisor token supplied by Home Assistant OS. The standalone package can use the explicit internal scheduler instead; it does not read a remote Home Assistant calendar automatically.
+The built-in Home Assistant calendar connection requires a Supervisor token supplied by Home Assistant OS. Standalone operation can use the explicit internal scheduler; it does not read a remote Home Assistant calendar automatically.
 
-After source changes, run the Compose build command again. Back up data and share together. Do not include either directory in a public repository or release package.
+After source changes, pause publishing, back up both volumes, rebuild the image and recreate only the container with the same volume names and options. Do not remove the volumes. A plain container restart does not replace its image. Check the account, queue and schedule before resuming. Keep private state and queue files out of public repositories or release packages.
 
 ## Prepare the queue
 
@@ -123,7 +144,7 @@ Meta downloads each photo from a URL. A local path, private network address or a
 
 For Home Assistant, assign the optional 8098/tcp container port to a free host port, then point an existing HTTPS reverse proxy at it. Host mapping is disabled initially. Do not forward port 8099 to the internet.
 
-For Compose, port 8098 binds to the Docker host's loopback. A proxy running in another container needs a shared Docker network or another appropriate route. This Caddy example applies only when Caddy runs directly on the same host as Compose:
+With the standalone Docker command above, port 8098 binds to the Docker host’s loopback. A proxy running in another container needs a shared Docker network or another appropriate route. This Caddy example applies only when Caddy runs directly on the same Docker host:
 
 ~~~caddyfile
 ig-media.example.com {
@@ -157,7 +178,7 @@ The scheduler checks a short due-time window. It does not replay a day's backlog
 
 With **Browser sign-in**, enable **Settings → Stories for your posts** to publish one companion Story after each confirmed feed post. The card uses a 1080 × 1920 gradient template, preserves the complete feed composition and includes editable brand, headline and footer text. The preview uses saved settings and never publishes. Stories use the mobile view of the same private Chromium session; feed publishing restores the desktop view.
 
-The mobile editor uses the same 9:16 proportions as the exported card. The app rejects stretched image previews or mismatched canvas proportions before Share. The complete feed image is scaled uniformly within the template, including square and landscape posts.
+The mobile editor uses the same 9:16 proportions as the exported card. The app rejects stretched image previews or mismatched canvas proportions before Share. The complete feed image is scaled uniformly within the template, including square and landscape posts. These checks alone do not verify final playback on Instagram.
 
 Put `/nostory` on its own line, or as a separate whitespace-delimited word, in a Home Assistant event's **description/notes** to skip that event's Story. The command is case-insensitive. Event titles and strings such as `/nostory_extra` do not disable Stories. The feed post and all calendar times remain unchanged. A recurring event's description applies to the occurrences returned by Home Assistant; edit an individual occurrence when the exception should apply only once.
 
@@ -181,9 +202,21 @@ When an attempt requires review, inspect the Instagram profile. Record either th
 
 Missing files, invalid captions, rejected sessions and Instagram processing errors can block the queue. Resolve the reported problem before continuing.
 
-## Backups and updates
+## Backups, updates and removal
 
-Back up `/data` and the queue/archive directory together. Private state includes authenticated sessions, so protect backups as account access. Pause scheduling, preserve those directories, update the app, then check the account, queue and next event before resuming.
+Before an update, pause publishing and wait for any active attempt to finish. Create a Home Assistant backup that includes this app’s private data and the shared queue/archive files. Files on separately mounted storage need their own backup; do not assume an app-only backup contains `/share` or `/media`. Private state includes authenticated sessions, so protect backups as account access.
+
+Update the existing app from its existing repository source. Keep the same slug, `queue_dir` and mounts; do not install a second copy to switch between repository URLs with and without `.git`. After restarting, check settings, account, queue, history and the next event before resuming. Language preferences are stored in the client browser, separately from app backups.
+
+For rollback, stop publishing and restore a matching backup of both private state and managed files. Restoring an older backup can reintroduce posts already published since it was created. Review Instagram and publication history before enabling the scheduler; never replay an uncertain attempt blindly.
+
+To remove the app, pause publishing, resolve any running attempt and back up files you want to keep. **Disconnect** removes the saved browser session before uninstalling. Treat uninstallation as removal of private app data. Shared queue, archive and import files may remain on their mounted storage; review those copies separately instead of assuming they were erased. Original source photos should always stay outside the managed queue.
+
+## Use and support
+
+This is an experimental, independent app; it is not an Instagram or Meta product. Use only accounts and media you are authorized to manage. Instagram can require additional verification or change its interface, so login and publication must be checked on the intended account.
+
+Report reproducible app problems through [GitHub issues](https://github.com/Jirkas-prog/home-assistant-addons/issues). Include the app version, connection method and a redacted error message. Do not attach account credentials, authenticated browser profiles, access tokens or private photos. No project license is declared for this app in the repository; contact the [maintainer](https://github.com/Jirkas-prog) before reusing or redistributing its source.
 
 ## Validation scope
 

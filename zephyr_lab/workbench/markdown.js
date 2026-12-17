@@ -1,4 +1,5 @@
 const vscode = require('vscode');
+const { t } = require('./messages');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { execFile } = require('node:child_process');
@@ -53,9 +54,10 @@ async function loadImages(nodes, doc) {
 function registerMarkdown(context) {
   const command = 'zephyrLab.previewMarkdown';
   const button = vscode.window.createStatusBarItem('markdownReader', vscode.StatusBarAlignment.Left, 10500);
-  button.name = 'Formátovaný Markdown';
-  button.text = '$(open-preview) Náhled';
-  button.tooltip = 'Zobrazit formátovaný Markdown';
+  button.name = t('reader');
+  button.text = '$(open-preview) ' + t('preview');
+  button.tooltip = t('previewMarkdown');
+  button.accessibilityInformation = { label: button.tooltip };
   button.command = command;
   const refresh = () => {
     if (vscode.window.activeTextEditor?.document.languageId === 'markdown') button.show();
@@ -74,7 +76,9 @@ function registerMarkdown(context) {
         const html = await vscode.commands.executeCommand('markdown.api.render', doc.getText());
         const nodes = await readTree(context.asAbsolutePath('reader-tree.py'), html);
         await loadImages(nodes, doc);
-        const href = await vscode.commands.executeCommand('zephyrLab.displayReader', path.basename(doc.fileName), nodes, fragment);
+        const href = await vscode.commands.executeCommand('zephyrLab.displayReader', path.basename(doc.fileName), nodes, fragment, {
+          reader: t('reader'), source: t('source'), backToSource: t('backToSource'), image: t('image')
+        });
         if (!href) {
           await vscode.window.showTextDocument(doc, { viewColumn: column });
           return;
@@ -85,7 +89,7 @@ function registerMarkdown(context) {
         }
         const local = localTarget(doc, href);
         if (!local) {
-          vscode.window.showInformationMessage('Tento odkaz nevede do pracovního prostoru.');
+          vscode.window.showInformationMessage(t('outside'));
           continue;
         }
         const info = await vscode.workspace.fs.stat(local.target);
@@ -101,7 +105,7 @@ function registerMarkdown(context) {
         fragment = local.fragment;
       }
     } catch (err) {
-      vscode.window.showErrorMessage('Náhled Markdownu: ' + err.message);
+      vscode.window.showErrorMessage(t('readerError', { detail: err.message }));
     }
   }));
 }

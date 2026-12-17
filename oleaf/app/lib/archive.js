@@ -1,5 +1,7 @@
 'use strict';
 
+const { t } = require('./i18n');
+
 const AdmZip = require('adm-zip');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -8,9 +10,9 @@ const { ensureDir } = require('./files');
 function sanitizedEntryName(name) {
   const clean = name.replaceAll('\\', '/').replace(/^\.\//, '');
   if (!clean || clean === '.') return '';
-  if (clean.startsWith('/') || /^[A-Za-z]:/.test(clean)) throw new Error('ZIP obsahuje absolutní cestu.');
+  if (clean.startsWith('/') || /^[A-Za-z]:/.test(clean)) throw new Error(t("ZIP obsahuje absolutní cestu."));
   const parts = clean.split('/').filter(Boolean);
-  if (parts.some((part) => part === '.' || part === '..')) throw new Error('ZIP se pokouší zapisovat mimo cílovou složku.');
+  if (parts.some((part) => part === '.' || part === '..')) throw new Error(t("ZIP se pokouší zapisovat mimo cílovou složku."));
   return parts.join('/');
 }
 
@@ -24,11 +26,11 @@ function stripCommonRoot(names) {
 async function extractZip(buffer, destination, maxExpandedBytes) {
   const archive = new AdmZip(buffer);
   const entries = archive.getEntries();
-  if (!entries.length) throw new Error('ZIP je prázdný.');
+  if (!entries.length) throw new Error(t("ZIP je prázdný."));
   const records = entries
     .map((entry) => ({ entry, name: sanitizedEntryName(entry.entryName) }))
     .filter((record) => record.name);
-  if (!records.length) throw new Error('ZIP neobsahuje žádné soubory.');
+  if (!records.length) throw new Error(t("ZIP neobsahuje žádné soubory."));
   const outputNames = stripCommonRoot(records.map((record) => record.name));
   let expanded = 0;
   await ensureDir(destination);
@@ -38,16 +40,16 @@ async function extractZip(buffer, destination, maxExpandedBytes) {
     const relative = outputNames[index];
     if (!relative) continue;
     const unixType = (entry.header.attr >>> 16) & 0xf000;
-    if (unixType === 0xa000) throw new Error('ZIP obsahuje symbolický odkaz.');
+    if (unixType === 0xa000) throw new Error(t("ZIP obsahuje symbolický odkaz."));
     const target = path.resolve(destination, relative);
     const root = path.resolve(destination);
-    if (!target.startsWith(`${root}${path.sep}`) && target !== root) throw new Error('Neplatný cíl v ZIPu.');
+    if (!target.startsWith(`${root}${path.sep}`) && target !== root) throw new Error(t("Neplatný cíl v ZIPu."));
     if (entry.isDirectory) {
       await ensureDir(target);
       continue;
     }
     expanded += entry.header.size;
-    if (expanded > maxExpandedBytes) throw new Error('Rozbalený ZIP překračuje povolenou velikost.');
+    if (expanded > maxExpandedBytes) throw new Error(t("Rozbalený ZIP překračuje povolenou velikost."));
     await ensureDir(path.dirname(target));
     await fsp.writeFile(target, entry.getData(), { mode: 0o600 });
   }

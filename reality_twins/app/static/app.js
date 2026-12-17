@@ -252,6 +252,11 @@ function translate(text) {
   return text;
 }
 
+function errorText(error) {
+  if (!error) return '';
+  return error.localized?.[state.language] || translate(error.message || String(error));
+}
+
 function applyLanguage(root = document.body) {
   if (!root) return;
   const nodes = root.nodeType === Node.TEXT_NODE ? [root] : [];
@@ -266,7 +271,7 @@ function applyLanguage(root = document.body) {
     let record = sourceTexts.get(node);
     if (!record || current !== record.last) record = { source: current, last: current };
     const source = record.source;
-    const replacement = source.replace(source.trim(), translate(source.trim()));
+    const replacement = record.localized?.[state.language] || source.replace(source.trim(), translate(source.trim()));
     if (node.nodeValue !== replacement) node.nodeValue = replacement;
     record.last = replacement;
     sourceTexts.set(node, record);
@@ -337,7 +342,10 @@ function dateKey(date, zone = timezone()) {
 function toast(message, error = false) {
   const region = $('#toast-region');
   const box = element('div', `toast${error ? ' error' : ''}`);
-  box.append(button('×', '', () => box.remove(), 'Zavřít oznámení'), document.createTextNode(message));
+  const value = typeof message === 'string' ? message : errorText(message);
+  const content = document.createTextNode(value);
+  if (message?.localized) sourceTexts.set(content, { source: value, last: value, localized: message.localized });
+  box.append(button('×', '', () => box.remove(), 'Zavřít oznámení'), content);
   region.append(box);
   window.setTimeout(() => box.remove(), error ? 10000 : 5000);
 }
@@ -352,7 +360,12 @@ async function api(path, options = {}, timeoutMs = 60000) {
     const response = await fetch(`api/${path}`, { credentials: 'same-origin', cache: 'no-store', ...options, headers, signal: controller.signal });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = new Error((state.language === 'cs' ? data.error_cs : data.error) || data.error || data.detail || translate(`Požadavek se nezdařil (${response.status}).`));
+      const localized = {
+        cs: data.error_cs || data.error || data.detail || `Požadavek se nezdařil (${response.status}).`,
+        en: data.error || data.detail || `Request failed (${response.status}).`
+      };
+      const error = new Error(localized[state.language]);
+      error.localized = localized;
       error.status = response.status;
       throw error;
     }
@@ -377,7 +390,7 @@ async function run(action, trigger, success) {
     await loadState(true);
     return result;
   } catch (error) {
-    toast(error.message || 'Akci se nepodařilo dokončit.', true);
+    toast(error, true);
     await loadState(true).catch(() => {});
     return null;
   } finally {
@@ -846,7 +859,7 @@ async function loadCalendarWeek(start, key) {
     state.calendarView = { ...result, key, fetched: Date.now() };
   } catch (error) {
     if (requestId !== state.calendarRequest) return;
-    state.calendarView = { key, slots: [], error: error.message, fetched: Date.now() };
+    state.calendarView = { key, slots: [], error, fetched: Date.now() };
   } finally {
     if (requestId === state.calendarRequest) {
       state.calendarLoadingKey = '';
@@ -878,7 +891,7 @@ function renderCalendar() {
   const loading = state.calendarLoadingKey === key;
   const note = $('#calendar-range-note');
   note.classList.toggle('inline-error', Boolean(view?.error));
-  note.textContent = loading ? 'Načítám vybraný týden…' : view?.error || (usesHA ? 'Termíny z Home Assistantu. Celodenní události se nepublikují.' : 'Termíny z interního plánu doplňku.');
+  note.textContent = loading ? 'Načítám vybraný týden…' : errorText(view?.error) || (usesHA ? 'Termíny z Home Assistantu. Celodenní události se nepublikují.' : 'Termíny z interního plánu doplňku.');
   $('#week-prev').disabled = state.weekOffset <= -51;
   $('#week-next').disabled = state.weekOffset >= 51;
   $('#week-label').textContent = `${monday.getUTCDate()}. ${monday.getUTCMonth() + 1}. – ${sunday.getUTCDate()}. ${sunday.getUTCMonth() + 1}. ${sunday.getUTCFullYear()}`;
@@ -990,7 +1003,7 @@ function renderSettings() {
   $('#access-token').placeholder = settings.has_token ? 'Token je uložený' : 'Instagram access token';
   $('#connection-status').textContent = account.connected ? `Připojeno jako @${account.username || account.id}` : 'Účet zatím není propojený.';
   $('#account-error').hidden = !account.error && !state.loginError;
-  $('#account-error').textContent = state.loginError || (state.language === 'cs' ? account.error_cs || account.error : account.error) || '';
+  $('#account-error').textContent = errorText(state.loginError) || (state.language === 'cs' ? account.error_cs || account.error : account.error) || '';
   $('#disconnect-account').hidden = !(method === 'browser' ? settings.has_browser_session : method === 'direct' ? settings.has_direct_session : settings.has_token) && !account.connected;
   renderImportSettings();
   renderStorySettings();
@@ -1016,6 +1029,7 @@ function updateCallback() {
 async function loadCalendars() {
   if (state.calendarsLoading) return;
   state.calendarsLoading = true;
+  state.calendarsError = null;
   $('#calendars-error').hidden = true;
   try {
     const result = await api('calendars');
@@ -1026,13 +1040,16 @@ async function loadCalendars() {
       $('#calendars-error').hidden = false;
     }
   } catch (error) {
-    $('#calendars-error').textContent = `Kalendáře se nepodařilo načíst. ${error.message}`;
-    $('#calendars-error').hidden = false;
+    state.calendarsError = error;
     renderCalendarOptions();
   } finally { state.calendarsLoading = false; }
 }
 
 function renderCalendarOptions() {
+  if (state.calendarsError) {
+    $('#calendars-error').textContent = `Kalendáře se nepodařilo načíst. ${errorText(state.calendarsError)}`;
+    $('#calendars-error').hidden = false;
+  }
   for (const selector of ['#ha-calendar-select', '#calendar-entity']) {
     const select = $(selector);
     const current = state.data?.settings?.calendar_entity || '';
@@ -1040,6 +1057,7 @@ function renderCalendarOptions() {
     const dirty = selector === '#calendar-entity' ? state.settingsCalendarDirty : state.calendarDirty;
     const chosen = dirty ? previous : current;
     if (select === document.activeElement && select.dataset.calendarInitialized && select.value === chosen
+        && select.dataset.calendarLanguage === state.language
         && (state.calendars === null || select.dataset.calendarListReady === 'true')) continue;
     select.replaceChildren();
     const empty = element('option', '', 'Vyber kalendář pro příspěvky');
@@ -1059,6 +1077,7 @@ function renderCalendarOptions() {
     select.value = chosen;
     select.dataset.calendarInitialized = 'true';
     select.dataset.calendarListReady = String(state.calendars !== null);
+    select.dataset.calendarLanguage = state.language;
   }
 }
 
@@ -1263,7 +1282,7 @@ $('#direct-login-form').addEventListener('submit', async event => {
       renderDirectLogin();
       return response;
     } catch (error) {
-      state.loginError = error.message;
+      state.loginError = error;
       state.directChallenge = false;
       renderDirectLogin();
       throw error;

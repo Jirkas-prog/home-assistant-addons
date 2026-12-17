@@ -1,0 +1,17 @@
+configuration:
+  gemini_limits:
+    name: "Limity Gemini"
+    description: "Zadejte limity pro každé připojení a model zvlášť."
+    fields:
+      connection_id:
+        name: "ID připojení"
+      model:
+        name: "Model"
+      observed_on:
+        name: "Datum zjištění limitů"
+      rpm:
+        name: "Požadavky za minutu"
+      input_tpm:
+        name: "Vstupní tokeny za minutu"
+      rpd:
+        name: "Požadavky za den"
