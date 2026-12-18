@@ -64,9 +64,16 @@ export async function hostSwap(size) {
   return response.data;
 }
 
-export async function hostMemory() {
-  const text = await readFile('/proc/meminfo','utf8');
-  const bytes = key => Number(text.match(new RegExp('^' + key + ':\\s+(\\d+)', 'm'))?.[1] || 0) * 1024;
+export function parseHostMemory(text) {
+  const bytes = key => {
+    const value = text.match(new RegExp('^' + key + ':[ \\t]+(\\d+)', 'm'))?.[1];
+    return value === undefined ? null : Number(value) * 1024;
+  };
+  const swap = bytes('SwapTotal'), free = bytes('SwapFree');
   return { ram: bytes('MemTotal'), available: bytes('MemAvailable'),
-    swap: bytes('SwapTotal'), swapUsed: bytes('SwapTotal') - bytes('SwapFree') };
+    swap, swapUsed: swap !== null && free !== null && free <= swap ? swap - free : null };
+}
+
+export async function hostMemory() {
+  return parseHostMemory(await readFile('/proc/meminfo','utf8'));
 }

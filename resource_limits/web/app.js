@@ -1,5 +1,5 @@
 import {strings} from './strings.js';
-import {drawActivity} from './activity.js';
+import {drawActivity, drawUtilization} from './activity.js';
 import {rankedApps} from './ranking.js';
 import {readRoute} from './navigation.js';
 
@@ -28,6 +28,10 @@ const canWrite = () => Boolean(state?.writable && !busy && !connectionError);
 const errorKey = e => e instanceof TypeError || e instanceof SyntaxError ? 'unavailable' : e.message;
 
 const glyphs = {
+  arrow:'M3 12h17m-6-6 6 6-6 6',
+  check:'m4 12 5 5L20 6',
+  server:'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1',
+  shield:'M12 2 3 6v5c0 6 4 9 9 11 5-2 9-5 9-11V6z M8 12l3 3 5-6',
   dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   apps:'M3 4h18v13H3z M12 17v4 M7 21h10',
   settings:'M3 6h3m4 0h11 M3 12h11m4 0h3 M3 18h6m4 0h8 M6 4h4v4H6z M14 10h4v4h-4z M9 16h4v4H9z',
@@ -63,7 +67,7 @@ function translated(tag,key) {
   el.dataset.i=key;
   return el;
 }
-for (const [prefix,glyph] of [['start','settings'],['rule','rules'],['graph','activity'],['issues','help']]) {
+for (const [prefix,glyph] of [['start','settings'],['rule','rules'],['graph','activity'],['history','memory'],['issues','help']]) {
   const fold=element('details','fold'), summary=element('summary');
   const label=element('span','grow'), arrow=element('span'), body=element('div','inside');
   label.append(translated('strong',prefix+'Help'),translated('small',prefix+'Lead'));
@@ -101,86 +105,164 @@ function currentApp() {
   return state?.apps.find(app => app.slug === route.slug);
 }
 
+// Preserve the current list under an editor opened from a row.
+let originPage=null;
+let filterChoice='all';
+const chartMinutes={};
+let fetchedMinutes=0;
 function renderNavigation() {
-  const {section,view,list,slug} = route;
-  const preferred = preference('memoryManagerRulesOnly') === 'true' ? 'rules' : 'all';
-  $('appsTab').hash = '#apps/'+(list || preferred);
+  const {view,list,slug}=originPage || route;
+  const active=view==='apps' || view==='detail' ? list : view;
   for (const link of document.querySelectorAll('[data-section]')) {
-    if (link.dataset.section === section) link.setAttribute('aria-current',['dashboard','help'].includes(view) ? 'page' : 'location');
+    if (link.dataset.section===active) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
-  for (const page of document.querySelectorAll('[data-view]')) page.hidden = page.id !== view;
-  const parentHash = section === 'apps' ? '#apps/'+list : '#settings/'+(view === 'host' ? 'swap' : 'general');
-  for (const item of document.querySelectorAll('[data-branch]')) {
-    item.hidden = item.dataset.branch !== section;
-    const link = item.firstElementChild;
-    const current = !item.hidden && link.hash === parentHash;
-    link.classList.toggle('ancestor',current && !!slug);
-    if (current && !slug) link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
-    const child = item.querySelector('ul');
-    if (!current || !slug) { child?.remove(); continue; }
-    let leaf = child?.querySelector('a');
-    if (!leaf) {
-      const ul=document.createElement('ul'), li=document.createElement('li');
-      leaf=document.createElement('a'); leaf.setAttribute('aria-current','page');
-      li.append(leaf); ul.append(li); item.append(ul);
-    }
-    leaf.href=parentHash+'/'+slug; leaf.textContent=currentApp()?.name || slug;
+  for (const page of document.querySelectorAll('[data-view]')) {
+    page.hidden=page.id!==view && !(originPage && page.id==='detail');
   }
-  const title = view === 'detail' ? (currentApp()?.name || slug)
-    : view === 'apps' ? t(list === 'rules' ? 'savedRules' : 'allApps') : t(view);
+  const title=view==='detail' ? currentApp()?.name || slug
+    : view==='apps' ? t(list==='rules'?'savedRules':'allApps')
+    : t(view==='dashboard'?'overview':view);
   $('pageTitle').textContent=title;
-  document.title=title+' · '+t('title');
-  const explanations={dashboard:'overviewInfo',apps:list==='rules'?'rulesInfo':'appsInfo',
+  $('modalName').textContent=currentApp()?.name || route.slug || '';
+  document.title=(originPage ? $('modalName').textContent : title)+' · '+t('title');
+  const explanations={apps:list==='rules'?'rulesInfo':'appsInfo',
     general:'settingsInfo',host:'swapIntro',help:'helpIntro'};
-  $('subtitle').textContent=slug ? (currentApp() ? ruleStatus(currentApp()) : '') : t(explanations[view]);
-  if (slug) $('backList').hash=parentHash;
+  $('subtitle').hidden=view==='dashboard';
+  $('subtitle').textContent=slug ? (currentApp() ? ruleStatus(currentApp()) : '') :
+    explanations[view] ? t(explanations[view]) : '';
+  $('backList').hidden=Boolean(originPage);
+  if (slug) $('backList').hash='#apps/'+list;
   $('dashboardLink').hidden=view!=='dashboard';
   $('refresh').hidden=['general','help'].includes(view) && !connectionError;
+  $('listFilters').hidden=list==='rules';
+  $('ruleBadge').textContent=!state || state.dockerError ? '—' : state.apps.filter(a=>a.rule).length;
+}
+
+function prepareChart(kind) {
+  const key='memoryManager.'+kind+'Minutes';
+  const stored=Number(preference(key));
+  const buttons=$(kind+'Range').querySelectorAll('button');
+  function select(minutes) {
+    chartMinutes[kind]=minutes;
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.window)===minutes)));
+  }
+  select([10,60,360].includes(stored)?stored:10);
+  for(const button of buttons) button.onclick=()=>{
+    const minutes=Number(button.dataset.window);
+    if(minutes===chartMinutes[kind]) return;
+    select(minutes);
+    remember(key,String(minutes));
+    if(state) drawCharts();
+    if(!state || connectionError || wantedWindow()>fetchedMinutes) void refresh();
+  };
+}
+prepareChart('memory');
+prepareChart('activity');
+function wantedWindow() {
+  return (originPage || route).view==='dashboard' ? Math.max(chartMinutes.memory,chartMinutes.activity) : 10;
+}
+function chartData(source,minutes) {
+  const windowMs=minutes*60000;
+  return {...source,windowMs,points:(source?.points || []).filter(p=>p.ageMs<=windowMs)};
+}
+function drawCharts(){
+  if(!state || $('dashboard').hidden) return;
+  drawUtilization(chartData(state.utilization,chartMinutes.memory),lang,t);
+  drawActivity(chartData(state.activity,chartMinutes.activity),lang,t);
+  for(const kind of ['memory','activity']) {
+    $(kind+'Range').setAttribute('aria-busy',String(!connectionError && chartMinutes[kind]>fetchedMinutes));
+  }
 }
 
 function renderDashboard() {
-  const {available,ram,swapUsed,swap} = state.host;
-  for (const [prefix,usage,total,label] of [['ram',available,ram,'availableRam'],['swap',swapUsed,swap,'usedSwap']]) {
-    $(prefix).textContent=format(usage);
-    $(prefix+'Total').textContent=t('ofTotal')+' '+format(total);
+  const {available,ram,swapUsed,swap}=state.host || {};
+  const used=ram!=null && available!=null ? Math.max(0,ram-available) : null;
+  for (const [prefix,usage,total,label] of [['ram',used,ram,'usedRam'],['swap',swapUsed,swap,'usedSwap']]) {
+    const known=usage!=null && total>0;
     const meter=$(prefix+'Meter');
-    meter.hidden=!total;
-    meter.value=total ? usage/total : 0;
+    $(prefix).textContent=known ? format(usage) : '—';
+    $(prefix+'Total').textContent=known ? '/ '+format(total) : '';
+    meter.hidden=!known;
+    meter.value=known ? Math.min(1,usage/total) : 0;
     meter.setAttribute('aria-label',t(label));
     meter.setAttribute('aria-valuetext',format(usage)+' '+t('ofTotal')+' '+format(total));
+    $(prefix+'Free').textContent=known ? format(Math.max(0,total-usage))+' '+t('available') :
+      t(prefix==='swap' && total===0 ? 'disabledSwap' : 'omitted');
+    $(prefix+'Percent').textContent=known ? Math.round(meter.value*100)+' %' : '';
   }
-  drawActivity(state.activity,lang,t);
-  const rules=state.apps.filter(a=>a.rule).sort((a,b)=>Number(pending(b))-Number(pending(a)));
+  drawCharts();
+  const rules=state.apps.filter(a=>a.rule);
   const waiting=rules.filter(pending).length;
-  $('ruleCount').textContent=state.dockerError ? '—' : rules.length;
-  $('ruleTotal').textContent=state.dockerError ? '' : t('ofTotal')+' '+state.apps.length;
+  $('ruleCount').textContent=$('ruleBadge').textContent=state.dockerError ? '—' : rules.length;
+  $('ruleTotal').textContent=state.dockerError ? '' : '/ '+state.apps.length;
   const summary=$('ruleState');
   summary.className='ruleState '+(state.dockerError || waiting ? 'warn' : rules.length ? 'ok' : '');
-  summary.replaceChildren(element('i','dot'),state.dockerError ? t('omitted') : !rules.length ? t('noRule')
-    : waiting ? t('pendingCount')+' · '+waiting : t('allApplied'));
-  const list=$('overviewRules'), focus=list.contains(document.activeElement) ? document.activeElement.hash : null;
-  const fragment=document.createDocumentFragment();
-  if (state.dockerError || !rules.length) {
-    fragment.append(element('p','empty',t(state.dockerError ? 'noDocker' : 'noRules')));
-  } else for (const app of rules.slice(0,5)) {
-    const row=element('a','overview-row'), label=element('span','app-name');
-    row.href='#apps/rules/'+app.slug;
-    label.append(icon('apps'),element('span','',app.name));
-    row.append(label);
-    for(const key of ['ram','swap']) {
-      const col=element('span');
-      col.append(element('small','',t(key+'Limit')),limit(app.rule[key]));
-      row.append(col);
-    }
-    const badge=element('span','state '+(pending(app)?'warn':'ok'));
-    badge.append(element('i','dot'),ruleStatus(app));
-    row.append(badge,icon('next'));
-    fragment.append(row);
+  summary.replaceChildren(icon(waiting||state.dockerError?'activity':rules.length?'check':'rules'),
+    state.dockerError ? t('omitted') : !rules.length ? t('noRule')
+      : waiting ? t('pendingCount')+' · '+waiting : t('allApplied'));
+  renderTop();
+}
+
+function appLink(app,list) {
+  const link=element('a','app-link'), badge=element('span','app-badge');
+  const hash=Array.from(app.slug).reduce((h,ch)=>(h*31+ch.codePointAt(0))>>>0,0);
+  badge.classList.add('tone-'+(hash%6));
+  badge.textContent=Array.from(app.name || app.slug)[0]?.toLocaleUpperCase(lang);
+  badge.setAttribute('aria-hidden','true');
+  link.href='#apps/'+list+'/'+app.slug;
+  link.dataset.slug=app.slug;
+  link.append(badge,element('span','',app.name || app.slug));
+  return link;
+}
+function memoryAmount(cell,used,ratio) {
+  const box=element('div','ram-amount');
+  box.append(element('strong','',format(used)));
+  if (ratio!==null) {
+    const bar=element('progress');
+    bar.max=1;bar.value=Math.min(ratio,1);
+    bar.setAttribute('aria-label',t('ramLimit'));
+    bar.setAttribute('aria-valuetext',Math.round(ratio*100)+' %');
+    if(ratio>=.9)bar.classList.add('high');
+    box.append(bar);
   }
-  list.replaceChildren(fragment);
-  if (focus) Array.from(list.children).find(row=>row.hash===focus)?.focus({preventScroll:true});
+  cell.append(box);
+}
+function renderTop(){
+  const target=$('topRows');
+  const focus=target.contains(document.activeElement)?document.activeElement.dataset.slug:null;
+  const data=rankedApps(state.apps,measurements,'used').filter(r=>r.used!=null).slice(0,4);
+  $('topCount').textContent=data.length;
+  $('topCount').hidden=!data.length;
+  const frag=document.createDocumentFragment();
+  for(const {app,used,ratio} of data) {
+    const row=element('tr');
+    row.insertCell().append(appLink(app,'all'));
+    memoryAmount(row.insertCell(),used,ratio);
+    // rankedApps has already rejected measurements from replaced containers.
+    const swap=measurements.get(app.slug)?.swap;
+    for(const text of [app.actual?limit(app.actual.ram):'—',swap==null?'—':format(swap)]) {
+      const col=row.insertCell(); col.className='extra';col.textContent=text;
+    }
+    const status=row.insertCell();status.className='extra';
+    if(app.rule) {
+      const waiting=pending(app);
+      const badge=element('span','state '+(waiting?'warn':'ok'));
+      badge.append(icon(waiting?'activity':'check'),ruleStatus(app));status.append(badge);
+    } else status.textContent='—';
+    const chevron=row.insertCell();chevron.className='end';chevron.append(icon('next'));
+    frag.append(row);
+  }
+  if(!data.length) {
+    const row=element('tr'), cell=row.insertCell();
+    cell.colSpan=6;
+    cell.textContent=t(state.dockerError?'noDocker':sampleFailed?'sampleFailed':lastSample?'empty':'readingApps');
+    frag.append(row);
+  }
+  target.replaceChildren(frag);
+  if(focus)target.querySelector('[data-slug="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+  const time=lastSample?t('ramSample')+' '+new Date(lastSample.sampledAt).toLocaleTimeString(lang):'';
+  notice('topTime',data.length ? (sampleFailed?t('sampleFailed')+' ':'')+time : '');
 }
 
 function pending(app) {
@@ -201,14 +283,17 @@ function renderList() {
     ? t('sampleDuration')+' '+lastSample.durationMs+' ms · '+t('managerCpu')+' '+lastSample.managerCpuMs+' ms' : '';
   const focusedSlug = $('rows').contains(document.activeElement) ? document.activeElement.dataset.slug : null;
   const frag=document.createDocumentFragment();
-  const visible = state.apps.filter(app => (route.list!=='rules' || app.rule)
+  const list=(originPage || route).list;
+  for(const button of $('listFilters').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.filter===filterChoice));
+  }
+  const visible = state.apps.filter(app => (list==='rules' ? app.rule :
+    filterChoice==='all' || (filterChoice==='limits')===Boolean(app.actual?.ram))
     && (app.name+' '+app.slug).toLocaleLowerCase().includes(term));
   for (const {app,used,limit:cap,ratio} of rankedApps(visible,measurements,$('sort').value)) {
     const row=document.createElement('tr');
     const name=row.insertCell();
-    const link=document.createElement('a');
-    link.textContent=app.name; link.href='#apps/'+route.list+'/'+app.slug; link.dataset.slug=app.slug;
-    name.append(link);
+    name.append(appLink(app,list));
     if (app.rule) {
       const badge=document.createElement('small'); badge.textContent=t('rule')+' · '+ruleStatus(app); name.append(badge);
     }
@@ -260,6 +345,8 @@ function renderDetail() {
   if (ruleMessage==='saved_pending' && app.rule && !pending(app)) ruleMessage='';
   const editable=canWrite() && !state.dockerError && !['absent','removing'].includes(app.state);
   for (const id of ['saveRule','appRam','appSwap']) $(id).disabled=!editable;
+  for(const step of $('ruleForm').querySelectorAll('[data-step]'))step.disabled=!editable;
+  renderCombined();
   $('forget').hidden=!app.rule || !state.writable;
   $('forget').disabled=!canWrite();
   const error=ruleMessage || app.error;
@@ -268,13 +355,14 @@ function renderDetail() {
 
 function renderHost() {
   const target=configuredMiB(state.configured);
-  const pending=target!==null && Math.abs(state.host.swap/1024**2-target)>=1;
-  $('activeSwap').textContent=format(state.host.swap);
+  const swap=state.host?.swap;
+  const pending=target!==null && swap!=null && Math.abs(swap/1024**2-target)>=1;
+  $('activeSwap').textContent=format(swap);
   $('targetLabel').textContent=t(pending ? 'afterRestart':'hostTarget');
   $('configured').textContent=state.configured===null ? t('omitted') : target===null ? t('automatic') : limit(target);
   $('hostForm').querySelector('button').disabled=!canWrite();
   $('size').disabled=!canWrite();
-  if (document.activeElement!==$('size') && !$('size').dataset.dirty) $('size').value=target ?? Math.round(state.host.swap/1024**2);
+  if (document.activeElement!==$('size') && !$('size').dataset.dirty) $('size').value=target ?? (swap==null ? '' : Math.round(swap/1024**2));
 }
 
 function render() {
@@ -300,9 +388,9 @@ function render() {
   $('dismiss').hidden=Boolean(connectionError || busy || !state);
   $('readonly').hidden=!state || state.writable || !['host','detail'].includes(route.view);
   if (!canWrite() && $('dialog').open) $('dialog').close();
-  if (route.view==='detail') {renderDetail(); return;}
+  if (route.view==='detail') {renderDetail(); if(!originPage)return;}
   if (!state) return;
-  switch (route.view) {
+  switch ((originPage || route).view) {
     case 'dashboard': renderDashboard(); break;
     case 'apps': renderList(); break;
     case 'general':
@@ -314,14 +402,19 @@ function render() {
 }
 
 async function refreshMeasurements() {
-  if (sampling || state?.dockerError) return;
+  if (sampling || state?.dockerError || document.hidden) return;
+  if (lastSample && Date.now()-lastSample.sampledAt < 12_000 && Date.now()>=lastSample.sampledAt) return;
   sampling=true;
   try {
     const batch=await request('memory');
     measurements=new Map(batch.apps.map(app=>[app.slug,app]));
     lastSample=batch; sampleFailed=false;
   } catch {sampleFailed=true;}
-  finally {sampling=false; if (route.view==='apps' && state) renderList();}
+  finally {
+    sampling=false;
+    if(state && route.view==='apps')renderList();
+    if(state && route.view==='dashboard')renderTop();
+  }
 }
 let detailRequest=0;
 async function refreshUsage(slug) {
@@ -334,14 +427,32 @@ async function refreshUsage(slug) {
 }
 function refreshView() {
   if (!state) return;
-  if (route.view==='apps') void refreshMeasurements();
+  if (['apps','dashboard'].includes(route.view)) void refreshMeasurements();
   if (route.view==='detail' && currentApp()) void refreshUsage(route.slug);
 }
 async function loadState() {
-  try {state=await request('state'); connectionError=''; render(); refreshView();}
+  // If a longer window was selected during a request, follow up once it finishes.
+  // Never apply old network responses over newer ones.
+  try {
+    do {
+      const minutes=wantedWindow();
+      state=await request(minutes===10 ? 'state' : 'state?window='+minutes);
+      const receivedAt=Date.now();
+      for (const series of [state.activity,state.utilization]) {
+        if (series) series.receivedAt=receivedAt;
+      }
+      fetchedMinutes=minutes;
+    } while(wantedWindow()>fetchedMinutes);
+    connectionError='';
+    render();
+    refreshView();
+  }
   catch(e) {
     connectionError=errorKey(e);
-    if (state) state.activity={status:'unavailable',points:[]};
+    if (state) {
+      state.activity={status:'unavailable',points:[]};
+      state.utilization={status:'unavailable',points:[]};
+    }
     render();
   }
 }
@@ -369,16 +480,43 @@ async function act(action, appSlug) {
   } finally {busy=false; render();}
 }
 
-window.addEventListener('hashchange',()=>{
+window.addEventListener('hashchange',event=>{
   $('dialog').close();
   closeSearch();
   drawer(false);
-  route=readRoute(location.hash);
-  if (route.section==='apps') remember('memoryManagerRulesOnly',String(route.list==='rules'));
+  const next=readRoute(location.hash);
+  const leaving=Boolean(originPage);
+  const focused=route.slug;
+  if (next.slug && ['apps','dashboard'].includes(route.view)) {
+    originPage=route;
+    originPage.hash=new URL(event.oldURL).hash || '#dashboard';
+    $('appDialog').append($('statusBox'),$('readonly'),$('detail'));
+  } else if (leaving) {
+    $('appDialog').close();
+    $('dashboard').before($('statusBox'),$('readonly'));
+    $('general').before($('detail'));
+    originPage=null;
+  }
+  route=next;
+  if(route.view==='apps' && !leaving) {
+    filterChoice='all';
+    $('filter').value='';
+    remember('memoryManagerRulesOnly',String(route.list==='rules'));
+  }
   editorSlug=null; live=null; ruleMessage=''; statusMessage='';
-  render(); refreshView();
-  $('pageTitle').focus({preventScroll:true});
-  window.scrollTo(0,0);
+  render();
+  if(wantedWindow()>fetchedMinutes) void refresh();
+  else refreshView();
+  if(originPage) {
+    $('appDialog').showModal();
+    $('appDialog').scrollTop=0;
+  } else if(leaving && focused) {
+    const target=$(route.view==='dashboard'?'topRows':'rows');
+    target.querySelector('[data-slug="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+  } else {
+    $('pageTitle').focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
 });
 for (const select of [$('lang'),$('quickLang')]) {
   select.onchange=()=>{
@@ -442,7 +580,7 @@ matches.onclick=e=>{if(e.target.closest('a'))closeSearch();};
 document.addEventListener('focusin',e=>{if(!e.target.closest('.finder'))closeSearch();});
 document.addEventListener('click',e=>{if(!e.target.closest('.finder'))closeSearch();});
 document.addEventListener('keydown',e=>{
-  if ($('dialog').open) return;
+  if ($('dialog').open || $('appDialog').open) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
     e.preventDefault();search.focus();search.select();
   }
@@ -464,8 +602,34 @@ $('size').oninput=()=>{$('size').dataset.dirty='1';};
 const savedSort=preference('memoryManagerSort');
 $('sort').value=['name','ratio','used'].includes(savedSort) ? savedSort : 'used';
 $('sort').onchange=()=>{remember('memoryManagerSort',$('sort').value); if (state) renderList();};
-new ResizeObserver(()=>{if (state && route.view==='dashboard') drawActivity(state.activity,lang,t);}).observe($('swapChart'));
+const resize=new ResizeObserver(drawCharts);
+resize.observe($('swapChart'));
+resize.observe($('memoryChart'));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && !busy)void refresh();});
+for(const body of [$('topRows'),$('rows')]) body.onclick=event=>{
+  if(event.target.closest('a') || window.getSelection()?.toString())return;
+  event.target.closest('tr')?.querySelector('a')?.click();
+};
+for(const button of $('listFilters').querySelectorAll('button'))button.onclick=()=>{
+  filterChoice=button.dataset.filter;
+  if(state)renderList();
+};
+function exitEditor() {
+  if(originPage) location.hash=originPage.hash;
+}
+$('closeApp').onclick=exitEditor;
+$('appDialog').oncancel=e=>{e.preventDefault();exitEditor();};
+function renderCombined(){
+  const {valueAsNumber:ram}=$('appRam'), {valueAsNumber:swap}=$('appSwap');
+  $('combined').textContent=ram>=6 && swap>=0 && Number.isSafeInteger((ram+swap)*1024**2) ?
+    limit(ram+swap) : '—';
+}
+$('ruleForm').oninput=renderCombined;
+for(const button of $('ruleForm').querySelectorAll('[data-step]'))button.onclick=()=>{
+  const field=button.parentElement.querySelector('input');
+  field.value=Math.max(Number(field.min),Number(field.value)+Number(button.dataset.step));
+  renderCombined();
+};
 function ask(title,target,question,action) {
   if (!canWrite()) return;
   $('dialogTitle').textContent=$('confirm').textContent=t(title);

@@ -46,10 +46,10 @@ export class AppMemory {
     const queue = running.values();
     const readApps = async () => {
       for (const app of queue) {
-        let usage = null;
-        try { usage = memoryReading(await this.api.stats(app.id)).usage; }
+        let usage = null, swap = null;
+        try { ({usage,swap} = memoryReading(await this.api.stats(app.id))); }
         catch { /* An app may stop between inventory and sampling. */ }
-        apps.push({ slug: app.slug, instance: app.id, usage });
+        apps.push({ slug: app.slug, instance: app.id, usage, swap });
       }
     };
     await Promise.all([readApps(),readApps()]);

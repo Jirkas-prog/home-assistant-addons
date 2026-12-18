@@ -131,7 +131,7 @@
       "id": "resource-limits-ha",
       "name": "App Memory Manager",
       "category": "homeassistant",
-      "version": "1.4.1",
+      "version": "1.5.0",
       "kind": "ha-addon",
       "description": "Sledujte využití paměti jednotlivých doplňků a nastavte pro ně limity operační a odkládací paměti.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

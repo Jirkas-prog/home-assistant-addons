@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- See host RAM and swap usage in percent alongside swap reads and writes. Choose 10 minutes, 1 hour or 6 hours for each chart and inspect individual readings with a pointer, touch or the keyboard.
+- Keep up to six hours of samples in memory, even with the panel closed. Restarting the manager clears the charts. Saved rules and limits are unaffected.
+- Find the four largest RAM users on the overview, filter applications by limit and open the limit editor directly from a row.
+- Access rules and system swap from their own sidebar entries in English and Czech.
+
 ## 1.4.1
 
 - Added a new RAM module icon to the app header, Home Assistant app directory and store listing.

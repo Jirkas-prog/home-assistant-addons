@@ -27,7 +27,7 @@
        <path d="M25 36h78a9 9 0 0 1 9 9v9a6 6 0 0 0 0 12v13H16V66a6 6 0 0 0 0-12v-9a9 9 0 0 1 9-9" fill="url(#a-pcb)"/>
        <g fill="#102442"><rect x="29" y="47" width="19" height="22" rx="4"/><rect x="54.5" y="47" width="19" height="22" rx="4"/><rect x="80" y="47" width="19" height="22" rx="4"/></g>
       </g></g></svg>
-      <span>App Memory Manager</span>
+      <span>App Memory <em>Manager</em></span>
     </a>
     <div class="finder">
       <span data-icon="search"></span>
@@ -35,30 +35,28 @@
       <kbd>Ctrl K</kbd>
       <div id="matches" hidden></div>
     </div>
+    <span id="online"><i class="dot"></i><span id="connection"></span></span>
     <label class="locale" data-icon="language"><span id="shortLang"></span>
       <select id="quickLang" data-aria="language"><option value="auto" data-i="browser"></option><option value="en">English</option><option value="cs">Čeština</option></select>
     </label>
-    <a href="#settings/general" id="prefs" class="round" data-icon="settings" data-aria="settings"></a>
   </header>
   <button id="shade" data-aria="closed" hidden></button>
   <aside id="sidebar">
     <nav id="nav" data-aria="mainNav">
+      <p class="eyebrow" data-i="workspace"></p>
       <a href="#dashboard" data-section="dashboard" data-icon="dashboard"><span data-i="dashboard"></span></a>
-      <a id="appsTab" href="#apps/all" data-section="apps" data-icon="apps"><span data-i="apps"></span></a>
-      <div class="tree">
-        <div data-branch="apps"><a href="#apps/all" data-i="allApps"></a></div>
-        <div data-branch="apps"><a href="#apps/rules" data-i="savedRules"></a></div>
-      </div>
+      <a id="appsTab" href="#apps/all" data-section="all" data-icon="apps"><span data-i="apps"></span></a>
+      <a href="#apps/rules" data-section="rules" data-icon="rules"><span data-i="ruleTab"></span><b id="ruleBadge">—</b></a>
+      <a href="#settings/swap" data-section="host" data-icon="swap"><span data-i="host"></span></a>
+      <hr>
+      <a href="#settings/general" data-section="general" data-icon="settings"><span data-i="settings"></span></a>
       <a href="#help" data-section="help" data-icon="help"><span data-i="help"></span></a>
-      <a href="#settings/general" data-section="settings" data-icon="settings"><span data-i="settings"></span></a>
-      <div class="tree">
-        <div data-branch="settings"><a href="#settings/general" data-i="general"></a></div>
-        <div data-branch="settings"><a href="#settings/swap" data-i="host"></a></div>
-      </div>
     </nav>
     <footer class="sidebar-foot">
-      <a id="identity" href="#settings/general" data-icon="lock"><span id="roleLabel"></span></a>
-      <div class="between"><span id="online"><i class="dot"></i><span id="connection"></span></span><small>v1.4.1</small></div>
+      <a id="identity" href="#settings/general" data-icon="server">
+        <span>Home Assistant<small id="roleLabel"></small></span>
+      </a>
+      <small>App Memory Manager · v1.5.0</small>
     </footer>
   </aside>
   <main id="main">
@@ -71,37 +69,72 @@
     <p id="readonly" class="notice" hidden><span data-i="readOnly"></span> <a href="#settings/general" data-i="access"></a></p>
     <section id="dashboard" data-view>
       <div class="metrics">
-        <article class="card">
-          <h2 data-icon="memory"><span data-i="availableRam"></span></h2>
+        <a class="card ram" href="#apps/all">
+          <h2 data-icon="memory"><span data-i="usedRam"></span></h2>
           <div class="amount"><strong id="ram">—</strong><small id="ramTotal"></small></div>
           <progress id="ramMeter" max="1" hidden></progress>
-        </article>
+          <small class="metricFoot"><span id="ramFree"></span><b id="ramPercent"></b></small>
+        </a>
         <a class="card swap" href="#settings/swap">
-          <h2 data-icon="swap"><span data-i="usedSwap"></span><span class="next" data-icon="next"></span></h2>
+          <h2 data-icon="swap"><span data-i="usedSwap"></span></h2>
           <div class="amount"><strong id="swap">—</strong><small id="swapTotal"></small></div>
           <progress id="swapMeter" max="1" hidden></progress>
+          <small class="metricFoot"><span id="swapFree"></span><b id="swapPercent"></b></small>
         </a>
         <a class="card rules" href="#apps/rules">
-          <h2 data-icon="rules"><span data-i="savedRules"></span><span class="next" data-icon="next"></span></h2>
+          <h2 data-icon="shield"><span data-i="savedRules"></span><span class="next" data-icon="next"></span></h2>
           <div class="amount"><strong id="ruleCount">—</strong><small id="ruleTotal"></small></div>
           <div class="ruleState" id="ruleState"></div>
         </a>
       </div>
-      <section class="activity" aria-labelledby="activityTitle">
-        <header class="between">
-          <h2 data-icon="activity"><span id="activityTitle" data-i="activityTitle"></span></h2>
-          <div class="legend"><span><i></i><span data-i="swapRead"></span><b id="readRate">—</b></span>
-            <span><i class="write"></i><span data-i="swapWrite"></span><b id="writeRate">—</b></span></div>
-        </header>
-        <div class="plot">
-          <canvas id="swapChart" aria-hidden="true"></canvas>
-          <div class="scale"><span id="chartScale"></span><span id="halfScale"></span><span>0</span></div>
-          <span id="activityStatus" role="status"></span>
-        </div>
-        <div class="axis"><span data-i="tenAgo"></span><span data-i="fiveAgo"></span><span data-i="now"></span></div>
-      </section>
-      <div class="section"><h2 data-i="activeRules"></h2><a class="link" href="#apps/rules"><span data-i="allRules"></span><span data-icon="next"></span></a></div>
-      <div id="overviewRules"></div>
+      <div class="charts">
+        <section class="activity" aria-labelledby="memoryTitle">
+          <div class="chartHead">
+            <h2 id="memoryTitle" data-i="memoryTitle"></h2>
+            <div class="range" id="memoryRange" role="group" data-aria="memoryWindow">
+              <button data-window="10" aria-pressed="true" data-i="tenMinutes"></button>
+              <button data-window="60" aria-pressed="false" data-i="oneHour"></button>
+              <button data-window="360" aria-pressed="false" data-i="sixHours"></button>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i></i><span data-i="ramName"></span><b id="ramRate">—</b></span>
+            <span><i class="write"></i><span data-i="swapName"></span><b id="swapRate">—</b></span>
+          </div>
+          <div class="plot">
+            <canvas id="memoryChart" data-aria="memoryTitle" role="img"></canvas>
+            <span class="chartStatus" id="memoryStatus" role="status" hidden></span>
+          </div>
+        </section>
+        <section class="activity" aria-labelledby="activityTitle">
+          <div class="chartHead">
+            <h2 id="activityTitle" data-i="activityTitle"></h2>
+            <div class="range" id="activityRange" role="group" data-aria="activityWindow">
+              <button data-window="10" aria-pressed="true" data-i="tenMinutes"></button>
+              <button data-window="60" aria-pressed="false" data-i="oneHour"></button>
+              <button data-window="360" aria-pressed="false" data-i="sixHours"></button>
+            </div>
+          </div>
+          <div class="legend">
+            <span><i></i><span data-i="swapRead"></span><b id="readRate">—</b></span>
+            <span><i class="write"></i><span data-i="swapWrite"></span><b id="writeRate">—</b></span>
+          </div>
+          <div class="plot">
+            <canvas id="swapChart" data-aria="activityTitle" role="img"></canvas>
+            <span class="chartStatus" id="activityStatus" role="status" hidden></span>
+          </div>
+        </section>
+      </div>
+      <div class="section">
+        <h2><span data-i="topApps"></span><small id="topCount" hidden></small></h2>
+        <a class="link" href="#apps/all"><span data-i="viewAll"></span><span data-icon="arrow"></span></a>
+      </div>
+      <table class="top" data-aria="topApps"><thead><tr>
+        <th data-i="application"></th><th data-i="ramUsage"></th>
+        <th class="extra" data-i="ramLimit"></th><th class="extra" data-i="swapName"></th>
+        <th class="extra" data-i="ruleTab"></th><th class="end"></th>
+      </tr></thead><tbody id="topRows"></tbody></table>
+      <p id="topTime" class="note"></p>
     </section>
     <section id="apps" data-view hidden>
       <div class="filters">
@@ -110,9 +143,17 @@
           <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
         </select>
       </div>
+      <div id="listFilters" class="range" role="group" data-aria="filterApps">
+        <button data-filter="all" data-i="all" aria-pressed="true"></button>
+        <button data-filter="limits" data-i="limited" aria-pressed="false"></button>
+        <button data-filter="none" data-i="unlimited" aria-pressed="false"></button>
+      </div>
       <table><thead><tr><th data-i="application"></th><th data-i="chargedRam"></th><th class="extra" data-i="ramLimit"></th><th class="extra" data-i="swapLimit"></th></tr></thead><tbody id="rows"></tbody></table>
       <p id="sampleTime" class="note"></p>
     </section>
+    <dialog id="appDialog" aria-labelledby="modalName">
+      <div class="between"><h2 id="modalName"></h2><button class="round" data-icon="close" id="closeApp" data-aria="closed"></button></div>
+    </dialog>
     <section id="detail" data-view hidden>
       <a id="backList" class="link back" href="#apps/all" data-icon="back"><span data-i="backList"></span></a>
       <p id="missing" role="status" hidden></p>
@@ -132,9 +173,14 @@
             <dl class="facts"><div><dt data-i="actualLimits"></dt><dd id="actualLimits"></dd></div><div><dt data-i="rule"></dt><dd id="policyStatus"></dd></div></dl>
             <form id="ruleForm" novalidate>
               <div class="form-grid">
-                <label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required disabled></label>
-                <label><span data-i="swapMiB"></span><input type="number" min="0" step="1" id="appSwap" required disabled></label>
+                <div class="stepper"><label for="appRam" data-i="ramMiB"></label>
+                  <div><button type="button" data-step="-256" data-aria="decrease" disabled>−</button><input type="number" min="6" step="1" id="appRam" required disabled><button type="button" data-step="256" data-aria="increase" disabled>+</button></div>
+                </div>
+                <div class="stepper"><label for="appSwap" data-i="swapMiB"></label>
+                  <div><button type="button" data-step="-256" data-aria="decrease" disabled>−</button><input type="number" min="0" step="1" id="appSwap" required disabled><button type="button" data-step="256" data-aria="increase" disabled>+</button></div>
+                </div>
               </div>
+              <div class="between total"><span data-i="combined"></span><b id="combined">—</b></div>
               <p class="note" data-i="allowance"></p>
               <p id="ruleError" class="notice warn" role="status" hidden></p>
               <footer class="buttons"><button type="button" class="remove" id="forget" data-i="forget" hidden></button><button id="saveRule" class="primary" data-i="apply" disabled></button></footer>

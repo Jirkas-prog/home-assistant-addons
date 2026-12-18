@@ -13,6 +13,8 @@ const assets = new Map([
   ['/', ['index.html','text/html']], ['/app.js',['app.js','text/javascript']],
   ['/style.css',['style.css','text/css']], ['/strings.js',['strings.js','text/javascript']],
   ['/activity.js',['activity.js','text/javascript']], ['/ranking.js',['ranking.js','text/javascript']],
+  ['/dm-sans-latin.woff2',['dm-sans-latin.woff2','font/woff2']],
+  ['/dm-sans-latin-ext.woff2',['dm-sans-latin-ext.woff2','font/woff2']],
   ['/navigation.js',['navigation.js','text/javascript']]
 ]);
 
@@ -34,7 +36,7 @@ async function readJson(req) {
   catch { throw engine.problem('invalid'); }
 }
 function send(res, status, value, type = 'application/json') {
-  res.writeHead(status, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control':'no-store',
+  res.writeHead(status, { 'Content-Type': type === 'font/woff2' ? type : type + '; charset=utf-8', 'Cache-Control':'no-store',
     'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer',
     'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'" });
   res.end(type === 'application/json' ? JSON.stringify(value) : value);
@@ -61,7 +63,7 @@ async function list() {
 
 async function handler(req,res) {
   if (req.socket.remoteAddress !== '172.30.32.2') throw engine.problem('denied',403);
-  const path = new URL(req.url,'http://localhost').pathname;
+  const { pathname:path, searchParams } = new URL(req.url,'http://localhost');
   if (req.method === 'GET' && assets.has(path)) {
     const [file,type] = assets.get(path);
     return send(res,200,await readFile(new URL('./web/' + file,import.meta.url)),type);
@@ -69,10 +71,13 @@ async function handler(req,res) {
   const user = req.headers['x-remote-user-id'] || '';
   const writable = Boolean(user) && (await editors()).includes(user);
   if (req.method === 'GET' && path === '/api/state') {
-    const [host, config] = await Promise.all([engine.hostMemory(),engine.hostSwap().catch(() => null)]);
+    const [host, config] = await Promise.all([
+      engine.hostMemory().catch(() => engine.parseHostMemory('')),
+      engine.hostSwap().catch(() => null)
+    ]);
     let apps = [], dockerError = false;
     try { apps = await list(); } catch { dockerError = true; }
-    return send(res,200,{host, activity:swapHistory.snapshot(),
+    return send(res,200,{host, ...swapHistory.charts(searchParams.get('window')),
       configured:config?.swap_size ?? null, apps,dockerError,writable,user});
   }
   if (req.method === 'GET' && path === '/api/memory') {

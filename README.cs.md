@@ -117,7 +117,7 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 </td>
 <td width="50%" valign="top">
 <a href="resource_limits/README.md"><img src="docs/catalog/images/resource_limits.png" width="470" alt="App preview of App Memory Manager"></a><br>
-<img src="resource_limits/icon.png" width="21" alt="" align="middle"> <strong><a href="resource_limits/README.md">App Memory Manager</a></strong> <code>v1.4.1</code><br>
+<img src="resource_limits/icon.png" width="21" alt="" align="middle"> <strong><a href="resource_limits/README.md">App Memory Manager</a></strong> <code>v1.5.0</code><br>
 <sub>App preview with sample data</sub>
 <p>Set separate RAM and swap limits for each app and check the limits in effect.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open App Memory Manager in My Home Assistant"></a> &nbsp; <a href="resource_limits/README.md">Details</a>

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Policies, validate } from '../resource_limits/policies.mjs';
-import { MiB, limits } from '../resource_limits/engine.mjs';
+import { MiB, limits, parseHostMemory } from '../resource_limits/engine.mjs';
 import { strings } from '../resource_limits/web/strings.js';
 import { counters, kernelPageSize, SwapHistory } from '../resource_limits/swap-activity.mjs';
 import { AppMemory, memoryReading } from '../resource_limits/app-memory.mjs';
@@ -111,12 +111,15 @@ test('concurrent viewers share a bounded batch, including individual failures',a
       ++statsCalls; ++ongoing; peak=Math.max(peak,ongoing);
       await new Promise(resolve=>setImmediate(resolve)); --ongoing;
       if (id==='b') throw Error('stopped');
-      return {memory_stats:{usage:42}};
+      return {memory_stats:{usage:42,stats:id==='a'?{total_swap:13}:{}}};
     }
   },()=>time);
   const [first,second]=await Promise.all([data.snapshot(),data.snapshot()]);
   assert.equal(first,second);assert.equal(peak,2);assert.equal(statsCalls,3);
   assert.equal(first.apps.length,3);assert.equal(first.apps.find(row=>row.slug==='b').usage,null);
+  assert.equal(first.apps.find(row=>row.slug==='a').swap,13);
+  assert.equal(first.apps.find(row=>row.slug==='b').swap,null);
+  assert.equal(first.apps.find(row=>row.slug==='c').swap,null);
   time=11999;assert.equal(await data.snapshot(),first);
   time=12000;assert.notEqual(await data.snapshot(),first);assert.equal(statsCalls,6);
 });
@@ -163,6 +166,68 @@ test('missing samples, long gaps and counter resets never produce a false rate',
   sample(21,115000);
   assert.equal(series.snapshot(115000).points.length,2);
   assert.equal(series.snapshot(720000).points.length,0);
+});
+
+test('host utilization uses available RAM, and missing readings never become 100% usage',()=>{
+  const series=new SwapHistory();
+  const sample=(at,text)=>series.record(null,at,undefined,parseHostMemory(text));
+  sample(0,'MemTotal: 8192 kB\nMemFree: 512 kB\nMemAvailable: 3072 kB\nSwapTotal: 300 kB\nSwapFree: 200 kB');
+  sample(15000,'MemTotal: 8192 kB\nMemAvailable: 0 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB');
+  sample(30000,'MemTotal: 8192 kB\nSwapTotal: 512 kB');
+  sample(45000,'MemTotal: 8192 kB\nMemAvailable: 8192 kB\nSwapTotal: 512 kB\nSwapFree: 512 kB');
+  sample(60000,'MemTotal: 4096 kB\nMemAvailable: 8192 kB\nSwapTotal: 512 kB\nSwapFree: 513 kB');
+  const {activity,utilization}=series.charts('10',60000);
+  assert.equal(activity.status,'unavailable');
+  assert.equal(activity.points.length,0);
+  assert.deepEqual(utilization.points,[
+    {ageMs:60000,ram:62.5,swap:33.33},
+    {ageMs:45000,ram:100,swap:null},
+    {ageMs:30000,ram:null,swap:null},
+    {ageMs:15000,ram:0,swap:0},
+    {ageMs:0,ram:null,swap:null}
+  ]);
+});
+
+test('percentage and rate histories survive independent read failures and counter resets',()=>{
+  const series=new SwapHistory();
+  const host={ram:800,available:200,swap:250,swapUsed:250};
+  series.record({read:15,write:30},0,4096,host);
+  series.record({read:30,write:30},15000,4096,null);
+  series.record(null,30000,4096,host);
+  series.record({read:60,write:30},45000,4096,host);
+  series.record({read:0,write:0},60000,4096,host);
+  series.record({read:0,write:15},75000,4096,host);
+  const {activity,utilization}=series.charts('60',75000);
+  assert.deepEqual(activity.points,[
+    {ageMs:60000,read:4096,write:0},
+    {ageMs:0,read:0,write:4096}
+  ]);
+  assert.deepEqual(utilization.points[1],{ageMs:60000,ram:null,swap:null});
+  assert.equal(utilization.points.filter(p=>p.ram===75 && p.swap===100).length,5);
+});
+
+test('one in-memory history supports 10 min, 1 h and 6 h with time and sample bounds',()=>{
+  const series=new SwapHistory(), interval=15000;
+  const host={ram:8,available:4,swap:6,swapUsed:3};
+  const end=1700*interval;
+  for(let i=0;i<=1700;i++)series.record({read:i,write:2*i},i*interval,4096,host);
+  assert.equal(series.points.length,1441);
+  for(const [query,minutes] of [['10',10],['60',60],['360',360],[null,10],['-1',10],['9999',10]]){
+    const data=series.charts(query,end);
+    for (const chart of [data.activity,data.utilization]) {
+      assert.equal(chart.windowMs,minutes*60000);
+      assert.equal(chart.intervalMs,interval);
+      assert.equal(chart.points.length,minutes*4+1);
+      assert.equal(chart.points[0].ageMs,chart.windowMs);
+      assert.equal(chart.points.at(-1).ageMs,0);
+    }
+  }
+  assert.ok(JSON.stringify(series.charts('360',end)).length<175000);
+  assert.equal(new SwapHistory().charts('360',end).utilization.points.length,0);
+  series.record(null,end+360*60000+1,4096,host);
+  assert.equal(series.points.length,1);
+  for(let i=0;i<2000;i++)series.record(null,end+360*60000+2+i,4096,host);
+  assert.equal(series.points.length,1441);
 });
 
 test('both locales distinguish read-only access, active swap, planned swap and navigation labels',()=>{
