@@ -1,15 +1,28 @@
 'use strict';
-let draft, step=0, confirmDevices='', setupError='', plan;
+let draft, step=0, confirmDevices='', setupError='', plan, pickedSource;
 const steps=()=>['Restic',t('Disky','Drives'),t('Plán','Schedule'),t('Potvrzení','Review')];
 function suggested(tb,writable){
   const found=state.mounts.filter(m=>Math.abs(m.total/1e12-tb)<tb*.1&&(!writable||m.writable));
   return found.length===1?found[0].path:'';
 }
 const canUseWizard=()=>!state.config.jobs||!state.jobs.length||(state.jobs.length===1&&!state.jobs[0].target);
+const newSource=()=>state.setup==='new'&&!state.jobs.length&&!state.config.accepted&&!state.config.source&&!state.config.target;
+function sourceOnly(){
+  const disk=mount(draft.source);
+  return step===1&&newSource()&&!draft.target&&disk&&(state.mounts.length===1||pickedSource===disk.dev);
+}
+function selectSingleDrive(){
+  if(newSource()&&state.mounts.length===1){
+    draft.source=state.mounts[0].path;
+    draft.target='';
+  }
+}
 function beginWizard(){
   const cfg=state.config;
   draft=cfg.accepted?{...cfg,accepted:false}:{...cfg,source:cfg.source||suggested(4,false),target:suggested(6,true),enabled:true,accepted:false};
   delete draft.jobs;
+  pickedSource=undefined;
+  selectSingleDrive();
   step=state.job.running&&state.job.action==='setup'?4:0;
   setupError='';confirmDevices='';
 }
@@ -56,11 +69,12 @@ function deviceIds(){
   return JSON.stringify([mount(draft.source)?.dev,mount(draft.target)?.dev]);
 }
 function stageDisks(){
-  return `<div class="section-head"><h2>${t('Vyberte dva různé fyzické disky','Select two separate physical drives')}</h2>
+  return `<div class="section-head"><h2>${newSource()?t('Vyberte datový disk','Choose a data drive'):t('Vyberte dva různé fyzické disky','Select two separate physical drives')}</h2>
       ${btn('rescan','history',t('Načíst znovu','Refresh'),'plain')}</div>
     <p>${t('Záloha systému se přidá automaticky. Ověřte názvy i kapacitu obou HDD. Doplněk disky neformátuje.','The system archive is included automatically. Check the names and capacities of both drives. The app does not format drives.')}</p>
     <div class="picks">${drivePick(1,state.mounts)}${drivePick(2,diskChoices())}</div>
-    ${!pairValid()?report(t('Potřebujete místní zdroj a samostatný cíl připojený jako Sdílení s právem zápisu.','Choose a local source and a separate writable Share as the destination.'),'warn'):''}
+    ${sourceOnly()?report(t('Uloží se pouze výběr zdroje. Zálohování zůstane vypnuté. Cíl později vyberete ve Správci disků.','Only the source selection will be saved. Backups will stay off. Choose a destination later in Drive manager.')):
+      !pairValid()?report(newSource()?t('Vyberte zdroj. Můžete ho uložit i bez cíle.','Select a source. You can save it without a destination.'):t('Potřebujete místní zdroj a samostatný cíl připojený jako Sdílení s právem zápisu.','Choose a local source and a separate writable Share as the destination.'),'warn'):''}
     <details ${state.mounts.length<2||!diskChoices().length?'open':''}><summary>${t('Jak připojit disky v Home Assistantu','How to connect drives in Home Assistant')}</summary>
       <p>${t('V Nastavení → Systém → Úložiště přidejte místní disk. U zdroje zvolte Média nebo Sdílení, u cíle Sdílení. Účel Zálohy je vyhrazený Supervisoru. Nepřesouvejte systémový datový disk.','Add local drives in Settings → System → Storage. Choose Media or Share for the source and Share for the destination. Backup storage is reserved for Supervisor. Do not move the HAOS data disk.')}</p>
       <p>${t('Použijte místní připojení spravované Home Assistantem. Síťové aliasy se nezobrazují. Pro nový prázdný disk doporučujeme ext4. FAT32 omezuje velikost souboru na necelé 4 GiB.','Use local mounts managed by Home Assistant. Network aliases are hidden. We recommend ext4 for a new empty drive. FAT32 limits individual files to less than 4 GiB.')}</p>
@@ -110,15 +124,18 @@ function wizard(){
       ${pages[step]()}
       ${setupError?report(localized(setupError),'danger'):''}
       <div id="wizard-warning"></div>
-      ${step<2?btn('drives','hdd',t('Přidat více disků nebo uložit zdroj bez cíle','Add multiple drives or save a source without a destination'),'plain wizard-manager'):''}
+      ${step<2?btn('drives','hdd',step===1?t('Přidat více disků','Add multiple drives'):t('Přidat více disků nebo uložit zdroj bez cíle','Add multiple drives or save a source without a destination'),'plain wizard-manager'):''}
       <div class="wizard-bottom">
       ${step<4&&step>0?btn('back','left',t('Zpět','Back'),'plain'):btn('home','grid',t('Přehled','Overview'),'plain')}
       ${step===5?btn('backup','cloud',state.history.length?backupName():t('Spustit první zálohu','Start first backup'),'primary','',busy()||!state.ready):
+        sourceOnly()?btn('save-source','check',t('Uložit zdroj bez cíle','Save source without a destination'),'primary','',busy()):
         step===4?'':btn('next',step===3?'check':'arrow',step===3?t('Nastavit Restic','Set up Restic'):t('Pokračovat','Continue'),'primary','',true)}
       </div>
     </div></section>`;
 }
 function wizardControls(){
+  const save=$('[data-go=save-source]');
+  if(save)save.disabled=busy()||!sourceOnly();
   const next=$('[data-go=next]');
   if(!next)return;
   const changed=step>=2&&(!pairValid()||deviceIds()!==confirmDevices);
@@ -133,7 +150,8 @@ function wizardControls(){
 }
 function advance(){
   wizardControls();
-  if($('[data-go=next]')?.disabled)return;
+  if(!$('[data-go=next]:enabled'))return;
+  if(step===0)selectSingleDrive();
   if(step===1)confirmDevices=deviceIds();
   setupError='';
   if(step===3)return submit('setup',{config:{...draft},devices:JSON.parse(confirmDevices)});
@@ -144,6 +162,7 @@ function updateDraft(el){
   if(!config||!['source','target','enabled','schedule','reserve_gb','accepted'].includes(el.id))return;
   config[el.id]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
   if(el.id==='source'||el.id==='target'){
+    if(el.id==='source')pickedSource=mount(draft.source)?.dev;
     if(!pairValid())draft.target='';
     draft.accepted=false;
     showPage();return;

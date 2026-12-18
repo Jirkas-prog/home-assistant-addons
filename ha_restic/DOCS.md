@@ -1,4 +1,4 @@
-# Restic Backup 0.3.0 beta
+# Restic Backup 0.3.1 beta
 
 Restic Backup saves a full Home Assistant archive and a snapshot of your data drives to each active backup drive. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
@@ -20,6 +20,12 @@ In **Settings → System → Storage → Add storage → Local disk**, connect t
 Select the root of a mounted local drive. Ordinary folders, nested paths and network shares cannot serve as drives. The app reads `/media` and can write to `/share`. The **Backup** usage is reserved for Supervisor. **Move data disk** migrates Home Assistant OS data and is unnecessary here.
 
 Check that each destination is physically separate from the sources and other destinations. Two partitions on one disk share the same risk of hardware failure. Leave enough free space for the first backup plus the configured reserve. For a new empty drive, consider ext4 and check that your recovery computer can read it. Avoid FAT32 because its 4 GiB file size limit can prevent larger archives from being saved. Never format a drive containing data you need.
+
+## Set up the source now and add a destination later
+
+Open the app and choose **Continue** in **First-time setup**. Select the local data drive, leave the destination empty and choose **Save source without a destination**. Home Assistant is included automatically. The source appears in **Drive manager** as **Awaiting destination**. The app saves the selection without creating a repository, starting a backup or turning on the schedule.
+
+When the backup drive is ready, mount it as a writable **Share**. In **Drive manager**, select **Rescan**, then **Choose destination**. Review the security warning, save the pair and enable automatic backups in **Schedule**.
 
 ## First backup
 

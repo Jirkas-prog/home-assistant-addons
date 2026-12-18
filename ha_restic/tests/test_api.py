@@ -16,6 +16,12 @@ from storage import save, validate_pair
 
 
 class ServiceTests(unittest.TestCase):
+    def test_manifest_uses_a_supported_supervisor_stage(self):
+        manifest = server.MANIFEST.read_text(encoding="utf-8").splitlines()
+        stages = [line.split(":", 1)[1].strip() for line in manifest if line.startswith("stage:")]
+        self.assertEqual(len(stages), 1)
+        self.assertIn(stages[0], {"experimental", "stable", "deprecated"})
+
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("server.subprocess.check_output", return_value="restic 0.20.0 compiled for testing"))

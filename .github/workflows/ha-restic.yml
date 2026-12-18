@@ -33,6 +33,25 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           for file in ha_restic/app/static/*.js ha_restic/tests/*.cjs; do node --check "$file"; done
+      - name: Check the app manifest and translations with Home Assistant Supervisor
+        if: matrix.arch == 'amd64'
+        run: |
+          docker run --rm -i --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m --mount type=bind,source="$PWD",target=/source,readonly \
+            --entrypoint python ghcr.io/home-assistant/amd64-hassio-supervisor:2026.12.4@sha256:9f7f53e4ff9bf219ce86785328ffb301f27370cf93e7b65bebcb36f9cf31c081 -B - <<'PY'
+          from pathlib import Path
+          from supervisor.apps.validate import SCHEMA_APP_CONFIG, SCHEMA_APP_TRANSLATIONS
+          from supervisor.store.validate import SCHEMA_REPOSITORY_CONFIG
+          from supervisor.utils.common import read_json_or_yaml_file as read
+          root = Path("/source")
+          SCHEMA_REPOSITORY_CONFIG(read(root / "repository.yaml"))
+          config = SCHEMA_APP_CONFIG(read(root / "ha_restic/config.yaml"))
+          assert config["slug"] == "ha_restic"
+          for lang in ("cs", "en"):
+              data = SCHEMA_APP_TRANSLATIONS(read(root / f"ha_restic/translations/{lang}.yaml"))
+              assert set(data["configuration"]) == set(config["schema"])
+          print("Supervisor validated", config["slug"], config["version"], config["stage"])
+          PY
       - name: Build and verify with isolated disks
         run: python3 ha_restic/scripts/test_docker.py ${{ matrix.arch }}
       - name: Test the Ingress UI and file recovery

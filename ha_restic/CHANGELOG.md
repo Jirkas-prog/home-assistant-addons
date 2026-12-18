@@ -1,3 +1,8 @@
+# 0.3.1
+
+- Fixed discovery in the Home Assistant app store by using the supported `experimental` stage for this beta.
+- Save a data drive in the setup guide before connecting a destination. The schedule stays off and no repository is created until you choose a destination and confirm it.
+
 # 0.3.0
 
 - Added **Drive manager** in Czech and English. Add, pause, resume or remove source and destination pairs without deleting existing backups. Save a source without a destination until a backup drive is available.

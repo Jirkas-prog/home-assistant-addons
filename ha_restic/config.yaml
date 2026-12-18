@@ -1,7 +1,7 @@
 name: Restic Backup
 slug: ha_restic
-version: "0.3.0"
-stage: beta
+version: "0.3.1"
+stage: experimental
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/ha_restic
 description: Back up Home Assistant and files from multiple drives to local storage.
 arch: [aarch64, amd64]

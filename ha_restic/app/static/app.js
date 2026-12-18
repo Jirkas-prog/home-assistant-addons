@@ -141,9 +141,10 @@ function reconcile(previous,force){
     if(step===1&&drivesChanged){
       if(!mount(draft.source))draft.source=state.config.jobs?.[0]?.source||suggested(4,false);
       if(!mount(draft.target))draft.target=suggested(6,true);
+      selectSingleDrive();
       if(!pairValid())draft.target='';
     }
-    if(!previous||force||step>=4||step===1&&(drivesChanged||setupError))showPage();
+    if(!previous||force||step>=4||step===1&&(drivesChanged||setupError||state.setup!==previous.setup))showPage();
     else wizardControls();
   }else if(page==='plan'&&$('#save-plan')){
     $('#save-plan').disabled=busy()||!validPlan(plan);
@@ -182,7 +183,7 @@ async function submit(action,payload={}){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   const origin=page;
   $('#feedback').replaceChildren();
-  document.querySelectorAll('button[data-go="next"],#save-plan,button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
+  document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
   try{
     await request(action,payload,controller.signal);
     if(dlg.open)dlg.close();
@@ -203,6 +204,18 @@ async function submit(action,payload={}){
     await refresh(true);
   }
 }
+async function saveWizardSource(){
+  if(page!=='wizard'||busy()||!sourceOnly())return;
+  const source=draft.source,device=mount(source).dev,baseline=JSON.stringify(state.config);
+  await refresh(true);
+  if(page!=='wizard'||busy()||step!==1)return;
+  if(!newSource()||JSON.stringify(state.config)!==baseline)return navigate('drives');
+  if(!sourceOnly()||draft.source!==source||mount(source)?.dev!==device){
+    setupError=t('Připojení se změnilo. Zkontrolujte výběr disků.','Drives changed. Review your selection.');
+    return showPage();
+  }
+  return savePairs([{source,target:'',enabled:false}]);
+}
 function go(a){
   if(a==='rescan')return refresh(true);
   if(a==='theme'||a==='language'){
@@ -217,6 +230,7 @@ function go(a){
   if(a==='search'){document.body.classList.add('searching');$('.find input').focus();return}
   if(a==='close')return dlg.close();
   if(a==='next')return advance();
+  if(a==='save-source')return saveWizardSource();
   if(a==='back'||/^step[0-3]$/.test(a)){
     step=a==='back'?step-1:Number(a.slice(4));draft.accepted=false;setupError='';showPage();return;
   }

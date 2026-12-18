@@ -159,7 +159,7 @@
       "id": "restic-backup-ha",
       "name": "Restic Backup",
       "category": "homeassistant",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "kind": "ha-addon",
       "description": "Zálohujte Home Assistant a soubory z více disků na jeden nebo více místních disků. Obě části můžete obnovit zvlášť. Chraňte každý cílový disk. Obsahuje nešifrovaný archiv i klíč k datům. Tuto beta verzi instaluje a aktualizuje Supervisor. Vyžaduje Home Assistant OS na aarch64 nebo amd64 a Home Assistant 2026.11 či novější.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

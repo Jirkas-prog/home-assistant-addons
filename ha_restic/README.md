@@ -1,7 +1,7 @@
 # Restic Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Beta** · v0.3.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Beta** · v0.3.1
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -26,7 +26,7 @@ Use Home Assistant 2026.11 or later on Home Assistant OS. The build needs intern
 
 ## Manage drives and history
 
-In **Drive manager**, assign multiple sources to a destination or back up the same source to several destinations. You can save a source before selecting a destination. Its backups begin only once you assign a destination and enable the pair. Pausing or removing a pair leaves its existing files in place.
+In **Drive manager**, assign multiple sources to a destination or back up the same source to several destinations. In the setup guide, leave the destination empty and choose **Save source without a destination**. When the drive is ready, use **Choose destination** in **Drive manager** and enable the schedule after reviewing the pair. Its backups begin only once you assign a destination and enable the pair. Pausing or removing a pair leaves its existing files in place.
 
 The app keeps the latest successful backup for each of seven days and four weeks with backups. These periods overlap. When space runs low, the app may remove older backups before a new one finishes. It starts with the oldest and protects the last successful backup.
 
