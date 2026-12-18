@@ -19,6 +19,18 @@ function example(language='en'){
  return {data,run};
 }
 
+test('Device rows keep their buttons and update live counts after closing the editor',()=>{
+ const {run,data}=example();
+ const row={dataset:{peer:'a'},innerHTML:''};
+ data.row=row;
+ run('aiUpdateDevices({querySelectorAll:()=>[data.row]},data)');
+ assert.match(row.innerHTML,/1 \/ 3/);
+ Object.assign(data.peers.a,{limit:6,active:2,byTask:{face:1,clip:1},tasks:['clip','face','ocr']});
+ run('aiUpdateDevices({querySelectorAll:()=>[data.row]},data)');
+ assert.match(row.innerHTML,/2 \/ 6/);
+ assert.doesNotMatch(row.innerHTML,/<button/);
+});
+
 for(const locale of ['en','cs']){
  test(`${locale} UI offers exactly three independently switchable AI tasks and escapes device labels`,()=>{
   const {run,data}=example(locale);

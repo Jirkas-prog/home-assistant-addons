@@ -1,3 +1,7 @@
+# 0.21.2
+
+- Keep live device counts and capacity up to date after closing the AI limit editor. Keyboard focus stays on the same computer while the readings change.
+
 # 0.21.1
 
 - Adjust smart search, face detection and OCR limits for a computer together from **AI tasks → Device usage**. Save all three rules in one step.

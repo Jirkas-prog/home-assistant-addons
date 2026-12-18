@@ -61,7 +61,7 @@
       "id": "video-tunnel-ha",
       "name": "Immich Expander",
       "category": "homeassistant",
-      "version": "0.21.1",
+      "version": "0.21.2",
       "kind": "ha-addon",
       "description": "Přeneste převody videí, chytré vyhledávání, detekci obličejů a OCR z Immichu na spárované počítače. V Home Assistantu nastavíte pravidla pro každou úlohu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

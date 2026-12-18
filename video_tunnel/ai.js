@@ -142,17 +142,25 @@ function aiDevices(data){
  const rows=Object.entries(data.peers);
  if(!rows.length)return `<div class="ai-box ai-empty">${t('Pair a trusted computer and enable AI processing in its client.','Spáruj důvěryhodný počítač a v jeho klientovi povol AI úlohy.')}</div>`;
  return `<div class="ai-box ai-table"><div class="ai-device ai-label"><span>${t('Device','Zařízení')}</span><span>${t('Active tasks','Aktivní úlohy')}</span><span>${t('Active / capacity','Aktivní / kapacita')}</span><span>${t('Response','Odezva')}</span></div>`+
- rows.map(([id,p])=>{
+ rows.map(([id,p])=>`<button type="button" class="ai-device" data-ai="quick" data-peer="${safe(id)}" aria-haspopup="dialog" title="${t('Edit AI limits','Upravit limity AI')}">${aiDeviceContent(data,id,p)}</button>`).join('')+'</div>';
+}
+function aiDeviceContent(data,id,p){
   const jobs=aiKeys.filter(k=>p.byTask?.[k]>0).map(k=>`<span class="ai-${k}">${icon(k)}${safe(k==='clip'?t('Search','Hledání'):k==='face'?t('Faces','Obličeje'):'OCR')} <b>${aiFmt(p.byTask[k])}</b></span>`).join('');
   const usage=aiCapacity(data,id,p),{active,effectiveLimit,reason}=usage;
   const slots=Number.isInteger(effectiveLimit)&&effectiveLimit>0&&effectiveLimit<=24?
    `<span class="ai-capacity" aria-hidden="true">${Array.from({length:effectiveLimit},(_,i)=>`<i class="${i<active?'ai-used':''}"></i>`).join('')}</span>`:'';
-  return `<button type="button" class="ai-device" data-ai="quick" data-peer="${safe(id)}" aria-haspopup="dialog" title="${t('Edit AI limits','Upravit limity AI')}">${aiComputer(p,null,usage)}
+  return `${aiComputer(p,null,usage)}
    <span class="ai-tags">${jobs||'<small>'+t('None','Žádné')+'</small>'}</span>
    <span class="ai-occupied">${slots}<b>${aiFmt(active)} / ${aiFmt(effectiveLimit)}</b></span>
    <span class="ai-rtt">${Number.isFinite(p.ms)?aiFmt(p.ms)+' ms':'—'}</span>${icon('chevron')}
-   ${reason?`<small class="ai-limit-note">${safe(reason)}</small>`:''}</button>`;
- }).join('')+'</div>';
+   ${reason?`<small class="ai-limit-note">${safe(reason)}</small>`:''}`;
+}
+function aiUpdateDevices(table,data){
+ // Update the contents, keeping the button focused after a dialog closes.
+ for(const row of table.querySelectorAll('[data-ai=quick]')){
+  const id=row.dataset.peer;
+  if(Object.hasOwn(data.peers,id))row.innerHTML=aiDeviceContent(data,id,data.peers[id]);
+ }
 }
 function aiConnection(data){
  const restore=data.enabled;
@@ -243,7 +251,7 @@ function aiPaint(force=false){
  }
  if(!key){
   updateActivity($('#ai-link'),aiConnection(data));
-  if(!$('#ai-panel [data-ai-table]').contains(document.activeElement))updateActivity($('#ai-panel [data-ai-table]'),aiDevices(data));
+  aiUpdateDevices($('#ai-panel [data-ai-table]'),data);
  }else{
   $('[data-ai-failed]').textContent=aiFmt(data.tasks[key].failed);
   for(const item of panel.querySelectorAll('[data-ai-device]')){
