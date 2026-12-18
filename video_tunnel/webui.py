@@ -10,6 +10,7 @@ import computers
 import monitor
 import activity
 import queue_limit
+import ai_offload
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
@@ -19,6 +20,7 @@ ACTION_ERRORS = frozenset({
     "busy", "params", "invalid", "pairCode", "peerName", "peerDuplicate", "peerInUse",
     "routingInvalid", "videoFinished", "queueConnectFailed", "queueRestoreFailed",
     "queueLoginFailed", "queuePermissions",
+    "aiInvalid", "aiFailed", "aiConflict", "aiReadOnly", "aiNoWorker", "aiUnlinked",
 })
 
 
@@ -106,6 +108,10 @@ def state(core):
 
 def handle(core,req):
     op=req["action"]
+    if op in ("ai-plan","ai-connect","ai-restore"):
+        return ai_offload.action(core,req)
+    if op in ("disconnectQueue","remove") and ai_offload.configured(req.get("slug")):
+        raise ValueError("aiConflict")
     if op in ("connectQueue","disconnectQueue","generateKey","queueWrites"):
         slug=req.get("slug")
         if slug not in core.targets() or slug not in computers.registry()["plans"]:
@@ -254,7 +260,7 @@ def serve(core):
             self.send_response(status)
             for key,val in {"Content-Type":mime,"Content-Length":str(len(content)),"Cache-Control":"no-store",
                             "Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff",
-                            "Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"} .items():
+                            "Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"} .items():
                 self.send_header(key,val)
             self.end_headers()
             self.wfile.write(content)
@@ -265,6 +271,14 @@ def serve(core):
         def do_GET(self):
             if not self.allowed(): return self.send_error(403)
             path, _, query = self.path.partition("?")
+            if path=="/api/ai":
+                try:
+                    slugs = parse_qs(query, keep_blank_values=True, max_num_fields=8).get("slug", [])
+                    if len(slugs)!=1:
+                        raise ValueError("aiInvalid")
+                    return self.json(200, ai_offload.snapshot(core,slugs[0]))
+                except (ValueError,OSError,KeyError,TypeError):
+                    return self.json(400, {"error":"aiInvalid"})
             if path=="/api/summary":
                 return self.json(200, summary(core, computers.registry()))
             if path=="/api/local":
@@ -290,13 +304,15 @@ def serve(core):
             files={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/pairing.js":("pairing.js","text/javascript"),"/controls.js":("controls.js","text/javascript"),"/style.css":("style.css","text/css")}
             for asset in ("companion.css","companion.js","overview.js","shell.js","shell.css",
                           "devices.js","devices.css","automations.js","automations.css","rules.js","rules.css",
-                          "help.js","help.css"):
+                          "help.js","help.css","ai.js","ai.css"):
                 files["/"+asset]=(asset,"text/css" if asset.endswith(".css") else "text/javascript")
+            for name in ("dm-sans-latin.woff2","dm-sans-latin-ext.woff2"):
+                files["/"+name]=(name,"font/woff2")
             if path not in files: return self.send_error(404)
             name,mime=files[path]
             body=(core.BUNDLE/name).read_bytes()
             if path=="/": body=body.replace(b"@@TOKEN@@",core.TOKEN.encode())
-            self.reply(200,body,mime+"; charset=utf-8")
+            self.reply(200,body,mime if mime=="font/woff2" else mime+"; charset=utf-8")
 
         def do_POST(self):
             if not self.allowed() or self.path!="/api/action":
@@ -341,6 +357,7 @@ def serve(core):
         return {key: row for key, row in rows.items() if key not in missing or row["videos"]}
 
     computers.initialize(core)
+    threading.Thread(target=ai_offload.start,args=(core,),daemon=True).start()
     threading.Thread(target=queue_limit.run,args=(core,),daemon=True).start()
     def peer_skip(book,key,job):
         folders=(core.managed(slug) for slug,plan in book["plans"].items() if key in plan["order"])

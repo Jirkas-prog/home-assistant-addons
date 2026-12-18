@@ -15,7 +15,7 @@ function preferences(){
   ['refresh','clock',t('Live updates','Obnovování údajů'),t('Choose how often this browser checks progress and computer status.','Jak často má tento prohlížeč načítat průběh videí a stav počítačů.'),
    ()=>field(t('Refresh every','Interval aktualizace'),'<select id="refresh-rate">'+refreshOptions.map(s=>'<option value="'+s+'" '+(refreshSeconds===s?'selected':'')+'>'+s+' s</option>').join('')+'</select>')+
     '<p>'+safe(t('The connection checks and encoding speed are independent of this setting.','Toto nastavení neovlivní rychlost kódování ani kontroly spojení.'))+'</p>'],
-  ['access','link',t('Immich permissions','Oprávnění v Immichu'),t('API keys, video queue limits and permission to change Immich.','Klíče API, limity fronty videí a povolení změn v Immichu.'),
+  ['access','link',t('Immich permissions','Oprávnění v Immichu'),t('API keys, video queue limits and machine learning URLs.','Klíče API, limity fronty videí a adresy strojového učení.'),
    ()=>model.encoders.map(row=>'<section class="permission"><span>'+safe(row.slug)+'<small>'+safe(row.queueWrites?t('Queue changes allowed','Změny fronty povoleny'):t('Queue changes blocked','Změny fronty zakázány'))+'</small></span>'+
     jump('routing',t('Manage','Spravovat'),row.slug)+'</section>').join('')||'<p>'+safe(t('No installation found.','Nebyla nalezena instalace Immichu.'))+'</p>']
  ];
@@ -28,6 +28,7 @@ function settings(){
 }
 function searchRows(){
  const rows=Object.entries(names()).filter(([k])=>k!=='device').map(([k,label])=>[k,label,'','']);
+ for(const key of aiKeys)rows.push(['ai',aiName(key),key,aiDescription(key)]);
  for(const [id,,label,summary] of helpTopics())rows.push(['help',label,'help-'+id,summary]);
  for(const [id,,label,desc] of preferences())rows.push(['settings',label,id,desc]);
  for(const [id,peer] of Object.entries(model.peers))rows.push(['device',peer.name,'peer-'+id,peer.address]);
@@ -53,18 +54,20 @@ function setMenu(show){
 }
 function navigate(key,target){
  if(!Object.hasOwn(names(),key)||!mayLeave())return;
+ if(section==='ai'&&!aiCanLeave())return;
  if(peerEditor!==null&&!confirm(t('Discard changes to this computer?','Zahodit úpravy tohoto počítače?')))return;
  if(section==='routing'&&key!=='routing'&&drafts.size){
   if(!confirm(t('Discard unsaved encoding rules?','Zahodit neuložené změny pravidel kódování?')))return;
   drafts.clear();
  }
  editor=null;peerEditor=null;section=key;
+ if(key==='ai')aiNavigate(target);
  if(key==='device'){
   if(selectedDevice(target))deviceTarget=target;
   else section='pairing';
  }else if(target)openCards.add(target);
  else if(key==='routing'&&model.encoders.length===1)openCards.add(model.encoders[0].slug);
- history.replaceState(null,'','#'+section+(section==='device'?'/'+target:''));
+ history.replaceState(null,'','#'+section+(section==='device'?'/'+target:section==='ai'&&aiKeys.includes(target)?'/'+target:''));
  setMenu(false);$('#matches').hidden=true;$('#find').value='';
  render();
  const match=[...document.querySelectorAll('.open')].find(el=>el.dataset.id===target);

@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep the package names in sync with the desktop release workflow.
-const companionVersion = '0.10.0';
+const companionVersion = '0.11.0';
 const companionRelease = 'https://github.com/Jirkas-prog/immich-expander-clients/releases/download/immich-expander-desktop-v' + companionVersion + '/';
 const companionSystems = ['Windows', 'Linux', 'macOS'];
 let companionSelected = 'Windows';

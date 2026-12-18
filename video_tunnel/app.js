@@ -22,14 +22,15 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'
 Object.assign(icons,{routing:icons.film,history:icons.clock,device:icons.chip});
 icons.help='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9 9a3 3 0 1 1 5 2.25c-1.2.9-2 1.15-2 2.75 M12 17v.15';
 icons.guide='M5 4h14v16H5z M8 8l1 1 2-2 M13 8h3 M8 13l1 1 2-2 M13 13h3 M8 17h8';
-const mainPages=['overview','offload','guards','scripts','help','settings'];
-const offloadPages=['offload','pairing','routing','history'];
+icons.ai='M10 3 8 9l-6 2 6 2 2 7 2-7 6-2-6-2z M18 2v5m-2.5-2.5h5M19 15v6m-3-3h6';
+const mainPages=['overview','offload','guards','scripts','settings','help'];
+const offloadPages=['offload','ai','pairing','routing','history'];
 let deviceTarget='';
 const names=()=>({
  overview:t('Overview','Přehled'),offload:'Offloading',guards:t('Watchdog','Hlídač'),
  scripts:t('Custom scripts','Vlastní skripty'),settings:t('Add-on settings','Nastavení doplňku'),
  pairing:t('Devices and pairing','Zařízení a párování'),routing:t('Encoding rules','Pravidla kódování'),
- history:t('History','Historie'),device:t('Device','Zařízení'),
+ ai:t('AI tasks','AI úlohy'),history:t('History','Historie'),device:t('Device','Zařízení'),
  help:t('Help','Nápověda'),guide:t('Setup guide','Průvodce nastavením')
 });
 const btn=(a,label,cls='',attrs='')=>'<button type="button" class="'+cls+'" data-act="'+a+'" '+attrs+'>'+safe(label)+'</button>';

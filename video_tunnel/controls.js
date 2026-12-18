@@ -16,7 +16,7 @@ function scripts(){
  }return out;
 }
 function pageContent(){
- const page={overview,offload:()=>overview(true),pairing,routing,history:historyView,
+ const page={overview,offload:()=>overview(true),ai:aiPage,pairing,routing,history:historyView,
   device:()=>deviceDetail(deviceTarget),guards,scripts,settings,help:helpPage,guide:guidePage};
  return page[section]();
 }
@@ -24,10 +24,11 @@ function render(){
  const labels=names(),active=section==='device'?'pairing':section==='guide'?'help':section;
  const inOffload=offloadPages.includes(active);
  document.documentElement.lang=lang();
- $('#nav').innerHTML=mainPages.map(k=>'<button data-section="'+k+'" '+((inOffload?'offload':section)===k?'aria-current="page"':'')+'>'+icon(k)+safe(labels[k])+'</button>').join('');
+ $('#nav').innerHTML='<p class="workspace">'+t('Workspace','Pracovní prostor')+'</p>'+
+  mainPages.map(k=>(k==='settings'?'<hr>':'')+'<button data-section="'+k+'" '+((inOffload?'offload':active)===k?'aria-current="page"':'')+'>'+icon(k)+safe(labels[k])+'</button>').join('');
  const tabs=inOffload?'<div class="offload-tabs" role="navigation" aria-label="Offloading">'+
   offloadPages.map(k=>'<button data-section="'+k+'" '+(active===k?'aria-current="page"':'')+'>'+
-   icon(k==='offload'?'overview':k)+safe(k==='offload'?labels.overview:labels[k])+'</button>').join('')+'</div>':'';
+   icon(k==='offload'?'overview':k)+safe(k==='offload'?t('Videos','Videa'):labels[k])+'</button>').join('')+'</div>':'';
  $('#main').innerHTML=guideReminder()+tabs+pageContent();
  renderShell();
  refreshPeers();
@@ -78,6 +79,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.act==='reloadApp'){location.reload();return;}
  if(!model)return;
  if(b.dataset.section){navigate(b.dataset.section,b.dataset.target);return;}
+ if(b.dataset.ai){await aiClick(b);return;}
  const id=b.dataset.id, a=b.dataset.act, cardEl=b.closest('article');
  if(a==='guideStep'){await changeGuideStep(b);return;}
  if(await pairingClick(b,a,id,cardEl))return;
@@ -129,6 +131,7 @@ async function start(){
  if(Object.hasOwn(names(),hash))section=hash;
  else if(guideActive())section='guide';
  if(section==='guards'&&target&&Object.hasOwn(guardNames(),target))openCards.add(target);
+ if(section==='ai')aiNavigate(target);
  if(section==='device'){
   if(selectedDevice(target))deviceTarget=target;
   else section='pairing';

@@ -23,10 +23,10 @@ An unreachable computer is skipped for up to 15 seconds across jobs. The router 
 
 On Linux, two 4K HEVC streams can exhaust a small systemd service memory budget even with hardware encoding. The VA-API route sets the decoder thread count before the input. Check `systemctl show immich-expander -p MemoryMax -p MemoryPeak -p NRestarts` and `journalctl -u immich-expander --since today` for `oom-kill` if multiple transfers end together.
 
-<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png" width="780" alt="Illustrated preview of Immich Expander with sample data"></a><br><sub>Illustrated preview with sample data. Select the image to enlarge it.</sub>
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/video_tunnel.png" width="780" alt="Immich Expander AI tasks with sample data"></a><br><sub>Screenshot with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/immich-expander-clients/releases/tag/immich-expander-desktop-v0.10.0). Install the companion on each computer separately. Each installation generates its own pairing code.
+Download [desktop clients for Windows, Linux and macOS](https://github.com/Jirkas-prog/immich-expander-clients/releases). Install the companion on each computer separately. Each installation generates its own pairing code.
 
 Home Assistant ingress app for the Alexbelgium Immich app. The [Windows companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/windows) tests NVIDIA NVENC, Intel Quick Sync, AMD AMF and CPU encoding. The [Linux terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/linux) tests NVENC, VA-API and libx264. The [macOS terminal companion](https://github.com/Jirkas-prog/immich-expander-clients/tree/main/macos) uses libx264. All three use ffmpeg-over-ip 7.0.0 to read the selected input and return an encoded MP4. Source videos stay in Immich. Resolution, bitrate and queue concurrency come from Immich.
 
@@ -41,6 +41,17 @@ Open **Help → Setup guide** to start again. Search Help for connection issues,
 **Overview** shows the device fleet, watchdog status and scheduled Lua scripts. Enabled scripts with errors appear first. Select a watchdog or script to open its settings. Select any computer, including Home Assistant, to see permission, current readiness, the video limit and statistics above that device’s jobs and history. The top search (Ctrl+K) finds computers, scripts, watchdogs, help topics and settings. On small screens the menu opens the sidebar.
 
 **Add-on settings** groups language, browser refresh and Immich permissions. Language is shared. Each browser can refresh every 3, 5, 10, 15 or 30 seconds. This does not change monitoring or Immich concurrency. **Offloading → Devices and pairing → Download and set up a client** includes installation and verification steps for each platform.
+
+## AI offloading
+
+1. Install [desktop companion 0.11.0 or later](https://github.com/Jirkas-prog/immich-expander-clients#readme) on each trusted computer. Pair it and start the Immich machine learning container matching your server version. Only publish its port on the computer's loopback interface. Verify that `http://127.0.0.1:13003/ping` returns `pong`.
+2. Enable the required tasks on each computer. Set a shared AI limit that leaves memory for video encoding. In **Offloading → AI tasks**, open each task and review its allowed computers, priority, backup group and per-device limit. Check these rules before connecting. The initial selection comes from the assigned video computers.
+3. Link the Immich settings API key under **Encoding rules** and allow settings changes. Choose **Connect Immich** in **AI tasks**. The app saves the current list of machine learning URLs and puts its internal address first. It leaves the original URLs available for fallback. It does not change queue concurrency.
+4. Run a smart search or process missing items in Immich. Cards count completed requests on paired computers since the app started. They show a rolling minute and ten minutes of history in memory. An image may generate multiple requests. Face grouping runs in Immich.
+
+Image previews and search text travel over the internal Home Assistant network to Expander. It authenticates and encrypts the connection to each paired computer. The local model service receives the request over loopback. Keep the computer private and trusted. Models may download on first use.
+
+The switches control remote processing. If a task is disabled or no computer can serve it, Immich can use the next machine learning URL. A failed request can temporarily lower the priority of Expander until the next health check. Before disconnecting the API key or removing Expander, choose **Restore original URLs**. If the URLs have since changed in Immich, inspect them manually before restoring.
 
 ## Parallel video encoding
 

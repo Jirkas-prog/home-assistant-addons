@@ -61,15 +61,15 @@
       "id": "video-tunnel-ha",
       "name": "Immich Expander",
       "category": "homeassistant",
-      "version": "0.20.8",
+      "version": "0.21.0",
       "kind": "ha-addon",
-      "description": "Rozdělte převod videí z Immichu mezi připojené počítače. Tato část spravuje frontu na straně Home Assistantu.",
+      "description": "Přeneste převody videí, chytré vyhledávání, detekci obličejů a OCR z Immichu na spárované počítače. V Home Assistantu nastavíte pravidla pro každou úlohu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/video-tunnel-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/video-tunnel-ha/preview.jpg",
       "nameEn": "Immich Expander",
-      "descriptionEn": "Distribute Immich video transcoding across connected computers and manage the queue from Home Assistant."
+      "descriptionEn": "Offload Immich video encoding, smart search, face detection and OCR to paired computers. Set rules for each task in Home Assistant."
     },
     {
       "id": "mybrowser-ha",

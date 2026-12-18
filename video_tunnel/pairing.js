@@ -9,7 +9,8 @@ function warningText(w){
 }
 function keyPanel(row){
  const id=row.slug, at=idAttr(id), linked=row.queueSync?.status!=='unlinked', mode=keyWizard.get(id);
- let html='<div class="key-panel"><div class="policy-switch"><b>'+safe(t('Allow Expander to change the Immich video queue','Povolit Expanderu měnit frontu videí v Immichu'))+'</b>'+sw('queueWrites',id,row.queueWrites,t('Allow changes to Immich','Povolit změny v Immichu'))+'</div>';
+ let html='<div class="key-panel"><div class="policy-switch"><b>'+safe(t('Allow changes to the video queue and machine learning URLs','Povolit změny fronty videí a adres strojového učení'))+'</b>'+sw('queueWrites',id,row.queueWrites,t('Allow changes to Immich','Povolit změny v Immichu'))+'</div>';
+ html+='<p>'+safe(t('AI routing also requires confirmation in AI tasks. Restore the original URLs there before disconnecting the key.','Směrování AI vyžaduje samostatné potvrzení v sekci AI úlohy. Před odpojením klíče tam obnov původní adresy.'))+'</p>';
  if(!row.queueWrites)html+='<p class="queue-notice" role="status">'+safe(warningText({desired:row.totalLimit,actual:row.queueSync?.actual}))+'</p>';
  if(!mode)return html+'<div class="actions">'+btn('keyWizard',linked?t('Renew or replace API key','Obnovit nebo vyměnit API klíč'):t('API key setup wizard','Průvodce vytvořením API klíče'),'',at)+(linked?btn('disconnectQueue',t('Disconnect API','Odpojit API'),'',at):'')+'</div></div>';
  html+='<h3>'+safe(t('Immich API key wizard','Průvodce API klíčem Immichu'))+'</h3>';
@@ -391,6 +392,7 @@ async function refreshPeers(){
   if(['overview','offload','pairing'].includes(page))return await refreshOverview();
   if(page==='device')return await refreshDevice();
   if(page==='routing')return await refreshRules();
+  if(page==='ai')return await refreshAi(current);
   if(page!=='history')return;
   const panels=[...document.querySelectorAll('[data-global]')];
   if(!panels.length)return;

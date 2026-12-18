@@ -1,3 +1,9 @@
+# 0.21.0
+
+- Route smart search, face detection and OCR independently to paired desktop clients 0.11.0 or later. Each task has its own switch, priorities, parallel group, backups and limits.
+- Show device readiness, active slots, the last minute of completions and ten minutes of activity in English and Czech. Use the new sidebar to navigate between AI tasks, video encoding and watchdogs.
+- Keep original machine learning URLs available for fallback and restore them on request. Encrypt and authenticate requests between Expander and the desktop client. Wait briefly for a busy computer before returning a request to Immich.
+
 # 0.20.8
 
 - Keep the original video job while eligible encoders are busy, paused or temporarily offline. Waiting for capacity no longer fails after five minutes.
