@@ -12,12 +12,21 @@
   <header class="mast">
     <button id="menu" class="round" data-icon="menu" data-aria="menu" aria-controls="sidebar" aria-expanded="false"></button>
     <a class="brand" href="#dashboard" aria-label="App Memory Manager">
-      <svg viewBox="0 0 36 36" aria-hidden="true">
-        <rect width="36" height="36" rx="10" fill="#132f35" stroke="none"/>
-        <path d="M6 10h24v15H6z" stroke="#81dec7" stroke-width="2.2"/>
-        <path d="M11 15v5m7-5v5m7-5v5" stroke="#81dec7" stroke-width="4" stroke-linecap="butt"/>
-        <path d="M10 28h.5m4.5 0h.5m4.5 0h.5m4.5 0h.5" stroke="#f4cf82" stroke-width="2.4"/>
-      </svg>
+      <svg aria-hidden="true" viewBox="0 0 128 128">
+      <g stroke="none">
+      <defs>
+       <linearGradient id="a-base" x1="0" x2=".82" y1="0" y2="1"><stop stop-color="#203a57"/><stop offset="1" stop-color="#0b162d"/></linearGradient>
+       <linearGradient id="a-pcb" x1=".08" y1=".1" x2=".9" y2=".84"><stop stop-color="#92fbea"/><stop offset=".48" stop-color="#46e6d8"/><stop offset="1" stop-color="#4ba3ff"/></linearGradient>
+       <linearGradient id="a-pin" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffdf92"/><stop offset="1" stop-color="#ffb562"/></linearGradient>
+      </defs>
+      <rect x="1" y="1" width="126" height="126" rx="31" fill="url(#a-base)" stroke="#34516a" stroke-width="2"/>
+      <g transform="rotate(-16 64 64)">
+       <path d="M25 42h78q9 0 9 9v38q0 6-6 6H22q-6 0-6-6V51q0-9 9-9" fill="#060f25" opacity=".8"/>
+       <path d="M19 72h90v17q0 3-3 3H78l-3-7h-5l-3 7H22q-3 0-3-3z" fill="#235285"/>
+       <path d="M25 76v12m11-12v12m11-12v12m11-12v12m23-12v12m11-12v12m11-12v12" fill="none" stroke="url(#a-pin)" stroke-width="7" stroke-linecap="butt"/>
+       <path d="M25 36h78a9 9 0 0 1 9 9v9a6 6 0 0 0 0 12v13H16V66a6 6 0 0 0 0-12v-9a9 9 0 0 1 9-9" fill="url(#a-pcb)"/>
+       <g fill="#102442"><rect x="29" y="47" width="19" height="22" rx="4"/><rect x="54.5" y="47" width="19" height="22" rx="4"/><rect x="80" y="47" width="19" height="22" rx="4"/></g>
+      </g></g></svg>
       <span>App Memory Manager</span>
     </a>
     <div class="finder">
@@ -49,7 +58,7 @@
     </nav>
     <footer class="sidebar-foot">
       <a id="identity" href="#settings/general" data-icon="lock"><span id="roleLabel"></span></a>
-      <div class="between"><span id="online"><i class="dot"></i><span id="connection"></span></span><small>v1.4.0</small></div>
+      <div class="between"><span id="online"><i class="dot"></i><span id="connection"></span></span><small>v1.4.1</small></div>
     </footer>
   </aside>
   <main id="main">

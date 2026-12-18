@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Added a new RAM module icon to the app header, Home Assistant app directory and store listing.
+
 ## 1.4.0
 
 - Check applied and pending limits alongside available RAM, used swap and the ten-minute activity chart in Overview.
