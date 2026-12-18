@@ -1,0 +1,8 @@
+*
+!app/
+!app/**
+!licenses/
+!licenses/**
+!config.yaml
+**/__pycache__/
+*.pyc

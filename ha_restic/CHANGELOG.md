@@ -1,0 +1,23 @@
+# 0.3.0
+
+- Added **Drive manager** in Czech and English. Add, pause, resume or remove source and destination pairs without deleting existing backups. Save a source without a destination until a backup drive is available.
+- Each active destination receives its own full Home Assistant archive and one Restic snapshot of the active sources assigned to it. Restore one source at a time from a combined snapshot. Existing single-drive backups remain readable.
+- Added the optional Supervisor setting `initial_source` with English and Czech help. It preselects one mounted source on first startup if no settings exist. It cannot authorize or start a backup.
+- Keep seven daily and four weekly versions per source and destination. When space runs low, protect the most recent complete copy of each source.
+- Marked this release as beta. Protect each destination and test both Home Assistant and file recovery before relying on it.
+
+# 0.2.0
+
+- Added a Czech and English first-time setup guide with Restic status, source and destination selection, scheduling and a review of passwordless recovery.
+- Setup initializes or checks the repository and offers an immediate first backup after success. The suggested daily schedule is enabled at 01:00 local time with a 50 GB reserve. The first scheduled run waits for the next future occurrence.
+- Updated the Ingress dashboard, backup history, verification and restore controls. The setup guide remains available in Settings.
+- Restic 0.20.0 is installed automatically in the app image after SHA-256 verification. No host installation is required.
+- Local development build. Keep an independent backup and test both recovery paths on spare hardware.
+
+# 0.1.0
+
+- English and Czech controls, scheduling, recovery instructions and progress in Home Assistant Ingress.
+- Separate native HA archives and versioned data backups with restic 0.20.0.
+- Retention for seven daily and four weekly backups, with oldest-first cleanup under space pressure.
+- Check stored data and recover into a new folder or the root of an empty replacement drive.
+- Development build for local testing. Validate recovery on a spare HAOS installation before relying on it.

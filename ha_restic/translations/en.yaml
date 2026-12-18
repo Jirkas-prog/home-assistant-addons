@@ -1,0 +1,8 @@
+configuration:
+  initial_source:
+    name: Initial data drive (optional)
+    description: >-
+      Enter one mounted drive path such as /media/data4tb or /share/photos.
+      The app uses this only on first startup without saved settings.
+      Backups stay off until you assign a destination in Drive manager,
+      accept the security warning and enable the pair.

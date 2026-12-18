@@ -1,0 +1,96 @@
+RESTIC BACKUP 0.3.0 BETA  |  Obnova po poruše  |  Disaster recovery
+
+ČESKY
+
+Chraňte tento disk. Archiv HA je nešifrovaný a recovery.key odemyká data.
+Uchovejte celou složku ResticBackup včetně history, repository a HA.
+Každý cíl má vlastní archiv HA a snímek zdrojů, které jste k němu přiřadili.
+Při obnově vyberte disk, na kterém je záloha požadovaného zdroje.
+Postup vyzkoušejte na náhradním zařízení, než se na zálohy spolehnete.
+
+Při poruše systémového SSD
+1. Před instalací odpojte všechny datové i zálohovací disky, ať je nepřepíšete.
+   Nainstalujte Home Assistant OS na náhradní SSD. Připravte internet.
+2. Na jiném počítači zkopírujte ze zálohovacího disku ověřený soubor
+   HA/ha-...tar pro požadovanou zálohu. Datum v názvu je v UTC. Pokud
+   Windows disk nepřečtou, použijte Linux. Disk nikdy neformátujte.
+3. Na uvítací stránce HA nahrajte tento .tar a obnovte všechny části
+   včetně nainstalovaných i místních aplikací. Archiv nevyžaduje heslo.
+   Přihlaste se původním účtem Home Assistantu.
+4. Připojte disky a v Nastavení → Systém → Úložiště ověřte původní názvy
+   a účely. Zálohovací disky připojte jako zapisovatelné Sdílení. Spusťte
+   obnovený Restic Backup a ve Správci disků zkontrolujte přiřazení.
+   Zdravé datové disky ponechte beze změny.
+
+Při poruše datového disku
+1. Připojte náhradní disk s dostatkem místa jako zapisovatelné Sdílení.
+   Zastavte ostatní aplikace, které by na tento disk mohly zapisovat.
+2. V Restic Backup → Historie záloh najděte správný zálohovací disk a čas.
+   Zvolte Obnovit a vyberte zdroj. Další zdroje obnovujte samostatně.
+   Při ztrátě systému i dat použijte snímek odpovídající archivu HA.
+3. Výchozí režim uloží soubory do nové podsložky restored/. Pro původní
+   strukturu přímo na disku vyberte obnovu do kořene prázdného náhradního
+   disku. Nesmí na něm být ani skryté soubory. Povolena je jen prázdná
+   složka lost+found. Zálohovací disk nikdy nepoužívejte jako cíl obnovy.
+
+Po obnově ověřte soubory, cesty a oprávnění aplikací i samostatné databáze.
+Vraťte disku původní název a případně účel Média. Zkontrolujte plán záloh
+v Nastavení a znovu jej zapněte, pokud byl pozastaven.
+
+ENGLISH
+
+Secure this disk. HA archives are unencrypted. The recovery.key file unlocks
+the data. Keep the entire ResticBackup folder, including history, repository
+and HA. Each destination has its own HA archive and a snapshot of its assigned
+sources. Choose a backup drive containing the source you need to recover.
+Test both recovery paths on spare hardware before relying on them.
+
+If the system SSD fails
+1. Disconnect all data and backup drives before installing
+   Home Assistant OS on a replacement SSD. Provide internet access.
+2. On another computer copy the verified HA/ha-...tar file for the desired
+   backup from the backup disk. Filenames use UTC. Use Linux if Windows
+   cannot read the disk. Never format it.
+3. At the HA welcome screen upload the .tar file. Restore all parts,
+   including installed and local apps. No archive password is needed.
+   Use the original Home Assistant account to sign in.
+4. Reconnect the drives. In Settings → System → Storage check the original
+   storage names and uses. Mount each backup drive as a writable Share.
+   Start Restic Backup and check the assignments in Drive manager.
+   Leave intact data drives untouched.
+
+If the data drive fails
+1. Mount a replacement drive with enough space as a writable Share.
+   Stop any other apps that might write to this drive.
+2. In Restic Backup → Backup history, find the correct backup drive and time.
+   Select Restore and choose the source. Restore other sources separately.
+   If the system and data failed, use the snapshot paired with the HA archive.
+3. The default mode writes to a new subfolder under restored/. To recover
+   the original layout directly on the drive, choose direct root restore.
+   The replacement must be empty, including hidden files, apart from an empty
+   lost+found directory. Never restore onto the backup drive.
+
+After recovery check files, app paths, permissions and external databases.
+Restore the original drive name and switch it back to Media if applicable.
+Check the schedule in Settings and re-enable it if it was paused.
+
+NOUZOVÁ OBNOVA SOUBORŮ / INDEPENDENT FILE RECOVERY
+
+Na jiném počítači s nástrojem Restic 0.20.0 otevřete terminál ve složce
+ResticBackup. První příkaz vypíše dostupné snímky. Ve druhém nahraďte ID
+identifikátorem snímku a CIL novou složkou na jiném disku s dostatkem místa.
+
+On another computer with Restic 0.20.0, open a terminal in ResticBackup.
+The first command lists snapshots. In the second, replace ID with the desired
+snapshot ID and CIL with a new folder on a different drive with enough space.
+
+restic -r ./repository --password-file ./recovery.key snapshots
+restic -r ./repository --password-file ./recovery.key restore ID --target CIL --verify --overwrite never
+
+Tento příkaz obnoví všechny zdroje ve snímku. Chcete-li z vícediskového
+snímku obnovit jediný zdroj, nahraďte ID výrazem ID:/media/data4tb.
+Za dvojtečku dosaďte přesnou cestu ze seznamu snímků.
+
+The restore command recovers all sources in the snapshot. To recover just
+one source from a multi-drive snapshot, replace ID with ID:/media/data4tb.
+Use the exact source path shown in the snapshot listing after the colon.

@@ -1,0 +1,43 @@
+name: Restic Backup
+
+on:
+  push:
+    branches: [main]
+    paths: ['ha_restic/**', '.github/workflows/ha-restic.yml']
+  pull_request:
+    paths: ['ha_restic/**', '.github/workflows/ha-restic.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for file in ha_restic/app/static/*.js ha_restic/tests/*.cjs; do node --check "$file"; done
+      - name: Build and verify with isolated disks
+        run: python3 ha_restic/scripts/test_docker.py ${{ matrix.arch }}
+      - name: Test the Ingress UI and file recovery
+        if: matrix.arch == 'amd64'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/restic-browser" --no-fund --no-audit playwright@1.62.1
+          "$RUNNER_TEMP/restic-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/restic-browser/node_modules" node ha_restic/tests/browser.cjs

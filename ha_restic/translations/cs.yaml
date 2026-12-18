@@ -1,0 +1,8 @@
+configuration:
+  initial_source:
+    name: Výchozí datový disk (nepovinné)
+    description: >-
+      Zadejte cestu k jednomu připojenému disku, například /media/data4tb
+      nebo /share/fotky. Doplněk ji použije jen při prvním spuštění bez
+      uloženého nastavení. Zálohování zůstane vypnuté, dokud ve Správci disků
+      nepřiřadíte cíl, nepotvrdíte bezpečnostní upozornění a nezapnete dvojici.

@@ -4,7 +4,7 @@
 
 [English](README.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
 
-Vyberte si ze 14 doplňků pro domácnost, média i práci. [WorkFlow FastShare](#starší-instalace) zůstává k dispozici pro stávající instalace.
+Vyberte si z 15 doplňků pro domácnost, média i práci. [WorkFlow FastShare](#starší-instalace) zůstává k dispozici pro stávající instalace.
 
 [![Přidat tento repozitář do My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
@@ -124,8 +124,15 @@ Na každý počítač, který chcete propojit s doplňkem Immich Expander, nains
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="Náhled aplikace Automatická oprava NTFS"></a></td>
 <td width="50%" valign="top">
+<a href="docs/catalog/ha_restic-cs.md"><img src="docs/catalog/images/ha_restic.png" width="470" alt="Přehled disků a historie záloh v aplikaci Restic Backup"></a><br>
+<img src="ha_restic/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/ha_restic-cs.md">Restic Backup</a></strong> <code>v0.3.0</code><br>
+<sub>Rozhraní s ukázkovými daty</sub>
+<p>Zálohujte Home Assistant a soubory z více disků na jeden nebo více místních disků.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Restic Backup v My Home Assistant"></a> &nbsp; <a href="docs/catalog/ha_restic-cs.md">Podrobnosti</a>
+</td>
+<td width="50%" valign="top">
+<a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="Náhled aplikace Automatická oprava NTFS"></a><br>
 <img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.3.0</code><br>
 <sub>Rozhraní s ukázkovými daty</sub>
 <p>Kontrola vybraných disků NTFS, oprava podporovaných chyb a spuštění dalších doplňků až po úspěšné kontrole.</p>

@@ -1,0 +1,1 @@
+The image bundles unmodified restic 0.20.0 from https://github.com/restic/restic/releases/tag/v0.20.0. Its BSD 2-Clause license is reproduced in restic.txt. The program and its dependencies remain the property of their respective authors.
