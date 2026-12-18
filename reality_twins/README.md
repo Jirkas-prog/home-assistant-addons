@@ -1,6 +1,6 @@
 # Czech This View Publisher
 
-[English](README.md) · [Česky](README.cs.md) · [More projects](https://github.com/Jirkas-prog)
+[More projects](https://github.com/Jirkas-prog)
 
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`

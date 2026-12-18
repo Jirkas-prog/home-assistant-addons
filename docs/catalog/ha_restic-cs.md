@@ -1,52 +1,52 @@
-# Restic Backup pro Home Assistant
+# Restic Backup for Home Assistant
 
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Beta** · v0.3.0
 
-[Všechny doplňky](../../README.cs.md) · [Návod](../../ha_restic/DOCS.md) · [Přehled změn](../../ha_restic/CHANGELOG.md) · [Manifest](../../ha_restic/config.yaml) · [English](../../ha_restic/README.md)
+[All apps](../../README.md) · [Setup guide](../../ha_restic/DOCS.md) · [Changelog](../../ha_restic/CHANGELOG.md) · [Manifest](../../ha_restic/config.yaml) · [Restic Backup overview](../../ha_restic/README.md)
 
-Na každý cílový disk se uloží plný archiv Home Assistantu a jeden snímek všech aktivních zdrojů, které jste k tomuto cíli přiřadili. Home Assistant i jednotlivé datové disky můžete obnovit samostatně.
+Each destination gets a full Home Assistant archive and one Restic snapshot of the active data drives assigned to it. You can restore Home Assistant and each data drive separately.
 
-[![Přidat tento repozitář do My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Otevřít Restic Backup v My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Restic Backup in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Přidejte repozitář, otevřete Restic Backup a potvrďte instalaci v Home Assistantu. Pokud už máte repozitář s koncovkou `.git`, ponechte ho a použijte [odkaz pro stávající instalaci](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
+Add the repository once, then open Restic Backup and confirm installation in Home Assistant. If your repository address ends in `.git`, keep it and use [this link to open the app](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
 
-<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png" width="780" alt="Přehled disků a historie záloh v aplikaci Restic Backup"></a><br><sub>Rozhraní s ukázkovými daty. Kliknutím náhled zvětšíte.</sub>
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png" width="780" alt="Restic Backup dashboard showing data drives and backup history"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-## První záloha
+## Set up the first backup
 
-Potřebujete Home Assistant OS s Home Assistantem 2026.11 nebo novějším. Sestavení doplňku vyžaduje připojení k internetu. Automaticky stáhne Restic 0.20.0 a ověří jeho kontrolní součet SHA-256. Restic pracuje s připojenými soubory uvnitř doplňku. Na hostitelský systém nemusíte nic instalovat.
+Use Home Assistant 2026.11 or later on Home Assistant OS. The build needs internet access to download Restic 0.20.0 and verify its SHA-256 checksum. Restic runs inside the app. It works with mounted files and needs no installation on the host.
 
-1. V **Nastavení → Systém → Úložiště** připojte každý místní zdroj jako **Média** nebo **Sdílení**. Pro zálohy použijte fyzicky oddělené disky a připojte je jako zapisovatelné **Sdílení**. Volba **Zálohy** slouží Supervisoru. Vyhněte se FAT32. Limit 4 GiB na soubor může zabránit uložení většího archivu.
-2. Spusťte doplněk a otevřete jeho webové rozhraní. V průvodci **První nastavení** vyberte disky, zkontrolujte plán a potvrďte bezpečnostní upozornění. Doporučený plán spouští zálohu denně v **01:00** místního času Home Assistantu a ponechává **50 GB** volného místa.
-3. Tlačítkem **Nastavit Restic** vytvoříte nebo ověříte repozitář. Po úspěšném nastavení zvolte **Spustit první zálohu** nebo počkejte na nejbližší naplánovaný termín.
+1. In **Settings → System → Storage**, mount each local source as **Media** or **Share**. Mount each physically separate backup drive as a writable **Share**. The **Backup** option is for Supervisor. Avoid FAT32 because its 4 GiB file size limit can block large archives.
+2. Start the app and open its web interface. Follow **First-time setup** to select drives, review the schedule and confirm the security warning. The suggested schedule runs daily at **01:00** in Home Assistant local time with a **50 GB** free-space reserve.
+3. Choose **Set up Restic** to create or verify the repository. When setup succeeds, choose **Start first backup** or wait for the next scheduled run.
 
-**Chraňte každý zálohovací disk a omezte přístup přes síť.** Kdo může číst disk, získá přístup k nešifrovanému archivu Home Assistantu, který může obsahovat hesla a přístupové tokeny. Klíč `recovery.key` leží na stejném disku jako šifrovaný repozitář Restic, takže při obnově nemusíte zadávat heslo k záloze. Uchovávejte celou složku `ResticBackup/` pohromadě.
+**Protect each backup drive and limit access to its network shares.** Anyone who can read the drive can access the unencrypted Home Assistant archive, which may contain passwords and tokens. The encrypted Restic repository and its `recovery.key` are on the same drive so you can recover without entering a backup password. Keep the whole `ResticBackup/` folder together.
 
-## Správa disků a historie
+## Manage drives and history
 
-Ve **Správci disků** můžete přiřadit více zdrojů jednomu cíli nebo jeden zdroj zálohovat na několik disků. Zdroj můžete uložit i bez cíle. Zálohování začne až po přiřazení cíle a zapnutí dvojice. Pozastavením ani odebráním dvojice nesmažete uložené soubory.
+In **Drive manager**, assign multiple sources to a destination or back up the same source to several destinations. You can save a source before selecting a destination. Its backups begin only once you assign a destination and enable the pair. Pausing or removing a pair leaves its existing files in place.
 
-Doplněk uchovává nejnovější úspěšnou zálohu za každý z posledních sedmi dnů a čtyř týdnů, v nichž záloha vznikla. Denní a týdenní zálohy se mohou překrývat. Při nedostatku místa může doplněk odebrat starší zálohy ještě před dokončením nové. Začíná nejstarší zálohou a poslední úspěšnou vždy zachová.
+The app keeps the latest successful backup for each of seven days and four weeks with backups. These periods overlap. When space runs low, the app may remove older backups before a new one finishes. It starts with the oldest and protects the last successful backup.
 
-## Vyzkoušení obnovy
+## Test recovery
 
-Udržujte si nezávislou kopii a před nasazením této beta verze vyzkoušejte oba postupy obnovy. Volba **Zkontrolovat zálohy** přečte data v repozitáři Restic a ověří archivy Home Assistantu. U velkých disků počítejte s delší kontrolou.
+Keep an independent copy and test both recovery paths before relying on this beta. **Verify backups** reads the Restic data and checks the Home Assistant archives. Allow extra time for large drives.
 
-- **Datový disk.** V části **Historie záloh** zvolte **Obnovit** a vyberte zdroj. Obnovte soubory do nové složky na jiném zapisovatelném disku připojeném jako **Sdílení** a porovnejte je s originály. Pro přímou obnovu do kořene potřebujete prázdný náhradní disk. Nejprve zastavte ostatní zápisy.
-- **Home Assistant.** V uvítacím průvodci na zkušební instalaci Home Assistant OS nahrajte archiv `.tar` ze složky `ResticBackup/HA/`. Přihlaste se původním účtem a ověřte aplikace i jejich data. Archiv obnoví Home Assistant na čerstvé instalaci systému. Neobsahuje spouštěcí obraz disku. Externí databáze zálohujte samostatně.
+- **Data drive.** In **Backup history**, choose **Restore** and select a source. Restore to a new folder on another writable **Share** and compare the files with the originals. Direct restore to the root requires an empty replacement drive. Stop other writers first.
+- **Home Assistant.** On a spare Home Assistant OS installation, upload a `.tar` file from `ResticBackup/HA/` during onboarding. Sign in with the original account and check the apps and their data. This archive restores Home Assistant on a fresh OS installation. It contains no bootable disk image. Protect external databases separately.
 
-Postup obnovy bez funkčního serveru najdete na zálohovacím disku v souboru `ResticBackup/RECOVERY.txt`.
+For recovery without a working server, see `ResticBackup/RECOVERY.txt` on the backup drive.
 
-## Sestavení a testy
+## Build and test
 
-Doplněk používá [Restic 0.20.0](https://github.com/restic/restic/releases/tag/v0.20.0) s [licencí BSD 2-Clause](../../ha_restic/licenses/restic.txt). Při sestavení ověří kontrolní součet pro danou architekturu.
+The app bundles [Restic 0.20.0](https://github.com/restic/restic/releases/tag/v0.20.0) under its [BSD 2-Clause license](../../ha_restic/licenses/restic.txt). The checksum is pinned for each architecture.
 
-Na Linuxu s Dockerem spusťte z kořene repozitáře `python3 ha_restic/scripts/test_docker.py amd64`. Pro aarch64 použijte `arm64`. Skript sestaví obraz a na dočasných discích bez sítě ověří zálohování, uchovávání verzí, kontrolu a obnovu. Testy simulují exporty Supervisoru a používají skutečný Restic. [Automatické testy](../../.github/workflows/ha-restic.yml) zahrnují i rozhraní Ingress. Úplnou obnovu systému vyzkoušejte na náhradním zařízení.
+From the repository root, run `python3 ha_restic/scripts/test_docker.py amd64` with Docker on Linux. Use `arm64` for aarch64. The script builds the image and exercises backup, retention, validation and restore on temporary filesystems without a network connection. Tests simulate Supervisor exports and run the real Restic binary. The [CI workflow](../../.github/workflows/ha-restic.yml) also runs the Ingress browser test. Always test full system recovery on spare hardware.
 
-## Aktualizace a místní instalace
+## Updates and local installations
 
-Před aktualizací zálohujte doplněk a uchovejte si nezávislou kopii složek se zálohami. Ponechte stávající adresu repozitáře a na stránce doplňku zvolte **Aktualizovat**.
+Before updating, back up the app and keep an independent copy of the backup folders. Keep the existing repository address and choose **Update** on the app page.
 
-Pokud přecházíte z `local_ha_restic`, vypněte plán i automatické spouštění a poté místní doplněk zastavte. Instalace z repozitáře má vlastní nastavení. Nejdříve připojte původní zálohovací disk, vyberte stejné cesty a ověřte stávající repozitář i historii. Chybí-li klíč nebo historie, přerušte nastavení a zkontrolujte disk. Místní instalaci ponechte až do ověření obnovy. Plán zapněte pouze v jedné instalaci.
+If you are moving from `local_ha_restic`, stop its schedule and disable automatic startup before stopping the local app. The repository installation has separate settings. Connect the original backup drive first, select the same mount paths and verify the existing repository and history. If the key or history is missing, stop and check the drive. Keep the original installation until you have tested recovery. Enable scheduling in only one installation.

@@ -2,13 +2,13 @@
 
 # Home Assistant apps
 
-[Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
+[Jirkas-prog](https://github.com/Jirkas-prog)
 
-Browse 15 apps for your home, media library and work. [WorkFlow FastShare](#legacy) remains available for existing installations.
+Browse 15 apps for home automation, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
 
 [![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Add the repository once, then select an app. [Manual setup and existing installations](#installation)
+Add the repository once. Select an app’s My Home Assistant button to review it in Home Assistant and confirm installation. [Manual setup and existing installations](#installation)
 
 [Work and documents](#work-and-documents) · [Media](#media) · [Automation](#automation) · [System tools](#system-tools) · [AI and development](#ai-and-development) · [Legacy](#legacy)
 
@@ -95,11 +95,11 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open WorkFlow Timers in My Home Assistant"></a> &nbsp; <a href="workflow_timers/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="uceni_domacnosti/README.md"><img src="docs/catalog/images/uceni_domacnosti.png" width="470" alt="Illustrated preview of Naučit domácnost"></a><br>
-<img src="uceni_domacnosti/icon.png" width="21" alt="" align="middle"> <strong><a href="uceni_domacnosti/README.md">Naučit domácnost</a></strong> <code>v1.2.1</code><br>
+<a href="uceni_domacnosti/README.md"><img src="docs/catalog/images/uceni_domacnosti.png" width="470" alt="Illustrated preview of Teach Your Home"></a><br>
+<img src="uceni_domacnosti/icon.png" width="21" alt="" align="middle"> <strong><a href="uceni_domacnosti/README.md">Teach Your Home</a></strong> <code>v1.2.1</code><br>
 <sub>Illustrated preview with sample data</sub>
 <p>Teach Assist Czech phrases for room lighting. The interface is available in English and Czech.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Naučit domácnost in My Home Assistant"></a> &nbsp; <a href="uceni_domacnosti/README.md">Details</a>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Teach Your Home in My Home Assistant"></a> &nbsp; <a href="uceni_domacnosti/README.md">Details</a>
 </td>
 </tr>
 </table>
@@ -132,11 +132,11 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Restic Backup in My Home Assistant"></a> &nbsp; <a href="ha_restic/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="App preview of Automatická oprava NTFS"></a><br>
-<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.3.0</code><br>
+<a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="App preview of Automatic NTFS Repair"></a><br>
+<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatic NTFS Repair</a></strong> <code>v1.3.0</code><br>
 <sub>App preview with sample data</sub>
 <p>Check selected NTFS drives, repair supported errors and start other apps once their drives pass verification.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatická oprava NTFS in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatic NTFS Repair in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>
 </td>
 </tr>
 </table>
@@ -146,11 +146,11 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="ai_prehled/README.md"><img src="docs/catalog/images/ai_prehled.png" width="470" alt="Illustrated preview of AI přehled"></a><br>
-<img src="ai_prehled/icon.png" width="21" alt="" align="middle"> <strong><a href="ai_prehled/README.md">AI přehled</a></strong> <code>v1.4.1</code><br>
+<a href="ai_prehled/README.md"><img src="docs/catalog/images/ai_prehled.png" width="470" alt="Illustrated preview of AI Overview"></a><br>
+<img src="ai_prehled/icon.png" width="21" alt="" align="middle"> <strong><a href="ai_prehled/README.md">AI Overview</a></strong> <code>v1.4.1</code><br>
 <sub>Illustrated preview with sample data</sub>
 <p>Track remaining AI model quotas and token usage across OmniRoute accounts.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open AI přehled in My Home Assistant"></a> &nbsp; <a href="ai_prehled/README.md">Details</a>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open AI Overview in My Home Assistant"></a> &nbsp; <a href="ai_prehled/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
 <a href="zephyr_lab/README.md"><img src="docs/catalog/images/zephyr_lab.png" width="470" alt="Illustration of Zephyr Lab"></a><br>
@@ -182,13 +182,13 @@ Choose [FastShare Play](fastshare_play/README.md) for a new installation. Back u
 
 1. Open **Settings → Apps → Install app** in Home Assistant. Older versions call this the **Add-on Store**.
 2. Open the menu, select **Repositories**, paste the address below and choose **Add**.
-3. Find the app by its store name, check its setup guide, then select **Install** and **Start**.
+3. Find the app in the store and read its setup guide. Select **Install**, then **Start**.
 
 ```text
 https://github.com/Jirkas-prog/home-assistant-addons
 ```
 
-If your repository address ends in `.git`, keep that address. Open **Details** for your app and use the link for existing .git installations. Adding the other address creates a separate installation identity.
+If your repository address ends in `.git`, keep that address. Open **Details** for your app and use the link for existing `.git` installations. Adding the other address creates a separate installation identity.
 
 Before switching from a local app or a different repository, back up your installation and any files stored in shared folders. See the [O-Leaf migration notes](oleaf/DOCS.md#existing-installations) for local projects.
 

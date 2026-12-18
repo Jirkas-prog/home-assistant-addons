@@ -9,7 +9,7 @@
 
 ## 0.1.7
 
-- Read formatted Markdown over local HTTP or HTTPS. Tap **Náhled** in a Markdown editor and **Kód** to return to the editable source. The reader includes unsaved edits, tables, code blocks and workspace links.
+- Read formatted Markdown over local HTTP or HTTPS. Tap the preview button in the Markdown editor to open the reader, then tap the code button to return to the source. The reader includes unsaved edits, tables, code blocks and workspace links.
 
 ## 0.1.6
 

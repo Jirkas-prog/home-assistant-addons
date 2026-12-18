@@ -1,6 +1,6 @@
 # Czech This View Publisher
 
-[English](DOCS.md) · [Česky](DOCS.cs.md) · [Overview](README.md) · [More projects](https://github.com/Jirkas-prog)
+[Overview](README.md) · [More projects](https://github.com/Jirkas-prog)
 
 Publish one prepared Instagram photo post at the start of each timed event in a selected Home Assistant calendar. Drag queue cards to change their order; the image and matching caption file are renamed together.
 

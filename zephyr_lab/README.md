@@ -1,6 +1,6 @@
 # Zephyr Lab
 
-[Česky](README.cs.md) · [Jirkas-prog on GitHub](https://github.com/Jirkas-prog)
+[Jirkas-prog on GitHub](https://github.com/Jirkas-prog)
 
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/zephyr_lab-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64`

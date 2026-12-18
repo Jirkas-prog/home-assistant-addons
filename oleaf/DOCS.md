@@ -23,7 +23,7 @@ If you already use this repository with a `.git` suffix, keep that URL for updat
 
 ## Projects
 
-Select **Čeština / English** in the top bar to change the editor language. O-Leaf remembers the choice in this browser, including after an Ingress reload. It preserves the established Czech default for profiles without a saved choice. Changing the Supervisor language affects the app options, independently of this editor setting. Browser storage must be enabled to retain the choice. Switching language saves pending edits and reloads the current project; wait for any active compilation to finish first.
+Use the language selector in the top bar to switch the editor between Czech and English. O-Leaf remembers the choice in this browser, including after an Ingress reload. Profiles without a saved preference default to Czech. Changing the Supervisor language affects the app options, independently of this editor setting. Browser storage must be enabled to retain the choice. Wait for any active compilation to finish before switching languages. O-Leaf saves pending edits and reloads the current project.
 
 - Create a project in private storage or in a writable folder under `/media` or `/share`. A new project starts with `main.tex`.
 - To use an existing folder, choose the project browser and select a Home Assistant folder. Saving or deleting files there changes the originals. Removing the project from the list only removes its registration.
@@ -48,4 +48,4 @@ Before updating, create a Home Assistant backup of O-Leaf and a separate backup 
 
 If an update fails, restore the app backup in Home Assistant and restore shared files from their separate backup if needed. Export private projects as ZIP files before uninstalling. Removing the app can remove its private configuration volume; files in shared folders need their own backup and removal decision.
 
-[Complete Czech guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/docs/catalog/oleaf-cs.md) · [Change history](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/CHANGELOG.md)
+[Change history](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/CHANGELOG.md)

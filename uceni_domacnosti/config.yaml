@@ -1,4 +1,4 @@
-name: Naučit domácnost
+name: Teach Your Home
 description: Edit, back up and teach Assist named lighting rules for a room.
 slug: uceni_domacnosti
 version: "1.2.1"
@@ -9,7 +9,7 @@ startup: application
 boot: auto
 ingress: true
 ingress_port: 8099
-panel_title: Naučit domácnost
+panel_title: Teach Your Home
 panel_icon: mdi:head-lightbulb-outline
 panel_admin: true
 homeassistant_api: true

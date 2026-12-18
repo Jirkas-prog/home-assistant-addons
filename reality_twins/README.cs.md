@@ -1,41 +1,40 @@
 # Czech This View Publisher
 
-[English](README.md) · [Česky](README.cs.md) · [Další projekty](https://github.com/Jirkas-prog)
+[More projects](https://github.com/Jirkas-prog)
 
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
 
-[Všechny aplikace](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Návod](DOCS.cs.md) · [Změny](CHANGELOG.md) · [Manifest](config.yaml)
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/reality_twins/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/reality_twins/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/reality_twins/config.yaml)
 
-[![Přidat repozitář do My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Otevřít Czech This View Publisher v My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Czech This View Publisher in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Repozitář přidejte jednou, potom otevřete aplikaci a potvrďte instalaci v Home Assistantu. [Používáte již adresu s .git?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git) Tuto původní adresu zachovejte a aktualizujte existující instalaci.
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git) Keep that address and update the existing installation.
 
-Nová instalace začíná s pozastaveným publikováním. Před zapnutím zkontrolujte kalendář a frontu fotografií.
+New installations start paused. Review the calendar and photo queue before enabling publishing.
 
-<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins.png" width="780" alt="Náhled aplikace Czech This View Publisher s ukázkovými daty"></a><br><sub>Náhled aplikace s ukázkovými daty. Kliknutím jej zvětšíte.</sub>
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/reality_twins.png" width="780" alt="App preview of Czech This View Publisher with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-Aplikace pro Home Assistant spravuje číslovanou frontu příspěvků na Instagram. Na začátku časované události ve vybraném kalendáři zveřejní další příspěvek. Přetažením karty změníte pořadí; obrázek a odpovídající popisek se přejmenují společně, například `0001__example.jpg` a `0001__example.txt`.
+A Home Assistant app for a numbered Instagram photo queue. A timed event in a selected Home Assistant calendar publishes the next post. Dragging a card changes the order and renames its image and caption together: `0001__example.jpg` + `0001__example.txt`.
 
-- Rozhraní přes Home Assistant Ingress s uloženou volbou češtiny nebo angličtiny.
-- Skenování složky, kontrola dvojic obrázek/TXT, náhledy celých fotografií, úprava popisků a změna pořadí i klávesnicí.
-- Existující kalendáře Home Assistantu a volitelný samostatný plánovač.
-- Okamžité zveřejnění dalšího příspěvku nad rámec plánu, beze změny kalendáře a zapnutí plánovače.
-- Přihlášení na skutečné stránce Instagramu v prohlížeči aplikace, místní nahrávání fotek a zachovaná soukromá relace po restartu. Veřejná doména není potřeba.
-- Volitelná importní složka: stabilní dvojice fotografie/TXT se jednou zkopírují do fronty, zdroje zůstanou beze změny.
-- Volitelné oficiální Instagram API pro účty Creator a Business.
-- Trvalá historie publikování, zotavení po pádu a ruční kontrola nejasných výsledků.
-- Doprovodné Stories s celým náhledem příspěvku, přechodovým pozadím, upravitelnými anglickými texty a náhledem bez publikování.
-- `/nostory` v poznámce události vynechá její Story, samotný příspěvek se publikuje normálně.
-- Chybějící Story lze z Historie výslovně doplnit k již publikovanému příspěvku; má vlastní výsledek a neopakuje publikování do feedu.
+- Home Assistant Ingress interface with saved English/Czech language selection.
+- Folder scanning, validated paired image/TXT upload, full-image previews, caption editing and keyboard-accessible ordering.
+- Existing Home Assistant calendars, plus an optional internal schedule.
+- Publish the next queued post immediately as an extra post, without changing calendar times or the scheduler's paused/enabled state.
+- Sign in on the real Instagram website in an app-owned browser, with local photo upload and no public domain requirement.
+- Complete Instagram verification in that browser and reuse its private profile after restart.
+- Choose a mounted import folder; stable photo/TXT pairs are copied into the queue once, without changing source files.
+- Optional official Instagram API connection for Creator and Business accounts.
+- Persistent publication history, crash recovery and manual review of ambiguous results.
+- Optional companion Stories with a full-post card on a gradient background, editable English labels and a read-only preview.
+- Add `/nostory` to an event's description to skip its Story while publishing the feed post normally.
+- Create a missing Story for an already-published post from History, with a separate receipt and no repeated feed publication.
 
-Nainstalujte **Czech This View Publisher** z [repozitáře Jirkas-prog/home-assistant-addons](https://github.com/Jirkas-prog/home-assistant-addons). Aplikace začíná prázdná a s pozastaveným publikováním.
+Install from [Jirkas-prog/home-assistant-addons](https://github.com/Jirkas-prog/home-assistant-addons), then select **Czech This View Publisher** in the Home Assistant app store. The app starts empty with publishing paused.
 
-V **Nastavení → Instagram** otevřete přihlášení, dokončete skutečnou stránku Instagramu a ověřte zobrazený účet. Prohlížeč běží uvnitř aplikace, takže se stejná soukromá relace použije i pro plánované příspěvky. Rozhraní i přihlašovací panel zůstávají za Home Assistant Ingress. Instagram může požadovat další ověření nebo změnit své rozhraní. Podrobnosti najdete v [návodu k nastavení, kalendáři a obnově](DOCS.cs.md).
+Open **Settings → Instagram → Open Instagram sign-in**, complete the real Instagram page, then verify the displayed account. The browser runs inside the app, so the same private session is available for scheduled posts. The dashboard and browser view stay behind Home Assistant Ingress. Instagram may request further verification or change its web interface. See [setup, calendar and recovery instructions](DOCS.md).
 
-Tmavě modré až tyrkysové rozhraní podporuje počítače i úzké obrazovky. **Publikovat další nyní** přidá jeden mimořádný příspěvek a neposouvá události. Doprovodné Stories mají samostatný výsledek v Historii. Funkční přímé/API připojení zůstává pokročilou alternativou pro feed. Technický slug, kalendář, fronta a datové cesty `reality_twins` se nemění.
+The navy-to-teal interface supports desktop and narrow screens. **Publish next now** sends one extra post without moving calendar events. Companion Stories use the same private browser session and have their own result in History. Existing direct/API connections remain advanced alternatives for feed posts. The technical slug, calendar, queue and existing `reality_twins` data paths remain unchanged. Automated tests cover queue integrity, scheduling, authorization and simulated publishing; they do not establish that a real account login or publication has been verified.
 
-Jazyk přepnete tlačítky **CS / EN** v záhlaví. Volba se ukládá v tomto prohlížeči a načítá ji i přihlašovací panel. Popisky, názvy souborů ani vlastní stránka Instagramu se nepřekládají. Viz [jazyky](DOCS.cs.md#jazyk-rozhraní) a [aktualizace, zálohy a odinstalace](DOCS.cs.md#zálohy-aktualizace-a-odinstalace).
-
-Automatické testy ověřují frontu, plánování, autorizaci a simulované publikování. Nedokládají skutečné přihlášení ani publikaci na Instagramu.
+Use **CS / EN** in the header to change the interface language. The choice is saved in this browser and reused by the sign-in view. Captions, filenames and Instagram’s own page are not translated. See [language settings](DOCS.md#interface-language) and [updates, backups and removal](DOCS.md#backups-updates-and-removal).

@@ -3,7 +3,7 @@
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/oleaf/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64` · **Experimental**
 
-[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/config.yaml) · [Czech guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/docs/catalog/oleaf-cs.md)
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/oleaf/config.yaml)
 
 [![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open O-Leaf in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
@@ -28,7 +28,7 @@ The first build requires internet access. After installation, editing and compil
 
 ## Language and updates
 
-Version **0.9.0** includes **Čeština / English** in the top bar. The choice is saved in this browser independently of Home Assistant's language. Existing profiles remain in Czech until you choose otherwise. Changing language saves pending edits and reopens the current project; TeX, filenames and compiler output stay unchanged.
+In version **0.9.0**, use the top bar to switch between Czech and English. The choice is saved in this browser independently of Home Assistant's language. Existing profiles remain in Czech until you choose otherwise. Changing language saves pending edits and reopens the current project. TeX files, filenames and compiler output stay unchanged.
 
 Update this app through the Home Assistant app store using its existing repository registration. Back up the app and shared project folders first. Settings, accounts and projects remain in their current locations. [Backup, restore and uninstall](DOCS.md#updates-and-removal).
 

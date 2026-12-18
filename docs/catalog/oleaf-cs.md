@@ -1,35 +1,32 @@
-# O-Leaf pro Home Assistant
+# O-Leaf for Home Assistant
 
-[English](../../oleaf/README.md) · [Všechny aplikace](../../README.md) · [Další projekty](https://github.com/Jirkas-prog)
+[O-Leaf overview](../../oleaf/README.md) · [All apps](../../README.md) · [More projects](https://github.com/Jirkas-prog)
 
-## Jazyk editoru
+## Editor language
 
-Od verze **0.9.0** můžete v záhlaví vybrat **Čeština / English**. Volba se ukládá v tomto prohlížeči a obnoví se i po novém otevření Ingressu. Starší profil bez uložené volby zůstane český. Jazyk voleb doplňku v Supervisoru je samostatné nastavení Home Assistantu.
+Starting with **0.9.0**, you can choose English or Czech in the header. Your browser remembers the choice, even when you reopen Ingress. Older profiles without a saved preference continue to use Czech. Home Assistant controls the language of the app options in Supervisor separately.
 
-Při přepnutí se uloží rozepsaný soubor a znovu otevře stejný projekt. Počkejte na dokončení případné kompilace. Zdroj TeXu, názvy projektů a souborů ani výstup kompilátoru se nepřekládají. Pro zapamatování volby musí být povolené úložiště prohlížeče.
+Finish any active compilation before switching languages. O-Leaf saves pending edits and reopens the same project. It leaves TeX sources, project and file names, and compiler output unchanged. Enable browser storage to save your language preference.
 
-## Instalace
+## Installation
 
-Přidejte [sdílený repozitář](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons), vyhledejte **O-Leaf** a potvrďte instalaci. Po dokončení sestavení spusťte aplikaci. První sestavení vyžaduje internet kvůli stažení Node.js a TeX Live. Po instalaci lze pracovat offline.
+Add the [shared repository](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons), search for **O-Leaf** and confirm installation. Start the app when the build finishes. The first build requires internet access to download Node.js and TeX Live. After installation, you can work offline.
 
-[![Otevřít O-Leaf v My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Open O-Leaf in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Pokud už používáte zdroj s koncovkou `.git`, zachovejte jej a použijte [odkaz pro stávající instalaci](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
+If your repository URL already ends in `.git`, keep it and use the [link for your existing installation](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_oleaf&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
 
-## Aktualizace a odinstalace
+## Updates and removal
 
-Před aktualizací vytvořte zálohu doplňku v Home Assistantu a samostatně zálohujte projekty v `/media` a `/share`. U stávajícího doplňku zvolte **Aktualizovat**. Verze 0.9.0 zachovává datové cesty, účty, pluginy i nastavení složek verze 0.8.0. Neměňte registraci repozitáře.
+Before an update, back up O-Leaf in Home Assistant and separately back up projects in `/media` and `/share`. Choose **Update** on the existing app. Version 0.9.0 keeps the data paths, accounts, plugins and folder settings from 0.8.0. Keep the existing repository registration.
 
-Při potížích obnovte zálohu doplňku a podle potřeby samostatnou zálohu sdílených souborů. Před odinstalací exportujte soukromé projekty do ZIPu: odinstalace může odstranit soukromé úložiště doplňku. O-Leaf je experimentální; kompilujte důvěryhodné projekty a uchovávejte zálohy zdrojů. Součásti třetích stran mají vlastní licence.
+If something goes wrong, restore the app backup and, if necessary, the separate backup of shared files. Export private projects as ZIP files before uninstalling. Removing the app can also remove its private storage. O-Leaf is experimental. Compile only projects you trust and keep copies of your source files. Third-party components have their own licenses.
 
-Máte-li místní instalaci `local_oleaf`, před změnou zálohujte aplikaci i dokumenty. Instalace ze sdíleného repozitáře má vlastní soukromé úložiště. Soukromé projekty exportujte do ZIP a v nové instalaci je importujte. Sdílené složky znovu otevřete přímo. [Postup přechodu](../../oleaf/DOCS.md#existing-installations)
+If you have a local installation (`local_oleaf`), back up the app and your documents before switching. The repository installation has its own private storage. Export private projects as ZIP files, import them into the new installation and reopen shared folders in place. See the [migration guide](../../oleaf/DOCS.md#existing-installations).
 
-## Ukládání dat
+## Data storage
 
-Addon mapuje svůj adresář `addon_config` pro zápis. U instalace z GitHubu jsou
-soubory z pohledu ostatních správcovských nástrojů Home Assistantu v adresáři
-`/addon_configs/<id-repozitare>_oleaf/`. U místní instalace je tato cesta
-`/addon_configs/local_oleaf/`:
+O-Leaf mounts its `addon_config` directory with write access. Other Home Assistant administration tools see the files of a GitHub installation under `/addon_configs/<repository-id>_oleaf/`. A local installation uses the following layout.
 
 ```text
 /addon_configs/local_oleaf/
@@ -40,179 +37,103 @@ soubory z pohledu ostatních správcovských nástrojů Home Assistantu v adres�
 ├── plugins/
 └── workspaces/
     ├── guest/projects/
-    └── users/<interní-id>/projects/
+    └── users/<internal-id>/projects/
 ```
 
-Anonymní návštěva používá jediný oddělený prostor `guest`. Přihlášený uživatel
-vidí jen své projekty. Dokumenty nejsou šifrované, takže je správce může
-zálohovat a obnovit běžnými souborovými nástroji. Home Assistant záloha addonu
-zahrne data automaticky; addon používá studenou zálohu (`backup: cold`).
+Anonymous visitors share a single, separate `guest` workspace. Signed-in users see only their own private projects. Documents are unencrypted, so an administrator can use standard file tools to back them up and restore them. A Home Assistant backup of the app automatically includes this data. O-Leaf stops during the backup (`backup: cold`).
 
-Prohlížečová cookie obsahuje pouze náhodný token relace. Hesla nejsou uložena
-čitelně — `users.json` obsahuje scrypt hash se samostatnou solí. Ukládání
-plaintext hesel by umožnilo jejich přečtení každému procesu nebo záloze s
-přístupem k addonovým souborům.
+The browser cookie contains only a random session token. O-Leaf stores a separate salt and a scrypt hash for each password in `users.json`. Storing passwords in plain text would expose them to processes and backups with access to the app's files.
 
-## Obnova hesla správcem
+## Administrator-assisted password recovery
 
-Vytvořte nebo přepište soubor
-`/addon_configs/<id-repozitare>_oleaf/account-recovery.json`. U místní instalace
-použijte `/addon_configs/local_oleaf/account-recovery.json`:
+Create or replace `/addon_configs/<repository-id>_oleaf/account-recovery.json`. For a local installation, use `/addon_configs/local_oleaf/account-recovery.json`. Replace the example values with the account name and a new password.
 
 ```json
 {
-  "username": "uzivatel",
-  "new_password": "nove-dostatecne-dlouhe-heslo"
+  "username": "example-user",
+  "new_password": "replace-with-a-long-unique-password"
 }
 ```
 
-O-Leaf soubor nejpozději během pěti sekund načte, nové heslo zahashuje a
-plaintext nahradí potvrzením o provedení. Není nutné znát původní heslo a
-dokumenty uživatele zůstanou beze změny.
+Within five seconds, O-Leaf reads the request, hashes the new password and replaces the plain-text request with a confirmation. Protect the file until processing finishes. You do not need the old password. The user's documents remain intact.
 
-## Projekty
+## Projects
 
-- **Otevřít projekt** zobrazí nedávné projekty, hledání a volbu **Složka v Home Assistantu**.
-- **Složka v Home Assistantu** prochází připojená úložiště `/media` a `/share`.
-  Navigace začne ve výchozí složce z nastavení; můžete psát cestu, klikat na
-  její části, filtrovat složky, přejít o úroveň výš nebo vytvořit podsložku.
-  Tlačítkem **Otevřít tuto složku** ji připojíte jako projekt. Soubory se
-  nekopírují do soukromého prostoru: úpravy i mazání souborů mění originály.
-- **Nastavení → Složky projektů** ukládá výchozí cestu na server, samostatně
-  pro hosta a každý lokální účet. Složka musí existovat a být zapisovatelná.
-  Pokud chybí, použijte **Procházet**, přejděte do `/media` nebo `/share` a
-  vytvořte potřebné podsložky. Výchozí návrh je `/media/projekty/latex`.
-  Volba `projects_directory` v konfiguraci doplňku platí, dokud pracovní
-  prostor neuloží vlastní volbu v aplikaci. Změna výchozí složky nepřesouvá projekty.
-- **Nový projekt** otevře vlastní formulář s názvem a umístěním. Vytvoří novou
-  složku se souborem `main.tex`; existující složku nikdy nepřepíše. Volba
-  **Uložit do soukromého prostoru addonu** zachovává původní způsob ukládání.
-- **Import ZIP** přijímá běžný Overleaf ZIP a vytvoří nový projekt.
-- **Export ZIP** stáhne zdrojové soubory bez interních sestavovacích artefaktů.
-- Výběr **Hlavní soubor** nabízí skutečné `.tex` soubory a pamatuje si volbu
-  v projektu. Při prvním otevření složky upřednostní `main.tex`.
-- Pole **Najít soubor** filtruje celý strom včetně podsložek. Složky i typy
-  souborů mají sjednocené SVG ikony; připnuté soubory se zobrazí nad stromem.
-- Kompilace používá XeLaTeX, Biber/BibLaTeX a vypnutý shell escape.
-- Podsložky ve stromu lze sbalit, rozbalit a vytvářet přímo v levém panelu.
-- Jednotlivé soubory lze připnout špendlíkem. Každý projekt si pamatuje vlastní
-  seznam a zobrazuje jej v sekci **Připnuté soubory** nad úplným stromem.
-- V levém pracovním panelu lze otevřít všechny soubory projektu. Platný UTF-8
-  text (například `.tex`, `.txt`, `.md`, `.csv`, `.json`, `.yaml`, `.sty` nebo
-  log) lze upravovat i bez známé přípony. PDF se zobrazí jako souvislý dokument,
-  obrázky přímo a zvuk či video ve vestavěném přehrávači. Neznámé binární
-  soubory se nikdy nepřepisují jako text: zobrazí se jejich velikost, typ, krátký
-  hex náhled a tlačítko pro stažení originálu. Text nad 5 MB se z bezpečnostních
-  důvodů otevírá pouze pro čtení.
-- Levý panel má vlastní stále viditelný posuvník; posouvat lze kolečkem, tažením
-  jezdce, tažením volné plochy myší i dotykovým tažením.
-- Šipka na hraně navigace panel zatahuje a vysouvá. Na telefonu se navigace
-  otevře nad obsahem; zavře ji i klepnutí mimo panel nebo klávesa `Escape`.
-- Horní lišta nikdy není scrollovací. Na úzké obrazovce zobrazuje pouze ikony,
-  na široké i popisky. Názvy akcí jsou dostupné přes tooltip a čtečky obrazovky.
-- Předěl editor/PDF lze táhnout myší nebo dotykem. V rozděleném režimu šipka
-  doleva otevře pouze PDF, šipka doprava pouze editor. V krajním režimu
-  jednoduchá šipka obnoví uložený poměr a dvojitá otevře opačný panel.
-  Předěl ovládají také klávesy `←`/`→`, `Shift` pro větší krok, `Home` pro PDF,
-  `End` pro editor a `Enter` pro návrat k rozdělení.
-- Prohlížeč si pamatuje poměr, režim panelů a stav navigace zvlášť pro úzké
-  (do 700 px) a široké zobrazení. U velmi úzkého rozdělení se poměr dočasně
-  omezí tak, aby ovládací prvky zůstaly uvnitř panelů.
-- Kurzor používá standardní systémový vzhled a mění se podle druhu ovládání.
-- Na užším panelu tlačítko **PDF/Editor** přepíná pracovní plochu. Po úspěšné
-  kompilaci se aktuální PDF otevře automaticky bez ručního obnovení. Všechny
-  strany jsou v jednom plynule svisle posouvaném dokumentu; sousední strany se
-  přednačítají a server si vykreslené bitmapy ukládá do cache.
-- Editor i PDF mají vlastní nezávislé měřítko. Lze je měnit tlačítky `−`/`+`,
-  pomocí `Ctrl` + kolečka nad příslušnou plochou nebo gestem pinch-to-zoom.
-  Obě hodnoty si prohlížeč pamatuje. Svislé i vodorovné posuvníky editoru a PDF
-  používají vzhled O-Leafu; PDF lze navíc posouvat tažením myší a dotykem.
-- Strany PDF vykresluje lokální Poppler, takže náhled není závislý na PDF pluginu
-  prohlížeče.
-- Editor a PDF jsou obousměrně propojené přes SyncTeX. Kliknutí do zdrojového
-  textu otevře odpovídající stránku PDF a označí místo terčem. Kliknutí nebo
-  klepnutí do PDF otevře příslušný zdrojový soubor a na několik sekund zvýrazní
-  nalezený řádek. Na telefonu se automaticky zobrazí panel s výsledkem.
-- Křížová navigace vyžaduje mapu `.synctex.gz`. Po aktualizaci ze starší verze
-  proto každý projekt jednou znovu zkompilujte. Pokud se zdroje od poslední
-  kompilace změnily, může poloha odpovídat předchozímu sestavení.
-- Spodní konzole průběžně vypisuje celý stdout/stderr kompilátoru i diagnostiku
-  načítání PDF. Tlačítkem lze její obsah zkopírovat.
-- V dialogu **Nastavení** lze přepnout barevné téma, velikost písma, zalamování
-  řádků a výšku konzole.
+- **Open project** shows recent projects, a search field and the **Home Assistant folder** option.
+- **Home Assistant folder** browses mounted storage under `/media` and `/share`. It opens at the default folder set in your preferences. Type a path, select a breadcrumb, filter folders, move up a level or create a subfolder. Choose **Open this folder** to register it as a project. O-Leaf edits the files in place. **Edits and deletions affect the originals.**
+- **Settings → Project folders** saves the default path on the server separately for the guest workspace and each local account. Choose an existing writable folder. If it does not exist, select **Browse**, navigate to `/media` or `/share` and create the required subfolders. The initial suggestion is `/media/projekty/latex`. The app's `projects_directory` option applies until a workspace saves its own preference. Changing the default leaves existing projects in place.
+- **New project** opens a form for the name and location. It creates a new folder containing `main.tex` and never overwrites an existing folder. Choose **Save to the app's private workspace** to use the original storage method.
+- **Import ZIP** creates a project from a standard Overleaf ZIP archive.
+- **Export ZIP** downloads the source files without internal build artifacts.
+- **Main file** lists the project's actual `.tex` files and remembers your selection. On first opening a folder, O-Leaf prefers `main.tex`.
+- **Find file** filters the entire tree, including subfolders. Folders and file types use a consistent set of SVG icons. Pinned files appear above the tree.
+- The compiler uses XeLaTeX with Biber/BibLaTeX and disables shell escape.
+- Expand, collapse and create subfolders directly in the left pane.
+- Use the pin icon to pin individual files. Each project remembers its own list under **Pinned files** above the full tree.
+- Open any project file in the left pane. You can edit valid UTF-8 text even without a recognized extension, including `.tex`, `.txt`, `.md`, `.csv`, `.json`, `.yaml`, `.sty` and log files. The pane displays PDFs as continuous documents, shows images directly and plays audio or video in a built-in player. Unknown binary files have a size, type, brief hexadecimal preview and a button to download the original. O-Leaf never rewrites them as text. Text files over 5 MB open in read-only mode for safety.
+- The left pane has an always-visible scrollbar. Use the mouse wheel, drag the scrollbar thumb, drag an empty area with the mouse or swipe on a touchscreen.
+- Use the arrow on the navigation pane's edge to hide or show it. On a phone, the pane opens over your work. Tap outside it or press `Escape` to close it.
+- The top bar fits without scrolling. Narrow screens show icons alone and wider screens add labels. Tooltips and screen readers provide action names.
+- Drag the divider between the editor and PDF with a mouse or touch. In split view, the left arrow shows only the PDF and the right arrow shows only the editor. In a single-pane view, the single arrow restores the saved split and the double arrow opens the opposite pane. Use `←` and `→` to move the divider, hold `Shift` for larger steps, press `Home` for the PDF, `End` for the editor and `Enter` to restore split view.
+- The browser remembers the split ratio, pane mode and navigation state separately for narrow screens (up to 700 px) and wide screens. With very narrow panes, O-Leaf temporarily limits the split to keep controls inside each pane.
+- The pointer uses the system cursor and changes to match the available action.
+- On narrower screens, use **PDF/Editor** to switch panes. After a successful build, the new PDF opens automatically. All pages form one continuously scrolling document. O-Leaf preloads adjacent pages and caches rendered bitmaps on the server.
+- Zoom the editor and PDF independently with `−` and `+`, `Ctrl` and the mouse wheel over the relevant pane, or a pinch gesture. The browser remembers both zoom levels. Horizontal and vertical scrollbars in both panes use O-Leaf's styling. You can also pan the PDF with a mouse or touch.
+- Local Poppler rendering provides PDF previews independently of browser PDF plugins.
+- SyncTeX links the source and PDF in both directions. Click in the source to open the corresponding PDF page with a target marker. Click or tap the PDF to open the matching source file and highlight its line for a few seconds. On a phone, the result pane opens automatically.
+- Navigation requires a `.synctex.gz` map. Recompile each project once after upgrading from an older version. If you have edited the source since the last build, positions may still refer to the previous version.
+- The bottom console streams the compiler's full stdout and stderr together with PDF loading diagnostics. Use the copy button to copy its contents.
+- In **Settings**, adjust the color theme, font size, line wrapping and console height.
 
-### Sdílené složky, oprávnění a zálohy
+### Shared folders, permissions and backups
 
-`/media` a `/share` jsou společná úložiště dostupná uživatelům addonu přes
-Home Assistant Ingress. Nejsou oddělené podle lokálních O-Leaf účtů.
-Soukromé projekty, nastavení a seznam připojených složek zůstávají oddělené.
-Původní soukromé projekty se aktualizací nepřesouvají.
+Users who can reach the app through Home Assistant Ingress share `/media` and `/share` across local O-Leaf accounts. Private projects, preferences and registered folder lists remain separate. Updates leave existing private projects in place.
 
-Při kompilaci připojeného projektu O-Leaf vytvoří soukromou pracovní kopii
-zdrojů a v ní spustí TeX pod UID pracovního prostoru. Nemění vlastníka ani
-oprávnění původních sdílených složek. Výsledné PDF a SyncTeX patří k této
-kompilaci; další kompilace načte aktuální obsah původní složky. Symbolické
-odkazy se neotevírají a kompilace projektu s odkazy vypíše chybu.
+When compiling a shared project, O-Leaf creates a private working copy of the sources and runs TeX under the workspace's user ID. Ownership and permissions of the original shared folders stay unchanged. The PDF and SyncTeX map correspond to that build. The next build reads the current contents of the original folder. O-Leaf refuses to open symbolic links and reports a compilation error for projects that contain them.
 
-Pro zálohu zdrojů z `/media` a `/share` zahrňte tato úložiště do příslušné
-zálohy Home Assistantu. Samotná záloha dat O-Leafu nenahrazuje zálohu externího
-úložiště. Odpojení projektu přes API maže pouze jeho registraci a pracovní
-kopii; mazání jednotlivého souboru v editoru naopak odstraní originál.
+Include `/media` and `/share` in the relevant Home Assistant backup to protect shared sources. Backing up O-Leaf's private data alone leaves external storage unprotected. Disconnecting a project through the API removes only its registration and working copy. Deleting an individual file in the editor deletes the original.
 
-### Aktualizace na 0.8
+### Upgrading a local installation to 0.8
 
-Zkopírujte nové zdroje do stávající složky `/addons/oleaf`, obnovte seznam
-místních doplňků a aktualizujte či přestavte O-Leaf. Je potřeba sestavit nový
-obraz kvůli připojení úložišť i serverovým změnám; samotný restart starého
-obrazu nestačí. Zachovejte existující slug `oleaf` a data v `addon_config`.
+Copy the new sources into the existing `/addons/oleaf` folder, refresh the local app list, then update or rebuild O-Leaf. The new storage mounts and server changes require a new image. Restarting the old image alone will not apply them. Keep the existing `oleaf` slug and the data in `addon_config`.
 
-## Pluginy
+## Plugins
 
-Plugin je ZIP s následující strukturou:
+A plugin is a ZIP archive with the following structure.
 
 ```text
 oleaf-plugin.json
 template/
   main.tex
-  další-soubory...
+  other-files...
 ```
 
-Minimální manifest:
+A minimal manifest looks like this.
 
 ```json
 {
   "schemaVersion": 1,
-  "id": "moje-sablona",
-  "name": "Moje šablona",
+  "id": "my-template",
+  "name": "My template",
   "version": "1.0.0",
-  "description": "Popis pluginu",
+  "description": "Plugin description",
   "contentRoot": "template",
   "entrypoint": "main.tex"
 }
 ```
 
-Plugin se importuje v levém panelu. Po importu jej vyberte, otevřete cílový
-projekt a stiskněte **Použít**. Lze pouze doplnit chybějící soubory nebo potvrdit
-přepsání shodných názvů.
+Import the plugin in the left pane. Select it, open the destination project and choose **Apply**. You can add missing files only or confirm that files with matching names should be overwritten.
 
-## Bezpečnostní model
+## Security model
 
-- Webové rozhraní není vystaveno portem do LAN; je dostupné jen přes Home
-  Assistant Ingress.
-- Přístup k samotnému panelu nejdřív ověří Home Assistant.
-- O-Leaf účet je volitelná druhá vrstva pro oddělení dokumentů více lidí.
-- Jednotlivé kompilace běží pod rozdílnými linuxovými UID a shell escape je
-  zakázán. Uživatelský TeX proto nemá přístup k heslovým hashům ani dokumentům
-  jiného účtu.
-- ZIP import odmítá absolutní cesty, `..`, symbolické odkazy a nadměrně velký
-  rozbalený obsah.
+- The web interface is available only through Home Assistant Ingress. It has no exposed LAN port.
+- Home Assistant authenticates access to the panel first.
+- Optional O-Leaf accounts provide a second layer of separation for private documents.
+- Builds run under separate Linux user IDs with shell escape disabled to keep user-supplied TeX away from password hashes and other accounts' private documents.
+- ZIP import rejects absolute paths, `..`, symbolic links and excessive uncompressed content.
 
-O-Leaf nepouštějte přímo na veřejný internet. Vzdálený přístup řešte přes
-zabezpečený Home Assistant, VPN nebo Home Assistant Cloud.
+Keep O-Leaf off the public internet. For remote access, use a secured Home Assistant connection, a VPN or Home Assistant Cloud.
 
-## Rozsah verze 0.5
+## Scope of version 0.5
 
-Jde o funkční první verzi zaměřenou na samostatné psaní: chybí současná
-kolaborace více kurzorů, komentáře, historie podobná Gitu a cloudová synchronizace
-Overleafu. Dokumenty, účty, pluginy, kompilace a PDF náhled jsou lokální a na
-online Overleafu nezávislé.
+This early release focused on individual writing. It lacked simultaneous editing with multiple cursors, comments, Git-style history and Overleaf cloud synchronization. Documents, accounts, plugins, compilation and PDF previews all ran locally, independently of the online Overleaf service.

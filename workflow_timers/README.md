@@ -1,6 +1,6 @@
 # WorkFlow Timers
 
-[English](README.md) · [Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
+[Jirkas-prog](https://github.com/Jirkas-prog)
 
 <!-- app-directory:start -->
 <img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`

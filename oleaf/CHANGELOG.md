@@ -11,85 +11,80 @@
 
 ## 0.8.0
 
-- WorkFlow Angular: modrošedé pozadí, limetkové akce, ostré rohy a jemné diagonály.
-- Přehled posledních projektů s hledáním a zobrazením skutečného umístění.
-- Otevírání existujících složek v `/media` a `/share` přímo, bez importu ZIP.
-- Prohlížeč složek s výchozím umístěním, navigací po cestě, filtrem a vytvářením podsložek.
-- Trvale uložená výchozí složka projektů pro každý pracovní prostor.
-- Nový projekt lze vytvořit ve vybrané sdílené složce nebo v soukromém prostoru addonu.
-- Vlastní dialogy namísto generických promptů a potvrzení prohlížeče.
-- Jednotné SVG ikony, hledání souborů a výběr hlavního TeX souboru s uložením k projektu.
-- Sdílené soubory se upravují na místě se zachováním oprávnění; kompilace běží pod odděleným UID v soukromé kopii.
-- Kontrola připojených cest a symbolických odkazů; export vynechává interní data a odkazy.
-- Oprava čekání na automatické uložení při přechodu do jiného souboru nebo projektu.
-- Aktualizace závislostí pro ZIP upload a HTTP požadavky.
+- Introduce the WorkFlow Angular design with a blue-gray background, lime action buttons, sharp corners and subtle diagonal accents.
+- Show recent projects with a search field and the actual location of each project.
+- Open existing folders in `/media` and `/share` directly without importing a ZIP archive.
+- Add a folder browser with a default location, breadcrumb navigation, filtering and the option to create subfolders.
+- Remember the default project folder for each workspace.
+- Let users create a project in a selected shared folder or in the add-on’s private storage.
+- Replace the browser’s generic prompts and confirmation boxes with O-Leaf dialogs.
+- Standardize SVG icons, add file search and save the main TeX file selection with each project.
+- Edit shared files in place and preserve their permissions. Compilation runs on a private copy under a separate UID.
+- Validate mounted paths and symbolic links. Exclude internal data and links from exports.
+- Wait for autosave to finish before switching files or projects.
+- Update dependencies for ZIP uploads and HTTP requests.
 
 ## 0.7.0
 
-- Univerzální otevírání projektových souborů v levém pracovním panelu.
-- UTF-8 texty bez ohledu na příponu zůstávají editovatelné; velké a binární
-  soubory se otevírají bezpečně pouze pro čtení.
-- PDF se zobrazuje jako plynule svisle posouvaný dokument vykreslený lokálním
-  Popplerem, nezávisle na kompilovaném PDF v pravém panelu.
-- Obrázky mají přímý náhled, zvuk a video vestavěný přehrávač.
-- Neznámé binární formáty mají informační kartu, hex náhled prvních bajtů a
-  možnost stáhnout originál bez změny.
-- Náhledy zachovávají projektovou izolaci, blokují aktivní spuštění neznámých
-  souborů a tlačítko Uložit povolují jen pro text.
+- Open any project file in the left pane.
+- Allow editing of UTF-8 text regardless of the file extension. Open large files and binary files in read-only mode.
+- Display PDFs as continuously scrolling documents rendered locally by Poppler, independently of the compiled PDF in the right pane.
+- Preview images directly and play audio and video in the built-in player.
+- Show file information and a hexadecimal preview of the first few bytes for unknown binary formats. Users can download the unchanged original.
+- Keep previews isolated by project, prevent unknown files from executing and enable **Save** only for text files.
 
 ## 0.6.0
 
-- Obousměrná křížová navigace pomocí SyncTeXu.
-- Kliknutí na zdrojový řádek posune PDF na odpovídající místo a označí jej terčem.
-- Kliknutí nebo klepnutí do PDF otevře odpovídající zdrojový soubor, řádek zvýrazní a umístí na něj kurzor.
-- Navigace funguje také přes `\\input` a `\\include`, pokud je zdroj uvnitř projektu.
-- Na úzké obrazovce se automaticky otevře panel s nalezeným výsledkem.
-- Tažení PDF pro posun je odlišeno od kliknutí, takže navigaci omylem nespustí.
-- Kompilace nově vždy vytváří mapu `.synctex.gz`; staré PDF je nutné jednou znovu zkompilovat.
+- Add two-way navigation between source files and PDFs with SyncTeX.
+- Click a source line to scroll to the corresponding location in the PDF and highlight it with a target marker.
+- Click or tap the PDF to open the corresponding source file, highlight the line and move the cursor there.
+- Follow `\\input` and `\\include` references when the source file is inside the project.
+- On narrow screens, automatically open the pane that contains the result.
+- Distinguish dragging to pan the PDF from clicking to navigate.
+- Always generate a `.synctex.gz` map during compilation. Recompile older PDFs once to enable navigation.
 
 ## 0.5.0
 
-- Horní lišta bez posuvníků: při dostatečné šířce ikony s textem, na mobilu pouze ikony s přístupnými názvy.
-- Zatahovací navigace; na telefonu se vysouvá nad pracovní plochou.
-- Posuvný předěl editor/PDF s ovládáním myší, dotykem i klávesnicí.
-- Jednoduché šipky vracejí uložené rozdělení, dvojité přepínají přímo mezi PDF a editorem přes celou pracovní plochu.
-- Samostatně zapamatované rozložení pro úzkou a širokou obrazovku.
-- Tmavý kurzor se světlým teplým obrysem ve všech variantách; při dotyku bez kurzoru.
-- Oprava skrytí neaktivního průběhu kompilace a přizpůsobení PDF měnící se šířce panelu.
-- Testy logiky rozložení a ověřované ZIP balení ze stejného zdroje jako instalační složka.
+- Fit the toolbar without scrollbars. Show text alongside icons when space allows and use icons with accessible names on phones.
+- Add collapsible navigation that slides over the workspace on phones.
+- Resize the editor and PDF panes using a mouse, touch or keyboard.
+- Use the single arrows to restore the saved split. Use the double arrows to switch directly between a full-width editor and a full-width PDF.
+- Remember separate layouts for narrow and wide screens.
+- Give all cursors a dark center and a light, warm outline. Hide the cursor during touch input.
+- Hide the compilation progress indicator when idle and resize the PDF as the pane width changes.
+- Add layout tests and verify that the ZIP package uses the same source as the installation folder.
 
 ## 0.4.0
 
-- Plynulý svislý PDF náhled se všemi stránkami místo pomalého přepínání jedné bitmapy.
-- Líné přednačítání sousedních stran a serverová cache vykreslených stran PDF.
-- Nezávislé měřítko editoru a PDF přes tlačítka, `Ctrl` + kolečko a pinch-to-zoom.
-- Stylované svislé i vodorovné posuvníky editoru a PDF.
-- Nová sada vlastních kurzorů pro běžný stav, odkaz, text, tažení a zakázané akce.
-- PDF lze posouvat kolečkem, posuvníky, dotykem i tažením myší.
+- Display all PDF pages in one continuously scrolling preview, replacing slow page-by-page bitmap switching.
+- Prefetch adjacent pages on demand and cache rendered PDF pages on the server.
+- Zoom the editor and PDF independently using buttons, `Ctrl` + mouse wheel or a pinch gesture.
+- Style horizontal and vertical scrollbars in the editor and PDF viewer.
+- Add custom cursors for normal use, links, text, dragging and unavailable actions.
+- Scroll the PDF with the mouse wheel, scrollbars, touch gestures or mouse dragging.
 
 ## 0.3.0
 
-- Projektově oddělené připínání souborů uložené v metadatech projektu.
-- Nová sekce Připnuté soubory nad úplným stromem souborů.
-- Připnutí a odepnutí špendlíkem přímo ve stromu i v připnutém seznamu.
-- Připnutí se automaticky přenese při přejmenování a odstraní při smazání souboru nebo složky.
+- Store pinned files separately for each project in its metadata.
+- Show a **Pinned files** section above the full file tree.
+- Pin and unpin files directly in the tree or the pinned list using the pin icon.
+- Keep pins when files are renamed. Remove affected pins when a file or folder is deleted.
 
 ## 0.2.0
 
-- Automatické načtení a ověření PDF po dokončení kompilace.
-- Živý průběh kompilace a kompletní spodní debug konzole.
-- Sbalitelné podsložky a vytváření nových podsložek.
-- Vlastní dropdowny ve stylu O-Leafu.
-- Nastavení tématu, písma, zalamování řádků a výšky konzole.
-- Stylovaný trvale viditelný scrollbar a drag/touch posouvání sidebaru.
-- Responzivní přepínač Editor/PDF s automatickým otevřením náhledu po kompilaci.
-- PDF náhled se vykresluje lokálně přes Poppler, funguje i bez PDF pluginu
-  prohlížeče a nevyžaduje ruční obnovení.
-- Addonové logo a ikona se znakem ❧.
+- Load and validate the PDF automatically after compilation.
+- Show live compilation progress and a full debug console at the bottom of the screen.
+- Allow users to create and collapse subfolders.
+- Add custom dropdown menus styled to match O-Leaf.
+- Add settings for the theme, font, line wrapping and console height.
+- Keep a styled scrollbar visible in the sidebar and support scrolling by dragging or touch.
+- Add a responsive editor/PDF switch and open the preview automatically after compilation.
+- Render PDF previews locally with Poppler. No browser PDF plugin or manual refresh is required.
+- Add the ❧ symbol to the add-on logo and icon.
 
 ## 0.1.0
 
-- První funkční verze editoru.
-- Anonymní a oddělené uživatelské pracovní prostory.
-- Import/export projektů ZIP a import pluginů.
-- XeLaTeX, BibLaTeX/Biber, náhled PDF a log kompilace.
+- Release the first working version of the editor.
+- Support anonymous use and separate user workspaces.
+- Import and export projects as ZIP archives and import plugins.
+- Support XeLaTeX, BibLaTeX/Biber, PDF previews and compilation logs.

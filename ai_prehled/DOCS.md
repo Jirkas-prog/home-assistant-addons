@@ -1,7 +1,7 @@
 # Installation
 
 1. Add the [Home Assistant add-on repository](https://github.com/Jirkas-prog/home-assistant-addons) in the app store.
-2. Select **AI přehled**, install it, select **Start**, and enable **Show in sidebar**. Open the sidebar entry as a Home Assistant administrator.
+2. Install **AI Overview**, select **Start**, then enable **Show in sidebar**. Open the sidebar entry as a Home Assistant administrator.
 3. Open **Models** to check remaining quotas. Search for a model, provider or account, or filter by status and tool support. Expand a model to inspect its individual limits and reset times.
 4. Open **Usage** to see token totals and charts for the day, week, month, year or all time. The date field lets you inspect an earlier period. Weeks begin on Monday in the Europe/Prague time zone.
 

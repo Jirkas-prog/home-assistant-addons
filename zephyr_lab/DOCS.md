@@ -26,6 +26,6 @@ Projects in `/config/workspace` live in this app's configuration volume. Editor 
 
 For a side-by-side view, open a file from Explorer, use **View → Editor Layout → Split Right**, then open the second file in the new group. Drag the divider to resize the two editors. Tap **Terminal** at the bottom to return to the shell and watch the build while both files stay visible.
 
-The editor includes the Czech language pack. Use **Configure Display Language** in the command palette, select English or Čeština and reload the editor. The saved display language applies to the project menus, task messages and Markdown reader. Bash, compiler diagnostics and the running program keep their own output. Access the editor through the same authenticated Home Assistant connection you use from the tablet. Use HTTPS for full browser editor functionality.
+The editor includes the Czech language pack. Use **Configure Display Language** in the command palette, select English or Czech, then reload the editor. The saved display language applies to the project menus, task messages and Markdown reader. Bash, compiler diagnostics and the running program keep their own output. Access the editor through the same authenticated Home Assistant connection you use from the tablet. Use HTTPS for full browser editor functionality.
 
 Before updating or uninstalling, create a Home Assistant backup that includes Zephyr Lab. Keep a copy of the backup and its recovery key. To restore the saved projects and editor settings, restore the app from that backup in Home Assistant.

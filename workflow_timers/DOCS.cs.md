@@ -1,91 +1,179 @@
-# Návod k WorkFlow Timers
+# WorkFlow Timers guide
 
-[English](DOCS.md) · [Česky](DOCS.cs.md) · [Instalace](README.cs.md)
+[Installation](README.md)
 
-## Panel a karta v přehledu
+## Dashboard tab and ordinary card
 
-Po načtení integrace se v postranní liště objeví **WorkFlow Timers**. Stejné plány můžete spravovat také přímo v přehledu. Další karta plány neduplikuje.
+The sidebar panel is registered automatically when the integration loads. To also
+use the card in dashboards:
 
-1. Pokud nevidíte zdroje přehledů, zapněte v profilu pokročilý režim.
-2. V **Nastavení → Přehledy → Zdroje** přidejte modul JavaScriptu s adresou `/local/workflow-timers/workflow-timers.js?v=1.2.4`. Při aktualizaci upravte stávající zdroj.
-3. Ve všech otevřených oknech Home Assistantu obnovte stránku pomocí Ctrl+F5. Pouhé přepnutí záložky může ponechat původní seznam zdrojů v paměti.
-4. Pro celou šířku zvolte zobrazení **Panel (1 karta)**. Vložte ruční kartu s tímto obsahem.
+1. Enable Advanced mode in your Home Assistant user profile if Resources is hidden.
+2. Open **Settings → Dashboards → Resources → Add resource**.
+3. URL: `/local/workflow-timers/workflow-timers.js?v=1.2.4`; type: **JavaScript Module**.
+4. Fully reload every Home Assistant browser window that was already open when
+   the resource was added or updated (Ctrl+F5 on Windows). Switching views alone
+   can leave an old resource list in memory and show a configuration error.
+5. In the desired dashboard, create a view with layout **Panel (1 card)**.
+6. Add a manual card:
 
 ```yaml
 type: custom:workflow-timers-card
 ```
 
-Viz také [celá záložka](examples/dashboard-view.yaml) a [běžná karta](examples/card.yaml). Pro ověření otevřete adresu přehledu v novém okně ještě před návštěvou postranního panelu. Jeho načtení totiž kartu také registruje.
+[examples/dashboard-view.yaml](examples/dashboard-view.yaml) contains a complete
+view definition. For a regular dashboard, see the [single-card example](examples/card.yaml). Both locations
+read the same server-side plans; they do not create duplicate timers.
+Verify the dashboard by opening its URL directly in a fresh page, before visiting
+the sidebar panel; the panel also registers the card when its module loads.
 
-## Vytvoření plánu
+## Creating a plan
 
-V režimu **Upravit přehled** zvolte **Nový časovač**, zadejte název, dny nebo datum a oba časy. Volba **Po–Pá** zahrnuje i svátky v týdnu. Východ a západ vyžadují entitu `sun.sun` a správnou polohu domácnosti. Posun je −120 až +120 minut. Rozhoduje časové pásmo Home Assistantu. Jednorázový plán po dokončení zůstane pozastavený.
+Choose an existing **Timer group** or **+ New group** in the editor to
+keep related plans under one heading. **Ungrouped** removes a plan from its
+group. Group names are also included in search. Grouping never changes the
+scheduled actions or enables/disables other plans.
 
-Vyberte existující skupinu nebo **+ Nová skupina**. Volba **Bez skupiny** plán ze skupiny vyřadí. Podle skupin lze hledat. Seskupení nemění časy, akce ani stav ostatních plánů.
+Under the target selector, expand **+ Create virtual switch**, enter a name,
+and press **Create and select**. This creates a standard Home Assistant
+`input_boolean` helper and selects it as a target for both scheduled actions.
+Home Assistant generates a unique entity ID from the name; the editor displays
+the actual ID. The helper can be used in automations, Node-RED and other timers,
+and remains available under Settings → Devices & services → Helpers.
+It is created immediately, independently of saving the timer, so cancelling
+the editor or deleting the timer does not delete a helper used elsewhere.
+Helpers restore their previous state after restarts. Administrator access and
+the Home Assistant `input_boolean` integration are required.
 
-V seznamu zařízení hledejte podle názvu nebo ID bez ohledu na velikost písmen a diakritiku. Vybrané položky se připnou nahoru včetně počtu. Po odškrtnutí se vrátí na původní místo podle názvu, pokud odpovídají filtru. Uložená ID se nemění.
+Select **Edit overview**, then **New timer**. Enter a name, select weekdays
+or a calendar date, choose both times and select devices. Each selected device
+can have its own parameters. Brightness and fan percentage have number inputs;
+other service parameters can be entered as JSON objects under the selected device.
+For example, a light can use `{"color_temp_kelvin": 2700, "transition": 3}`.
+Parameters must be supported by the entity's Home Assistant service. Targets
+cannot be overridden in JSON parameters.
 
-Volba **Vytvořit virtuální přepínač → Vytvořit a vybrat** ihned založí pomocníka `input_boolean` a ukáže jeho ID. Přepínač lze využít v automatizacích, Node-RED i dalších plánech. Zůstane zachovaný po zrušení formuláře i smazání časovače. Po restartu obnoví předchozí stav. Vytvoření vyžaduje správce a integraci `input_boolean`.
+Light and switch targets use their `turn_on` and `turn_off` services; covers use
+`open_cover` and `close_cover`. Target selection is entity-based. Climate devices,
+arbitrary scripts and scenes are not included in this first editor.
 
-U každého zařízení vyberte zapnutí, vypnutí nebo obě akce. V obou časech musí zůstat alespoň jedna akce. Sdílené podmínky importovaných plánů se uchovají, pokud je neodškrtnete. Pro světla a ventilátory lze zadat jas či otáčky v procentech. Další parametry akce mohou obsahovat například `{"color_temp_kelvin": 2700, "transition": 3}`. Musí je podporovat příslušná služba. Cíle se vybírají v seznamu, v JSON je nelze přepsat.
+**Mon–Fri** means Monday to Friday, including public holidays. Sunrise and sunset
+require `sun.sun` and a correctly configured Home Assistant location. The offset
+range is −120 to +120 minutes. Time calculations and day boundaries use Home
+Assistant's time zone. A single-date plan stays visible after completion, paused.
 
-Světla a přepínače používají `turn_on` a `turn_off`, rolety `open_cover` a `close_cover`. Editor nepodporuje klimatizace, libovolné skripty ani scény. Nabídky používají ovládání klávesnicí prohlížeče a vlastní vzhled tam, kde jej prohlížeč podporuje.
+## Pause and skip semantics
 
-## Vynechání a pozastavení
+- The switch enables/disables the **plan**, without immediately changing the device.
+  Disabling also suppresses its future off action. Use the device controls elsewhere
+  in Home Assistant if you want to turn the device off immediately.
+- **Skip today** skips remaining activations on today's calendar date. Scheduled
+  `turn_off`/`close_cover` actions still run. It does not undo an activation that has
+  already happened. **Restore today** cancels the skip; missed actions are not replayed.
+- The skip date is determined and stored by the server. It survives restarts and
+  automatically stops matching at local midnight, without a running browser.
+- Saving a plan or enabling it at a scheduled minute can execute that minute's
+  action, as in upstream Scheduler. This implementation uses two point-in-time
+  actions, not a continuously enforced desired state. It does not replay an entire
+  missed interval after a long shutdown.
+- Both times apply to the selected **calendar days**. Daily plans can turn on in
+  the evening and off the next morning. An overnight interval anchored to one
+  selected weekday is not supported; the editor rejects that fixed-time case.
+  For sun-based plans, the two events likewise run on the selected calendar days.
+- Several plans may target the same entity. Each scheduled action runs independently;
+  the latest executed action wins. The UI shows actual entity state, not a prediction.
 
-- Přepínač plánu pozastaví i budoucí vypnutí. Aktuální stav zařízení se tím nezmění.
-- **Dnes vynechat** přeskočí další dnešní zapnutí. Plánované vypnutí či zavření proběhne. **Obnovit dnes** vynechání zruší. Zmeškané akce se neopakují. Vynechání přežije restart a o místní půlnoci vyprší.
-- Obě akce platí pro vybrané kalendářní dny. U denního plánu může být vypnutí ráno a zapnutí večer. U vybraných dnů nelze pevný interval přetáhnout přes půlnoc. Sluneční události také patří k vybraným dnům.
-- Uložení či povolení plánu v naplánované minutě může spustit příslušnou akci. Po delším výpadku se celý interval zpětně nepřehrává. Pokud několik plánů míří na stejnou entitu, rozhoduje poslední provedená akce.
+WorkFlow only lists its own tagged plans. Existing Scheduler rules are retained
+and remain managed by their existing card. Existing Node-RED/input_datetime
+arrangements are not automatically migrated. When switching a device to WorkFlow,
+disable its old Node-RED scheduling to avoid two systems controlling it.
 
-WorkFlow zobrazí jen vlastní označené plány. Ostatní pravidla Scheduleru spravujte v původní kartě. Nastavení z Node-RED ani pomocníků `input_datetime` se automaticky nepřenáší. Při přechodu vypněte původní plánování daného zařízení.
+## Updates, data and rollback
 
-## Aktualizace a obnova
+Update this add-on through the store and press **Start** again to copy the new
+files, then restart Home Assistant Core. In Dashboard Resources, update the existing
+WorkFlow JavaScript module URL to `/local/workflow-timers/workflow-timers.js?v=1.2.4`
+and fully reload each browser. Edit the existing resource instead of adding a duplicate.
+The sidebar panel receives the versioned URL automatically after Core restarts. Keep the slug `workflow_timers` unchanged.
+The installer touches only `custom_components/scheduler` and `www/workflow-timers`.
+It does not change `configuration.yaml` or the `.storage` directory.
 
-Před instalací nebo aktualizací udělejte úplnou zálohu Home Assistantu. Samotná záloha aplikace neobsahuje plány z `.storage/scheduler.storage`. Ponechte identifikátor `workflow_timers`. Po aktualizaci v obchodě jednou stiskněte **Spustit**, ověřte výpis, restartujte Core a upravte zdroj karty podle návodu výše. Panel načte novou adresu automaticky.
+Scheduler data is stored in Home Assistant's `.storage/scheduler.storage`, which
+belongs to the Home Assistant backup. An add-on-only backup does **not** contain
+these plans. Take a full Home Assistant backup before first installation or update.
+The installer keeps copies of replaced code in its private `/data/backups` directory,
+along with a `files.json` journal. A failed file copy rolls completed writes back.
+A process or power failure during installation may require restarting the installer
+before restarting Core. Uninstalling the installer does not remove the installed
+integration or its data.
 
-Instalátor zapisuje do `custom_components/scheduler` a `www/workflow-timers`. Zachová `configuration.yaml` i `.storage`. Přepsané soubory a seznam `files.json` zálohuje v `/data/backups`. Při chybě kopírování vrátí hotové změny. Po výpadku napájení může být nutné instalátor před restartem Core spustit znovu.
+For a full rollback, restore a Home Assistant backup. To return to official
+Scheduler, remove WorkFlow skip tags or cancel active skips first, restore official
+Scheduler files, remove the WorkFlow dashboard resource/card and restart Core.
+The sidebar entry goes away when the modified integration is no longer loaded.
+Keep the original Scheduler data if you want its plans to remain available.
 
-Odinstalováním instalátoru se integrace ani plány nesmažou. Pro úplný návrat obnovte zálohu Home Assistantu. Při návratu k oficiálnímu Scheduleru nejprve zrušte aktivní vynechání, obnovte původní soubory integrace, odeberte kartu a její zdroj a restartujte Core. Data Scheduleru ponechte, pokud chcete zachovat plány.
+## Troubleshooting
 
-## Řešení potíží
+- No sidebar entry: check the installer log, restart Core, and add the Scheduler
+  integration under Devices & services. Refresh the browser.
+- Unknown custom card: add the resource as a JavaScript module and reload the page.
+- No devices: supported domains are light, switch, fan, input_boolean and cover.
+- Read-only view: changes in the WorkFlow UI require an administrator account.
+- A device stays unavailable: the row reports its real HA state. Check the device
+  integration and Home Assistant logs; saving a timer does not prove service execution.
+- Skip is missing after an update: an official HACS Scheduler update may have
+  replaced the WorkFlow backend. Run this installer again and restart Core.
 
-- Pokud chybí panel, zkontrolujte výpis instalátoru, restart Core a přidání integrace Scheduler.
-- Při chybě nastavení karty zkontrolujte adresu a typ zdroje a obnovte celé okno.
-- Úpravy vyžadují účet správce. Nedostupnost cíle ověřte v jeho integraci a protokolech HA. Přehled ukazuje skutečný stav zařízení.
-- Když po aktualizaci zmizí možnost vynechání, ověřte, zda HACS nepřepsal upravený Scheduler. V takovém případě spusťte instalátor znovu a restartujte Core.
+No long-lived access token, extra exposed port, Supervisor API permission or
+external JavaScript CDN is needed. The panel and card use your signed-in Home Assistant session. Neither requires Ingress.
 
-Panel i karta využívají přihlášení do Home Assistantu. Nepotřebují samostatný token, port, Ingress ani externí zdroj JavaScriptu. [Licence](LICENSE) · [Podpora](https://github.com/Jirkas-prog/home-assistant-addons/issues)
+[License](LICENSE) · [Support](https://github.com/Jirkas-prog/home-assistant-addons/issues)
 
-## Zobrazení časovačů
+## Device selection
 
-V záhlaví vyberte časovou osu, ciferník nebo skupiny. Prohlížeč si pamatuje poslední pohled. Sledované plány, jazyk a oprávnění zůstávají stejné. Na ciferníku se zobrazuje až dvanáct intervalů včetně vybraného. Další vyberete v seznamu. Značka ≈ označuje orientační polohu podle nejbližšího slunečního jevu. Časovač nadále řídí Scheduler.
+Search uses the Home Assistant entity friendly name and entity ID, ignoring case
+and accents. Names are displayed above IDs; the stored entity IDs are never renamed.
+Selected devices remain at the top even when they do not match the current search.
+The selection count always includes all selected devices. Unchecking returns an
+entity to name order (or hides it when it does not match the current search).
 
-V panelu i na kartě vyberte **Upravit přehled → Způsob přepínání**. Změnu si uloží jen tento prohlížeč. V konfiguraci konkrétní karty můžete přepínač určit napevno pomocí `view_switcher`. Pak se volba v režimu úprav skryje. Podporované hodnoty jsou `tabs` (výchozí tlačítka), `menu` (nabídka), `dock` (spodní lišta) a `gallery` (náhledy).
+Dropdowns use native keyboard behavior with an application-themed picker where
+customizable select is supported. Other browsers retain their native picker.
+
+Imported plans may include shared on/off state conditions. The editor shows them
+under Conditions and preserves them unless unchecked. Per-device checkboxes select
+which of the two scheduled actions applies; this supports off-only companion
+devices while retaining at least one action at each scheduled time.
+
+## Timer views
+
+Use the header to choose Timeline, Dial or Groups. The browser remembers the last view. Schedules, language and permissions stay the same. The dial shows up to twelve intervals including the selection. Select any other timer in the list. An ≈ indicates an estimated position based on the next solar event. Scheduler continues to run the timer.
+
+Select **Edit overview → View switcher** in the sidebar panel or card to save your choice in this browser. To lock the style on a particular card and hide this preference, set `view_switcher` in the card configuration. Use `tabs` (default), `menu` (dropdown), `dock` (bottom bar) or `gallery` (visual picker).
 
 ~~~yaml
 type: custom:workflow-timers-card
 view_switcher: tabs
 ~~~
 
-## Časová osa a úpravy
+## Timeline and editing
 
-Tlačítka v záhlaví přepínají časovou osu, ciferník a skupiny. Na časové ose vidíte vždy celý den a všechny skupiny. Hledání a filtry stavů platí jen na ciferníku a ve skupinách. Po klepnutí na **Upravit přehled** se pozadí zbarví do jantarova a objeví se volba vzhledu osy. Vzhled si pamatuje každý prohlížeč zvlášť. Značka vlevo ukazuje stav zařízení. Po klepnutí uvidíte názvy, jednotlivé stavy, dny opakování i přesné nastavení podle slunce. Přepínač vpravo povoluje plán. Zařízení může být zapnuté, i když je plán pozastavený nebo právě neběží.
+The buttons in the header switch between Timeline, Dial and Groups. The timeline always shows the full day and all groups. Search and status filters apply only to Dial and Groups. **Edit overview** highlights the page in amber and reveals the timeline style selector. Your browser remembers the style. The indicator on the left shows the device state. Select it for the target names, individual states, repeat days and exact solar rules. The switch on the right enables the plan. A device can be on while the current plan is paused or outside its interval.
 
-Editor otevřete pouze v režimu **Upravit přehled**. Pak zvolte **Upravit**, klepněte na název či interval na časové ose nebo vyberte **Nový časovač**. Editor má na počítači i telefonu dvě záložky **Časový plán** a **Zařízení**. Výchozí zobrazení akcí je **Řádky**. Tlačítkem **Dokončit úpravy** režim ukončíte.
+The timer editor is only available in **Edit overview** mode. Choose **Edit**, select a timeline name or interval, or use **New timer**. The editor uses **Schedule** and **Devices** tabs on every screen, with **Rows** as the default action layout. Finish editing to return to the regular view.
 
-V běžném režimu můžete klepnout na stav zařízení vlevo a v detailu každé zařízení ihned vypnout nebo zapnout. Ruční změna nemění plán ani nevynechá jeho další akci. Pravý přepínač na řádku povoluje samotný časovač.
+In the regular view, select the device indicator on the left to turn individual targets on or off immediately. This leaves the plan and its next action intact. The switch on the right of the row enables the timer.
 
-V okně **Uspořádat** přetáhněte úchyt nebo použijte šipky. V nabídce u časovače ho přesunete do jiné skupiny. Po odebrání skupiny zůstanou její časovače v části **Bez skupiny**. Před uložením lze změny vrátit nebo zrušit. Správce ukládá pořadí na server pro všechna tři zobrazení. Pokud skupiny mezitím někdo změnil, otevřete okno znovu.
+In **Arrange**, drag a handle or use the arrows. Use a timer's group menu to move it to another group. Removing a group keeps all its timers under **Ungrouped**. You can undo changes or cancel before saving. An administrator saves the order for all three views on the server. If another user has changed the groups, reopen the organizer before trying again.
 
-### Více intervalů a ruční ovládání
+### Multiple intervals and manual control
 
-Tlačítkem **Přidat interval** vložíte další zapnutí a vypnutí. **Řádky** zobrazí každou akci samostatně, **Dvojice** ukážou oba časy vedle sebe. Přepnutí zachová rozepsané hodnoty. Všechny intervaly jednoho plánu sdílejí dny, zařízení, podmínky a parametry. Koš vedle dvojice odebere oba její časy. Pro více intervalů v jednom konkrétním datu použijte pevné časy. U pevných časů editor kontroluje překryvy. Časy podle slunce se v průběhu roku mění a mohou se překrýt.
+Select **Add interval** to add another on and off pair. **Rows** gives each action its own line. **Pairs** shows the two times side by side. Switching preserves your draft. All intervals in a plan share days, targets, conditions and parameters. The trash button removes both actions of a pair. Use fixed times for multiple intervals on a single date. The editor checks fixed intervals for overlaps. Solar times can overlap as the seasons change.
 
-V části **Zařízení** přepínač u každého vybraného zařízení odešle příkaz okamžitě. Zavřením editoru tento příkaz nevrátíte. Pro rolety znamená zapnutí otevření a vypnutí zavření. Časovač běží dál podle plánu. U nedostupných zařízení je přepínač neaktivní.
+Under **Devices**, the switch next to a selected target sends a command immediately. Closing the editor does not undo that command. For covers, the switch opens or closes the cover. The timer continues to follow the schedule. Unavailable targets have disabled switches.
 
-### Správa zařízení
+### Manage devices
 
-Otevřete **Upravit přehled → Správa zařízení**. V seznamu jsou zpočátku cíle časovačů WorkFlow. Přes **Přidat zařízení** vyhledejte podporované entity Home Assistantu podle názvu nebo ID. Tlačítka plus a minus ukládají změnu okamžitě pro celou domácnost. V editoru se zařízení ze seznamu nabízejí hned pod zaškrtnutými. Odebrání ze seznamu zachová všechny plány, automatizace i entity.
+Open **Edit overview → Manage devices**. The list starts with the targets of your WorkFlow timers. Use **Add devices** to search supported Home Assistant entities by name or ID. A plus or minus saves the change immediately for this Home Assistant instance. The editor offers listed devices just below the checked targets. Removing a device from the list leaves all plans, automations and entities intact.
 
-**Časovače** udávají počet různých plánů WorkFlow včetně vypnutých. Více intervalů téhož plánu se počítá jednou. **Automatizace HA** počítají načtené automatizace, ve kterých Home Assistant eviduje přímý odkaz na entitu nebo její zařízení. Nepřímé vazby přes skripty, oblasti, šablony a Node-RED se nemusí započítat. Pomlčka znamená, že počet není k dispozici.
+**Timers** counts distinct WorkFlow timers, including disabled ones. Multiple intervals in one timer count once. **HA automations** counts loaded automations with a direct reference to the entity or its parent device, once per automation. Indirect references through scripts, areas, templates and Node-RED may be absent. A dash means the count is unavailable.

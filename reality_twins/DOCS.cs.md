@@ -1,50 +1,50 @@
 # Czech This View Publisher
 
-[English](DOCS.md) · [Česky](DOCS.cs.md) · [Přehled](README.cs.md) · [Další projekty](https://github.com/Jirkas-prog)
+[Overview](README.md) · [More projects](https://github.com/Jirkas-prog)
 
-Aplikace publikuje jeden připravený fotografický příspěvek na začátku každé časované události ve vybraném kalendáři Home Assistantu. Přetažením karet změníte pořadí fronty; obrázek i odpovídající popisek se přejmenují společně.
+Publish one prepared Instagram photo post at the start of each timed event in a selected Home Assistant calendar. Drag queue cards to change their order; the image and matching caption file are renamed together.
 
-Nová instalace začíná pozastavená. Výchozí metodou je přihlášení v prohlížeči a plánování podle Home Assistantu. Kalendář, importní složka ani instagramový účet se nevybírají automaticky.
+New installations are paused. Browser sign-in and Home Assistant calendars are the defaults. No calendar, import folder or Instagram account is selected automatically.
 
-## Instalace v Home Assistant OS
+## Install on Home Assistant OS
 
-Balíček deklaruje architektury `aarch64` a `amd64`. Raspberry Pi 5 s 64bitovým Home Assistant OS používá `aarch64`.
+The package declares aarch64 and amd64 architectures. Raspberry Pi 5 with 64-bit Home Assistant OS uses aarch64.
 
-1. Otevřete **Nastavení → Aplikace → Nainstalovat aplikaci**, případně **Nastavení → Doplňky → Obchod s doplňky** ve starších verzích.
-2. V nabídce obchodu zvolte **Repozitáře** a přidejte `https://github.com/Jirkas-prog/home-assistant-addons`, pokud jej ještě nemáte.
-3. Obnovte seznam a nainstalujte **Czech This View Publisher**. První sestavení potřebuje internet pro základní obraz Pythonu a závislosti.
-4. Ponechte `queue_dir` jako `/share/reality_twins/PLANNED` a `timezone` jako `Europe/Prague`, nebo zvolte jinou zapisovatelnou sdílenou složku a časové pásmo IANA. Disková cesta hostitelského počítače není cestou uvnitř kontejneru.
-5. Spusťte aplikaci, otevřete její webové rozhraní a případně zapněte položku v postranním panelu.
+1. Open **Settings → Apps → Install app**, or **Settings → Add-ons → Add-on store** on older versions.
+2. In the store menu, choose **Repositories** and add `https://github.com/Jirkas-prog/home-assistant-addons` if it is not already listed.
+3. Reload the store and install **Czech This View Publisher**. The first build requires internet access to download the Python base image and dependencies.
+4. Keep `queue_dir` set to `/share/reality_twins/PLANNED` and `timezone` set to `Europe/Prague`, or configure another shared queue folder and IANA time zone. A host computer's drive path is not a container path.
+5. Start the app and open its web interface. Enable its sidebar entry if desired.
 
-[![Přidat repozitář](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Otevřít aplikaci](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Czech This View Publisher in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Pokud už používáte adresu končící `.git`, zachovejte ji a aktualizujte existující instalaci. [Odkaz pro původní instalaci s .git](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git) otevře její identitu. Přidání druhé adresy nevytvoří migraci, ale samostatnou aplikaci.
+If the repository already ends in `.git`, keep it and update that existing installation. The [legacy installation link](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_reality_twins&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git) opens that identity. Adding the address without `.git` creates a separate app identity; it does not migrate your data.
 
-Název se změnil ve verzi 0.2.0. Repozitář, technický slug `reality_twins` i datové cesty zůstaly zachované. Aktualizujte stávající aplikaci, aby zůstala její fronta, nastavení a historie.
+The name changed in 0.2.0. The repository, technical slug `reality_twins` and data directories remain unchanged; update the existing app to retain its queue, settings and history.
 
-Správa používá Ingress na portu 8099. Oprávnění `homeassistant_api` umožňuje čtení kalendářů přes Supervisor proxy; token zůstává na serveru. Přihlášení v prohlížeči nepotřebuje veřejný port, doménu ani reverzní proxy. Ochranný režim může zůstat zapnutý.
+Management traffic uses Ingress on port 8099. The `homeassistant_api` permission allows calendar reads through the Supervisor proxy; its token stays on the server. Browser sign-in needs no public port mapping, domain or reverse proxy. Protection mode can remain enabled.
 
-Pro místní vývoj lze celou složku `reality_twins` zkopírovat například do `/addons/reality_twins` a obnovit obchod. Použitá Samba nebo SSH aplikace musí mít do složky přístup. Nejde o adresář `/config/custom_components`.
+For local development, copy the entire `reality_twins` directory to the device's local apps folder, for example `/addons/reality_twins`, and reload the store. A Samba or SSH app must have access to that folder. This is separate from `/config/custom_components`.
 
-## Volby Supervisoru a jazyk
+## Supervisor options and interface language
 
-Karta Konfigurace v Home Assistantu nabízí následující volby. Kalendář, účet, import a Stories se nastavují uvnitř aplikace.
+The Home Assistant Configuration tab exposes these options; calendar, account, import and Story settings are managed inside the app.
 
-| Volba | Výchozí hodnota | Význam |
+| Option | Default | Meaning |
 | --- | --- | --- |
-| `queue_dir` | `/share/reality_twins/PLANNED` | Zapisovatelná složka s kopiemi hotových obrázků a popisků. Změna cesty nepřesune existující soubory. |
-| `timezone` | `Europe/Prague` | Časové pásmo IANA pro první nastavení. Již uložená nastavení mají přednost; časové pásmo ověřte uvnitř aplikace. |
-| `8098/tcp` | Vypnuto | Volitelný port pro média a OAuth při oficiálním API připojení. Nezpřístupňuje správu a není potřeba pro přihlášení v prohlížeči. |
+| `queue_dir` | `/share/reality_twins/PLANNED` | Writable folder containing prepared image/caption copies. Moving this setting does not move existing files. |
+| `timezone` | `Europe/Prague` | IANA time zone used when initializing app settings. Existing saved settings take precedence; review the time zone inside the app when changing an established installation. |
+| `8098/tcp` | Disabled | Optional media/OAuth listener for the official API method. It does not expose the dashboard and is unnecessary for browser sign-in. |
 
-### Jazyk rozhraní
+### Interface language
 
-V záhlaví zvolte **CS / EN**. Volba se ukládá do místního úložiště tohoto prohlížeče a obnoví se po načtení stránky i restartu prohlížeče. Stejnou uloženou volbu čte přihlašovací panel aplikace. Každý prohlížeč a zařízení má vlastní nastavení. Při nedostupném nebo smazaném místním úložišti aplikace začne česky; přepínání je nadále možné pro aktuální stránku.
+Select **CS / EN** in the header. The app saves the choice in this browser’s local storage and restores it after a page reload or browser restart. The app’s sign-in view reads the same saved choice. Each browser/device has its own preference. If local storage is unavailable or cleared, the app defaults to Czech; switching remains available for the current page.
 
-Popisy voleb Supervisoru se řídí jazykem Home Assistantu. Externí stránka Instagramu má vlastní jazyk. Přepnutí nepřekládá popisky, názvy souborů, účtů či událostí ani jiná uživatelská data. Nemění ani požadovaný jazyk připraveného instagramového obsahu.
+The Supervisor option labels follow Home Assistant’s language. Instagram’s external page has its own language. Changing the app language does not translate captions, filenames, account names, calendar titles or other user data. It also does not change the required language of your prepared Instagram content.
 
-## Samostatný Docker
+## Standalone Docker
 
-Home Assistant Container neobsahuje obchod Supervisoru. V kořeni tohoto repozitáře sestavte aplikaci a spusťte ji s trvalými svazky:
+Home Assistant Container does not include the Supervisor app store. From the repository root, build this app and run it with persistent volumes:
 
 ~~~console
 docker build -t czech-this-view:local reality_twins
@@ -52,15 +52,15 @@ docker run -d --name czech-this-view --restart unless-stopped -e RT_STANDALONE=1
 docker logs --tail=100 czech-this-view
 ~~~
 
-Na počítači s Dockerem otevřete [http://localhost:8099](http://localhost:8099). Soukromá data jsou ve svazku `czech-this-view-data`, sdílené soubory ve `czech-this-view-share`. Oba porty poslouchají jen na `127.0.0.1`. Pro vzdálenou správu použijte SSH tunel nebo ověřovanou vnitřní proxy. Rozhraní správy nikdy nevystavujte veřejně. Dvojice obrázek/TXT nahrajte v rozhraní, případně záměrně připojte připravenou importní složku pouze pro čtení pod `/media`.
+Open [http://localhost:8099](http://localhost:8099) on the Docker host. Private state is stored in the `czech-this-view-data` volume and shared files in `czech-this-view-share`. Both host ports bind to `127.0.0.1`. Use an SSH tunnel or an authenticated internal proxy for remote management. Never expose the dashboard publicly. Upload image/TXT pairs through the dashboard, or deliberately mount your prepared import directory read-only below `/media`.
 
-Připojení ke kalendáři využívá token Supervisoru dodaný Home Assistant OS. Samostatný Docker může používat výslovně zvolený interní plánovač; automaticky nečte kalendář vzdáleného Home Assistantu.
+The built-in Home Assistant calendar connection requires a Supervisor token supplied by Home Assistant OS. Standalone operation can use the explicit internal scheduler; it does not read a remote Home Assistant calendar automatically.
 
-Po změně zdrojů pozastavte publikování, zálohujte oba svazky, znovu sestavte obraz a vytvořte znovu pouze kontejner se stejnými názvy svazků a volbami. Svazky nemažte. Pouhý restart kontejneru jeho obraz neaktualizuje. Před obnovením ověřte účet, frontu a plán. Soukromá data a fronta nepatří do veřejných repozitářů ani balíčků.
+After source changes, pause publishing, back up both volumes, rebuild the image and recreate only the container with the same volume names and options. Do not remove the volumes. A plain container restart does not replace its image. Check the account, queue and schedule before resuming. Keep private state and queue files out of public repositories or release packages.
 
-## Příprava fronty
+## Prepare the queue
 
-Do složky PLANNED vložte kopie finálních JPEG/PNG a popisky, nebo je nahrajte v rozhraní. Popisek je text UTF-8. Každý obrázek potřebuje jednoznačný protějšek: stejný základ názvu a `.txt`, případně `__caption.txt`.
+Place copies of final JPEG/PNG posts and their caption files in PLANNED, or upload them through the dashboard. Captions are UTF-8 text. Each image needs one unambiguous matching caption: either the same stem with .txt, or the same stem followed by __caption.txt.
 
 ~~~text
 0001__church__WORLD-CZECHIA.jpg
@@ -69,80 +69,84 @@ Do složky PLANNED vložte kopie finálních JPEG/PNG a popisky, nebo je nahrajt
 0002__butterfly__AI-SLOP-REALITY.txt
 ~~~
 
-Aplikace soubory hledá průběžně i ručním skenem. Přetažení karty změní číselný začátek názvu, například `0001__`, u obrázku i popisku. Popisná část zůstane. Během změny pořadí soubory současně nepřejmenovávejte ani nepřepisujte jiným programem.
+The app discovers files periodically and offers a manual scan. Drag cards to reorder them. It updates numeric prefixes such as 0001__ and 0002__ on both image and caption; descriptive filename parts remain. Do not rename or overwrite files concurrently in another application while reordering.
 
-Kliknutím na fotografii otevřete celý náhled a popisek. **Upravit text** zobrazí fotografii vedle editoru. Pro změnu pořadí na telefonu nebo klávesnicí slouží také tlačítka nahoru a dolů.
+Select an image to open its full preview and complete caption. **Edit text** shows the photo alongside its editable caption. You can also use the up/down buttons to reorder on a phone or with a keyboard.
 
-Fotografii a TXT nahrávejte společně. Fotografie bez TXT může být přidána, ale výsledek importu upozorní na chybějící popisek; doplňte jej přes **Upravit text**. Samostatný TXT nahraný později je odmítnut, protože spravovaná fotografie už byla přejmenována. Nejednoznačné dvojice, nepodporované rozměry a neplatný text se odmítnou před zápisem dávky. Výsledek importu uvede počet přidaných položek.
+Upload each photo and its matching TXT together. A photo without a TXT can be added, but the import result identifies the missing caption; use **Edit text** to add it. A TXT uploaded later on its own is rejected, because the managed photo has already been renamed. Ambiguous pairs, unsupported dimensions and invalid text are rejected before the batch is written. Import feedback reports the number of added posts.
 
-Originály a katalogizované výstupy jiných aplikací držte mimo spravovanou frontu. Změna pořadí skutečně přejmenovává soubory, proto používejte vyhrazenou složku kopií.
+Keep original photographs and any other application's catalogued output folders outside the managed queue. Reordering is a real filesystem operation. Use a dedicated directory of copies, not another workflow's recorded source files.
 
-Instagram dostane samostatnou JPEG kopii. Příprava kontroluje velikost a poměr stran a vytváří sRGB data. Nevymýšlí popisek ani nemění scénu. Přijímá poměry stran od 4:5 do 1,91:1, šířku alespoň 320 pixelů a připravený JPEG menší než 8 MB.
+Instagram receives a separate JPEG copy. The publishing path checks image size and aspect ratio and prepares sRGB data. It does not invent a caption or change the scene. The shared image preparation accepts ratios from 4:5 to 1.91:1, a width of at least 320 pixels and a prepared JPEG smaller than 8 MB.
 
-## Mimořádný příspěvek ihned
+## Publish an extra post now
 
-Ve **Frontě** zvolte **Publikovat další nyní**. Zkontrolujte první fotografii, popisek a připojený účet a potvrďte publikování. Odešle se jeden příspěvek navíc, nezávisle na kalendáři. Žádná událost se nemaže ani neposouvá a plánovač se nezapíná ani nepozastavuje. Funkce je dostupná i při pozastaveném plánování.
+In **Queue**, choose **Publish next now**. Review the first photo, its caption and the connected account, then confirm immediate publication. This publishes one extra post independently of the calendar. It does not remove or reschedule any calendar event, and it does not enable or pause automatic publishing. You can use it while scheduling is paused.
 
-Po potvrzeném odeslání se příspěvek přesune do Historie a fronta se přečísluje. Další termín použije novou první položku. Pokud se fronta během náhledu změní, náhled znovu otevřete. Duplicitní požadavek téže ruční akce nepublikuje další příspěvek.
+After confirmed publication, the post moves to history and the remaining queue is renumbered. The next scheduled event publishes the new first post. If the queue changes while the preview is open, reopen the preview before sending. Duplicate requests for the same manual action do not publish an additional post.
 
-Účet musí být připojený a první příspěvek připravený. Nejdříve vyřešte probíhající publikaci nebo nejasný výsledek. Síťová chyba či chybějící potvrzení neprokazují, že se nic neodeslalo: před opakováním zkontrolujte Historii a instagramový profil.
+The account must be connected and the first post ready. If a publication is already running or a result needs review, resolve that state first. A missing confirmation or network error does not prove that nothing was published: check history and the Instagram profile before trying again.
 
-## Automatická importní složka
+## Automatic import folder
 
-V **Nastavení → Automatický import** vyberte existující adresář pod `/share` nebo `/media`, zapněte import a uložte. Výběr nabízí složky připojené do Home Assistantu včetně síťového úložiště. Disk `D:` jiného počítače uvnitř aplikace přímo dostupný není; nejprve soubory zkopírujte nebo úložiště připojte do Home Assistantu.
+In **Settings → Automatic import**, choose an existing directory under `/share` or `/media`, then enable automatic import and save. The directory picker lists folders mounted in Home Assistant, including network storage mounted there. A drive such as `D:` on another computer is not directly accessible inside the app; copy prepared files to shared storage or mount that storage in Home Assistant first.
 
-Použijte samostatnou složku, například `/share/instagram-import`, odlišnou od PLANNED, PUBLISHED i soukromých dat. Kontrola probíhá přibližně každých 30 sekund i při pozastaveném publikování. Fotografie musí mít právě jeden odpovídající UTF-8 TXT se stejným základem nebo `__caption.txt`. Oba soubory musí zůstat stejné při dvou kontrolách vzdálených alespoň deset sekund. Právě kopírované soubory počkají.
+Use a dedicated source directory, for example `/share/instagram-import`. Keep it separate from PLANNED, PUBLISHED and private app data. The app checks it about every 30 seconds, even while publishing is paused. Each photo must have exactly one matching UTF-8 TXT, using the same stem or `__caption.txt`. Both files must remain unchanged across two checks at least ten seconds apart. Files still being copied wait for a later check.
 
-Připravené dvojice se kopírují abecedně na konec fronty. Originály se nepřejmenovávají, nepřesouvají ani nemažou. Obrazové hashe v databázi brání opakovanému importu i po restartu, přejmenování zdroje a úspěšné publikaci. Samotný nový popisek nevytvoří druhý příspěvek se stejným obrázkem; upravte text ve frontě. Podsložky se neprocházejí rekurzivně. Stav ukazuje importované, čekající a duplicitní položky i konkrétní chyby. Ruční sken kontroluje uloženou složku také při vypnutém automatickém importu a dodržuje čekání na stabilní soubory.
+Ready pairs are copied in alphabetical order and appended to the managed queue. Originals are never renamed, moved or deleted. Image hashes retained in the queue database prevent repeat imports, including after restart, source renaming and successful publication. A new caption alone does not create another post from the same image; edit the queued caption in the dashboard. Subfolders are not imported recursively. The status shows imported, pending and duplicate counts plus file-specific problems. **Scan now** checks the saved folder manually, even when automatic import is off; it still observes the settling period.
 
-## Přihlášení v prohlížeči aplikace
+## Sign in with the app browser
 
-1. V **Nastavení → Instagram** otevřete přihlašovací prohlížeč.
-2. Panel zobrazí skutečnou stránku `instagram.com` běžící uvnitř aplikace. Tam zadejte přihlášení a dokončete podporované ověření Instagramu.
-3. Zvolte dokončení a ověření. Potvrďte, že zobrazený účet odpovídá záměru; publikování zapněte teprve s připravenou frontou a kalendářem.
+1. Open **Settings → Instagram → Open Instagram sign-in**.
+2. A separate browser view displays the real `instagram.com` page running inside the app. Enter credentials and complete any supported Instagram verification there.
+3. Choose **Finish and verify**. Confirm that the displayed account is the intended one, then enable publishing when the queue and calendar are ready.
 
-Prohlížeč aplikace a běžný prohlížeč počítače mají oddělené relace. Přihlášení v jiné kartě aplikaci nepřipojí. Vlastní profil Chromium zůstává v soukromé složce `/data/instagram-browser` a používá se po restartu. Ukládání hesel je vypnuté; přihlášená relace přesto představuje citlivá data. Rozhraní nezpřístupňuje cookies ani ladicí port a Chromium nedostává token Supervisoru.
+The app browser and your computer's ordinary browser have separate sessions. Simply signing in in another tab does not connect this app. The app-owned Chromium profile stays in private `/data/instagram-browser` and is reused after restart. Password saving is disabled; authenticated sessions remain sensitive private data. No cookies or browser debugging port are exposed by the dashboard, and the browser does not receive Home Assistant's Supervisor token.
 
-Otevření přihlášení pozastaví publikování. Interaktivní panel vyprší po patnácti minutách bez vstupu; před obnovením plánovače jej dokončete nebo zavřete. Stejná relace otevře editor příspěvku, připraví fotografii se zachováním proporcí, vloží popisek a jednou odešle sdílení. Změní-li Instagram rozhraní nebo neposkytne ověřitelné potvrzení, aplikace oznámí chybu místo předpokladu úspěchu či slepého opakování. Přihlášení nelze považovat za hotové bez ověření cílového účtu.
+Opening sign-in pauses publishing. The interactive view expires after fifteen minutes without input; finish or close it before resuming the scheduler. The same browser session opens Instagram's post editor, preserves the original image proportions, enters the caption and submits Share once. If Instagram changes its interface or does not provide a verified publication receipt, the app reports the failure rather than assuming success or submitting again. A login cannot be guaranteed until verified on the intended account.
 
-Při chybě přípravy před odesláním Historie uvede neúspěšný krok. Bezprostřední otevření prohlížeče zachová editor pro kontrolu. Než vrátíte položku do fronty, panel zavřete. Nejasný výsledek nejprve ověřte na profilu. Po zavření diagnostického panelu obnovte plán, pokud byl dříve zapnutý.
+If preparation fails before Share, history identifies the failed step. Opening the browser view immediately afterwards preserves that editor for inspection. Close the browser view before returning the failed item to the queue. A result marked uncertain must first be checked on the Instagram profile; do not blindly send it again. Resume scheduling after closing the diagnostic browser view if it was previously enabled.
 
-Nové instalace a odpojené přímé připojení bez relace používají prohlížeč. Funkční přímé a oficiální API připojení se při aktualizaci zachovává. **Odpojit** odstraní soukromý profil prohlížeče aplikace a pozastaví publikování.
+New installs and disconnected direct connections without a saved session use browser sign-in. Working direct and official API connections are preserved during updates. **Disconnect** removes the app's private browser profile and pauses publishing.
 
-## Volitelné přímé připojení
+## Optional direct client connection
 
-V nastavení Instagramu vyberte přímou metodu, zadejte účet a heslo a spusťte přihlášení. Případný dvoufaktorový kód zadejte do deseti minut; po vypršení začněte znovu. Vyžadovaný checkpoint dokončete v oficiální aplikaci nebo webu Instagramu a zde se znovu připojte. Před zapnutím plánu zkontrolujte účet, frontu a termín.
+1. Select the direct connection method in the app's Instagram settings.
+2. Enter the username and password for the intended account and start the connection.
+3. If Instagram requests two-factor authentication, enter its current verification code. The pending login expires after ten minutes; start again if it expires.
+4. If an account checkpoint is required, complete it in the official Instagram app or website, then reconnect here.
+5. Check the displayed account, queue and next calendar event before enabling publishing.
 
-Tato metoda nahrává obrázek přímo a nepotřebuje veřejnou doménu, Meta aplikaci ani účet Creator/Business. Používá [neoficiálního klienta instagrapi](https://github.com/subzeroid/instagrapi); Instagram může vyžadovat nové ověření nebo omezit automatický přístup.
+This connection uploads image data directly from the app. It needs no public domain, Meta application or Creator/Business account. It uses the [unofficial instagrapi client](https://github.com/subzeroid/instagrapi); Instagram can request revalidation or limit automated access.
 
-Heslo zůstává jen v paměti během přihlášení a případného čekání na kód, na disk se neukládá. Ověřená relace je v soukromých datech a obnovuje se po restartu. Vypršelá nebo odmítnutá relace vyžaduje nové přihlášení. Chyby se zobrazují v rozhraní; neřeší se slepým opakováním přihlášení nebo publikace.
+The password stays only in memory during login and, if needed, the pending two-factor step. It is not saved to disk. The authenticated session is stored in private app data and reused after restart. Expired or rejected sessions require a new login. Account verification and upload failures are shown in the dashboard rather than handled by repeated blind login or publication attempts.
 
-## Volitelné oficiální Instagram API
+## Optional official Instagram API
 
-Pokročilé oficiální připojení je oddělené od přihlášení v prohlížeči i přímého klienta. Potřebuje účet Instagram **Creator nebo Business**, Meta aplikaci a veřejné HTTPS pro média a OAuth návrat. Instagram Login nevyžaduje propojenou Facebook Page. Heslo zadávejte jen na autorizační stránce Instagramu.
+The advanced official connection is separate from browser and direct login. It requires an Instagram **Creator or Business** account, a Meta application and public HTTPS for media and the OAuth callback. Instagram Login does not require a linked Facebook Page. For this method, enter the Instagram password only on Instagram's authorization page.
 
-1. V [Meta for Developers](https://developers.facebook.com/) vytvořte aplikaci s produktem Instagram a Instagram Login. Přidejte spravovaný účet jako uživatele/testera a přijměte případnou pozvánku.
-2. Nastavte veřejné HTTPS podle následující části. V Meta zaregistrujte přesnou návratovou adresu: veřejná základní URL následovaná `/oauth/callback`.
-3. Vyberte oficiální metodu a zadejte veřejnou základní adresu médií, Instagram App ID a App Secret. Tajemství ponechte na zařízení, ne v Gitu či snímcích.
-4. Spusťte připojení, přihlaste správný účet a povolte `instagram_business_basic` a `instagram_business_content_publish`.
-5. Po návratu ověřte účet a před zapnutím plánovače zkontrolujte frontu a kalendář.
+1. Create a Meta application with the Instagram product and Instagram Login in [Meta for Developers](https://developers.facebook.com/). Add the account you own or manage as an app user/tester and accept any tester invitation in Instagram.
+2. Configure public HTTPS as described below. Register its exact OAuth redirect URI in Meta: the public base URL followed by /oauth/callback.
+3. Select the official connection method, then enter the public media base URL, Instagram App ID and Instagram App Secret. Keep the secret on the device; do not put it in Git or screenshots.
+4. Start the Instagram connection, sign in to the intended account, and grant instagram_business_basic and instagram_business_content_publish.
+5. After returning, verify the displayed account. Review the queue and calendar before enabling the scheduler.
 
-Pro účty vlastníka/správce aplikace přidané v Meta lze používat Standard Access. Přístup k účtům jiných lidí vyžaduje odpovídající Advanced Access a kontrolu Meta.
+Accounts owned or managed by the app owner and added in Meta can use Standard Access. Serving other people's accounts requires the corresponding Advanced Access and Meta review.
 
-Ruční připojení přijímá platný dlouhodobý **Instagram User access token** pro tentýž Instagram Login. Tokeny Facebook Page ani starého Basic Display nejsou zaměnitelné. Dlouhodobý token potřebuje obnovu před vypršením; odvolaná oprávnění nebo vypršení vyžadují nové připojení. Pro publikaci i obnovování tokenů musí aplikace běžet.
+Manual connection accepts a valid long-lived **Instagram User access token** for the same Instagram Login flow. Facebook Page and obsolete Basic Display tokens are not interchangeable. Long-lived tokens need renewal before expiry. Revoked permissions or an expired token require reconnection. The app must be running to execute publishing and renewal work.
 
-### Veřejné HTTPS pro oficiální metodu
+### Public HTTPS for the official method
 
-Meta stahuje každou fotografii z URL. Místní cesta, soukromá síťová adresa ani přihlášený Home Assistant Ingress download neposkytnou. Pro přihlášení v prohlížeči a přímého klienta tato část není potřeba.
+Meta downloads each photo from a URL. A local path, private network address or authenticated Home Assistant Ingress URL cannot provide that download. This section is unnecessary for browser and direct login.
 
-| Port | Účel | Přístup |
+| Port | Purpose | Access |
 | --- | --- | --- |
-| 8099 | Fronta, kalendář a nastavení | Home Assistant Ingress nebo místní správa |
-| 8098 | Dočasné odkazy médií, OAuth návrat a kontrola identity endpointu | Veřejná HTTPS reverzní proxy |
+| 8099 | Queue, calendar and settings | Home Assistant Ingress or local administration |
+| 8098 | Temporary media links, OAuth callback and endpoint identity check | Public HTTPS reverse proxy |
 
-V Home Assistantu přiřaďte volitelný `8098/tcp` volnému portu hostitele a namiřte na něj existující HTTPS proxy. Mapování je výchozí vypnuté. Port 8099 nepřesměrovávejte do internetu.
+For Home Assistant, assign the optional 8098/tcp container port to a free host port, then point an existing HTTPS reverse proxy at it. Host mapping is disabled initially. Do not forward port 8099 to the internet.
 
-Výše uvedený samostatný Docker příkaz váže 8098 jen na loopback hostitele. Proxy v jiném kontejneru potřebuje sdílenou Docker síť nebo jinou vhodnou cestu. Následující příklad platí pouze pro Caddy běžící přímo na stejném hostiteli:
+With the standalone Docker command above, port 8098 binds to the Docker host’s loopback. A proxy running in another container needs a shared Docker network or another appropriate route. This Caddy example applies only when Caddy runs directly on the same Docker host:
 
 ~~~caddyfile
 ig-media.example.com {
@@ -150,83 +154,87 @@ ig-media.example.com {
 }
 ~~~
 
-Nahraďte ukázku vlastní doménou, DNS a veřejným HTTPS. Základní URL aplikace je například `https://your-domain.example` a návratová adresa registrovaná v Meta `https://your-domain.example/oauth/callback`. Nepoužívejte adresu `/api/hassio_ingress/`.
+Replace the example domain with your own domain, DNS and public HTTPS. Set https://your-domain.example as the app's public base URL and register https://your-domain.example/oauth/callback in Meta. Do not use an /api/hassio_ingress/ address.
 
-Veřejný port poskytuje jen omezenou kontrolu identity, OAuth návrat a neuhodnutelné dočasné odkazy obrázků. Nezpřístupňuje frontu, nastavení účtu ani výpis složek. OAuth vyžaduje platný jednorázový stav přihlášení. Meta musí média stáhnout bez dalšího přihlášení k proxy.
+The public listener provides only a limited endpoint identity response, the OAuth callback and unguessable time-limited image links. It does not provide the queue dashboard, account settings or directory listings. OAuth callbacks require a valid one-use login state. Meta must be able to access images without an additional proxy login.
 
-Před zapnutím oficiální publikace aplikace kontroluje, zda HTTPS adresa vede na port médií této instalace. První skutečnou publikací ověřte download Meta a oprávnění účtu.
+Before enabling publication through the official connection, the app checks that the HTTPS address reaches this installation's media listener. Verify the first real publication to confirm Meta's download and account permissions.
 
-## Existující kalendář Home Assistantu
+## Use an existing Home Assistant calendar
 
-Jako zdroj plánu vyberte **Home Assistant** a určete kalendář určený k publikaci. Entity se načítají přes Supervisor.
+Select **Home Assistant** as the schedule source. The app loads available calendar entities through the Supervisor. Choose the existing calendar entity intended for publication.
 
-Pokud kalendář chybí, přidejte integraci **Místní kalendář** v **Nastavení → Zařízení a služby → Přidat integraci**, pojmenujte jej a obnovte seznam v aplikaci. Viz [návod Home Assistant Local calendar](https://www.home-assistant.io/integrations/local_calendar/).
+If no calendar exists, add **Local calendar** under **Settings → Devices & services → Add integration**, give it a name, then refresh the app's calendar list. See the [Home Assistant Local calendar guide](https://www.home-assistant.io/integrations/local_calendar/).
 
-Pro jeden příspěvek denně v 16:00 vytvořte **časovanou událost s denním opakováním** a začátkem v 16:00 v požadovaném pásmu, například `Europe/Prague`. Každý začátek odebere jednu položku ze začátku fronty. Celodenní události se ignorují. Názvy událostí slouží k orientaci a nevybírají konkrétní fotografii.
+For one post daily at 16:00, create a **timed event with daily recurrence**, starting at 16:00 in the intended time zone, such as Europe/Prague. Each event start consumes one item from the front of the queue. All-day events are ignored. Event titles are shown for orientation and do not select a particular photograph.
 
-Časy a opakování upravujte v Home Assistantu nebo u původního poskytovatele kalendáře; aplikace je pouze čte. Použijte samostatný publikační kalendář, aby běžné schůzky nebyly pokynem k odeslání.
+Edit event times and recurrence in Home Assistant or the original calendar provider. This app only reads them. Use a calendar dedicated to publication so ordinary appointments do not become posting instructions.
 
-Týdenní ovládání načítá přímo vybraných sedm dní, ne pouze čtrnáct nejbližších termínů. Selhání čtení se zobrazí jako chyba, nikoli prázdný plán. Odkaz na kalendář Home Assistantu je dostupný uvnitř Home Assistantu. Toto zobrazení události nevytváří ani nemění.
+The week controls load the selected seven-day range directly; they are not limited to the next fourteen posting slots. A failed calendar read is displayed as an error, not an empty schedule. The **Open Home Assistant calendar** link is available inside Home Assistant. This view does not create or modify events.
 
-Před zapnutím publikování ověřte budoucí události, pásmo, účet a frontu. Při nedostupném kalendáři aplikace nesmí tiše přejít na interní plán. Plánovač kontroluje krátké okno kolem termínu a po dlouhém výpadku nedohání celodenní frontu zmeškaných událostí. Před přidáním náhradních událostí zkontrolujte Historii.
+Check upcoming events, time zone, account and queue before enabling publication. If Home Assistant cannot provide the selected calendar, the app must not switch silently to the internal schedule.
 
-## Doprovodné Stories
+The scheduler checks a short due-time window. It does not replay a day's backlog after a long outage. Keep the app running for scheduled starts; inspect history before adding replacement events after an interruption.
 
-Při **přihlášení v prohlížeči** zapněte v nastavení Stories k příspěvkům. Po každé potvrzené publikaci do feedu se vytvoří jedna doprovodná Story. Karta používá přechodovou šablonu 1080 × 1920, zachovává celý příspěvek a nabízí upravitelnou značku, nadpis i patičku. Náhled čte uložené nastavení a nikdy nepublikuje. Stories používají mobilní pohled stejné soukromé relace Chromium; publikace do feedu obnovuje desktopový pohled.
+## Companion Stories
 
-Mobilní editor používá poměr 9:16 stejně jako exportovaná karta. Aplikace před odesláním kontroluje natažené náhledy a nesprávný poměr plátna. Celý příspěvek se v šabloně zmenšuje rovnoměrně, včetně čtvercových a širokých fotografií. Tyto kontroly nejsou samy o sobě ověřením výsledného přehrávání na Instagramu.
+With **Browser sign-in**, enable **Settings → Stories for your posts** to publish one companion Story after each confirmed feed post. The card uses a 1080 × 1920 gradient template, preserves the complete feed composition and includes editable brand, headline and footer text. The preview uses saved settings and never publishes. Stories use the mobile view of the same private Chromium session; feed publishing restores the desktop view.
 
-Do **popisu/poznámky** události dejte `/nostory` na samostatný řádek nebo jako samostatné slovo oddělené mezerami. Velikost písmen nerozhoduje. Název události ani například `/nostory_extra` Stories nevypínají. Feed a termíny zůstanou stejné. Popis opakované události platí pro výskyty vrácené Home Assistantem; pro jednorázovou výjimku upravte konkrétní výskyt.
+The mobile editor uses the same 9:16 proportions as the exported card. The app rejects stretched image previews or mismatched canvas proportions before Share. The complete feed image is scaled uniformly within the template, including square and landscape posts. These checks alone do not verify final playback on Instagram.
 
-Náhled **Publikovat další nyní** nabízí také zaškrtnutí Story, jehož hodnota se při odeslání uzamkne. Selhání Story neopakuje, nemaže ani nevrací její feed příspěvek do fronty. Story má vlastní stav v Historii. Opakujte jen potvrzené selhání před odesláním; nejasný výsledek nejprve ověřte na Instagramu. Stories běžně vyprší, proto neplatný odkaz neprokazuje, že nikdy nebyla odeslána.
+Put `/nostory` on its own line, or as a separate whitespace-delimited word, in a Home Assistant event's **description/notes** to skip that event's Story. The command is case-insensitive. Event titles and strings such as `/nostory_extra` do not disable Stories. The feed post and all calendar times remain unchanged. A recurring event's description applies to the occurrences returned by Home Assistant; edit an individual occurrence when the exception should apply only once.
 
-Historie se zpětně nedoplňuje automaticky. V **Historii** můžete výslovně přidat chybějící Story: zkontrolujte archivovaný příspěvek a cílový účet a potvrďte jedinou Story. Funguje i při vypnutých automatických Stories, nevytváří nový feed příspěvek a opakování stejného požadavku nevytvoří druhou Story. Přímé/API připojení tento prohlížečový postup pro Stories neposkytuje.
+The manual **Publish next now** preview also offers a Story checkbox. Its choice is fixed when submitting that request. A Story failure does not repeat, unpublish or return its feed post to the queue. The Story has an independent status in History. Retry only a confirmed pre-send failure; if the result is uncertain, inspect Instagram and record what happened before retrying. Stories normally expire on Instagram, so an expired link does not prove that a Story was never sent.
 
-Karta odkazuje diváka slovně na profil. Jde o obrázkové oznámení, nikoli nativní prokliknutelný sticker sdíleného příspěvku. Za potvrzenou Story se považuje až její vlastní ověřený výsledek; náhled ani úspěšný feed nejsou důkazem odeslané Story.
+Existing history is not automatically backfilled. Use **History → Add Story**, review the archived post and destination account, then explicitly confirm the single Story. This action can create a missing Story even when automatic Stories are disabled. It never sends a new feed post, and repeating the same creation request does not create a second Story. Direct/API feed connections do not currently provide this browser Story workflow.
 
-## Volitelný interní plán
+The exported card points viewers to the profile. It is an image announcement, not a native clickable feed-share sticker. The app only reports a confirmed Story after receiving its own publication receipt; a preview or successful feed post alone is not proof of a Story.
 
-Interní týdenní a jednorázový plánovač je výslovně volená alternativa. Použijte jej, chcete-li řídit termíny přímo v aplikaci. Počáteční pravidlo je denně v 16:00 v `Europe/Prague`; při zvoleném Home Assistantu nejde o druhý souběžný plán.
+## Optional internal schedule
 
-Týdenní časy používají pásmo IANA. Neexistující místní čas při jarní změně se vynechá; při podzimním opakování hodiny se použije první výskyt. Pravidlo 16:00 tak zachovává stejný místní čas přes sezónní změny.
+The internal weekly and one-off scheduler is an explicit alternative. Select it only if you want this app to manage times itself. Its initial rule is daily at 16:00 in Europe/Prague; it is not a second concurrent source while Home Assistant is selected.
 
-## Výsledky publikace a zotavení
+Weekly times use an IANA time zone. Nonexistent local times during a spring clock change are skipped; the first occurrence is used when an autumn change repeats an hour. A 16:00 rule stays at the same local time across seasonal changes.
 
-Pokus se zapíše před odesláním. Potvrzený úspěšný příspěvek zmizí z aktivní fronty a zůstane v Historii s archivovanými soubory. Nejasná odpověď blokuje automatické opakování.
+## Publication results and recovery
 
-Pokud výsledek vyžaduje kontrolu, prohlédněte instagramový profil. Zaznamenejte ověřenou URL příspěvku, nebo potvrzení, že publikován nebyl, než jej vrátíte do fronty. Síťová chyba neprokazuje neúspěšné odeslání. Chybějící soubory, neplatné popisky, odmítnutá relace či chyba zpracování Instagramu mohou frontu zablokovat; vyřešte uvedený problém před pokračováním.
+An attempt is recorded before sending. A known successful post is removed from the active queue and retained with history and archived files. If the response is ambiguous, automatic retry is blocked.
 
-## Zálohy, aktualizace a odinstalace
+When an attempt requires review, inspect the Instagram profile. Record either the verified post URL or a note confirming it was not published before returning it to the queue. A network error does not prove publication failed.
 
-Před aktualizací pozastavte publikování a vyčkejte na konec probíhajícího pokusu. Vytvořte zálohu Home Assistantu zahrnující soukromá data aplikace i sdílené soubory fronty a archivu. Samostatně připojené úložiště potřebuje vlastní zálohu; samotná záloha aplikace nemusí obsahovat `/share` ani `/media`. Soukromá data zahrnují přihlášené relace, proto zálohu chraňte jako přístup k účtu.
+Missing files, invalid captions, rejected sessions and Instagram processing errors can block the queue. Resolve the reported problem before continuing.
 
-Aktualizujte existující aplikaci z jejího původního zdroje. Zachovejte slug, `queue_dir` a připojená úložiště. Kvůli změně URL s `.git` a bez ní neinstalujte druhou kopii. Po restartu ověřte nastavení, účet, frontu, Historii a další termín, než obnovíte publikování. Jazyk je uložený v klientském prohlížeči, odděleně od záloh aplikace.
+## Backups, updates and removal
 
-Při návratu ke starší verzi zastavte publikování a obnovte odpovídající zálohu soukromých dat i spravovaných souborů. Starší záloha může vrátit do fronty příspěvky zveřejněné po jejím vytvoření. Před zapnutím plánovače porovnejte Instagram a Historii; nejasný pokus nikdy slepě neopakujte.
+Before an update, pause publishing and wait for any active attempt to finish. Create a Home Assistant backup that includes this app’s private data and the shared queue/archive files. Files on separately mounted storage need their own backup; do not assume an app-only backup contains `/share` or `/media`. Private state includes authenticated sessions, so protect backups as account access.
 
-Před odinstalací pozastavte publikování, vyřešte běžící pokusy a zazálohujte soubory, které chcete zachovat. **Odpojit** před odinstalací odstraní uloženou relaci prohlížeče. Počítejte s odstraněním soukromých dat aplikace. Sdílená fronta, archiv a importní soubory mohou na úložišti zůstat; zkontrolujte je zvlášť a nepředpokládejte, že je odinstalace vymazala. Originální fotografie mají vždy zůstat mimo spravovanou frontu.
+Update the existing app from its existing repository source. Keep the same slug, `queue_dir` and mounts; do not install a second copy to switch between repository URLs with and without `.git`. After restarting, check settings, account, queue, history and the next event before resuming. Language preferences are stored in the client browser, separately from app backups.
 
-## Použití a podpora
+For rollback, stop publishing and restore a matching backup of both private state and managed files. Restoring an older backup can reintroduce posts already published since it was created. Review Instagram and publication history before enabling the scheduler; never replay an uncertain attempt blindly.
 
-Jde o experimentální nezávislou aplikaci, nikoli produkt Instagramu nebo Meta. Používejte jen účty a média, ke kterým máte oprávnění. Instagram může vyžadovat další ověření nebo změnit rozhraní; přihlášení a publikaci je potřeba ověřit na zamýšleném účtu.
+To remove the app, pause publishing, resolve any running attempt and back up files you want to keep. **Disconnect** removes the saved browser session before uninstalling. Treat uninstallation as removal of private app data. Shared queue, archive and import files may remain on their mounted storage; review those copies separately instead of assuming they were erased. Original source photos should always stay outside the managed queue.
 
-Reprodukovatelné problémy hlaste přes [GitHub issues](https://github.com/Jirkas-prog/home-assistant-addons/issues). Uveďte verzi, metodu připojení a anonymizovanou chybu. Nepřikládejte hesla, přihlášené profily, přístupové tokeny ani soukromé fotografie. Repozitář pro tuto aplikaci neuvádí licenci; před převzetím nebo redistribucí zdrojů kontaktujte [správce](https://github.com/Jirkas-prog).
+## Use and support
 
-## Rozsah ověření
+This is an experimental, independent app; it is not an Instagram or Meta product. Use only accounts and media you are authorized to manage. Instagram can require additional verification or change its interface, so login and publication must be checked on the intended account.
 
-Automatické kontroly pokrývají frontu, plánování, autorizaci požadavků a simulované publikování. Neověřují skutečné přihlášení ani příspěvek na Instagramu. Na cílové instalaci ověřte zamýšlený účet a první povolenou publikaci.
+Report reproducible app problems through [GitHub issues](https://github.com/Jirkas-prog/home-assistant-addons/issues). Include the app version, connection method and a redacted error message. Do not attach account credentials, authenticated browser profiles, access tokens or private photos. No project license is declared for this app in the repository; contact the [maintainer](https://github.com/Jirkas-prog) before reusing or redistributing its source.
 
-## Technické zdroje
+## Validation scope
 
-- [Místní aplikace a repozitáře Home Assistantu](https://contributors.home-assistant.io/apps/how-apps-work/)
-- [Konfigurace aplikací](https://contributors.home-assistant.io/apps/reference/configuration/)
-- [Překlady konfigurace](https://contributors.home-assistant.io/apps/guides/presentation/#translations)
+Automated checks cover queue integrity, scheduling, request authorization and simulated publication. They do not verify a real Instagram login or post. Validate the intended account connection and first authorized publication on the target installation.
+
+## Technical references
+
+- [Home Assistant local apps and repositories](https://contributors.home-assistant.io/apps/how-apps-work/)
+- [Home Assistant app configuration](https://contributors.home-assistant.io/apps/reference/configuration/)
+- [Translating Home Assistant app configuration](https://contributors.home-assistant.io/apps/guides/presentation/#translations)
 - [Home Assistant Ingress](https://contributors.home-assistant.io/apps/guides/ingress/)
-- [Komunikace se Supervisorem](https://contributors.home-assistant.io/apps/guides/communication/)
-- [REST API kalendářů](https://contributors.home-assistant.io/core/internals/rest-api/)
-- [instagrapi a ukládání relace](https://github.com/subzeroid/instagrapi)
-- [Instagram Login a tokeny](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login)
-- [Publikování obsahu Instagramu](https://developers.facebook.com/documentation/instagram-platform/content-publishing)
-- [Parametry fotografií Instagramu](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media)
-- [Stav kontejneru Instagramu](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container)
-- [Odpovědi na publikaci Instagramu](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish)
+- [Supervisor API access](https://contributors.home-assistant.io/apps/guides/communication/)
+- [Home Assistant calendar REST API](https://contributors.home-assistant.io/core/internals/rest-api/)
+- [instagrapi documentation and session persistence](https://github.com/subzeroid/instagrapi)
+- [Instagram Login and token lifecycle](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login)
+- [Instagram content publishing](https://developers.facebook.com/documentation/instagram-platform/content-publishing)
+- [Instagram photo specifications](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media)
+- [Instagram container state](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container)
+- [Instagram publish responses](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish)

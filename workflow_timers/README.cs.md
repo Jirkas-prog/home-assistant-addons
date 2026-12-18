@@ -1,48 +1,105 @@
 # WorkFlow Timers
 
-[English](README.md) · [Česky](README.cs.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
+[Jirkas-prog](https://github.com/Jirkas-prog)
 
-**Home Assistant** · `aarch64` · `amd64` · experimentální verze 1.2.4
+<!-- app-directory:start -->
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers-icon.svg" width="28" alt="" align="middle"> &nbsp; **Home Assistant** · `aarch64` · `amd64`
 
-[Všechny aplikace](../README.md) · [Návod](DOCS.cs.md) · [Historie změn](CHANGELOG.md) · [Konfigurace](config.yaml)
+[All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_timers/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_timers/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/workflow_timers/config.yaml)
 
-[![Přidat repozitář do Home Assistantu](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Otevřít WorkFlow Timers v Home Assistantu](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open WorkFlow Timers in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Repozitář přidejte jen jednou. Pokud jste dříve přidali adresu s koncovkou `.git`, použijte [odkaz pro původní zdroj](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_workflow_timers&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git).
+Add the repository once, then open the app and confirm installation in Home Assistant. [Already using the .git URL?](https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_workflow_timers&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git)
 
-[![Přehled časovačů s ukázkovými daty](../docs/catalog/images/workflow_timers.png)](../docs/catalog/images/workflow_timers.png)
+WorkFlow Timers 1.2.4 is an experimental installer for a customized version of Scheduler. Read the setup instructions before restarting Home Assistant.
 
-Panel i karta zobrazují stejné plány na časové ose, na ciferníku nebo ve skupinách. V nabídce **Upravit přehled → Způsob přepínání** si zvolíte tlačítka v záhlaví, rozbalovací nabídku, plovoucí lištu nebo výběr z náhledů. Prohlížeč si zapamatuje poslední pohled i způsob přepínání.
+<a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/workflow_timers.png" width="780" alt="App preview of WorkFlow Timers with sample data"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
+<!-- app-directory:end -->
 
-Vyberete zařízení, čas zapnutí a vypnutí, dny nebo jedno datum. Časy lze navázat na východ či západ slunce s posunem až dvě hodiny oběma směry. Plány běží v Home Assistant Core i po zavření prohlížeče.
+The Home Assistant panel and dashboard card show the same timers on a timeline, a 24-hour dial or grouped cards. Under **Edit overview → View switcher**, choose header buttons, a dropdown menu, a floating bar or a visual picker. The browser remembers both the switcher and the last view.
+Create a plan, choose one or more entities, set on/off times and selected weekdays,
+and optionally configure sunrise/sunset offsets or a single calendar date.
+No Node-RED wiring or per-timer YAML is needed.
 
-- Světla, přepínače, ventilátory, rolety i vlastní virtuální přepínače můžete ovládat společně.
-- V nabídce **Upravit přehled → Správa zařízení** uvidíte názvy, ID a samostatné počty časovačů i automatizací HA. Přidání nebo odebrání položky v seznamu nemění zařízení ani jejich plány.
-- Zařízení vyhledáte podle názvu i ID. Vybraná zařízení a jejich počet zůstanou nahoře.
-- Každému cíli lze nastavit vlastní akce, jas, otáčky nebo parametry ve formátu JSON.
-- Související plány seskupíte pod společný název. V přehledu uvidíte skutečný stav zařízení.
-- Plán můžete pozastavit nebo vynechat dnešní zapnutí a ponechat naplánované vypnutí.
+This is an experimental distribution of the existing
+[Scheduler integration](https://github.com/nielsfaber/scheduler-component)
+with a new frontend and a persistent skip-today extension. It is installed through
+the Home Assistant add-on store. The one-shot add-on installs files; scheduling
+then runs inside Home Assistant Core, including when browsers are closed.
 
-## Instalace
+- Sidebar page: **WorkFlow Timers**.
+- Dashboard card: `custom:workflow-timers-card`, including full-width Panel views.
+- Fixed times, weekdays, weekends, a single date, sunrise/sunset with ±120 minutes.
+- Lights, switches, fans, input booleans and covers; multiple targets in one plan.
+- Search by device name or entity ID. Selected devices and their count stay at the top of the list.
+- Per-target brightness/fan percentage and optional JSON service parameters.
+- Enable/disable a plan, or skip today's activation while retaining its off action.
+- Related timers grouped under a shared heading, with group selection in the editor.
+- Create named virtual switches (native input boolean helpers) directly in the editor.
+- Actual target states, search, filters, edit mode and a responsive layout.
+- **Edit overview → Manage devices** lists names, entity IDs and separate timer and HA automation counts. Add or remove shortcuts without changing the devices or their schedules.
 
-1. Zálohujte Home Assistant. V obchodě s aplikacemi přidejte zdroj `https://github.com/Jirkas-prog/home-assistant-addons`.
-2. Nainstalujte **WorkFlow Timers** a jednou stiskněte **Spustit**.
-3. Zkontrolujte výpis instalátoru. Po zkopírování souborů se sám zastaví.
-4. Restartujte **Home Assistant Core**. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledejte **Scheduler**. Pokud už integraci máte, ponechte ji.
-5. V postranní liště otevřete **WorkFlow Timers → Upravit přehled → Nový časovač**. Kartu do přehledu přidáte podle [návodu](DOCS.cs.md).
+## Install from the existing repository
 
-Instalátor standardně odmítne přepsat oficiální [Scheduler](https://github.com/nielsfaber/scheduler-component). Pokud na WorkFlow přecházíte z této integrace, nejprve vytvořte úplnou zálohu a zakažte aktualizace Scheduleru v HACS. Teprve potom povolte **Nahradit stávající instalaci Scheduleru** (`replace_existing_scheduler`) a znovu spusťte instalátor. Obě verze sdílejí stejnou doménu.
+Repository: `https://github.com/Jirkas-prog/home-assistant-addons`
 
-## Jazyk a aktualizace
+1. Back up Home Assistant before installation. Refresh **Settings → Apps/Add-ons → Store → Repositories**.
+2. Install **WorkFlow Timers**, then press **Start** once.
+3. Read the installation log. The add-on stops after copying the files; this is normal.
+4. Restart **Home Assistant Core**.
+5. Open **Settings → Devices & services → Add integration**, search for **Scheduler**,
+   and add it. Existing Scheduler installations keep their existing integration entry.
+6. Open **WorkFlow Timers** from the sidebar. Select **Edit overview → New timer**.
 
-Výchozí jazyk odpovídá profilu Home Assistantu. Volbu **CZ** nebo **EN** v horní liště si prohlížeč zapamatuje. Změna jazyka profilu počká na zavření editoru či potvrzovacího okna. Názvy, skupiny a parametry zůstávají beze změny. Přepnutí jazyka nespouští žádnou akci.
+If an official Scheduler installation already exists, the installer refuses to
+overwrite it by default. Make a Home Assistant backup, disable HACS updates for
+Scheduler, enable **Replace an existing Scheduler installation** (`replace_existing_scheduler: true`) in this add-on's configuration,
+and start the installer again. WorkFlow and official Scheduler use the same
+integration domain and must not be updated independently.
 
-Po aktualizaci v obchodě spusťte instalátor jednou a restartujte Core. U stávajícího zdroje karty nastavte `/local/workflow-timers/workflow-timers.js?v=1.2.4` a obnovte stránku pomocí Ctrl+F5. [Návod](DOCS.cs.md) popisuje také obnovení zálohy.
+See [DOCS.md](DOCS.md) for dashboard setup, update/restore instructions and exact
+timer semantics. See [THIRD_PARTY.md](THIRD_PARTY.md) for source attribution.
 
-## Ukázka a ověření
+## Interface language
 
-Příkaz `python preview/serve.py` vypíše místní adresu ukázky. Používá smyšlené entity a ukládá změny jen do prohlížeče. Parametr `?panel=1` zobrazí panel, `?many=1` přidá 400 zařízení. [Příkazy pro testy](README.md#preview-and-checks) platí pro oba jazyky.
+Choose **EN** or **CZ** in the top bar. The initial language follows Home Assistant
+(or the browser in the standalone demo). An explicit choice is remembered in that
+browser. Custom card titles, timer names, groups, device names and JSON parameters
+are kept exactly as entered. Changing language sends no scheduling commands.
 
-Verzi 1.2.4 jsme ověřili v izolovaném Home Assistant Core 2026.12.2 s Pythonem 3.14. Instalátor používá Python 3.13. Testy s ukázkovými zařízeními nepokrývají všechny instalace Supervisoru ani fyzická zařízení.
+If the Home Assistant profile language changes while an editor or confirmation is
+open, the current form stays intact; the new language applies after it closes.
 
-Platí [licence GPL-3.0](LICENSE). Podrobnosti najdete v [přehledu původu kódu](THIRD_PARTY.md). Problémy můžete [nahlásit na GitHubu](https://github.com/Jirkas-prog/home-assistant-addons/issues).
+## Preview and checks
+
+Run `python preview/serve.py`, then open the printed local URL. The demo uses
+fictional entities and browser-local storage; it never connects to Home Assistant.
+Append `?panel=1` to open the sidebar panel. Append `?many=1` to the preview URL to test selection with 400 extra devices.
+
+```sh
+npm ci
+npm test
+npx playwright install chromium
+npm run test:browser
+python -m unittest discover -s tests -p test_local.py
+```
+
+Linux tests against a real Home Assistant Python environment:
+
+```sh
+python tests/test_core.py
+python tests/test_bootstrap.py
+```
+
+Version 1.2.4 was tested with isolated Home Assistant Core 2026.12.2 and
+Python 3.14. The installer uses Python 3.13. Browser tests exercise the card
+and sidebar panel with fictional devices. These checks do not establish
+compatibility with every Supervisor installation or physical device.
+
+## Updates and license
+
+Back up Home Assistant, update the app, press **Start** once and restart Core.
+Update the existing dashboard resource to
+`/local/workflow-timers/workflow-timers.js?v=1.2.4` and fully reload the browser (Ctrl+F5 on Windows).
+See the [guide](DOCS.md) for recovery. Distributed under [GPL-3.0](LICENSE).
+Report problems in [Issues](https://github.com/Jirkas-prog/home-assistant-addons/issues).

@@ -1,199 +1,199 @@
 <!-- home-assistant-app-directory -->
 
-# Doplňky pro Home Assistant
+# Home Assistant apps
 
-[English](README.md) · [Jirkas-prog](https://github.com/Jirkas-prog)
+[Jirkas-prog](https://github.com/Jirkas-prog)
 
-Vyberte si z 15 doplňků pro domácnost, média i práci. [WorkFlow FastShare](#starší-instalace) zůstává k dispozici pro stávající instalace.
+Browse 15 apps for home automation, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
 
-[![Přidat tento repozitář do My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
+[![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
-Nejdřív přidejte tento zdroj a potom otevřete vybraný doplněk. [Ruční instalace a aktualizace](#instalace)
+Add the repository once. Select an app’s My Home Assistant button to review it in Home Assistant and confirm installation. [Manual setup and existing installations](#installation)
 
-[Práce a dokumenty](#práce-a-dokumenty) · [Média](#média) · [Automatizace](#automatizace) · [Systémové nástroje](#systémové-nástroje) · [AI a vývoj](#ai-a-vývoj) · [Starší instalace](#starší-instalace)
+[Work and documents](#work-and-documents) · [Media](#media) · [Automation](#automation) · [System tools](#system-tools) · [AI and development](#ai-and-development) · [Legacy](#legacy)
 
-## Práce a dokumenty
+## Work and documents
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="docs/catalog/oleaf-cs.md"><img src="docs/catalog/images/oleaf.png" width="470" alt="Náhled aplikace O-Leaf"></a><br>
-<img src="oleaf/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/oleaf-cs.md">O-Leaf</a></strong> <code>v0.9.0</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Editor LaTeXu v češtině i angličtině s náhledem PDF vedle textu. Po instalaci funguje XeLaTeX i offline.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít O-Leaf v My Home Assistant"></a> &nbsp; <a href="docs/catalog/oleaf-cs.md">Podrobnosti</a>
+<a href="oleaf/README.md"><img src="docs/catalog/images/oleaf.png" width="470" alt="App preview of O-Leaf"></a><br>
+<img src="oleaf/icon.png" width="21" alt="" align="middle"> <strong><a href="oleaf/README.md">O-Leaf</a></strong> <code>v0.9.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Edit LaTeX in Czech or English with a live PDF preview. Compile offline with XeLaTeX after setup.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_oleaf&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open O-Leaf in My Home Assistant"></a> &nbsp; <a href="oleaf/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="fakturocel/README.md"><img src="docs/catalog/images/fakturocel.png" width="470" alt="Náhled aplikace Fakturocel"></a><br>
+<a href="fakturocel/README.md"><img src="docs/catalog/images/fakturocel.png" width="470" alt="Illustration of Fakturocel"></a><br>
 <img src="fakturocel/icon.png" width="21" alt="" align="middle"> <strong><a href="fakturocel/README.md">Fakturocel</a></strong> <code>v3.11.2</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Tvorba faktur a nabídek s editorem šablon, exportem do PDF a šifrovanými zálohami.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fakturocel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Fakturocel v My Home Assistant"></a> &nbsp; <a href="fakturocel/README.md">Podrobnosti</a>
+<sub>Illustration with sample data</sub>
+<p>Prepare quotes and invoices, edit templates and export reports to PDF or Excel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fakturocel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Fakturocel in My Home Assistant"></a> &nbsp; <a href="fakturocel/README.md">Details</a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="docs/catalog/knowledge_atlas.md"><img src="docs/catalog/images/knowledge_atlas.png" width="470" alt="Náhled aplikace Knowledge Atlas"></a><br>
+<a href="docs/catalog/knowledge_atlas.md"><img src="docs/catalog/images/knowledge_atlas.png" width="470" alt="Illustration of Knowledge Atlas"></a><br>
 <img src="knowledge_atlas/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/knowledge_atlas.md">Knowledge Atlas</a></strong> <code>v5.0.1</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Poznámky v Markdownu, úkoly a projekty propojené ve 2D nebo 3D mapě.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_v5&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Knowledge Atlas v My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas.md">Podrobnosti</a>
+<sub>Illustration with sample data</sub>
+<p>Connect Markdown notes, projects and tasks on a 2D or 3D map. Stable channel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_v5&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Knowledge Atlas in My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="docs/catalog/knowledge_atlas_dev.md"><img src="docs/catalog/images/knowledge_atlas_dev.png" width="470" alt="Náhled aplikace Knowledge Atlas Dev"></a><br>
+<a href="docs/catalog/knowledge_atlas_dev.md"><img src="docs/catalog/images/knowledge_atlas_dev.png" width="470" alt="Illustration of Knowledge Atlas Dev"></a><br>
 <img src="knowledge_atlas_dev/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/knowledge_atlas_dev.md">Knowledge Atlas Dev</a></strong> <code>v5.0.1-dev.46</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Vývojová verze Knowledge Atlasu pro zkoušení nových funkcí s oddělenými daty.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_dev&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Knowledge Atlas Dev v My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas_dev.md">Podrobnosti</a>
+<sub>Illustration with sample data</sub>
+<p>Try new Knowledge Atlas features in a separate workspace. Development channel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_knowledge_atlas_dev&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Knowledge Atlas Dev in My Home Assistant"></a> &nbsp; <a href="docs/catalog/knowledge_atlas_dev.md">Details</a>
 </td>
 </tr>
 </table>
 
-Knowledge Atlas a Knowledge Atlas Dev mají oddělená úložiště. Kopii mezi nimi přenesete podle [návodu na zálohování a obnovu](knowledge_atlas/docs/BACKUP-RESTORE.md).
+Knowledge Atlas and Knowledge Atlas Dev have separate storage. Use the [backup and restore guide](knowledge_atlas/docs/BACKUP-RESTORE.md) to move a copy between channels.
 
-## Média
+## Media
 
-Na každý počítač, který chcete propojit s doplňkem Immich Expander, nainstalujte [klienta pro Windows, Linux nebo macOS](https://github.com/Jirkas-prog/immich-expander-clients#readme).
+For Immich Expander, install a [desktop client for Windows, Linux or macOS](https://github.com/Jirkas-prog/immich-expander-clients#readme) on each computer you want to pair.
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="video_tunnel/README.md"><img src="docs/catalog/images/video_tunnel.png" width="470" alt="Náhled aplikace Immich Expander"></a><br>
+<a href="video_tunnel/README.md"><img src="docs/catalog/images/video_tunnel.png" width="470" alt="Illustrated preview of Immich Expander"></a><br>
 <img src="video_tunnel/icon.png" width="21" alt="" align="middle"> <strong><a href="video_tunnel/README.md">Immich Expander</a></strong> <code>v0.20.8</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Převod videí z Immichu na připojených počítačích a správa fronty úloh.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Immich Expander v My Home Assistant"></a> &nbsp; <a href="video_tunnel/README.md">Podrobnosti</a>
+<sub>Illustrated preview with sample data</sub>
+<p>Send Immich video encoding jobs to other computers and monitor the queue.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_video_tunnel&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Immich Expander in My Home Assistant"></a> &nbsp; <a href="video_tunnel/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="fastshare_play/README.md"><img src="docs/catalog/images/fastshare_play.png" width="470" alt="Náhled aplikace FastShare Play"></a><br>
+<a href="fastshare_play/README.md"><img src="docs/catalog/images/fastshare_play.png" width="470" alt="Illustrated preview of FastShare Play"></a><br>
 <img src="fastshare_play/www/icon.svg" width="21" alt="" align="middle"> <strong><a href="fastshare_play/README.md">FastShare Play</a></strong> <code>v2.1.5</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Stahování z FastShare, filmová knihovna s náhledy a pokračování v přehrávání.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fastshare_play&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít FastShare Play v My Home Assistant"></a> &nbsp; <a href="fastshare_play/README.md">Podrobnosti</a>
+<sub>Illustrated preview with sample data</sub>
+<p>Queue FastShare downloads, browse your film library and resume playback across devices.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_fastshare_play&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open FastShare Play in My Home Assistant"></a> &nbsp; <a href="fastshare_play/README.md">Details</a>
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="reality_twins/README.cs.md"><img src="docs/catalog/images/reality_twins.png" width="470" alt="Náhled aplikace Czech This View Publisher"></a></td>
+<td width="50%" valign="top"><a href="reality_twins/README.md"><img src="docs/catalog/images/reality_twins.png" width="470" alt="App preview of Czech This View Publisher"></a></td>
 <td width="50%" valign="top">
-<img src="docs/catalog/images/reality_twins-icon.svg" width="21" alt="" align="middle"> <strong><a href="reality_twins/README.cs.md">Czech This View Publisher</a></strong> <code>v0.6.7</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Plánování příspěvků na Instagram z fronty fotek podle událostí v kalendáři.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Czech This View Publisher v My Home Assistant"></a> &nbsp; <a href="reality_twins/README.cs.md">Podrobnosti</a>
-</td>
-</tr>
-</table>
-
-## Automatizace
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<a href="workflow_timers/README.cs.md"><img src="docs/catalog/images/workflow_timers.png" width="470" alt="Náhled aplikace WorkFlow Timers"></a><br>
-<img src="docs/catalog/images/workflow_timers-icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_timers/README.cs.md">WorkFlow Timers</a></strong> <code>v1.2.4</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Časové plány pro zařízení podle dnů, konkrétního data nebo východu a západu slunce.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít WorkFlow Timers v My Home Assistant"></a> &nbsp; <a href="workflow_timers/README.cs.md">Podrobnosti</a>
-</td>
-<td width="50%" valign="top">
-<a href="uceni_domacnosti/README.md"><img src="docs/catalog/images/uceni_domacnosti.png" width="470" alt="Náhled aplikace Naučit domácnost"></a><br>
-<img src="uceni_domacnosti/icon.png" width="21" alt="" align="middle"> <strong><a href="uceni_domacnosti/README.md">Naučit domácnost</a></strong> <code>v1.2.1</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Naučte Assist ovládat světla českými povely. Rozhraní nabízí češtinu i angličtinu.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Naučit domácnost v My Home Assistant"></a> &nbsp; <a href="uceni_domacnosti/README.md">Podrobnosti</a>
+<img src="docs/catalog/images/reality_twins-icon.svg" width="21" alt="" align="middle"> <strong><a href="reality_twins/README.md">Czech This View Publisher</a></strong> <code>v0.6.7</code><br>
+<sub>App preview with sample data</sub>
+<p>Schedule Instagram posts from a photo queue using Home Assistant calendar events.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Czech This View Publisher in My Home Assistant"></a> &nbsp; <a href="reality_twins/README.md">Details</a>
 </td>
 </tr>
 </table>
 
-## Systémové nástroje
+## Automation
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<a href="mybrowser/README.md"><img src="docs/catalog/images/mybrowser.png" width="470" alt="Náhled aplikace MyBrowser"></a><br>
+<a href="workflow_timers/README.md"><img src="docs/catalog/images/workflow_timers.png" width="470" alt="App preview of WorkFlow Timers"></a><br>
+<img src="docs/catalog/images/workflow_timers-icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_timers/README.md">WorkFlow Timers</a></strong> <code>v1.2.4</code><br>
+<sub>App preview with sample data</sub>
+<p>Schedule devices by weekday, date, sunrise or sunset with a visual timer panel.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_timers&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open WorkFlow Timers in My Home Assistant"></a> &nbsp; <a href="workflow_timers/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="uceni_domacnosti/README.md"><img src="docs/catalog/images/uceni_domacnosti.png" width="470" alt="Illustrated preview of Teach Your Home"></a><br>
+<img src="uceni_domacnosti/icon.png" width="21" alt="" align="middle"> <strong><a href="uceni_domacnosti/README.md">Teach Your Home</a></strong> <code>v1.2.1</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Teach Assist Czech phrases for room lighting. The interface is available in English and Czech.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_uceni_domacnosti&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Teach Your Home in My Home Assistant"></a> &nbsp; <a href="uceni_domacnosti/README.md">Details</a>
+</td>
+</tr>
+</table>
+
+## System tools
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="mybrowser/README.md"><img src="docs/catalog/images/mybrowser.png" width="470" alt="Illustrated preview of MyBrowser"></a><br>
 <img src="mybrowser/icon.png" width="21" alt="" align="middle"> <strong><a href="mybrowser/README.md">MyBrowser</a></strong> <code>v0.9.2</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Připnuté stránky zařízení, vlastní weby a offline kopie v panelu Home Assistantu.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_mybrowser&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít MyBrowser v My Home Assistant"></a> &nbsp; <a href="mybrowser/README.md">Podrobnosti</a>
+<sub>Illustrated preview with sample data</sub>
+<p>Pin device settings, keep offline copies of web pages and host local sites.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_mybrowser&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open MyBrowser in My Home Assistant"></a> &nbsp; <a href="mybrowser/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="resource_limits/README.md"><img src="docs/catalog/images/resource_limits.png" width="470" alt="Náhled aplikace App Memory Manager"></a><br>
+<a href="resource_limits/README.md"><img src="docs/catalog/images/resource_limits.png" width="470" alt="App preview of App Memory Manager"></a><br>
 <img src="resource_limits/icon.png" width="21" alt="" align="middle"> <strong><a href="resource_limits/README.md">App Memory Manager</a></strong> <code>v1.4.0</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Nastavení a kontrola limitů RAM a swapu pro jednotlivé aplikace Home Assistantu.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít App Memory Manager v My Home Assistant"></a> &nbsp; <a href="resource_limits/README.md">Podrobnosti</a>
+<sub>App preview with sample data</sub>
+<p>Set separate RAM and swap limits for each app and check the limits in effect.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_resource_limits&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open App Memory Manager in My Home Assistant"></a> &nbsp; <a href="resource_limits/README.md">Details</a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="docs/catalog/ha_restic-cs.md"><img src="docs/catalog/images/ha_restic.png" width="470" alt="Přehled disků a historie záloh v aplikaci Restic Backup"></a><br>
-<img src="ha_restic/icon.png" width="21" alt="" align="middle"> <strong><a href="docs/catalog/ha_restic-cs.md">Restic Backup</a></strong> <code>v0.3.0</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Zálohujte Home Assistant a soubory z více disků na jeden nebo více místních disků.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Restic Backup v My Home Assistant"></a> &nbsp; <a href="docs/catalog/ha_restic-cs.md">Podrobnosti</a>
+<a href="ha_restic/README.md"><img src="docs/catalog/images/ha_restic.png" width="470" alt="Restic Backup dashboard showing data drives and backup history"></a><br>
+<img src="ha_restic/icon.png" width="21" alt="" align="middle"> <strong><a href="ha_restic/README.md">Restic Backup</a></strong> <code>v0.3.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Back up Home Assistant and files from multiple drives to one or more local destinations.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Restic Backup in My Home Assistant"></a> &nbsp; <a href="ha_restic/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="Náhled aplikace Automatická oprava NTFS"></a><br>
-<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatická oprava NTFS</a></strong> <code>v1.3.0</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Kontrola vybraných disků NTFS, oprava podporovaných chyb a spuštění dalších doplňků až po úspěšné kontrole.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Automatická oprava NTFS v My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Podrobnosti</a>
-</td>
-</tr>
-</table>
-
-## AI a vývoj
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<a href="ai_prehled/README.md"><img src="docs/catalog/images/ai_prehled.png" width="470" alt="Náhled aplikace AI přehled"></a><br>
-<img src="ai_prehled/icon.png" width="21" alt="" align="middle"> <strong><a href="ai_prehled/README.md">AI přehled</a></strong> <code>v1.4.1</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Zbývající kvóty AI modelů, účty OmniRoute a historie spotřeby tokenů.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít AI přehled v My Home Assistant"></a> &nbsp; <a href="ai_prehled/README.md">Podrobnosti</a>
-</td>
-<td width="50%" valign="top">
-<a href="zephyr_lab/README.cs.md"><img src="docs/catalog/images/zephyr_lab.png" width="470" alt="Náhled aplikace Zephyr Lab"></a><br>
-<img src="docs/catalog/images/zephyr_lab-icon.svg" width="21" alt="" align="middle"> <strong><a href="zephyr_lab/README.cs.md">Zephyr Lab</a></strong> <code>v0.1.8</code><br>
-<sub>Ilustrační náhled</sub>
-<p>Editor pro Zephyr OS v prohlížeči, sestavení na Raspberry Pi a spuštění v QEMU.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_zephyr_lab&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít Zephyr Lab v My Home Assistant"></a> &nbsp; <a href="zephyr_lab/README.cs.md">Podrobnosti</a>
+<a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="App preview of Automatic NTFS Repair"></a><br>
+<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatic NTFS Repair</a></strong> <code>v1.3.0</code><br>
+<sub>App preview with sample data</sub>
+<p>Check selected NTFS drives, repair supported errors and start other apps once their drives pass verification.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatic NTFS Repair in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>
 </td>
 </tr>
 </table>
 
-## Starší instalace
-
-Pro novou instalaci vyberte [FastShare Play](fastshare_play/README.md). Před přechodem zazálohujte frontu a přečtěte si [návod k migraci](fastshare_play/README.md#downloads-and-migration).
+## AI and development
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="workflow_fastshare/README.md"><img src="docs/catalog/images/workflow_fastshare.png" width="470" alt="Náhled aplikace WorkFlow FastShare"></a></td>
+<td width="50%" valign="top">
+<a href="ai_prehled/README.md"><img src="docs/catalog/images/ai_prehled.png" width="470" alt="Illustrated preview of AI Overview"></a><br>
+<img src="ai_prehled/icon.png" width="21" alt="" align="middle"> <strong><a href="ai_prehled/README.md">AI Overview</a></strong> <code>v1.4.1</code><br>
+<sub>Illustrated preview with sample data</sub>
+<p>Track remaining AI model quotas and token usage across OmniRoute accounts.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ai_prehled&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open AI Overview in My Home Assistant"></a> &nbsp; <a href="ai_prehled/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="zephyr_lab/README.md"><img src="docs/catalog/images/zephyr_lab.png" width="470" alt="Illustration of Zephyr Lab"></a><br>
+<img src="docs/catalog/images/zephyr_lab-icon.svg" width="21" alt="" align="middle"> <strong><a href="zephyr_lab/README.md">Zephyr Lab</a></strong> <code>v0.1.8</code><br>
+<sub>Illustration with sample data</sub>
+<p>Edit and build Zephyr OS exercises in a browser on a 64-bit Raspberry Pi.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_zephyr_lab&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Zephyr Lab in My Home Assistant"></a> &nbsp; <a href="zephyr_lab/README.md">Details</a>
+</td>
+</tr>
+</table>
+
+## Legacy
+
+Choose [FastShare Play](fastshare_play/README.md) for a new installation. Back up your existing queue and read the [migration guide](fastshare_play/README.md#downloads-and-migration) before switching.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="workflow_fastshare/README.md"><img src="docs/catalog/images/workflow_fastshare.png" width="470" alt="App preview of WorkFlow FastShare"></a></td>
 <td width="50%" valign="top">
 <img src="workflow_fastshare/www/icon.svg" width="21" alt="" align="middle"> <strong><a href="workflow_fastshare/README.md">WorkFlow FastShare</a></strong> <code>v1.3.0</code><br>
-<sub>Rozhraní s ukázkovými daty</sub>
-<p>Fronta stahování z FastShare s příjmem odkazů e-mailem, webovým přehrávačem a MQTT.</p>
-<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Otevřít WorkFlow FastShare v My Home Assistant"></a> &nbsp; <a href="workflow_fastshare/README.md">Podrobnosti</a>
+<sub>App preview with sample data</sub>
+<p>Keep an existing download queue, email integration and MQTT dashboard running.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_workflow_fastshare&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open WorkFlow FastShare in My Home Assistant"></a> &nbsp; <a href="workflow_fastshare/README.md">Details</a>
 </td>
 </tr>
 </table>
 
-## Instalace
+## Installation
 
-1. V Home Assistantu otevřete **Nastavení → Aplikace → Nainstalovat aplikaci**. Ve starších verzích hledejte **Obchod s doplňky**.
-2. V nabídce vyberte **Repozitáře**, vložte adresu níže a zvolte **Přidat**.
-3. Vyhledejte doplněk podle názvu, přečtěte si jeho návod a zvolte **Instalovat** a potom **Spustit**.
+1. Open **Settings → Apps → Install app** in Home Assistant. Older versions call this the **Add-on Store**.
+2. Open the menu, select **Repositories**, paste the address below and choose **Add**.
+3. Find the app in the store and read its setup guide. Select **Install**, then **Start**.
 
 ```text
 https://github.com/Jirkas-prog/home-assistant-addons
 ```
 
-Pokud adresa vašeho repozitáře končí na .git, ponechte ji. V části **Podrobnosti** najdete odkaz pro stávající instalace s touto koncovkou. Druhá adresa by vytvořila samostatnou instalaci.
+If your repository address ends in `.git`, keep that address. Open **Details** for your app and use the link for existing `.git` installations. Adding the other address creates a separate installation identity.
 
-Před přechodem z místního doplňku nebo jiného repozitáře zálohujte instalaci i soubory ve sdílených složkách. U místních projektů se řiďte [návodem k migraci O-Leafu](oleaf/DOCS.md#existing-installations).
+Before switching from a local app or a different repository, back up your installation and any files stored in shared folders. See the [O-Leaf migration notes](oleaf/DOCS.md#existing-installations) for local projects.
 
-## Aktualizace a obnova
+## Updates and recovery
 
-Před aktualizací zálohujte doplněk i jeho sdílené složky. Ponechte stávající adresu repozitáře a na stránce doplňku zvolte **Aktualizovat**. Před obnovou dat nebo odinstalováním si projděte návod k doplňku.
+Back up the app and its shared folders before updating. Keep the existing repository address and choose **Update** on the app page. Check the app’s guide before restoring data or uninstalling it.
 
-[Zpět na přehled](#doplňky-pro-home-assistant) · [Další projekty](https://github.com/Jirkas-prog)
+[Back to the catalog](#home-assistant-apps) · [Other projects](https://github.com/Jirkas-prog)

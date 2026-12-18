@@ -1,6 +1,6 @@
 # WorkFlow Timers guide
 
-[English](DOCS.md) · [Česky](DOCS.cs.md) · [Installation](README.md)
+[Installation](README.md)
 
 ## Dashboard tab and ordinary card
 
