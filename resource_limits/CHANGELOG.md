@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Check applied and pending limits alongside available RAM, used swap and the ten-minute activity chart in Overview.
+- Find apps and settings from the top bar. Use the sidebar on larger screens or the menu on smaller screens.
+- Switch between English, Czech and the browser language from the top bar or App settings. Existing language preferences carry over.
+- Open Help for setup, safe limits, chart interpretation and troubleshooting in either language.
+
 ## 1.3.1
 
 - Added English and Czech labels for app settings in Home Assistant.

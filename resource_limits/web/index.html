@@ -3,100 +3,164 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>App Memory Manager</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="wrap">
-      <a class="brand" href="#dashboard"><span class="chip" aria-hidden="true"></span><span data-i="title">App Memory Manager</span></a>
-      <nav class="tabs" aria-label="Main navigation" data-aria="mainNav">
-        <a href="#dashboard" data-section="dashboard" data-i="dashboard" aria-current="page">Dashboard</a>
-        <a id="appsTab" href="#apps/all" data-section="apps" data-i="apps">Applications</a>
-        <a href="#settings/general" data-section="settings" data-i="settings">App settings</a>
-      </nav>
+  <header class="mast">
+    <button id="menu" class="round" data-icon="menu" data-aria="menu" aria-controls="sidebar" aria-expanded="false"></button>
+    <a class="brand" href="#dashboard" aria-label="App Memory Manager">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#132f35" stroke="none"/>
+        <path d="M6 10h24v15H6z" stroke="#81dec7" stroke-width="2.2"/>
+        <path d="M11 15v5m7-5v5m7-5v5" stroke="#81dec7" stroke-width="4" stroke-linecap="butt"/>
+        <path d="M10 28h.5m4.5 0h.5m4.5 0h.5m4.5 0h.5" stroke="#f4cf82" stroke-width="2.4"/>
+      </svg>
+      <span>App Memory Manager</span>
+    </a>
+    <div class="finder">
+      <span data-icon="search"></span>
+      <input id="search" type="search" autocomplete="off" data-placeholder="search" data-aria="search" aria-controls="matches" aria-keyshortcuts="Control+k Meta+k">
+      <kbd>Ctrl K</kbd>
+      <div id="matches" hidden></div>
     </div>
+    <label class="locale" data-icon="language"><span id="shortLang"></span>
+      <select id="quickLang" data-aria="language"><option value="auto" data-i="browser"></option><option value="en">English</option><option value="cs">Čeština</option></select>
+    </label>
+    <a href="#settings/general" id="prefs" class="round" data-icon="settings" data-aria="settings"></a>
   </header>
-  <div class="wrap workspace">
-    <nav id="branches" data-aria="sectionNav" aria-label="Section navigation" hidden>
-      <div id="branchTitle" class="branch-title"></div>
-      <ul class="tree">
-        <li data-branch="apps"><a href="#apps/all" data-i="allApps"></a></li>
-        <li data-branch="apps"><a href="#apps/rules" data-i="savedRules"></a></li>
-        <li data-branch="settings"><a href="#settings/general" data-i="general"></a></li>
-        <li data-branch="settings"><a href="#settings/swap" data-i="host"></a></li>
-      </ul>
+  <button id="shade" data-aria="closed" hidden></button>
+  <aside id="sidebar">
+    <nav id="nav" data-aria="mainNav">
+      <a href="#dashboard" data-section="dashboard" data-icon="dashboard"><span data-i="dashboard"></span></a>
+      <a id="appsTab" href="#apps/all" data-section="apps" data-icon="apps"><span data-i="apps"></span></a>
+      <div class="tree">
+        <div data-branch="apps"><a href="#apps/all" data-i="allApps"></a></div>
+        <div data-branch="apps"><a href="#apps/rules" data-i="savedRules"></a></div>
+      </div>
+      <a href="#help" data-section="help" data-icon="help"><span data-i="help"></span></a>
+      <a href="#settings/general" data-section="settings" data-icon="settings"><span data-i="settings"></span></a>
+      <div class="tree">
+        <div data-branch="settings"><a href="#settings/general" data-i="general"></a></div>
+        <div data-branch="settings"><a href="#settings/swap" data-i="host"></a></div>
+      </div>
     </nav>
-    <main>
-      <header class="page-head"><h1 id="pageTitle" tabindex="-1">Dashboard</h1></header>
-      <p class="notice" id="status" role="status" hidden></p>
-      <section id="dashboard" data-view>
-        <div class="metrics">
-          <div class="metric"><h2 data-i="availableRam"></h2><strong id="ram">—</strong><span id="ramTotal"></span><progress id="ramMeter" max="1"></progress></div>
-          <div class="metric"><h2 data-i="usedSwap"></h2><strong id="swap">—</strong><span id="swapTotal"></span><progress id="swapMeter" max="1"></progress></div>
+    <footer class="sidebar-foot">
+      <a id="identity" href="#settings/general" data-icon="lock"><span id="roleLabel"></span></a>
+      <div class="between"><span id="online"><i class="dot"></i><span id="connection"></span></span><small>v1.4.0</small></div>
+    </footer>
+  </aside>
+  <main id="main">
+    <header class="heading">
+      <div class="grow"><h1 id="pageTitle" tabindex="-1"></h1><p id="subtitle"></p></div>
+      <a id="dashboardLink" href="#apps/all" class="primary" data-icon="apps"><span data-i="viewApps"></span></a>
+      <button id="refresh" class="round" data-icon="refresh" data-aria="refresh"></button>
+    </header>
+    <div id="statusBox" class="notice" hidden><span id="status" role="status"></span><button id="dismiss" class="round" data-aria="closed" data-icon="close"></button></div>
+    <p id="readonly" class="notice" hidden><span data-i="readOnly"></span> <a href="#settings/general" data-i="access"></a></p>
+    <section id="dashboard" data-view>
+      <div class="metrics">
+        <article class="card">
+          <h2 data-icon="memory"><span data-i="availableRam"></span></h2>
+          <div class="amount"><strong id="ram">—</strong><small id="ramTotal"></small></div>
+          <progress id="ramMeter" max="1" hidden></progress>
+        </article>
+        <a class="card swap" href="#settings/swap">
+          <h2 data-icon="swap"><span data-i="usedSwap"></span><span class="next" data-icon="next"></span></h2>
+          <div class="amount"><strong id="swap">—</strong><small id="swapTotal"></small></div>
+          <progress id="swapMeter" max="1" hidden></progress>
+        </a>
+        <a class="card rules" href="#apps/rules">
+          <h2 data-icon="rules"><span data-i="savedRules"></span><span class="next" data-icon="next"></span></h2>
+          <div class="amount"><strong id="ruleCount">—</strong><small id="ruleTotal"></small></div>
+          <div class="ruleState" id="ruleState"></div>
+        </a>
+      </div>
+      <section class="activity" aria-labelledby="activityTitle">
+        <header class="between">
+          <h2 data-icon="activity"><span id="activityTitle" data-i="activityTitle"></span></h2>
+          <div class="legend"><span><i></i><span data-i="swapRead"></span><b id="readRate">—</b></span>
+            <span><i class="write"></i><span data-i="swapWrite"></span><b id="writeRate">—</b></span></div>
+        </header>
+        <div class="plot">
+          <canvas id="swapChart" aria-hidden="true"></canvas>
+          <div class="scale"><span id="chartScale"></span><span id="halfScale"></span><span>0</span></div>
+          <span id="activityStatus" role="status"></span>
         </div>
-        <section class="panel activity" aria-labelledby="activityTitle">
-          <div class="activity-head"><h2 id="activityTitle" data-i="activityTitle"></h2>
-            <div class="plot-legend"><span><i></i><span data-i="swapRead"></span> <b id="readRate">—</b></span>
-              <span><i class="write"></i><span data-i="swapWrite"></span> <b id="writeRate">—</b></span></div></div>
-          <div class="plot"><span id="chartScale"></span><canvas id="swapChart" aria-hidden="true"></canvas></div>
-          <div class="axis"><span data-i="tenAgo"></span><span id="activityStatus" role="status"></span><span data-i="now"></span></div>
+        <div class="axis"><span data-i="tenAgo"></span><span data-i="fiveAgo"></span><span data-i="now"></span></div>
+      </section>
+      <div class="section"><h2 data-i="activeRules"></h2><a class="link" href="#apps/rules"><span data-i="allRules"></span><span data-icon="next"></span></a></div>
+      <div id="overviewRules"></div>
+    </section>
+    <section id="apps" data-view hidden>
+      <div class="filters">
+        <div class="filter" data-icon="search"><input id="filter" type="search" autocomplete="off" data-aria="find" data-placeholder="find"></div>
+        <select id="sort" data-aria="sortBy">
+          <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
+        </select>
+      </div>
+      <table><thead><tr><th data-i="application"></th><th data-i="chargedRam"></th><th class="extra" data-i="ramLimit"></th><th class="extra" data-i="swapLimit"></th></tr></thead><tbody id="rows"></tbody></table>
+      <p id="sampleTime" class="note"></p>
+    </section>
+    <section id="detail" data-view hidden>
+      <a id="backList" class="link back" href="#apps/all" data-icon="back"><span data-i="backList"></span></a>
+      <p id="missing" role="status" hidden></p>
+      <div id="detailBody" hidden>
+        <section class="panel">
+          <div class="between"><h2 data-icon="activity"><span data-i="consumption"></span></h2><span id="appState"></span></div>
+          <dl class="facts">
+            <div><dt data-i="chargedRam"></dt><dd id="usageRam">—</dd></div>
+            <div><dt data-i="usedSwap"></dt><dd id="usageSwap">—</dd></div>
+            <div id="cacheRow" hidden><dt data-i="inactiveFile"></dt><dd id="cache"></dd></div>
+          </dl>
+          <p id="oom" class="notice warn" data-i="lastOom" hidden></p>
         </section>
-        <a class="text-link" href="#apps/all"><span data-i="viewApps"></span> <span aria-hidden="true">→</span></a>
-      </section>
-      <section id="apps" data-view hidden>
-        <div class="filters">
-          <label><span data-i="find"></span><input id="filter" type="search"></label>
-          <label><span data-i="sortBy"></span><select id="sort">
-            <option value="used" data-i="sortRam"></option><option value="ratio" data-i="sortRatio"></option><option value="name" data-i="sortName"></option>
-          </select></label>
-        </div>
-        <div class="table-wrap">
-          <table><thead><tr><th data-i="application"></th><th data-i="chargedRam"></th><th class="extra" data-i="ramLimit"></th><th class="extra" data-i="swapLimit"></th></tr></thead><tbody id="rows"></tbody></table>
-        </div>
-        <p id="sampleTime" class="footnote"></p>
-      </section>
-      <section id="detail" data-view hidden>
-        <a id="backList" class="text-link back" href="#apps/all"><span aria-hidden="true">←</span> <span data-i="backList"></span></a>
-        <p id="missing" role="status" hidden></p>
-        <div id="detailBody" hidden>
-          <section class="panel"><h2 data-i="consumption"></h2>
-            <dl class="facts">
-              <div><dt data-i="chargedRam"></dt><dd id="usageRam">—</dd></div>
-              <div><dt data-i="usedSwap"></dt><dd id="usageSwap">—</dd></div>
-              <div id="cacheRow" hidden><dt data-i="inactiveFile"></dt><dd id="cache"></dd></div>
-            </dl>
-            <p id="oom" class="notice" data-i="lastOom" hidden></p>
-          </section>
-          <section class="panel"><h2 data-i="limits"></h2>
+        <details class="fold" open>
+          <summary data-icon="rules"><span class="grow"><strong data-i="limits"></strong><small data-i="limitsIntro"></small></span><span data-icon="down"></span></summary>
+          <div class="inside">
             <dl class="facts"><div><dt data-i="actualLimits"></dt><dd id="actualLimits"></dd></div><div><dt data-i="rule"></dt><dd id="policyStatus"></dd></div></dl>
-            <form id="ruleForm"><div class="form-grid">
-              <label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required></label>
-              <label><span data-i="swapMiB"></span><input type="number" min="0" step="1" id="appSwap" required></label></div>
-              <p id="ruleError" class="notice" role="status" hidden></p>
-              <footer><button id="saveRule" class="primary" data-i="apply" disabled></button><button type="button" id="forget" data-i="forget" hidden></button></footer>
+            <form id="ruleForm" novalidate>
+              <div class="form-grid">
+                <label><span data-i="ramMiB"></span><input type="number" min="6" step="1" id="appRam" required disabled></label>
+                <label><span data-i="swapMiB"></span><input type="number" min="0" step="1" id="appSwap" required disabled></label>
+              </div>
+              <p class="note" data-i="allowance"></p>
+              <p id="ruleError" class="notice warn" role="status" hidden></p>
+              <footer class="buttons"><button type="button" class="remove" id="forget" data-i="forget" hidden></button><button id="saveRule" class="primary" data-i="apply" disabled></button></footer>
             </form>
-          </section>
-          <p class="footnote"><span data-i="identifier"></span> <code id="appId"></code></p>
-        </div>
+          </div>
+        </details>
+        <p class="note"><span data-i="identifier"></span> <code id="appId"></code></p>
+      </div>
+    </section>
+    <section id="general" data-view hidden>
+      <details class="fold" id="displaySection" open>
+        <summary data-icon="language"><span class="grow"><strong data-i="language"></strong><small data-i="languageInfo"></small></span><span data-icon="down"></span></summary>
+        <div class="inside"><select id="lang" data-aria="language"><option value="auto" data-i="browser"></option><option value="en">English</option><option value="cs">Čeština</option></select><p class="note" id="langStatus" role="status"></p></div>
+      </details>
+      <details class="fold">
+        <summary data-icon="lock"><span class="grow"><strong data-i="access"></strong><small id="accessSummary"></small></span><span data-icon="down"></span></summary>
+        <div class="inside"><p id="accessMode">—</p><code id="userId"></code></div>
+      </details>
+      <a class="fold jump" href="#settings/swap" data-icon="swap"><span class="grow"><strong data-i="host"></strong><small data-i="swapIntro"></small></span><span data-icon="next"></span></a>
+    </section>
+    <section id="host" data-view hidden>
+      <section class="panel"><h2 data-icon="swap"><span data-i="capacity"></span></h2>
+        <dl class="facts"><div><dt data-i="activeSwap"></dt><dd id="activeSwap">—</dd></div><div><dt id="targetLabel" data-i="hostTarget"></dt><dd id="configured">—</dd></div></dl>
       </section>
-      <section id="general" data-view hidden>
-        <section class="panel"><h2 data-i="display"></h2>
-          <label class="field"><span data-i="language"></span><select id="lang"><option value="cs">Čeština</option><option value="en">English</option></select></label>
-        </section>
-        <section class="panel"><h2 data-i="access"></h2><p id="accessMode">—</p></section>
-      </section>
-      <section id="host" data-view hidden>
-        <section class="panel"><h2 data-i="capacity"></h2>
-          <dl class="facts"><div><dt data-i="activeSwap"></dt><dd id="activeSwap">—</dd></div><div><dt id="targetLabel" data-i="hostTarget"></dt><dd id="configured">—</dd></div></dl>
-        </section>
-        <section class="panel"><h2 data-i="nextBoot"></h2><form id="hostForm">
-          <label class="field"><span data-i="size"></span><input id="size" type="number" min="0" step="1" required></label>
-          <p class="hint" data-i="reboot"></p><button class="primary" data-i="save" disabled></button>
-        </form></section>
-      </section>
-      <p id="readonly" class="notice" hidden><span data-i="readOnly"></span> <a href="#settings/general" data-i="access"></a></p>
-    </main>
-  </div>
-</body></html>
+      <details class="fold" open><summary data-icon="settings"><span class="grow"><strong data-i="nextBoot"></strong><small data-i="hostInfo"></small></span><span data-icon="down"></span></summary>
+        <form class="inside" id="hostForm" novalidate>
+          <label><span data-i="size"></span><input id="size" type="number" min="0" step="1" required disabled></label>
+          <p class="note" data-i="reboot"></p><footer class="buttons"><button class="primary" data-i="save" disabled></button></footer>
+        </form></details>
+    </section>
+    <section id="help" data-view hidden></section>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle" aria-describedby="question">
+    <h2 id="dialogTitle"></h2><strong id="dialogTarget"></strong><p id="question"></p>
+    <div class="buttons"><button id="cancel" data-i="cancel" autofocus></button><button id="confirm" class="primary"></button></div>
+  </dialog>
+</body>
+</html>

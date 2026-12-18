@@ -25,9 +25,14 @@ export function drawActivity(activity, lang, t) {
   const css = getComputedStyle(canvas);
   const color = key => css.getPropertyValue(key).trim();
   const left = 2, right = width-2, top = 8, bottom = height-4;
-  const peak = Math.max(1,...points.map(p => Math.max(p.read,p.write)));
+  const peak = Math.max(2,...points.map(p => Math.max(p.read,p.write)));
   document.getElementById('chartScale').textContent = points.length ? rate(peak,lang) : '—';
+  document.getElementById('halfScale').textContent = points.length ? rate(peak/2,lang) : '';
   ctx.strokeStyle = color('--chart-grid');
+  for (let i=1;i<5;i++) {
+    const x=left+(right-left)*i/5;
+    ctx.beginPath(); ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.stroke();
+  }
   for (const y of [top,(bottom+top)/2,bottom]) {
     ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y); ctx.stroke();
   }
@@ -35,6 +40,7 @@ export function drawActivity(activity, lang, t) {
     ctx.strokeStyle = ctx.fillStyle = color('--chart-'+key);
     ctx.lineWidth = 2;
     ctx.setLineDash(key === 'write' ? [5,3] : []);
+    ctx.lineJoin='round';
     let previous;
     ctx.beginPath();
     for (const point of points) {

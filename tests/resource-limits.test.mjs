@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Policies, validate } from '../resource_limits/policies.mjs';
@@ -18,6 +18,7 @@ test('links preserve the app list branch and address each settings page independ
   assert.deepEqual(readRoute('#apps/rules/example_app'),{section:'apps',view:'detail',list:'rules',slug:'example_app'});
   assert.equal(readRoute('#settings/general').view,'general');
   assert.equal(readRoute('#settings/swap').view,'host');
+  assert.deepEqual(readRoute('#help'),{section:'help',view:'help'});
   assert.equal(readRoute('#unrecognized').view,'dashboard');
   assert.equal(readRoute('#apps/all/invalid%2Fname').view,'apps');
 });
@@ -179,4 +180,19 @@ test('both locales distinguish read-only access, active swap, planned swap and n
   }
   assert.notEqual(strings.cs.internal,strings.en.internal);
   assert.notEqual(strings.cs.mainNav,strings.en.mainNav);
+});
+
+test('the panel, both language controls and all help topics are localized',async()=>{
+  const html=await readFile(new URL('../resource_limits/web/index.html',import.meta.url),'utf8');
+  const keys=new Set(Array.from(html.matchAll(/data-(?:i|aria|placeholder)="([^"]+)"/g),m=>m[1]));
+  for (const prefix of ['start','rule','graph','issues']) {
+    for (const suffix of ['Help','Lead','Body','More']) keys.add(prefix+suffix);
+  }
+  for (const id of ['quickLang','lang']) {
+    const control=html.split('<select id="'+id+'"')[1].split('</select>')[0];
+    assert.deepEqual(Array.from(control.matchAll(/option value="([^"]+)"/g),m=>m[1]),['auto','en','cs']);
+  }
+  for (const key of [...keys,'languageSaved','sessionOnly','disableSwap','forgetAsk','hostAsk','invalid','noDocker']) {
+    for (const locale of ['cs','en']) assert.ok(strings[locale][key]?.trim(),locale+' '+key);
+  }
 });
