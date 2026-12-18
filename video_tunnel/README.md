@@ -53,6 +53,12 @@ Image previews and search text travel over the internal Home Assistant network t
 
 The switches control remote processing. If a task is disabled or no computer can serve it, Immich can use the next machine learning URL. A failed request can temporarily lower the priority of Expander until the next health check. Before disconnecting the API key or removing Expander, choose **Restore original URLs**. If the URLs have since changed in Immich, inspect them manually before restoring.
 
+### Adjust AI capacity on one computer
+
+Open **Offloading → AI tasks → Device usage** and select the computer. Change the task limits together and save the rules. With one slot each for smart search, face detection and OCR, the computer can handle three requests at once. If you turn off OCR, the sum drops to two. Backup assignments count toward potential capacity but receive work only according to the routing order.
+
+The computer must also allow the tasks. Its shared AI limit is a local ceiling. To raise it on Windows, open **AI offloading → Shared AI limit**. On Linux use `sudo immich-expander ai --max-ai 3`. On macOS use `python3 expander_macos.py ai --max-ai 3`. These examples allow up to three requests. The number of active requests also depends on the jobs Immich sends. Changing these limits leaves the Immich queue settings and video limits intact.
+
 ## Parallel video encoding
 
 Open **Offloading → Encoding rules** or select **Who can encode?** on the Offloading overview. Drag devices between the two lists or use the move controls. Within each list the first device has the highest priority. Save the rules to apply them to new conversions. Transfers already running finish on their original device. Thumbnails always run locally.

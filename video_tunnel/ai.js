@@ -17,11 +17,11 @@ Object.assign(icons,{
  aiNext:'M3 12h17m-6-6 6 6-6 6', aiBack:'M21 12H3l6-6 M3 12l6 6',
  aiUp:'m6 15 6-6 6 6',aiGrip:'M9 5h.2M9 12h.2M9 19h.2M15 5h.2M15 12h.2M15 19h.2',
  aiScreen:'M3 4h18v13H3z M12 17v4 M7 21h10',
- aiMinus:'M5 12h14',aiPlus:'M4 12h16M12 4v16'
+ aiRemove:'M6 6l12 12M6 18 18 6',aiMinus:'M5 12h14',aiPlus:'M4 12h16M12 4v16'
 });
 const aiFmt=n=>Number.isFinite(n)?n.toLocaleString(lang(),{maximumFractionDigits:1}):'—';
 const aiBadge=k=>`<span class="ai-badge ai-${k}">${icon(k)}</span>`;
-const aiState={slug:'',key:'',value:null,stale:false,draft:null,original:null,drag:null};
+const aiState={slug:'',key:'',value:null,stale:false,draft:null,original:null,drag:null,quick:null};
 function aiMessage(code){
  const messages={
   aiSaved:t('AI rules saved.','Pravidla AI uložena.'),
@@ -44,8 +44,15 @@ function aiNavigate(key){
  }
 }
 function aiCanLeave(){
- if(aiState.draft&&!confirm(t('Discard unsaved AI rules?','Zahodit neuložené změny pravidel AI?')))return false;
- aiState.draft=null;aiState.original=null;return true;
+ if(aiDirty()&&!confirm(t('Discard unsaved AI rules?','Zahodit neuložené změny pravidel AI?')))return false;
+ aiClearDraft();return true;
+}
+function aiDirty(){
+ return aiState.draft&&JSON.stringify(aiState.draft)!==aiState.original;
+}
+function aiClearDraft(){
+ if(aiState.quick)$('#ai-quick')?.close();
+ aiState.quick=null;aiState.draft=null;aiState.original=null;
 }
 function aiPlan(data){
  // Only allow user-editable fields to cross the write boundary.
@@ -94,29 +101,57 @@ function aiCard(key,data){
  <div data-ai-live="${key}">${aiMetric(key,task,data.enabled&&data.installed)}</div>
  ${aiBtn('detail',t('Task settings','Nastavit úlohu')+icon('aiNext'),'ai-foot',`data-key="${key}"`)}</article>`;
 }
-function aiStatus(peer,key){
+function aiStatus(peer,key,usage=peer){
  if(key&&peer.ready&&!peer.tasks?.includes(key))return t('Task disabled on PC','Úloha vypnutá na PC');
  const labels={
   ready:t('Ready','Připraveno'),offline:t('Offline','Nedostupné'),unsupported:t('Update client','Aktualizuj klienta'),
   paused:t('Paused','Pozastaveno'),busy:t('Busy','Vytíženo'),
   unavailable:t('ML unavailable','ML nedostupné')
  };
+ if(peer.ready&&Number.isInteger(usage.effectiveLimit)){
+  if(usage.effectiveLimit>0)return usage.active>=usage.effectiveLimit?labels.busy:labels.ready;
+  if(!key)return usage.configuredLimit?t('No tasks allowed','Žádná povolená úloha'):t('Unassigned','Nezapojeno');
+ }
  return Object.hasOwn(labels,peer.state)?labels[peer.state]:t('Checking…','Ověřuji…');
 }
-function aiComputer(peer,key){
- return `<span class="ai-computer">${aiBadge('aiScreen')}<span><b dir="auto">${safe(peer.name)}</b><small>${aiStatus(peer,key)}</small></span></span>`;
+function aiComputer(peer,key,usage){
+ return `<span class="ai-computer">${aiBadge('aiScreen')}<span><b dir="auto">${safe(peer.name)}</b><small>${aiStatus(peer,key,usage)}</small></span></span>`;
+}
+function aiCapacity(data,id,p,preview=false){
+ const stats=preview?{}:p;
+ const assigned=aiKeys.filter(k=>data.tasks[k].enabled&&aiRole(data.tasks[k],id)!=='off');
+ const disabled=assigned.filter(k=>!p.tasks?.includes(k));
+ // Derive the same limits for snapshots received during an add-on update.
+ const sum=keys=>keys.reduce((total,k)=>total+(data.tasks[k].limits[id]??1),0);
+ const configuredLimit=stats.configuredLimit??sum(assigned);
+ const taskLimit=stats.taskLimit??sum(assigned.filter(k=>!disabled.includes(k)));
+ const effectiveLimit=p.ready?(stats.effectiveLimit??Math.min(taskLimit,p.limit??0)):0;
+ const active=Math.max(p.active??0,aiKeys.reduce((n,k)=>n+(p.byTask?.[k]??0),0));
+ const reasons=[];
+ if(configuredLimit>effectiveLimit){
+  reasons.push(t('Task limits total','Součet limitů úloh')+' '+aiFmt(configuredLimit));
+  if(!p.ready)reasons.push(aiStatus(p));
+  else{
+   if(taskLimit<configuredLimit)reasons.push(t('Disabled on PC','Na PC vypnuto')+' · '+disabled.map(aiName).join(', '));
+   if(p.limit<taskLimit)reasons.push(t('Shared PC limit','Společný limit PC')+' '+aiFmt(p.limit));
+  }
+ }
+ return {configuredLimit,effectiveLimit,active,reason:reasons.join(' · ')};
 }
 function aiDevices(data){
  const rows=Object.entries(data.peers);
  if(!rows.length)return `<div class="ai-box ai-empty">${t('Pair a trusted computer and enable AI processing in its client.','Spáruj důvěryhodný počítač a v jeho klientovi povol AI úlohy.')}</div>`;
- return `<div class="ai-box ai-table"><div class="ai-device ai-label"><span>${t('Device','Zařízení')}</span><span>${t('Active tasks','Aktivní úlohy')}</span><span>${t('Slots used','Využitá místa')}</span><span>${t('Response','Odezva')}</span></div>`+
+ return `<div class="ai-box ai-table"><div class="ai-device ai-label"><span>${t('Device','Zařízení')}</span><span>${t('Active tasks','Aktivní úlohy')}</span><span>${t('Active / capacity','Aktivní / kapacita')}</span><span>${t('Response','Odezva')}</span></div>`+
  rows.map(([id,p])=>{
   const jobs=aiKeys.filter(k=>p.byTask?.[k]>0).map(k=>`<span class="ai-${k}">${icon(k)}${safe(k==='clip'?t('Search','Hledání'):k==='face'?t('Faces','Obličeje'):'OCR')} <b>${aiFmt(p.byTask[k])}</b></span>`).join('');
-  const slots=Number.isInteger(p.limit)&&p.limit>0&&p.limit<=64&&Number.isInteger(p.active)?
-   `<span class="ai-capacity" aria-hidden="true">${Array.from({length:p.limit},(_,i)=>`<i class="${i<p.active?'ai-used':''}"></i>`).join('')}</span><b>${aiFmt(p.active)} / ${aiFmt(p.limit)}</b>`:'—';
-  return `<button type="button" class="ai-device" data-section="device" data-target="peer-${safe(id)}">${aiComputer(p)}
-   <span class="ai-tags">${jobs||'<small>'+t('None','Žádné')+'</small>'}</span><span class="ai-occupied">${slots}</span>
-   <span class="ai-rtt">${Number.isFinite(p.ms)?aiFmt(p.ms)+' ms':'—'}</span>${icon('chevron')}</button>`;
+  const usage=aiCapacity(data,id,p),{active,effectiveLimit,reason}=usage;
+  const slots=Number.isInteger(effectiveLimit)&&effectiveLimit>0&&effectiveLimit<=24?
+   `<span class="ai-capacity" aria-hidden="true">${Array.from({length:effectiveLimit},(_,i)=>`<i class="${i<active?'ai-used':''}"></i>`).join('')}</span>`:'';
+  return `<button type="button" class="ai-device" data-ai="quick" data-peer="${safe(id)}" aria-haspopup="dialog" title="${t('Edit AI limits','Upravit limity AI')}">${aiComputer(p,null,usage)}
+   <span class="ai-tags">${jobs||'<small>'+t('None','Žádné')+'</small>'}</span>
+   <span class="ai-occupied">${slots}<b>${aiFmt(active)} / ${aiFmt(effectiveLimit)}</b></span>
+   <span class="ai-rtt">${Number.isFinite(p.ms)?aiFmt(p.ms)+' ms':'—'}</span>${icon('chevron')}
+   ${reason?`<small class="ai-limit-note">${safe(reason)}</small>`:''}</button>`;
  }).join('')+'</div>';
 }
 function aiConnection(data){
@@ -178,6 +213,7 @@ function aiBody(){
  if(key)return aiDetail(data,key);
  return `<div class="ai-cards">${aiKeys.map(k=>aiCard(k,data)).join('')}</div>
  <div class="ai-sub"><h3>${t('Device usage','Vytížení zařízení')} <small>${Object.keys(data.peers).length}</small></h3>${jump('help',t('How to set up AI','Jak nastavit AI'),'help-ai')}</div>
+ ${Object.keys(data.peers).length?'<small class="ai-edit-hint">'+t('Select a computer to edit its AI limits.','Kliknutím na počítač upravíš jeho limity AI.')+'</small>':''}
  <div data-ai-table>${aiDevices(data)}</div>
  <small class="ai-caption">${t('Counts only requests processed on paired computers since Expander started. Task switches control remote processing.','Údaje zahrnují jen požadavky na spárovaných počítačích od spuštění Expanderu. Přepínače ovládají vzdálené zpracování.')}</small>`;
 }
@@ -190,12 +226,13 @@ function aiPage(){
  ${jump('pairing',t('Manage devices','Spravovat zařízení'),'','primary')}</div>
  <p id="ai-progress" role="status" hidden>${t('Saving and verifying settings…','Ukládám a ověřuji nastavení…')}</p>
  <p id="ai-stale" role="alert" ${aiState.stale?'':'hidden'}>${t('Connection interrupted. The last known measurements are shown.','Spojení přerušeno. Zobrazuji poslední známá měření.')}</p>
- <div id="ai-link">${aiState.value&&!aiState.key?aiConnection(aiState.value):''}</div><div id="ai-body">${aiBody()}</div></section>`;
+ <div id="ai-link">${aiState.value&&!aiState.key?aiConnection(aiState.value):''}</div><div id="ai-body">${aiBody()}</div><dialog id="ai-quick" aria-labelledby="ai-quick-title"></dialog></section>`;
 }
 function aiPaint(force=false){
  const panel=$('#ai-panel'),{value:data,key,stale}=aiState;
  if(!panel)return;
  $('#ai-stale').hidden=!stale;
+ if(aiState.quick)aiQuickUpdate();
  if(force||!data){
   updateActivity($('#ai-link'),data&&!key?aiConnection(data):'');
   $('#ai-body').innerHTML=aiBody();
@@ -272,11 +309,98 @@ function aiEnter(key){
  $('#ai-panel').outerHTML=aiPage();
  $('#ai-panel h2').focus({preventScroll:true});window.scrollTo(0,0);
 }
+function aiQuickRows(id,peer,tasks){
+ return aiKeys.map(key=>{
+  const task=tasks[key],role=aiRole(task,id),limit=task.limits[id]??1;
+  const state=[role==='off'?t('Not assigned','Nezapojeno'):role==='parallel'?t('Parallel','Paralelně'):t('Backup','Záloha')];
+  if(!task.enabled)state.push(t('Off for all devices','Globálně vypnuto'));
+  if(peer.ready&&!peer.tasks?.includes(key))state.push(t('Disabled on PC','Na PC vypnuto'));
+  const name=aiName(key);
+  const control=(action,ico,label,disabled)=>aiBtn(action,icon(ico),'',
+   `data-key="${key}" aria-label="${safe(label+' · '+name)}" title="${safe(label)}" ${disabled?'disabled':''}`);
+  const actions=role==='off'?
+   aiBtn('quickAdd',t('Add in parallel','Zapojit paralelně'),'ai-add',`data-key="${key}" aria-label="${safe(t('Add in parallel','Zapojit paralelně')+' · '+name)}"`):
+   `<span class="ai-steps">${control('quickLess','aiMinus',t('Reduce limit','Snížit limit'),limit<=1)}<b>${aiFmt(limit)}</b>${control('quickMore','aiPlus',t('Raise limit','Zvýšit limit'),limit>=8)}</span>
+    ${control('quickOff','aiRemove',t('Remove from task','Odebrat z úlohy'))}`;
+  return `<div class="ai-quick-row ai-${key}"><span class="ai-quick-label">${aiBadge(key)}<span><b>${name}</b><small>${state.join(' · ')}</small></span></span>${actions}</div>`;
+ }).join('');
+}
+function aiQuickSummary(id,peer,tasks){
+ const {configuredLimit,effectiveLimit,reason}=aiCapacity({tasks},id,peer,true);
+ const cell=(label,n)=>`<span><small>${label}</small><b>${aiFmt(n)}</b></span>`;
+ const value=Math.min(8,Math.max(1,configuredLimit));
+ return `<div class="ai-totals" role="status">${cell(t('Task limits total','Součet limitů úloh'),configuredLimit)}
+  ${cell(t('Shared PC limit','Společný limit PC'),peer.limit||null)}
+  ${cell(t('Usable capacity','Využitelná kapacita'),effectiveLimit)}</div>
+  ${reason?`<small class="ai-reason">${safe(reason)}</small>`:''}
+  <details><summary>${t('How to change the shared PC limit','Jak změnit společný limit PC')}</summary>
+   <small>${t('Windows → AI offloading → Shared AI limit. The limit on each computer is 1–8 requests across all tasks.','Windows → Offloading AI → Společný limit AI. Na počítači nastavíš 1–8 souběžných požadavků pro všechny úlohy dohromady.')}</small>
+   <small>Linux · <code>sudo immich-expander ai --max-ai ${value}</code></small>
+   <small>macOS · <code>python3 expander_macos.py ai --max-ai ${value}</code></small></details>`;
+}
+function aiQuickUpdate(edit=false){
+ const dialog=$('#ai-quick'),{quick,draft,value,original,stale}=aiState;
+ if(!dialog||!quick)return;
+ const {id}=quick,peer=value.peers[id];
+ const conflict=!peer||JSON.stringify(aiPlan(value))!==original;
+ const problem=conflict?t('Rules or paired computers changed. Cancel and reopen to load the latest settings.','Pravidla nebo počítače se změnily. Zruš úpravy a otevři aktuální nastavení znovu.'):
+  stale?t('Waiting to reconnect before saving.','Před uložením čekám na obnovení spojení.'):quick.error||'';
+ dialog.querySelector('[role=alert]').textContent=problem;
+ dialog.querySelector('[data-ai=save]').disabled=!!(conflict||stale||!aiDirty());
+ if(!peer)return;
+ // Leave the focused stepper and expanded instructions in place on polling.
+ const controls=dialog.querySelector('.ai-quick-rows');
+ const status=JSON.stringify([peer.ready,peer.tasks]);
+ if(edit||quick.status!==status){
+  quick.status=status;
+  controls.innerHTML=aiQuickRows(id,peer,draft);
+ }
+ const summary=dialog.querySelector('.ai-quick-summary');
+ const html=aiQuickSummary(id,peer,draft);
+ if(quick.preview!==html){
+  const open=summary.querySelector('details')?.open;
+  summary.innerHTML=html;quick.preview=html;
+  if(open)summary.querySelector('details').open=true;
+ }
+}
+function aiQuickOpen(id){
+ const dialog=$('#ai-quick'),peer=aiState.value?.peers[id];
+ if(!peer||!dialog||aiState.draft)return;
+ aiEdit();aiState.quick={id};
+ dialog.innerHTML=`<div class="ai-quick-head"><h3 id="ai-quick-title">${t('AI limits','Limity AI')} · <bdi>${safe(peer.name)}</bdi></h3>
+  ${jump('device',t('Computer details','Detail počítače'),'peer-'+id,'ai-view')}</div>
+  <small>${t('Only enabled tasks count towards capacity. Editing a limit leaves the global task switch unchanged.','Do součtu se počítají jen zapnuté úlohy. Změna limitu nepřepne úlohu pro ostatní počítače.')}</small>
+  <div class="ai-quick-rows"></div><div class="ai-quick-summary"></div><small role="alert"></small>
+  <div class="ai-quick-actions">${aiBtn('discard',t('Cancel','Zrušit'))}${aiBtn('save',t('Save limits','Uložit limity'),'primary')}</div>`;
+ dialog.oncancel=e=>{e.preventDefault();if(!pending)aiCancelEdit();};
+ aiQuickUpdate(true);dialog.showModal();
+}
+function aiCancelEdit(){
+ const id=aiState.quick?.id;
+ aiClearDraft();aiPaint(true);
+ if(id)for(const button of document.querySelectorAll('[data-ai=quick]')){
+  if(button.dataset.peer===id)button.focus({preventScroll:true});
+ }
+}
+function aiQuickChange(action,key){
+ const {quick,draft}=aiState;
+ if(!quick||!aiKeys.includes(key))return;
+ const {id}=quick,task=draft[key],role=aiRole(task,id);
+ if(action==='quickAdd'&&role==='off')aiMove(task,id,'parallel');
+ else if(action==='quickOff')aiMove(task,id,'off');
+ else if(role!=='off')task.limits[id]=Math.min(8,Math.max(1,task.limits[id]+(action==='quickMore'?1:-1)));
+ aiQuickUpdate(true);
+ const next=action==='quickOff'?'quickAdd':action==='quickAdd'?'quickMore':action;
+ const selector=button=>`#ai-quick [data-ai="${button}"][data-key="${key}"]:enabled`;
+ ($(selector(next))||$(selector(next==='quickMore'?'quickLess':'quickMore')))?.focus({preventScroll:true});
+}
 async function aiClick(b){
  const {ai:action,peer:id,key}=b.dataset;
+ if(action==='quick'){aiQuickOpen(id);return;}
+ if(['quickMore','quickLess','quickAdd','quickOff'].includes(action)){aiQuickChange(action,key);return;}
  if(action==='retry'){await refreshAi(()=>section==='ai');return;}
  if(action==='detail'||action==='back'){aiEnter(action==='back'?'':key);return;}
- if(action==='discard'){aiState.draft=null;aiState.original=null;aiPaint(true);return;}
+ if(action==='discard'){aiCancelEdit();return;}
  if(['up','down','minus','plus'].includes(action)){
   const task=aiEdit(),role=aiRole(task,id);
   if(role==='off')return;
@@ -298,6 +422,7 @@ async function aiClick(b){
  const panel=$('#ai-panel');panel.setAttribute('aria-busy','true');
  const progress=panel.querySelector('#ai-progress');progress.hidden=false;
  pending=true;b.disabled=true;++aiRevision;
+ if(aiState.quick)$('#ai-quick [role=alert]').textContent=progress.textContent;
  let written=false;
  try{
   const body={action:'ai-'+action,slug};
@@ -305,16 +430,24 @@ async function aiClick(b){
    body.action='ai-plan';body.tasks=aiState.draft||aiPlan(value);
    if(action==='toggle')body.tasks[key].enabled=!body.tasks[key].enabled;
    const latest=await aiGet(slug);
-   if(JSON.stringify(aiPlan(latest))!==(aiState.original||JSON.stringify(aiPlan(value))))throw Error('aiConflict');
+   if((aiState.quick&&!latest.peers[aiState.quick.id])||JSON.stringify(aiPlan(latest))!==(aiState.original||JSON.stringify(aiPlan(value)))){
+    aiState.value=latest;
+    throw Error('aiConflict');
+   }
+   body.previous=aiPlan(latest);
   }
   const result=await post(body);written=true;
-  aiState.draft=null;aiState.original=null;
+  aiClearDraft();
   aiState.value=await aiGet(slug);aiState.stale=false;showOnline(true);
   aiPaint(true);toast(aiMessage(result.message||'aiSaved'));
  }catch(err){
   if(written){aiState.stale=true;aiPaint(true);showOnline(false);}
-  toast(aiMessage(err.message));
- }finally{pending=false;b.disabled=false;panel.removeAttribute('aria-busy');progress.hidden=true;}
+  if(aiState.quick)aiState.quick.error=aiMessage(err.message);
+  else toast(aiMessage(err.message));
+ }finally{
+  pending=false;b.disabled=false;panel.removeAttribute('aria-busy');progress.hidden=true;
+  if(aiState.quick)aiQuickUpdate();
+ }
 }
 function bindAi(main){
  main.addEventListener('change',e=>{

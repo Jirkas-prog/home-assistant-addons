@@ -16,7 +16,9 @@ import studio
 PORT = 3003
 LOCK = threading.RLock()
 CAPACITY = threading.Condition(LOCK)
-SLOTS = threading.BoundedSemaphore(6)
+# Bound memory used by buffered previews separately from per-device task limits.
+PREVIEW_BUDGET = 96 * 1024 * 1024
+buffered_bytes = 0
 CHECKS = {}
 HEALTH = {}
 ACTIVE = Counter()
@@ -119,6 +121,15 @@ def action(core, req):
         if slug not in core.targets() or slug not in book["plans"]:
             raise ValueError("aiInvalid")
         if op == "ai-plan":
+            # Compare the editable values under the same lock as the write.
+            # Existing clients do not include the optional precondition.
+            if "previous" in req:
+                previous = req["previous"]
+                current = current_plan(slug, book)
+                for rule in current.values():
+                    rule["limits"] = {p: rule["limits"][p] for p in rule["parallel"]+rule["backup"]}
+                if previous != current:
+                    raise ValueError("aiConflict")
             save_plan(slug, validate(req.get("tasks"), book["peers"]))
             return {"message":"aiSaved"}
         if op not in ("ai-connect", "ai-restore"):
@@ -208,6 +219,14 @@ def poll():
             time.sleep(1)
 
 
+def capacity(tasks, key, info):
+    assigned = {task: r["limits"][key] for task, r in tasks.items()
+                if r["enabled"] and (key in r["parallel"] or key in r["backup"])}
+    allowed = sum(n for task, n in assigned.items() if task in info.get("tasks", ()))
+    limit = min(allowed, info["limit"]) if info.get("ready") else 0
+    return dict(configuredLimit=sum(assigned.values()), taskLimit=allowed, effectiveLimit=limit)
+
+
 def snapshot(core, slug):
     book = computers.registry()
     if slug not in core.targets():
@@ -234,6 +253,10 @@ def snapshot(core, slug):
             row.update(health(key,book))
             row["byTask"] = {k: ACTIVE[slug,k,key] for k in TASKS}
             row["active"] = occupied(key) + row.pop("external",row["active"])
+            row.update(capacity(tasks, key, row))
+            if row["ready"]:
+                row["state"] = ("busy" if row["effectiveLimit"] and row["active"] >= row["effectiveLimit"]
+                                else "ready" if row["effectiveLimit"] else "unassigned")
             row["completed"] = DONE[slug,"peer",key]
             peers[key] = row
     return dict(enabled=bool(record), installed=installed, writable=queue_limit.writable(slug),
@@ -264,7 +287,9 @@ def occupied(key):
     return sum(n for (_,_,p),n in ACTIVE.items() if p==key)
 
 
-def reserve(slug, task, rule, book, attempted):
+def reserve(slug, task, rule, book, attempted, plan=None):
+    if plan is None:
+        plan = current_plan(slug, book)
     with LOCK:
         for group in ("parallel","backup"):
             for key in rule[group]:
@@ -272,7 +297,9 @@ def reserve(slug, task, rule, book, attempted):
                     continue
                 info = health(key,book)
                 used = occupied(key) + info.get("external", info["active"])
-                if used >= info["limit"] or ACTIVE[slug,task,key] >= rule["limits"][key]:
+                in_plan = sum(ACTIVE[slug,k,key] for k in TASKS)
+                if (used >= info["limit"] or in_plan >= capacity(plan, key, info)["effectiveLimit"]
+                        or ACTIVE[slug,task,key] >= rule["limits"][key]):
                     continue
                 if group == "backup" and any(n for (s,k,p),n in ACTIVE.items()
                                              if s==slug and k==task and p in rule[group] and p!=key):
@@ -287,11 +314,12 @@ def route(slug, task, content_type, body, wait=0):
     deadline = time.monotonic() + wait
     while True:
         book = computers.registry()
-        rule = current_plan(slug,book)[task]
+        plan = current_plan(slug,book)
+        rule = plan[task]
         if not rule["enabled"]:
             return None
         with CAPACITY:
-            key = reserve(slug,task,rule,book,attempted)
+            key = reserve(slug,task,rule,book,attempted,plan)
             if key is None:
                 # Immich deprioritizes the entire URL on 503. Give an
                 # in-flight request a chance to release its shared slot.
@@ -357,17 +385,26 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200,b"pong","text/plain")
 
     def do_POST(self):
+        global buffered_bytes
         slug = caller(self.server.core,self.client_address[0])
         if self.path!="/predict" or not slug:
             return self.reply(403)
-        if not SLOTS.acquire(False):
-            return self.reply(503)
+        reserved = 0
         try:
             length = self.headers.get_all("Content-Length", [])
             types = self.headers.get_all("Content-Type", [])
             if ("Transfer-Encoding" in self.headers or len(length)!=1 or len(types)!=1
                     or not re.fullmatch(r"[0-9]{1,8}",length[0]) or not 0<int(length[0])<=wire.MAX_INPUT-256):
                 return self.reply(400)
+            # Charge a minimum per request as well, so tiny queries cannot
+            # create an unbounded number of concurrent connections.
+            cost = max(int(length[0]), 1024 * 1024)
+            with LOCK:
+                if buffered_bytes + cost <= PREVIEW_BUDGET:
+                    buffered_bytes += cost
+                    reserved = cost
+            if not reserved:
+                return self.reply(503)
             body = self.rfile.read(int(length[0]))
             if len(body)!=int(length[0]):
                 return self.reply(400)
@@ -378,7 +415,8 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError,ValueError,TypeError,KeyError,RecursionError):
             return self.reply(503)
         finally:
-            SLOTS.release()
+            with LOCK:
+                buffered_bytes -= reserved
 
 
 def start(core):

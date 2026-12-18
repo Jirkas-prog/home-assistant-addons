@@ -1,3 +1,9 @@
+# 0.21.1
+
+- Adjust smart search, face detection and OCR limits for a computer together from **AI tasks → Device usage**. Save all three rules in one step.
+- Show how enabled task limits add up, including the effect of disabled tasks, unavailable computers and the shared limit on the client. A computer at its effective limit is shown as busy.
+- Let short requests use the available device slots. Keep an independent memory budget for buffered previews and let active requests finish when limits are lowered.
+
 # 0.21.0
 
 - Route smart search, face detection and OCR independently to paired desktop clients 0.11.0 or later. Each task has its own switch, priorities, parallel group, backups and limits.

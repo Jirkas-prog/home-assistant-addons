@@ -53,8 +53,10 @@ button.ai-device:hover{background:#151f2c}
 .ai-computer small{margin-top:3px}
 .ai-tags{flex-wrap:wrap;gap:6px}.ai-tags>span{display:flex;align-items:center;gap:5px;font-size:12px;background:color-mix(in srgb,var(--task) 9%,transparent);padding:5px 8px;color:var(--task);border-radius:8px;white-space:nowrap;font-weight:550}
 .ai-tags b{margin-left:2px}.ai-tags svg{width:15px;height:15px}
-.ai-occupied{white-space:nowrap;font-size:14px}
-.ai-capacity{display:flex;gap:4px;flex:1;min-width:38px;max-width:145px}
+.ai-occupied{white-space:nowrap;font-size:14px;min-width:0;justify-content:flex-end}
+#ai-panel .ai-limit-note{grid-column:2/-1;color:var(--yellow);margin-top:-9px;white-space:normal;overflow-wrap:anywhere}
+.ai-computer>span:last-child{min-width:0;overflow-wrap:anywhere}
+.ai-capacity{display:flex;gap:clamp(1px,3%,4px);flex:1;min-width:0;max-width:145px}
 .ai-capacity i{flex:1;height:6px;background:#303b49;border-radius:10px}
 .ai-capacity .ai-used{background:var(--accent)}
 .ai-rtt{color:var(--muted)}
@@ -113,6 +115,7 @@ button.ai-device:hover{background:#151f2c}
  .ai-connect{flex-wrap:wrap;gap:10px}
  .ai-sub{margin-top:19px;gap:4px}#ai-panel h3{font-size:17px}.ai-sub button{font-size:13px;padding:7px}
  .ai-label{display:none}.ai-device{grid-template-columns:minmax(0,1fr) minmax(94px,.55fr) 16px;gap:10px;padding:16px;width:100%}.ai-device:nth-child(2){border-top:0}.ai-tags{grid-row:2;grid-column:1/-1}
+ #ai-panel .ai-limit-note{grid-column:1/-1;margin-top:0;font-size:12px}
  .ai-occupied{font-size:13px;gap:8px}.ai-computer{gap:8px}.ai-computer .ai-badge{width:33px;height:33px}
  .ai-tabs{display:grid;grid-template-columns:1.55fr 1.5fr .65fr;width:100%;border-radius:16px}.ai-tabs button{justify-content:center;padding:8px 4px;line-height:1.24;border-radius:12px;gap:6px;font-size:13px}.ai-tabs svg{display:none}
  .ai-focus{gap:10px;padding:18px 0}.ai-focus .ai-badge{width:38px;height:38px}
@@ -129,3 +132,37 @@ button.ai-device:hover{background:#151f2c}
  .ai-focus .ai-badge{display:none}.ai-device{padding:14px 10px}.ai-tags>span{font-size:10px}.ai-computer b{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){.ai-card{transition:none}}
+
+#ai-panel .ai-edit-hint{margin:-7px 0 12px}
+#ai-quick{width:600px;max-width:calc(100vw - 20px);max-height:92dvh;border:1px solid #354354;background:var(--surface);border-radius:20px;box-shadow:0 24px 80px #0009;padding:22px;overscroll-behavior:contain}
+#ai-quick::backdrop{background:#000b;backdrop-filter:blur(4px)}
+.ai-quick-head,.ai-quick-label,.ai-quick-actions{display:flex;align-items:center;gap:12px}
+.ai-quick-head{justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px}
+#ai-quick h3{display:block;min-width:0;overflow-wrap:anywhere}
+.ai-quick-head .ai-view{background:none;color:var(--accent);padding:5px 0;font-size:14px}
+.ai-quick-rows{margin:17px 0}
+.ai-quick-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 116px 36px;gap:9px;padding:14px 0;border-top:1px solid var(--edge)}
+.ai-quick-row:last-child{border-bottom:1px solid var(--edge)}
+.ai-quick-row .ai-steps button,.ai-quick-row [data-ai=quickOff]{width:36px;height:38px}
+.ai-quick-row [data-ai=quickOff]{background:transparent;display:grid;place-items:center;padding:0;color:var(--muted)}
+.ai-quick-row [data-ai=quickOff]:hover{color:#ffb5ad;background:#321f26}
+.ai-quick-label{min-width:0;overflow-wrap:anywhere;line-height:1.28}
+.ai-quick-label small{margin-top:4px}
+.ai-quick-row .ai-add{grid-column:2/-1;color:var(--accent);font-size:14px}
+.ai-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:#101722;border:1px solid var(--edge);padding:14px;border-radius:14px}
+.ai-totals>span{display:flex;flex-direction:column;justify-content:space-between}
+.ai-totals b{font-size:23px}
+.ai-totals>span:last-child b{color:var(--green)}
+#ai-quick .ai-reason,#ai-quick [role=alert]:not(:empty){margin-top:10px;color:var(--yellow)}
+#ai-quick details{font-size:14px;padding:0;border:0;margin:12px 0}
+#ai-quick details small{margin-top:8px;overflow-wrap:anywhere}
+.ai-quick-actions{justify-content:flex-end;margin-top:18px}
+@media(max-width:515px){
+ #ai-quick{padding:16px}
+ .ai-quick-row{grid-template-columns:minmax(0,1fr) 105px 32px;gap:5px;font-size:14px;padding:12px 0}
+ .ai-quick-label .ai-badge{display:none}
+ .ai-quick-row .ai-add{padding:9px 5px}
+ .ai-totals{padding:11px;gap:7px}
+ #ai-quick .ai-totals small{font-size:12px}
+ .ai-quick-actions button{padding-inline:13px;font-size:14px}
+}

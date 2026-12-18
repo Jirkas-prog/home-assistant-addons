@@ -50,7 +50,7 @@ class IsolatedState(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         for ctx in (patch.object(studio, "ROOT", Path(tmp.name)),
                     patch.multiple(ai, CHECKS={}, HEALTH={}, ACTIVE=Counter(), DONE=Counter(),
-                                   FAILED=Counter(), MINUTES={}, SECONDS={}, SLOTS=threading.BoundedSemaphore(6))):
+                                   FAILED=Counter(), MINUTES={}, SECONDS={}, buffered_bytes=0)):
             ctx.start()
             self.addCleanup(ctx.stop)
         self.core = SimpleNamespace(LOCK=threading.RLock(), targets=lambda: [SLUG])
@@ -183,6 +183,14 @@ class Connection(IsolatedState):
         self.assertEqual(ai.current_plan(SLUG, self.book), self.rules)
         self.calls.assert_not_called()
 
+    def test_another_editor_cannot_overwrite_a_newer_plan(self):
+        edited = deepcopy(self.rules)
+        edited["clip"]["limits"]["a"] = 3
+        self.action("ai-plan",tasks=edited,previous=self.rules)
+        with self.assertRaisesRegex(ValueError, "aiConflict"):
+            self.action("ai-plan",tasks=self.rules,previous=self.rules)
+        self.assertEqual(ai.current_plan(SLUG,self.book), edited)
+
     def test_disconnect_and_remove_require_restoration_first(self):
         webui.handle(self.core, dict(action="ai-connect", slug=SLUG))
         with patch.object(queue_limit, "disconnect") as disconnect:
@@ -298,6 +306,43 @@ class Routing(IsolatedState):
             studio.write("computers", self.book)
             self.assertIsNone(ai.route(SLUG, "clip", MIME, b"test"))
             send.assert_not_called()
+
+    def test_device_capacity_follows_only_enabled_assignments_and_client_permissions(self):
+        self.ready("a", limit=8)
+        def limits():
+            peer = ai.snapshot(self.core,SLUG)["peers"]["a"]
+            return (peer["configuredLimit"],peer["taskLimit"],peer["effectiveLimit"])
+        self.assertEqual(limits(), (3,3,3))
+        self.rules["face"]["limits"]["a"] = 3
+        self.rules["face"]["parallel"].remove("a")
+        self.rules["face"]["backup"].append("a")
+        ai.save_plan(SLUG,self.rules)
+        self.assertEqual(limits(), (5,5,5))
+        self.ready("a", limit=2)
+        self.assertEqual(limits(), (5,5,2))
+        self.ready("a", limit=8,tasks=["clip","ocr"])
+        self.assertEqual(limits(), (5,2,2))
+        self.rules["ocr"]["enabled"] = False
+        self.rules["face"]["backup"].remove("a")
+        ai.save_plan(SLUG,self.rules)
+        self.assertEqual(limits(), (1,1,1))
+        self.ready("a", ready=False)
+        self.assertEqual(limits(), (1,1,0))
+        ai.HEALTH.clear()
+        self.assertEqual(limits(), (1,0,0))
+
+    def test_three_distinct_tasks_share_one_device_and_can_drain_after_lowering(self):
+        self.ready("a", limit=8)
+        for task in TASKS:
+            self.assertEqual(ai.reserve(SLUG,task,self.rules[task],self.book,set()), "a")
+        peer = ai.snapshot(self.core,SLUG)["peers"]["a"]
+        self.assertEqual((peer["active"],peer["effectiveLimit"],peer["state"]), (3,3,"busy"))
+        self.rules["face"]["enabled"] = False
+        ai.save_plan(SLUG,self.rules)
+        del ai.ACTIVE[SLUG,"clip","a"]
+        self.assertEqual(ai.reserve(SLUG,"clip",self.rules["clip"],self.book,set()), "b")
+        del ai.ACTIVE[SLUG,"face","a"]
+        self.assertEqual(ai.reserve(SLUG,"clip",self.rules["clip"],self.book,set()), "a")
 
     def test_snapshot_uses_a_rolling_minute_without_leaking_keys_or_other_installations(self):
         with patch.object(ai, "time") as clock:
@@ -437,8 +482,9 @@ class HttpBridge(IsolatedState):
             self.assertEqual(self.request(data=b"")[0], 400)
             self.assertEqual(self.request(data=form(), **{"Content-Length": str(wire.MAX_INPUT + 1)})[0], 400)
             self.assertEqual(self.request(data=b"not an Immich form")[0], 503)
-            with patch.object(ai, "SLOTS", threading.BoundedSemaphore(0)):
+            with patch.object(ai, "PREVIEW_BUDGET", 0):
                 self.assertEqual(self.request(data=form())[0], 503)
+            self.assertEqual(ai.buffered_bytes, 0)
             ai.HEALTH.clear()
             self.assertEqual(self.request(data=form())[0], 503)
             send.assert_not_called()
