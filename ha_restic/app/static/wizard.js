@@ -75,10 +75,7 @@ function stageDisks(){
     <div class="picks">${drivePick(1,state.mounts)}${drivePick(2,diskChoices())}</div>
     ${sourceOnly()?report(t('Uloží se pouze výběr zdroje. Zálohování zůstane vypnuté. Cíl později vyberete ve Správci disků.','Only the source selection will be saved. Backups will stay off. Choose a destination later in Drive manager.')):
       !pairValid()?report(newSource()?t('Vyberte zdroj. Můžete ho uložit i bez cíle.','Select a source. You can save it without a destination.'):t('Potřebujete místní zdroj a samostatný cíl připojený jako Sdílení s právem zápisu.','Choose a local source and a separate writable Share as the destination.'),'warn'):''}
-    <details ${state.mounts.length<2||!diskChoices().length?'open':''}><summary>${t('Jak připojit disky v Home Assistantu','How to connect drives in Home Assistant')}</summary>
-      <p>${t('V Nastavení → Systém → Úložiště přidejte místní disk. U zdroje zvolte Média nebo Sdílení, u cíle Sdílení. Účel Zálohy je vyhrazený Supervisoru. Nepřesouvejte systémový datový disk.','Add local drives in Settings → System → Storage. Choose Media or Share for the source and Share for the destination. Backup storage is reserved for Supervisor. Do not move the HAOS data disk.')}</p>
-      <p>${t('Použijte místní připojení spravované Home Assistantem. Síťové aliasy se nezobrazují. Pro nový prázdný disk doporučujeme ext4. FAT32 omezuje velikost souboru na necelé 4 GiB.','Use local mounts managed by Home Assistant. Network aliases are hidden. We recommend ext4 for a new empty drive. FAT32 limits individual files to less than 4 GiB.')}</p>
-    </details>`;
+    ${discoveryPanel(diskChoices().length)}`;
 }
 function planFields(config){
   return `<div class="field"><label for="enabled">${t('Automatické zálohy','Automatic backups')}<small>${t('Denně podle času Home Assistantu','Daily in Home Assistant local time')}</small></label>

@@ -1,3 +1,9 @@
+# 0.7.0
+
+- Discover local drives while the panel is open. Explain why a detected volume is missing from the destination list and update the open picker when it becomes available.
+- Review an existing partition and connect it as a writable Share through Supervisor. This requires the manager role. The app does not format, repartition, unmount or move the system disk.
+- Walk through Home Assistant recovery on a replacement system disk or an SD installation with external data storage.
+
 # 0.6.0
 
 - Added the Restic Backup integration for Home Assistant. It polls the app locally every 15 seconds and offers 12 read-only entities without a broker or Core API permissions for the app.

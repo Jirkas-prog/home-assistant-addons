@@ -112,14 +112,32 @@ function planPage(){
       <button type="button" class="primary" data-go="save-plan" id="save-plan" ${busy()||!validPlan(plan)?'disabled':''}>${icon('check')}${t('Uložit plán','Save schedule')}</button></div></div>`;
 }
 function guide(){
+  const route=(title,steps)=>`<section class="ssd-route"><h3>${title}</h3><ol>${steps.map(text=>`<li>${text}</li>`).join('')}</ol></section>`;
+  const upload=t('V běžícím systému otevřete <strong>Nastavení → Systém → Zálohy → Zobrazit všechny zálohy → ⋮ → Nahrát zálohu</strong>. Vyberte místní soubor <code>.tar</code> a nahrajte ho.','On a running system, open <strong>Settings → System → Backups → Show all backups → ⋮ → Upload backup</strong>. Select the local <code>.tar</code> file and upload it.');
+  const routes=route(t('A · Home Assistant OS startuje z SSD','A · Home Assistant OS boots from SSD'),[
+    t('Nainstalujte Home Assistant OS na nové prázdné SSD a spusťte ho.','Install Home Assistant OS on the empty replacement SSD and boot from it.'),
+    t('Na uvítací obrazovce zvolte <strong>Nahrát zálohu</strong> a vyberte soubor <code>.tar</code>. Pokud jste už dokončili úvodní nastavení, použijte následující postup.','On the welcome screen choose <strong>Upload backup</strong> and select the <code>.tar</code>. If you already finished onboarding, use the next step.'),
+    upload
+  ])+route(t('B · Systém startuje z SD karty a data ukládá na SSD','B · The system boots from SD and stores data on SSD'),[
+    t('Na nové SD kartě spusťte čistou instalaci Home Assistant OS a dokončete úvodní nastavení. Zálohovací disk ponechte odpojený.','Start a fresh installation of Home Assistant OS on a new SD card and complete onboarding. Keep the backup drive disconnected.'),
+    t('Připojte pouze nové prázdné SSD s větší kapacitou, než má SD karta. V <strong>Nastavení → Systém → Úložiště → Přesunout datový disk</strong> ověřte model a kapacitu. <strong>Přesun smaže obsah vybraného SSD.</strong> Potvrďte ho pouze u ověřeného prázdného disku.','Connect only the new empty SSD, which must be larger than the SD card. In <strong>Settings → System → Storage → Move data disk</strong>, check its model and capacity. <strong>This erases the selected SSD.</strong> Confirm only after verifying that it is the empty replacement.'),
+    t('Počkejte na automatický restart a zkontrolujte kapacitu datového disku.','Wait for the automatic reboot and check the data drive capacity.'),
+    upload
+  ]);
   const lines=[
-    [t('Nové systémové SSD','Replacement SSD'),t('Před instalací odpojte datové a zálohovací disky. Nainstalujte Home Assistant OS na nové SSD a připravte si nejnovější ověřený soubor .tar ze složky ResticBackup/HA/ na zálohovacím disku.','Disconnect the data and backup drives before installing Home Assistant OS on the new SSD. On another computer, open the latest verified .tar file in ResticBackup/HA/ on the backup drive.')],
-    [t('Obnova Home Assistantu','Restore Home Assistant'),t('V úvodním průvodci nahrajte archiv .tar a obnovte všechny části včetně aplikací a místních doplňků. Archiv nevyžaduje heslo. Přihlaste se původním účtem HA.','Upload the .tar during onboarding and restore all components including local apps. No archive password is required. Sign in with your original HA account.')],
+    [t('Co lze obnovit z archivu','What the archive restores'),t('Plný archiv obsahuje nastavení Home Assistantu, výchozí databázi, aplikace a jejich zahrnutá data. Obraz SSD se nevytváří. Soubory na dalších připojených discích obnovte samostatně ze snímků Resticu. Externí databáze a data vynechaná aplikacemi potřebují vlastní zálohu.','The full archive includes Home Assistant settings, the default database, apps and their included data. No SSD image is created. Restore files on other mounted drives separately from Restic snapshots. External databases and files excluded by apps need separate backups.')],
+    [t('Připravte bezpečnou kopii','Keep a safe copy'),t('Zkopírujte nejnovější ověřený soubor .tar z ResticBackup/HA/ na jiný počítač. Před instalací odpojte všechny datové i zálohovací disky. Na cílovém SSD musí být místo pro archiv, rozbalená data a dočasné soubory.','Copy the latest verified .tar from ResticBackup/HA/ to a separate computer. Before installing, disconnect all data and backup drives. Allow space on the replacement SSD for the archive, extracted data and temporary files.')],
+    [t('Vyberte jeden postup podle způsobu spouštění','Choose one route based on your boot device'),'',routes],
+    [t('Dokončete obnovu','Complete the restore'),t('Otevřete nahranou zálohu, vyberte všechny součásti a potvrďte Obnovit. Obnova přepíše aktuální nastavení a vybraná data. Archiv z Restic Backup nevyžaduje heslo. Po restartu se přihlaste původním účtem.','Open the uploaded backup, select all parts and confirm Restore. This overwrites current settings and selected data. The archive created by Restic Backup requires no password. Sign in with your original account after the restart.')],
     [t('Připojení disků','Connect the drives'),t('V Nastavení → Systém → Úložiště zkontrolujte původní názvy připojení. Zálohovací disk připojte jako Sdílení. Otevřete Restic Backup a zkontrolujte historii. Je-li datový disk v pořádku, ponechte ho beze změny.','In Settings → System → Storage check the original mount names. Connect the backup drive as Share. Open Restic Backup and check its history. Leave an intact data drive untouched.')],
     [t('Výměna datového disku','Replace a data drive'),t('Připojte prázdný náhradní disk jako Sdílení pod novým názvem. Zastavte aplikace zapisující na disk. Ve Správci disků vyberte Vyměnit disk, verzi zálohy a náhradní disk. Ověřte potřebné místo a potvrďte zápis. Pro běžnou kopii do složky použijte Obnovit v historii.','Mount an empty replacement as a Share with a new name. Stop apps that write to the drive. In Drive manager choose Replace drive, a backup version and the replacement drive. Review the space required and confirm the restore. For a copy in a new folder, use Restore in the backup history.')],
     [t('Kontrola po obnově','After recovery'),t('Ověřte původní cesty, oprávnění a případné externí databáze. Znovu povolte plán. Další postup včetně obnovy bez doplňku najdete v souboru ResticBackup/RECOVERY.txt.','Verify paths, permissions and external databases. Re-enable the schedule. See ResticBackup/RECOVERY.txt for standalone recovery instructions.')],
   ];
-  return heading(t('Obnova bez hesla','Passwordless recovery'))+`<div class="pane guide">${lines.map(([title,desc],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2><p>${desc}</p></div></section>`).join('')}
+  return heading(t('Obnova bez hesla','Passwordless recovery'))+`<div class="pane guide">${lines.map(([title,desc,content],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2>${content||`<p>${desc}</p>`}</div></section>`).join('')}
+    <div class="recovery-docs">
+      <a href="https://www.home-assistant.io/common-tasks/general/backups/#restoring-a-backup" target="_blank" rel="noopener noreferrer">${t('Obnova zálohy v Home Assistantu','Restoring a Home Assistant backup')}</a>
+      <a href="https://www.home-assistant.io/common-tasks/os/#using-external-data-disk" target="_blank" rel="noopener noreferrer">${t('Použití externího datového disku','Using an external data disk')}</a>
+    </div>
     ${report(archiveRisk(),'warn')}
     ${btn(state.config.accepted?'recover':'wizard','restore',state.config.accepted?restorePageName():setupName(),'primary')}</div>`;
 }
@@ -180,6 +198,7 @@ dlg.addEventListener('close',()=>{if(!dlg.open)hidePairing()});
 window.addEventListener('pagehide',hidePairing);
 function modal(title,content,foot=''){
   hidePairing();
+  cancelMount();
   dlg.innerHTML=`<div class="modal-head"><h2 id="modalHeading">${title}</h2>${btn('close','close','','',t('Zavřít','Close'))}</div>
     <div class="modal-body">${content}<div id="modal-error" role="alert"></div></div>${foot?`<div class="modal-foot">${foot}</div>`:''}`;
   if(!dlg.open)dlg.showModal();
@@ -187,7 +206,7 @@ function modal(title,content,foot=''){
 function showDisk(i){
   const d=driveData()[i];if(!d)return;i=d.kind;
   const info=[
-    t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Supervisor vytvoří plný archiv HA včetně aplikací, jejich zálohovaných dat a výchozí databáze. Samostatně ověřte externí databáze a vynechaná data.','Capacity is for the Home Assistant data partition. Supervisor exports a full HA archive with included app data and the default database. Check external databases and excluded files separately.'),
+    t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Supervisor vytvoří plný archiv HA včetně aplikací, jejich zálohovaných dat a výchozí databáze. Archiv neobsahuje obraz celého SSD. Samostatně ověřte externí databáze a vynechaná data.','Capacity is for the Home Assistant data partition. Supervisor exports a full HA archive with included app data and the default database. The archive does not contain a full SSD image. Check external databases and excluded files separately.'),
     t('Restic zálohuje soubory na tomto disku. Vynechává další připojené souborové systémy a vlastní složku pro obnovené soubory.','Restic backs up files on this drive. It skips nested mounts and its own restore output folder.'),
     t('V adresáři ResticBackup jsou snímky Resticu, archivy HA, historie, klíč k obnově a nouzový návod.','ResticBackup contains Restic snapshots, HA archives, history, a recovery key and recovery instructions.')
   ];
@@ -257,7 +276,17 @@ function showPage(){
   workspace.setAttribute('aria-busy','false');
   const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery};
   const expanded=[...workspace.querySelectorAll('.settings details[id][open]')].map(el=>el.id);
+  const guideOpen=workspace.querySelector('.mount-guide')?.open;
+  const editor=workspace.querySelector('.mount-editor');
+  const focused=editor?.contains(document.activeElement)?document.activeElement:null;
   workspace.innerHTML=replacementPanel()+(pages[page]?pages[page]():recent());
+  const guideEl=workspace.querySelector('.mount-guide');
+  if(guideOpen&&guideEl)guideEl.open=true;
+  if(editor&&guideEl&&mountReview?.page===page){
+    guideEl.before(editor);
+    focused?.focus({preventScroll:true});
+  }
+  updateMount();
   for(const id of expanded)if(document.getElementById(id))document.getElementById(id).open=true;
   if(page==='wizard')wizardControls();
   renderRail();
@@ -294,7 +323,7 @@ function navigate(to,filter=''){
 
 async function request(action,payload,signal){
   const init={cache:'no-store',signal};
-  if(action==='pairing')init.redirect='error';
+  if(action==='pairing'||action==='mount-drive')init.redirect='error';
   if(payload!==undefined)Object.assign(init,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','X-Restic-UI':'1'}});
   const result=await fetch('api/'+action,init);
   const data=await result.json().catch(()=>null);
@@ -318,9 +347,9 @@ function reconcile(previous,force){
     plan=undefined;
     if(page==='wizard'||page==='plan')page='home';
   }
-  const changed=force||!previous||['mounts','config','jobs','targets','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const discoveryChanged=JSON.stringify(previous?.discovery)!==JSON.stringify(state.discovery);
+  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
-    const devices=data=>JSON.stringify(data?.mounts.map(m=>[m.path,m.dev,m.writable,m.total]));
     if(state.job.action==='setup'&&state.job.running)step=4;
     if(step===4&&!state.job.running){
       if(state.job.action==='setup'&&state.job.status==='success'&&state.setup==='ready')step=5;
@@ -329,14 +358,14 @@ function reconcile(previous,force){
         setupError=state.job.message||t('Zkontrolujte připojení disků.','Check both drives.');
       }
     }
-    const drivesChanged=devices(previous)!==devices(state);
+    const drivesChanged=driveListKey(previous)!==driveListKey(state);
     if(step===1&&drivesChanged){
-      if(!mount(draft.source))draft.source=state.config.jobs?.[0]?.source||suggested(4,false);
-      if(!mount(draft.target))draft.target=suggested(6,true);
-      selectSingleDrive();
-      if(!pairValid())draft.target='';
+      const replaced=path=>path&&driveIdentity(previous?.mounts.find(d=>d.path===path))!==driveIdentity(mount(path));
+      if(replaced(draft.source))draft.source=state.config.jobs?.[0]?.source||'';
+      if(replaced(draft.target)||!pairValid())draft.target='';
+      draft.accepted=false;
     }
-    if(!previous||force||step>=4||step===1&&(drivesChanged||setupError||state.setup!==previous.setup))showPage();
+    if(!previous||force||step>=4||step===1&&(drivesChanged||discoveryChanged||setupError||state.setup!==previous.setup))showPage();
     else wizardControls();
   }else if(page==='plan'&&$('#save-plan')){
     $('#save-plan').disabled=busy()||!validPlan(plan);
@@ -349,7 +378,7 @@ function reconcile(previous,force){
     if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();
     requestedPlan=null;
   }
-  renderRail();restoreControls();pairControls();
+  renderRail();restoreControls();pairControls();updateMount();
 }
 async function refresh(force=false){
   if(sending)return;
@@ -369,7 +398,7 @@ async function refresh(force=false){
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
-      renderRail();restoreControls();pairControls();
+      renderRail();restoreControls();pairControls();updateMount();
     }else workspace.replaceChildren();
     if(error.name!=='AbortError')console.error(error.message);
   }finally{

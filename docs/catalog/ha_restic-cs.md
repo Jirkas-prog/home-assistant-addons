@@ -1,7 +1,7 @@
 # Restic Backup for Home Assistant
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.6.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.7.0
 
 [All apps](../../README.md) · [Setup guide](../../ha_restic/DOCS.md) · [Changelog](../../ha_restic/CHANGELOG.md) · [Manifest](../../ha_restic/config.yaml) · [Restic Backup overview](../../ha_restic/README.md)
 
@@ -13,6 +13,12 @@ Add the repository once, then open Restic Backup and confirm installation in Hom
 
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png" width="780" alt="Restic Backup dashboard showing data drives and backup history"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
+
+## Discover and mount a drive
+
+Open **Drive manager** to see newly connected drives and why a partition cannot yet be used. Choose **Mount as Share**, review the model, capacity and storage name, and confirm. Home Assistant registers a writable Share and reconnects it after a restart. No formatting occurs. If you already saved a source, use **Choose destination** on that row.
+
+This feature requires the Supervisor **manager** role, which also allows management of other apps. Install only if you trust this permission. Anyone with access to the Share, including through Samba, can read the unencrypted Home Assistant archive and the Restic recovery key. Registration alone does not start a backup.
 
 ## Set up the first backup
 
@@ -43,6 +49,10 @@ The **Restic Backup** integration provides 12 read-only entities on one device. 
 1. Open the app through Home Assistant Ingress. Go to **App settings → Restic Backup integration → Download integration (.zip)**.
 2. Extract `restic-backup-integration.zip` and copy only `custom_components/restic_backup` to `/config/custom_components/restic_backup`. Keep other integrations in place. Restart Home Assistant Core.
 3. In **Settings → Devices & services**, accept the discovered **Restic Backup** integration. If it is missing, choose **Add integration → Restic Backup**. In the app, select **Show manual pairing details** to reveal the host and token. Keep the token private.
+
+## System recovery
+
+The full archive restores Home Assistant on a fresh installation. It includes the Home Assistant database and app data subject to individual exclusions. It omits the operating system, existing backup archives and externally mounted volumes. Leave room on the system data partition for the temporary archive. For a replacement SSD or SD boot with a separate data SSD, follow the two recovery paths in the app. Moving the data disk erases the selected drive. Keep the backup drive disconnected during that step.
 
 ## Test recovery
 

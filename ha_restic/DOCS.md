@@ -1,4 +1,4 @@
-# Restic Backup 0.6.0 · Experimental
+# Restic Backup 0.7.0 · Experimental
 
 Restic Backup saves a full Home Assistant archive and a snapshot of your data drives to each active backup drive. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
@@ -14,7 +14,15 @@ The menu at the top left opens the sidebar on smaller screens. **App settings** 
 
 Use Home Assistant OS on **aarch64** or **amd64** with Home Assistant 2026.11 or later. Installation needs internet access to download Restic 0.20.0. The build verifies the pinned SHA-256 checksum and installs Restic inside the app. You do not need a host installation, an exposed port or a change to protection mode.
 
-In **Settings → System → Storage → Add storage → Local disk**, connect the drives you want to use. Keep the existing name and usage of any drive already in use.
+Open **Drive manager**. While the panel is open, the app checks Supervisor for newly attached drives about every ten seconds. An attached partition appears with its capacity, filesystem and connection instructions. Only a mounted, writable Share can be selected as a destination.
+
+1. Check the drive model, capacity and partition label. If the disk is already mounted, keep its existing name and usage.
+2. Select **Mount as Share** for the intended backup partition. Review the name and confirm. This registers an existing filesystem with Home Assistant. It does not erase the disk. Other apps with Share access and potentially network clients can see the contents.
+3. Wait for the writable path to appear. On an existing data source, use **Choose destination**. Review the folder and the unencrypted recovery material before saving. Connecting a disk does not start a backup.
+
+Mount registration uses the Supervisor **manager** role, which can also manage other apps. This app restricts the action to local partitions offered by Supervisor. It rechecks drive identity and name conflicts before submitting a mount. Only use this release if you trust the app with that role. The app does not format devices or move Home Assistant data.
+
+If discovery is unavailable, the disk is in use, or a mount fails, inspect **Settings → System → Storage → Add storage → Local disk**. Close and reopen the Home Assistant picker after plugging in a drive. Check the power supply and USB cable if the drive is absent. Repair a damaged filesystem separately after protecting the data.
 
 | Purpose | Home Assistant storage | Example |
 | --- | --- | --- |
@@ -138,7 +146,12 @@ Use this procedure when a new physical drive needs to take over an existing sour
 
 ## Replace the system SSD
 
-Disconnect data and backup drives before installing Home Assistant OS on the replacement SSD. During onboarding, upload the matching `.tar` from `ResticBackup/HA/`, restore all components and sign in with the original account. Reconnect intact drives under their original names. Verify apps, permissions, files and databases. If a data drive failed too, use the matching snapshot and follow [Replace a data drive](#replace-a-data-drive). Review the schedule after recovery and enable it manually when ready.
+Before a failure, keep a separate copy of a verified full archive from `ResticBackup/HA/`. The archive contains Home Assistant, its database and the data included by apps and supported folders. It excludes the OS image, boot partitions, existing backup archives, externally mounted volumes and anything an app excludes. The full archive is first staged on the system data partition. Check free space there as well as on the destination.
+
+- **Boot from a new SSD.** Disconnect other drives, install Home Assistant OS on the replacement SSD and upload the full archive during onboarding. You can also restore from a running installation under **Settings → System → Backups**.
+- **Boot from SD and store data on a replacement SSD.** Start a fresh Home Assistant OS installation on the SD card. Attach only the empty replacement SSD. In **Settings → System → Storage**, use **Move data disk** to prepare that SSD. This erases the selected drive. After restart, upload the archive under **Settings → System → Backups** and restore all components. Keep the drive holding your only backup disconnected throughout the move.
+
+Sign in with the original account. Reconnect intact drives under their original names. Verify apps, permissions, files and databases. If a data drive failed too, use the matching snapshot and follow [Replace a data drive](#replace-a-data-drive). Review the schedule after recovery and enable it manually when ready.
 
 ## Updates and local installations
 

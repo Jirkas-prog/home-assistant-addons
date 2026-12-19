@@ -21,6 +21,7 @@ from engine import DEFAULTS, DISK, DISK_ERRORS, Engine, job_list, validate_setti
 from storage import list_mounts, mounted_paths, read_json, save, validate_pair
 from telemetry import Telemetry
 from native import Native, integration_archive
+from discovery import DriveDiscovery
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
@@ -58,6 +59,8 @@ class Controller:
             self.last_success = self.job.get("finished") or self.last_success
         self.telemetry = Telemetry(data, self.telemetry_state, VERSION)
         self.native = Native(data, self.telemetry_state, VERSION)
+        self.discovery = DriveDiscovery()
+        self.mounting = False
         # Confirmation is valid only for the current process and the last plan.
         self.restore_plan = None
         if self.job.pop("plan", None) is not None:
@@ -162,7 +165,8 @@ class Controller:
                     setup=setup, system=dict(total=volume.total, free=volume.free),
                     now=datetime.now().astimezone().isoformat(), scheduled=scheduled,
                     job=job, warning=warning, version=VERSION, restic=self.version,
-                    native=self.native.info(), telemetry=self.telemetry.info())
+                    native=self.native.info(), telemetry=self.telemetry.info(),
+                    discovery=self.discovery.info(mounts))
 
     def _defer_elapsed_slot(self, config, now):
         # A newly enabled plan starts at the next future slot. It must not
@@ -209,9 +213,20 @@ class Controller:
                     print("Could not save the last successful backup timestamp.", flush=True)
             self.telemetry.notify()
 
+    def mount_drive(self, payload):
+        with self.lock:
+            if self.mounting or self.job["running"] or self.engine.replacement:
+                raise RuntimeError("Wait for the current operation to finish.")
+            self.mounting = True
+        try:
+            self.discovery.mount(payload, list_mounts())
+        finally:
+            with self.lock:
+                self.mounting = False
+
     def start(self, action, payload):
         with self.lock:
-            if self.job["running"]:
+            if self.job["running"] or self.mounting:
                 raise RuntimeError("Wait for the current job to finish.")
             if not isinstance(payload, dict):
                 raise ValueError("Invalid request")
@@ -299,7 +314,7 @@ class Controller:
         with self.lock:
             cfg = self.engine.config
             day = now.date().isoformat()
-            if (not cfg["enabled"] or self.scheduled >= day or self.job["running"]
+            if (not cfg["enabled"] or self.scheduled >= day or self.job["running"] or self.mounting
                     or now.strftime("%H:%M") < cfg["schedule"]):
                 return
             # A local calendar day runs once even on a restart or at the DST fallback.
@@ -379,10 +394,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not re.fullmatch(
-                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement)",
+                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive)",
                     self.path):
                 raise ValueError("Invalid request")
-            self.server.control.start(self.path[5:], payload)
+            if self.path == "/api/mount-drive":
+                self.server.control.mount_drive(payload)
+            else:
+                self.server.control.start(self.path[5:], payload)
         except DISK_ERRORS as error:
             return self.reply(400, {"error": str(error)})
         self.reply(200, {"ok": True})

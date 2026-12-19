@@ -1,4 +1,4 @@
-RESTIC BACKUP 0.6.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
+RESTIC BACKUP 0.7.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
 
 ČESKY
 
@@ -12,6 +12,13 @@ Při obnově vyberte disk, na kterém je záloha požadovaného zdroje.
 Postup vyzkoušejte na náhradním zařízení, než se na zálohy spolehnete.
 
 Při poruše systémového SSD
+Pokud chcete startovat z SD karty a ukládat data na externí SSD, nainstalujte
+Home Assistant OS na SD kartu. Odpojte zálohovací disk. Na čisté instalaci
+připojte jen nové prázdné SSD. V Nastavení → Systém → Úložiště zvolte
+Přesunout datový disk. Tento krok vymaže vybrané SSD. Po restartu nahrajte
+ověřený archiv .tar v Nastavení → Systém → Zálohy a obnovte všechny části.
+
+Pro přímé spuštění z nového SSD postupujte takto.
 1. Před instalací odpojte všechny datové i zálohovací disky, ať je nepřepíšete.
    Nainstalujte Home Assistant OS na náhradní SSD. Připravte internet.
 2. Na jiném počítači zkopírujte ze zálohovacího disku ověřený soubor
@@ -77,6 +84,13 @@ sources. Choose a backup drive containing the source you need to recover.
 Test both recovery paths on spare hardware before relying on them.
 
 If the system SSD fails
+To boot from SD with data on an external SSD, install Home Assistant OS on
+the SD card. Disconnect the backup drive. Attach only the empty replacement
+SSD to the fresh installation. In Settings → System → Storage, select Move
+data disk. This erases the selected SSD. After restart, upload the verified
+.tar in Settings → System → Backups and restore all components.
+
+To boot directly from the replacement SSD, follow these steps.
 1. Disconnect all data and backup drives before installing
    Home Assistant OS on a replacement SSD. Provide internet access.
 2. On another computer copy the verified HA/ha-...tar file for the desired
