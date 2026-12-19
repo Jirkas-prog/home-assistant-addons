@@ -1,4 +1,4 @@
-RESTIC BACKUP 0.7.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
+RESTIC BACKUP 0.8.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
 
 ČESKY
 
@@ -11,12 +11,26 @@ Každý cíl má vlastní archiv HA a snímek zdrojů, které jste k němu při�
 Při obnově vyberte disk, na kterém je záloha požadovaného zdroje.
 Postup vyzkoušejte na náhradním zařízení, než se na zálohy spolehnete.
 
+Od verze 0.8.0 vytváří Supervisor v obou režimech částečnou zálohu.
+Obsahuje Home Assistant Core s databází, všechny nainstalované aplikace,
+složku místních aplikací a SSL. Složky /share a /media v archivu nejsou.
+Restic samostatně zálohuje jen přiřazené a zapnuté datové disky. Ostatní
+sdílené soubory a média obnovte z jiné zálohy. U starších archivů ověřte
+jejich skutečný obsah.
+
+Při přímém zápisu běží obě části po ověření cíle a místa souběžně.
+V místním režimu se nejdřív vytvoří a přenese dočasný archiv z SSD.
+Pokud jedna část selže, nechte druhou doběhnout. Historie obsahuje jen
+ověřené dvojice. Název samostatného archivu nebo ID snímku pro ruční
+obnovu hledejte v protokolu úlohy. Příkazy Resticu jsou na konci návodu.
+
 Při poruše systémového SSD
 Pokud chcete startovat z SD karty a ukládat data na externí SSD, nainstalujte
 Home Assistant OS na SD kartu. Odpojte zálohovací disk. Na čisté instalaci
 připojte jen nové prázdné SSD. V Nastavení → Systém → Úložiště zvolte
 Přesunout datový disk. Tento krok vymaže vybrané SSD. Po restartu nahrajte
-ověřený archiv .tar v Nastavení → Systém → Zálohy a obnovte všechny části.
+ověřený archiv .tar v Nastavení → Systém → Zálohy a obnovte všechny
+součásti obsažené v záloze.
 
 Pro přímé spuštění z nového SSD postupujte takto.
 1. Před instalací odpojte všechny datové i zálohovací disky, ať je nepřepíšete.
@@ -24,13 +38,15 @@ Pro přímé spuštění z nového SSD postupujte takto.
 2. Na jiném počítači zkopírujte ze zálohovacího disku ověřený soubor
    HA/ha-...tar pro požadovanou zálohu. Datum v názvu je v UTC. Pokud
    Windows disk nepřečtou, použijte Linux. Disk nikdy neformátujte.
-3. Na uvítací stránce HA nahrajte tento .tar a obnovte všechny části
-   včetně nainstalovaných i místních aplikací. Archiv nevyžaduje heslo.
+3. Na uvítací stránce HA nahrajte tento .tar a vyberte všechny součásti
+   obsažené v archivu včetně aplikací a SSL. Archiv nevyžaduje heslo.
    Přihlaste se původním účtem Home Assistantu.
 4. Připojte disky a v Nastavení → Systém → Úložiště ověřte původní názvy
    a účely. Zálohovací disky připojte jako zapisovatelné Sdílení. Spusťte
    obnovený Restic Backup a ve Správci disků zkontrolujte přiřazení.
-   Zdravé datové disky ponechte beze změny.
+   Zdravé datové disky ponechte beze změny. Při přímém zápisu zkontrolujte
+   také síťové úložiště pro archiv a v doplňku ověřte připojení. K obnově
+   použijte ověřený soubor z ResticBackup/HA, nikoli rozpracovaný export.
 
 Při výměně datového disku
 Pokud doplněk po ověření vytvoří skrytý soubor .ha-restic-volume-…,
@@ -83,12 +99,25 @@ and HA. Each destination has its own HA archive and a snapshot of its assigned
 sources. Choose a backup drive containing the source you need to recover.
 Test both recovery paths on spare hardware before relying on them.
 
+Starting with 0.8.0, both modes use a partial Supervisor backup. It contains
+Home Assistant Core with its database, all installed apps, the local apps
+folder and SSL. The archive excludes /share and /media. Restic separately
+backs up only assigned, enabled data drives. Recover other shared files
+and media from a separate backup. Check older archives for their contents.
+
+Direct mode runs both parts concurrently after checking the destination
+and free space. Local mode stages and exports the archive from the SSD
+before starting the data snapshot. If one part fails, let the other finish.
+Only confirmed pairs appear in history. For manual recovery, look in the
+job log for a standalone archive filename or snapshot ID. Restic commands
+are at the end of this guide.
+
 If the system SSD fails
 To boot from SD with data on an external SSD, install Home Assistant OS on
 the SD card. Disconnect the backup drive. Attach only the empty replacement
 SSD to the fresh installation. In Settings → System → Storage, select Move
 data disk. This erases the selected SSD. After restart, upload the verified
-.tar in Settings → System → Backups and restore all components.
+.tar in Settings → System → Backups and restore all included components.
 
 To boot directly from the replacement SSD, follow these steps.
 1. Disconnect all data and backup drives before installing
@@ -96,13 +125,15 @@ To boot directly from the replacement SSD, follow these steps.
 2. On another computer copy the verified HA/ha-...tar file for the desired
    backup from the backup disk. Filenames use UTC. Use Linux if Windows
    cannot read the disk. Never format it.
-3. At the HA welcome screen upload the .tar file. Restore all parts,
-   including installed and local apps. No archive password is needed.
+3. At the HA welcome screen upload the .tar file. Restore all included
+   components, including apps and SSL. No archive password is needed.
    Use the original Home Assistant account to sign in.
 4. Reconnect the drives. In Settings → System → Storage check the original
    storage names and uses. Mount each backup drive as a writable Share.
    Start Restic Backup and check the assignments in Drive manager.
-   Leave intact data drives untouched.
+   Leave intact data drives untouched. If using direct writing, also check
+   the network backup location and verify the connection in the app.
+   Recover from the verified file in ResticBackup/HA, never a partial export.
 
 To replace a data drive
 If the app creates a hidden .ha-restic-volume-… file after verification,

@@ -13,6 +13,148 @@ function settingCard(id,ic,label,description,content){
     <summary>${icon(ic,22)}<span>${label}<small>${description}</small></span>${icon('down',18)}</summary>
     <div class="setting-body">${content}</div></details>`;
 }
+const archiveTitle=()=>t('Archiv Home Assistantu','Home Assistant archive');
+const archiveScope=()=>t('Systémový archiv obsahuje Home Assistant Core s nastavením a výchozí databází, aplikace včetně místních, jejich zahrnutá data a složku SSL. Složky /media a /share jsou vždy vynechané. Vybrané datové disky zálohuje Restic samostatně.','The system archive includes Home Assistant Core, settings, the default database, apps including local apps, their included data and the SSL folder. Both /media and /share are always excluded. Restic backs up selected data drives separately.');
+const archiveOrder=()=>t('Při přímém zápisu běží obě zálohy souběžně. V místním režimu se nejprve vytvoří dočasný archiv na SSD. Restic začne zálohovat data až po přenosu a ověření archivu.','Direct writing runs both backups in parallel. Local mode first creates a temporary archive on the SSD. Restic starts the data backup after the archive has been transferred and verified.');
+const archiveMode=entry=>({
+  __proto__:null,
+  local:t('Dočasně na SSD','Temporary copy on SSD'),
+  pending:t('Čeká na ověření','Awaiting verification'),
+  error:t('Přímý zápis zablokován','Direct write blocked'),
+  direct:t('Přímo na zálohovací disk','Direct to backup drive')
+})[entry?.mode]||t('Stav není dostupný','Status unavailable');
+const archiveBlocked=entry=>['pending','error'].includes(entry?.mode);
+function archiveLock(target){
+  if(!online)return t('Spojení s doplňkem je přerušené.','The app is offline.');
+  if(state.replacement)return t('Počkejte na dokončení výměny disku.','Wait for drive replacement to finish.');
+  if(state.job.running)return localized('Wait for the current operation to finish.');
+  if(state.targets?.[target]==='pending')return t('Nejprve dokončete nastavení zálohovacího disku.','Finish setting up the backup drive first.');
+  if(!mount(target)?.writable||state.targets?.[target]!=='ready')return t('Zkontrolujte připojení disku a oprávnění k zápisu.','Check the drive connection and write access.');
+  if(!['local','pending','error','direct'].includes(state.direct?.[target]?.mode))return t('Načtěte stav disku znovu.','Refresh the drive status.');
+  return '';
+}
+function archivePanel(settingsPage=false){
+  if(!state.direct)return '';
+  const targets=pathsBy('target');
+  if(!targets.length)return settingsPage?settingCard('archive-options','file',archiveTitle(),
+    t('Nejprve vyberte zálohovací disk.','Select a backup drive first.'),nav('drives','hdd',storageName())):'';
+  const rows=targets.map((target,i)=>{
+    const entry=state.direct?.[target],mode=entry?.mode,lock=archiveLock(target);
+    const blocked=archiveBlocked(entry);
+    const label=mode==='local'?t('Nastavit přímý zápis','Set up direct writing'):
+      blocked?t('Dokončit nastavení','Finish setup'):t('Spravovat','Manage');
+    const note=lock||(!entry?'':blocked?t('Zálohy na tento disk čekají. SSD se nepoužije.','Backups to this drive are blocked. No SSD fallback.'):
+      mode==='local'?t('Nejdřív se archiv vytvoří na SSD. Záloha dat počká na jeho přenos a ověření.','The archive is created on the SSD first. The data backup waits for transfer and verification.'):
+      t('Po ověření připojení běží archivace systému a záloha dat souběžně.','Once the connection is verified, the system archive and data backup run in parallel.'));
+    return `<div class="archive-row ${lock?'locked':blocked?'blocked':mode==='local'?'legacy':'paired'}">
+      ${icon(lock||blocked||mode==='local'?'info':'ok',21)}
+      <div class="grow"><b>${archiveMode(entry)}</b><code>${esc(target)}</code><small>${note}</small></div>
+      ${btn('archive-open-'+i,'tune',label,'soft',label+' · '+target,!!lock||sending)}</div>`;
+  }).join('');
+  if(settingsPage){
+    const active=targets.filter(path=>state.direct?.[path]?.mode==='direct').length;
+    return settingCard('archive-options','file',archiveTitle(),
+      t('Přímý zápis na cíle','Direct destinations')+' · '+active+' / '+targets.length,rows);
+  }
+  return `<section class="archive-panel"><h2>${archiveTitle()}</h2>${rows}</section>`;
+}
+function networkStorageSteps(entry){
+  const fields=[
+    [t('Název','Name'),entry.location],
+    [t('Účel','Usage'),t('Zálohy','Backup')],
+    [t('Protokol','Protocol'),'CIFS'],
+    [t('Server','Server'),entry.server],
+    [t('Sdílená složka','Share'),entry.share]
+  ];
+  return `<ol class="archive-steps">
+    <li><b>${t('V Home Assistantu přidejte síťové úložiště','Add network storage in Home Assistant')}</b>
+      <p>${t('V Nastavení → Systém → Úložiště zvolte Přidat síťové úložiště. Původní Sdílení i přístup z počítače ponechte beze změny.','Go to Settings → System → Storage → Add network storage. Keep the existing Share and PC access unchanged.')}</p>
+      <p>${t('Poznamenejte si výchozí cíl záloh. První síťové úložiště s účelem Zálohy se může stát výchozím i pro ostatní zálohy. V Home Assistantu pak můžete původní cíl nastavit zpět.','Note the current default backup location. The first network storage configured for Backup may become the default for other backups. You can switch back to the original location in Home Assistant.')}</p>
+      <a class="open-storage" href="/config/storage" target="_blank" rel="noopener noreferrer">${icon('openStorage',17)}${t('Otevřít Úložiště','Open Storage')}</a></li>
+    <li><b>${t('Zadejte přesně tyto údaje','Enter these exact values')}</b>
+      <dl>${fields.map(([name,value])=>`<div><dt>${name}</dt><dd><code>${esc(value||'—')}</code></dd></div>`).join('')}</dl>
+      <p>${t('Přihlašovací údaje ke stávajícímu účtu Samby zadejte pouze v Home Assistantu. Restic Backup heslo nepotřebuje.','Enter your existing Samba credentials only in Home Assistant. Restic Backup does not need your password.')}</p></li>
+    <li><b>${t('Uložte úložiště a vraťte se sem','Save the storage and return here')}</b>
+      <p>${t('Zvolte Ověřit připojení. Doplněk zkontroluje, že úložiště vede do připravené složky na správném disku.','Select Verify connection. The app checks that the storage points to the prepared folder on the correct drive.')}</p></li>
+  </ol>`;
+}
+let archiveReview;
+function openArchive(target,revert=false){
+  if(archiveLock(target)||sending)return;
+  const entry=state.direct[target];
+  const blocked=archiveBlocked(entry),local=entry.mode==='local';
+  archiveReview={target,device:driveIdentity(mount(target)),entry:JSON.stringify(entry),revert};
+  const back=btn('archive-back','left',t('Zpět','Back'),'plain');
+  const end=btn('close',null,t('Zavřít','Close'),'plain');
+  const path=`<code class="archive-path">${esc(target)}/ResticBackup/HA/</code>`;
+  let content,actions;
+  if(revert){
+    content=report(t('Příští archiv se nejprve vytvoří na systémovém SSD. Při nedostatku místa záloha selže.','The next archive will first be created on the system SSD. The backup will fail if space runs out.'),'warn')+
+      `<p>${t('Změní se pouze způsob vytváření archivu pro tento disk. Síťové úložiště zůstane připojené a žádné soubory se nesmažou.','Only the archive method for this drive will change. Network storage stays mounted and no files will be deleted.')}</p>`;
+    actions=back+btn('archive-local','hdd',t('Potvrdit návrat na SSD','Confirm switch to SSD'),'primary');
+  }else if(local){
+    content=report(t('Home Assistant teď vytváří celý dočasný archiv na systémovém SSD. Pokud se na něj nevejde, záloha selže.','Home Assistant currently creates the entire temporary archive on the system SSD. If it does not fit, the backup will fail.'),'warn')+
+      `<p>${t('Pro přímý zápis připravíme na cíli samostatnou složku. Poté ji v Home Assistantu přidáte jako síťové úložiště přes Sambu.','Direct writing uses a separate folder on this drive. Once prepared, add it as network storage in Home Assistant using Samba.')}</p>
+       <p><strong>${t('Po přípravě se zálohy na tento disk ihned zablokují až do ověření připojení. Automatický návrat na SSD je vypnutý.','Preparing the folder immediately blocks backups to this drive until you verify the connection. There is no automatic SSD fallback.')}</strong></p>`;
+    actions=end+btn('archive-prepare','folder',t('Připravit složku','Prepare folder'),'primary');
+  }else{
+    const blockedMessage=t('Do úspěšného ověření jsou zálohy na tento disk zablokované. Archiv se na SSD nevytvoří.','Backups to this drive are blocked until verification succeeds. The archive will not be created on the SSD.');
+    content=blocked?report(blockedMessage,'warn')+
+      (entry.error?report(localized(entry.error),'danger'):'')+networkStorageSteps(entry):
+      `<p>${t('Přímý zápis je nastavený. Před každou zálohou doplněk ověří připojení. Při chybě zastaví zálohu na tento disk bez přechodu na SSD.','Direct writing is configured. The app checks the connection before each backup. A failure blocks this drive without falling back to the SSD.')}</p>
+       <p>${t('Síťové úložiště','Network storage')} · <code>${esc(entry.location)}</code></p>
+       <details><summary>${t('Zkontrolovat nastavení síťového úložiště','Review network storage settings')}</summary>${networkStorageSteps(entry)}</details>`;
+    actions=btn('archive-revert',null,t('Vrátit zápis na SSD','Switch back to SSD'),'plain')+
+      btn('archive-verify','verify',t('Ověřit připojení','Verify connection'),'primary');
+  }
+  modal(revert?t('Vrátit dočasný archiv na SSD?','Switch temporary archive back to SSD?'):archiveTitle(),
+    `<div id="archive-setup" data-mode="${entry.mode}"><h3>${archiveMode(entry)}</h3>
+      <small>${t('Konečná složka archivu','Final archive folder')}</small>${path}
+      <p>${archiveScope()}</p>
+      <p>${archiveOrder()}</p>
+      ${content}
+      ${revert?'':`<p>${t('Během zálohy nerestartujte Sambu.','Do not restart Samba during a backup.')}</p>`}
+      <div id="archive-result" role="status"></div></div>`,actions);
+  dlg.scrollTop=0;
+  updateArchive();
+}
+function updateArchive(){
+  if(!dlg.open||!$('#archive-setup'))return false;
+  const {target,device,entry}=archiveReview;
+  const changed=driveIdentity(mount(target))!==device||JSON.stringify(state.direct?.[target])!==entry||!pathsBy('target').includes(target);
+  const lock=archiveLock(target)||(changed?t('Stav se změnil. Zavřete dialog a znovu vyberte disk.','Status changed. Close this dialog and select the drive again.'):'');
+  dlg.querySelectorAll('button[data-go^="archive-"]').forEach(button=>button.disabled=!!lock||sending);
+  if(!sending)$('#archive-result').textContent=lock;
+  return !lock&&!sending;
+}
+async function archiveAction(action){
+  if(action.startsWith('archive-open-'))return openArchive(pathsBy('target')[Number(action.slice(13))]);
+  if(!updateArchive())return;
+  const {target,revert}=archiveReview;
+  if(action==='archive-back'||action==='archive-revert')return openArchive(target,action==='archive-revert');
+  const mode=state.direct[target].mode;
+  const command=revert?'local':mode==='local'?'prepare':'verify';
+  if(!command||action!=='archive-'+command)return;
+  sending=true;++sequence;pending?.abort();clearTimeout(poll);
+  updateArchive();
+  $('#modal-error').replaceChildren();
+  $('#archive-result').textContent=command==='verify'?t('Ověřuji připojení…','Verifying connection…'):t('Ukládám nastavení…','Saving settings…');
+  let error;
+  try{
+    await request('direct',{target,action:command},AbortSignal.timeout(60000));
+  }catch(e){
+    error=e.name==='TimeoutError'?t('Časový limit vypršel. Zkontrolujte aktuální stav před dalším pokusem.','Request timed out. Check the current status before trying again.'):
+      e instanceof TypeError?t('Nepodařilo se spojit s doplňkem. Zkontrolujte připojení.','Could not reach the app. Check your connection.'):e.message;
+  }finally{
+    sending=false;
+    await refresh(true);
+  }
+  if(!dlg.open||!$('#archive-setup')||archiveReview.target!==target)return;
+  if(!archiveLock(target)&&pathsBy('target').includes(target))openArchive(target);
+  if(error&&state.direct?.[target]?.error!==error)$('#modal-error').innerHTML=report(error,'danger');
+  if(!error&&command==='verify'&&state.direct?.[target]?.mode==='direct'&&online)
+    $('#archive-result').textContent=t('Připojení je ověřené.','Connection verified.');
+}
 function entityGuide(){
   const entities=[
     ['sensor.restic_backup_status',t('Stav úlohy','Job status')],
@@ -85,6 +227,7 @@ function settings(){
         choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
     ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
        (canUseWizard()&&!state.replacement?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
+    ${archivePanel(true)}
     ${nativeSettings()}
     ${mqttSettings()}
     ${settingCard('about','info',t('O doplňku','About the app'),'Restic Backup · v'+esc(state.version),
@@ -125,7 +268,7 @@ function guide(){
     upload
   ]);
   const lines=[
-    [t('Co lze obnovit z archivu','What the archive restores'),t('Plný archiv obsahuje nastavení Home Assistantu, výchozí databázi, aplikace a jejich zahrnutá data. Obraz SSD se nevytváří. Soubory na dalších připojených discích obnovte samostatně ze snímků Resticu. Externí databáze a data vynechaná aplikacemi potřebují vlastní zálohu.','The full archive includes Home Assistant settings, the default database, apps and their included data. No SSD image is created. Restore files on other mounted drives separately from Restic snapshots. External databases and files excluded by apps need separate backups.')],
+    [t('Co lze obnovit z archivu','What the archive restores'),archiveScope()+' '+t('Soubory z vybraných disků obnovte ze snímků Resticu. Obraz SSD se nevytváří. Externí databáze a ostatní vynechané soubory potřebují vlastní zálohu.','Restore the selected drives from Restic snapshots. No SSD image is created. External databases and other excluded files need separate backups.')],
     [t('Připravte bezpečnou kopii','Keep a safe copy'),t('Zkopírujte nejnovější ověřený soubor .tar z ResticBackup/HA/ na jiný počítač. Před instalací odpojte všechny datové i zálohovací disky. Na cílovém SSD musí být místo pro archiv, rozbalená data a dočasné soubory.','Copy the latest verified .tar from ResticBackup/HA/ to a separate computer. Before installing, disconnect all data and backup drives. Allow space on the replacement SSD for the archive, extracted data and temporary files.')],
     [t('Vyberte jeden postup podle způsobu spouštění','Choose one route based on your boot device'),'',routes],
     [t('Dokončete obnovu','Complete the restore'),t('Otevřete nahranou zálohu, vyberte všechny součásti a potvrďte Obnovit. Obnova přepíše aktuální nastavení a vybraná data. Archiv z Restic Backup nevyžaduje heslo. Po restartu se přihlaste původním účtem.','Open the uploaded backup, select all parts and confirm Restore. This overwrites current settings and selected data. The archive created by Restic Backup requires no password. Sign in with your original account after the restart.')],
@@ -206,7 +349,7 @@ function modal(title,content,foot=''){
 function showDisk(i){
   const d=driveData()[i];if(!d)return;i=d.kind;
   const info=[
-    t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Supervisor vytvoří plný archiv HA včetně aplikací, jejich zálohovaných dat a výchozí databáze. Archiv neobsahuje obraz celého SSD. Samostatně ověřte externí databáze a vynechaná data.','Capacity is for the Home Assistant data partition. Supervisor exports a full HA archive with included app data and the default database. The archive does not contain a full SSD image. Check external databases and excluded files separately.'),
+    t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Obraz SSD se nevytváří.','Capacity is for the Home Assistant data partition. No SSD image is created.')+' '+archiveScope()+' '+t('Samostatně ověřte zálohy externích databází a vynechaných souborů.','Check backups of external databases and excluded files separately.'),
     t('Restic zálohuje soubory na tomto disku. Vynechává další připojené souborové systémy a vlastní složku pro obnovené soubory.','Restic backs up files on this drive. It skips nested mounts and its own restore output folder.'),
     t('V adresáři ResticBackup jsou snímky Resticu, archivy HA, historie, klíč k obnově a nouzový návod.','ResticBackup contains Restic snapshots, HA archives, history, a recovery key and recovery instructions.')
   ];
@@ -323,7 +466,7 @@ function navigate(to,filter=''){
 
 async function request(action,payload,signal){
   const init={cache:'no-store',signal};
-  if(action==='pairing'||action==='mount-drive')init.redirect='error';
+  if(action==='pairing'||action==='mount-drive'||action==='direct')init.redirect='error';
   if(payload!==undefined)Object.assign(init,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','X-Restic-UI':'1'}});
   const result=await fetch('api/'+action,init);
   const data=await result.json().catch(()=>null);
@@ -348,7 +491,7 @@ function reconcile(previous,force){
     if(page==='wizard'||page==='plan')page='home';
   }
   const discoveryChanged=JSON.stringify(previous?.discovery)!==JSON.stringify(state.discovery);
-  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
     if(state.job.action==='setup'&&state.job.running)step=4;
     if(step===4&&!state.job.running){
@@ -370,15 +513,17 @@ function reconcile(previous,force){
   }else if(page==='plan'&&$('#save-plan')){
     $('#save-plan').disabled=busy()||!validPlan(plan);
   }else if(page==='settings'){
-    const relevant=['native','telemetry','config','jobs','scheduled','version','restic','replacement'];
-    if(force||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
+    const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','restic','replacement'];
+    if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
   }else if(changed)showPage();
   if(requestedPlan&&!state.job.running){
     const p=restorePlan();
     if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();
     requestedPlan=null;
   }
-  renderRail();restoreControls();pairControls();updateMount();
+  const liveLog=dlg.open&&$('#job-log');
+  if(liveLog&&JSON.stringify(previous?.job)!==JSON.stringify(state.job))liveLog.innerHTML=backupPhases()+logList();
+  renderRail();restoreControls();pairControls();updateMount();updateArchive();
 }
 async function refresh(force=false){
   if(sending)return;
@@ -398,7 +543,7 @@ async function refresh(force=false){
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
-      renderRail();restoreControls();pairControls();updateMount();
+      renderRail();restoreControls();pairControls();updateMount();updateArchive();
     }else workspace.replaceChildren();
     if(error.name!=='AbortError')console.error(error.message);
   }finally{
@@ -469,6 +614,7 @@ function go(a){
   if(a==='search'){document.body.classList.add('searching');$('.find input').focus();return}
   if(a==='filter-history')return navigate('history',$('.find input').value.trim());
   if(a==='close')return pairingRequest?hidePairing():dlg.close();
+  if(a.startsWith('archive-'))return archiveAction(a);
   if(a==='native-pairing')return showPairing();
   if(a==='copy-pairing')return copyPairing();
   if(a==='next')return advance();
@@ -479,7 +625,7 @@ function go(a){
   if(a==='save-plan'&&validPlan(plan))return submit('config',{...plan});
   if(a==='drive-help')return driveHelp();
   if(a.startsWith('pair-'))return driveAction(a);
-  if(a==='logs')return modal(t('Protokol úlohy','Job log'),logList());
+  if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${backupPhases()}${logList()}</div>`);
   if(a==='backup'||a==='check')return submit(a);
   if(a==='review-replacement')return planReview();
   if(a==='change-replacement'){

@@ -1,0 +1,197 @@
+// All HTTP requests, including the Home Assistant API, are served from fixtures.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const assets = path.join(root, fs.existsSync(path.join(root, 'ha_restic')) ? 'ha_restic' : '', 'app', 'static');
+const source = '/media/Photos', target = '/share/Backup', other = '/share/Second';
+function fixture() {
+  const jobs = [{ source, target, enabled: true }];
+  const local = {mode:'local', location:'', server:'', share:'', error:''};
+  return {
+    jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
+    targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
+    mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.8.0',restic:'test',
+    job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
+  };
+}
+async function fits(page) {
+  const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog[open], #workspace, .archive-row, .backup-phases, .backup-phase')]
+    .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => [el.tagName,el.scrollWidth,el.clientWidth]));
+  assert.deepEqual(overflow, []);
+}
+async function run(browser, locale, width) {
+  const p = await browser.newPage({locale, viewport:{width, height:760}});
+  p.setDefaultTimeout(4500);
+  const cs = locale.startsWith('cs'), state = fixture(), entry = state.direct[target];
+  const requests = [], errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  p.on('console', message => { if (message.type() === 'error' && !message.text().includes('400')) errors.push(message.text()); });
+  let first = true;
+  const values = {location:'Archive_A',server:'192.0.2.15',share:'share/Backup/Archive_A'};
+  await p.route('**/*', route => {
+    const req = route.request(), url = new URL(req.url()), file = url.pathname.slice(1);
+    if (url.hostname !== 'restic.invalid') return route.abort();
+    if (file === 'api/state') return route.fulfill({json:state});
+    if (file === 'api/direct') {
+      const payload = req.postDataJSON();
+      requests.push({payload,header:req.headers()['x-restic-ui'],method:req.method()});
+      if (payload.action === 'prepare') {
+        Object.assign(entry, values, {mode:'pending'});
+        state.ready = false;
+      } else if (payload.action === 'verify' && first) {
+        first = false;
+        const error = 'The external archive location is unavailable or points to another folder.';
+        return route.fulfill({status:400,json:{error}});
+      } else {
+        entry.mode = payload.action === 'local' ? 'local' : 'direct';
+        state.ready = true;
+      }
+      return route.fulfill({json:{ok:true}});
+    }
+    if (file === '' || /^[a-z-]+\.(?:js|css|woff2|svg)$/.test(file))
+      return route.fulfill({path:path.join(assets,file || 'index.html')});
+    errors.push(file);
+    return route.abort();
+  });
+  const go = action => p.locator('[data-go="archive-'+action+'"]');
+  const dialog = mode => p.locator('#archive-setup[data-mode="'+mode+'"]');
+  const refresh = () => p.evaluate(()=>refresh(true));
+  async function checkScope(locator) {
+    const text=await locator.innerText();
+    for (const piece of ['Home Assistant Core','SSL','/share','/media','Restic',cs?'výchozí databází':'default database',cs?'vždy vynechané':'always excluded'])
+      assert.ok(text.includes(piece),piece);
+    assert.doesNotMatch(text,/plný archiv|full (?:Home Assistant |HA )?archive/i);
+  }
+  await p.goto('http://restic.invalid/');
+  await go('open-0').waitFor();
+  assert.match(await p.locator('.archive-row').innerText(), cs ? /Dočasně na SSD/ : /Temporary copy on SSD/);
+  await fits(p);
+  await go('open-0').click();
+  await dialog('local').waitFor();
+  assert.match(await dialog('local').innerText(), /ResticBackup\/HA\//);
+  await checkScope(dialog('local'));
+  assert.match(await dialog('local').innerText(),cs?/až po přenosu a ověření/:/after the archive has been transferred and verified/);
+  await go('prepare').evaluate(b => {b.click(); b.click();});
+  await dialog('pending').waitFor();
+  assert.equal(requests.length, 1);
+  assert.equal(await p.locator('[data-go=backup]').first().isDisabled(), true);
+  assert.deepEqual(await p.locator('.archive-steps dd code').allTextContents(),
+    [values.location, cs ? 'Zálohy' : 'Backup', 'CIFS', values.server, values.share]);
+  assert.equal(await p.locator('.archive-steps a').getAttribute('href'), '/config/storage');
+  assert.equal(await p.locator('#archive-setup input').count(), 0);
+  await fits(p);
+  await go('verify').click();
+  await p.locator('#modal-error .danger').waitFor();
+  const error = await p.locator('#modal-error').innerText();
+  assert.equal(error.includes('The external archive location'), !cs);
+  assert.ok(error.trim());
+  assert.equal(entry.mode, 'pending');
+  await go('verify').click();
+  await dialog('direct').waitFor();
+  await checkScope(dialog('direct'));
+  assert.match(await dialog('direct').innerText(),cs?/obě zálohy souběžně/:/both backups in parallel/);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  await p.evaluate(()=>navigate('settings'));
+  await p.locator('#archive-options>summary').click();
+  await p.locator('#language-options>summary').click();
+  await go('open-0').click();
+  await go('revert').click();
+  assert.equal(requests.length, 3);
+  await fits(p);
+  await go('back').click();
+  await go('revert').click();
+  await go('local').click();
+  await dialog('local').waitFor();
+  assert.deepEqual(requests,['prepare','verify','verify','local'].map(action=>({payload:{action,target},method:'POST',header:'1'})));
+  assert.equal(await p.locator('#language-options[open],#archive-options[open]').count(), 2);
+  state.mounts[1].dev++;
+  await refresh();
+  assert.ok(await go('prepare').isDisabled());
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  state.job.running=true;
+  await refresh();
+  assert.ok(await go('open-0').isDisabled());
+  state.job.running=false;
+  state.targets[target]='offline';
+  await refresh();
+  assert.ok(await go('open-0').isDisabled());
+  state.jobs.push({source,target:other,enabled:true});
+  state.targets[other]='ready';
+  state.mounts.push({...state.mounts[1],path:other,dev:4});
+  state.direct[other]={...values,mode:'error',error:'<img src=x onerror=alert(1)>'};
+  await refresh();
+  await go('open-1').click();
+  await dialog('error').waitFor();
+  assert.equal(await p.locator('dialog img').count(), 0);
+  assert.match(await dialog('error').innerText(), /<img src=x/);
+  await fits(p);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  await p.evaluate(()=>navigate('home'));
+  state.job={action:'backup',running:true,status:'running',target,logs:['Creating Home Assistant system backup','Separate data snapshot: example-id','Check data snapshot tag: test-tag'],phases:{
+    archive:{status:'running',message:'Creating Home Assistant backup (home_assistant)',progress:null},
+    data:{status:'running',message:'Restic backup',sources:[source,'/media/'+'LongDrive'.repeat(10)],progress:37.8}
+  }};
+  await refresh();
+  const panel=p.locator('.success-band'), phases=panel.locator('.backup-phases');
+  await phases.waitFor();
+  assert.equal(await phases.locator('progress').count(),2);
+  assert.equal(await phases.locator('progress:not([value])').count(),1);
+  assert.equal(await phases.locator('[data-phase=data] progress').getAttribute('value'),'37');
+  for(const s of [target,source,'37 %',cs?'Vytvářím zálohu Home Assistantu':'Creating Home Assistant backup',cs?'Zálohuji data pomocí Resticu':'Restic backup'])
+    assert.ok((await phases.innerText()).includes(s),s);
+  await fits(p);
+  await panel.locator('[data-go=logs]:visible').first().click();
+  const log=p.locator('#job-log');
+  await log.waitFor();
+  assert.match(await log.innerText(),cs?/Vytvářím systémovou zálohu Home Assistantu/:/Creating Home Assistant system backup/);
+  assert.match(await log.innerText(),cs?/Samostatný snímek dat · example-id/:/Separate data snapshot: example-id/);
+  assert.match(await log.innerText(),cs?/Zkontrolujte štítek datového snímku · test-tag/:/Check data snapshot tag: test-tag/);
+  state.job.phases.data.progress=100;
+  state.job.phases.archive={status:'success',message:'Home Assistant archive verified',progress:100};
+  await refresh();
+  assert.equal(await log.locator('[data-status=success]').count(),1);
+  assert.equal(await log.locator('progress').getAttribute('value'),'99');
+  assert.ok(!(await log.innerText()).includes('100 %'));
+  await fits(p);
+  state.job.phases.data={...state.job.phases.data,status:'success',message:'Data snapshot created'};
+  await refresh();
+  assert.equal(await log.locator('progress').count(),0);
+  assert.match(await log.innerText(),cs?/Dokončuji kontrolu/:/Finishing verification/);
+  assert.doesNotMatch(await panel.innerText(),/Záloha dokončena|Backup complete/);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  state.job.running=false;
+  state.job.status='error';
+  state.job.message='A disk changed during the operation.';
+  state.job.phases.archive={status:'error',message:'<img src=x onerror=alert(1)>'};
+  state.job.phases.data.status='running';
+  await refresh();
+  assert.equal(await phases.locator('img,progress').count(),0);
+  assert.match(await phases.innerText(),cs?/Přerušeno/:/Interrupted/);
+  assert.match(await phases.innerText(),cs?/Chyba/:/Failed/);
+  await fits(p);
+  delete state.job.phases;
+  state.job.running=true;
+  state.job.status='running';
+  state.job.message='Preparing the Home Assistant archive';
+  await refresh();
+  assert.equal(await panel.locator('.job-progress').count(),1);
+  await p.evaluate(()=>navigate('drives'));
+  await checkScope(p.locator('.managed-system'));
+  await fits(p);
+  await p.evaluate(()=>navigate('guide'));
+  await checkScope(p.locator('.pane.guide'));
+  await fits(p);
+  assert.deepEqual(errors,[]);
+  await p.close();
+  console.log(locale,width,'OK');
+}
+(async()=>{
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try {
+    for (const [locale,width] of [['cs-CZ',320],['en-US',390],['cs-CZ',1250]]) await run(browser,locale,width);
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

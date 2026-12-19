@@ -44,6 +44,7 @@ class Controller:
         self.engine = Engine(data, lambda *_: None)
         self._initial_source()
         self.engine.log = self.log
+        self.engine.phase = self.phase
         self.last_job = data / "last-job.json"
         self.last_run = data / "last-schedule.json"
         self.job = read_json(self.last_job) if self.last_job.exists() else idle()
@@ -107,6 +108,24 @@ class Controller:
                 print(message, flush=True)
             self.job.update(message=message, progress=percent)
 
+    def phase(self, target, sources, key, status, message, percent):
+        with self.lock:
+            if key is None:
+                self.job.pop("phases", None)
+                self.job["target"] = target
+                return
+            old = self.job.get("phases") or {
+                name: dict(status="waiting", message="", progress=None) for name in ("archive", "data")
+            }
+            value = dict(status=status, message=message, progress=percent)
+            phases = {**old, key: value}
+            phases["data"] = dict(phases["data"], sources=list(sources))
+            self.job.update(phases=phases, target=target)
+            if message != old[key]["message"]:
+                self.log(message)
+            # A snapshot alone is not a verified pair.
+            self.job["progress"] = None
+
     def telemetry_state(self):
         with self.lock:
             job = self.job.copy()
@@ -144,6 +163,7 @@ class Controller:
             scheduled = self.scheduled
         jobs = job_list(config)
         targets = engine.target_status()
+        direct = engine.archive_state()
         setup = engine.setup_status(targets)
         volume = shutil.disk_usage(engine.data)
         mounts = list_mounts()
@@ -154,12 +174,13 @@ class Controller:
             history.extend(engine.history(issues=issues, target=target))
             if issues and not warning:
                 warning = issues[0] if status == "offline" else f"Rotation blocked. Damaged backup metadata: {issues[0]}"
-            if status == "ready" and target in active and not issues:
+            if (status == "ready" and target in active and not issues
+                    and direct[target]["mode"] in ("local", "direct")):
                 ready = True
         history.sort(key=lambda r: (datetime.fromisoformat(r["time"]).timestamp(), r["id"]), reverse=True)
         replacement = engine.replacement_status(mounts)
         public_mounts = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in mounts.values()]
-        return dict(config=config, jobs=jobs, targets=targets, mounts=public_mounts, history=history,
+        return dict(config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
                     ready=ready and not replacement, replacement=replacement,
                     changed_sources=engine.changed_sources(mounts),
                     setup=setup, system=dict(total=volume.total, free=volume.free),
@@ -213,13 +234,16 @@ class Controller:
                     print("Could not save the last successful backup timestamp.", flush=True)
             self.telemetry.notify()
 
-    def mount_drive(self, payload):
+    def mount_drive(self, payload, *, archive=False):
         with self.lock:
             if self.mounting or self.job["running"] or self.engine.replacement:
                 raise RuntimeError("Wait for the current operation to finish.")
             self.mounting = True
         try:
-            self.discovery.mount(payload, list_mounts())
+            if archive:
+                self.engine.set_archive(payload)
+            else:
+                self.discovery.mount(payload, list_mounts())
         finally:
             with self.lock:
                 self.mounting = False
@@ -394,10 +418,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not re.fullmatch(
-                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive)",
+                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct)",
                     self.path):
                 raise ValueError("Invalid request")
-            if self.path == "/api/mount-drive":
+            if self.path == "/api/direct":
+                self.server.control.mount_drive(payload, archive=True)
+            elif self.path == "/api/mount-drive":
                 self.server.control.mount_drive(payload)
             else:
                 self.server.control.start(self.path[5:], payload)

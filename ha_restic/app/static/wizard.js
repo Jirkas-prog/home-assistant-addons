@@ -43,8 +43,8 @@ function stageRestic(){
     <p>${t('Restic je součástí doplňku. Při instalaci jsme ověřili jeho kontrolní součet. Nyní vyberete disky a nastavíte čas zálohování.','Restic is included with this app. Its checksum was verified during installation. Next, choose the drives and set a backup time.')}</p>
     </div>${diskPicture(2)}</div>
     <div class="fact">${icon('house',24)}<div><b>Home Assistant</b>
-      <small>${t('Plný archiv .tar pro obnovu po výměně SSD. Obsahuje i tento doplněk. Na systémovém oddílu musí být místo pro dočasnou kopii.','A full .tar for recovery after replacing the SSD. It includes this app. A temporary copy requires free space on the system partition.')}</small></div></div>
-    <div class="fact">${icon('layers',24)}<div><b>${t('Datový disk','Data drive')} · Restic</b><small>${t('Po první záloze se ukládají jen nové a změněné bloky. Zálohy Home Assistantu i souborů budou na jednom cílovém disku.','After the first backup, only new and changed blocks are added. Both the Home Assistant archives and your files go to a single destination drive.')}</small></div></div>`;
+      <small>${archiveScope()}</small></div></div>
+    <div class="fact">${icon('layers',24)}<div><b>${t('Datový disk','Data drive')} · Restic</b><small>${archiveOrder()} ${t('Přímý zápis nastavíte pro každý cíl zvlášť. Po první záloze se ukládají jen nové a změněné bloky.','Configure direct writing separately for each destination. After the first backup, only new and changed blocks are added.')}</small></div></div>`;
 }
 function options(choices,value){
   return `<option value="">${t('Vyberte disk','Select a drive')}</option>`+choices.map(m=>`<option value="${esc(m.path)}" ${m.path===value?'selected':''}>${esc(m.path)} · ${bytes(m.total)}</option>`).join('');

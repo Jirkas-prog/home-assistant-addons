@@ -15,7 +15,7 @@ from unittest.mock import patch
 class DisasterRecoveryTests(unittest.TestCase):
     def test_recover_app_from_ha_tar_then_restore_replacement_disk(self):
         from test_engine import DATA, RESTORE, ROOT, SOURCE, TARGET
-        from test_supervisor import APP, ENDPOINT, SLUG, Response, archive
+        from test_supervisor import APP, ENDPOINT, SLUG, Response, archive, assert_system_scope
         from engine import Engine
 
         mounts = {}
@@ -31,9 +31,9 @@ class DisasterRecoveryTests(unittest.TestCase):
         apps = [{"slug": APP}]
         files = ("settings.json", "recovery.key")
         metadata = {
-            "slug": SLUG, "protected": False, "compressed": True, "type": "full",
+            "slug": SLUG, "protected": False, "compressed": True, "type": "partial",
             "homeassistant": {"version": "2026.12.0", "exclude_database": False},
-            "folders": ["share", "media", "ssl", "apps/local"], "addons": apps,
+            "folders": ["ssl", "apps/local"], "addons": apps,
         }
         staging = {}
 
@@ -42,13 +42,13 @@ class DisasterRecoveryTests(unittest.TestCase):
                 data = {"slug": APP}
             elif (method, endpoint) == ("GET", "/supervisor/info"):
                 data = {"addons": apps}
-            elif (method, endpoint) == ("POST", "/backups/new/full"):
+            elif (method, endpoint) == ("POST", "/backups/new/partial"):
                 self.assertIsNone(payload["password"])
-                self.assertFalse(payload["homeassistant_exclude_database"])
+                assert_system_scope(self, payload, apps)
                 metadata["extra"] = payload["extra"]
                 components = {
                     f"{name}.tar.gz": archive({"file": b"HA fixture"})
-                    for name in ("homeassistant", "share", "media", "ssl", "apps_local", "supervisor")
+                    for name in ("homeassistant", "ssl", "apps_local", "supervisor")
                 }
                 components[f"{APP}.tar.gz"] = archive({
                     f"data/{name}": (DATA / name).read_bytes() for name in files

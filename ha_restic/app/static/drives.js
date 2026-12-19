@@ -245,11 +245,12 @@ function drivesPage(){
     ${state.warning?report(localized(state.warning),'danger'):''}
     <section class="managed-system disk0">
       ${diskPicture(0)}<div class="grow"><h2>Home Assistant <small> · HAOS</small></h2>
-      <p>${t('Do každé zálohy se přidá plný archiv Home Assistantu. Obraz celého SSD se nevytváří. Systémový disk se proto nevybírá.', 'Each backup includes a full Home Assistant archive. The system drive is excluded from selection because the app does not image the entire SSD.')}</p></div>
+      <p>${archiveScope()} ${t('Systémový disk nevybíráte.','Leave the system drive out of the drive list.')}</p></div>
       <div class="volume-meter">${meter(s,36)}</div>${btn('disk0','info','','',t('Co archiv obsahuje','Archive contents'))}</section>
     <div class="section-head"><h2>${t('Zdroje a cíle','Sources and destinations')} <small> · ${jobs.length}</small></h2>
       ${btn('drive-help','help','','',t('Jak připojit disk','How to connect a drive'))}</div>
     <section class="drive-table">${jobs.map(connection).join('')||`<div class="no-drives"><p>${t('Přidejte datový disk. Cíl můžete vybrat později.','Add a data drive. You can choose a destination later.')}</p>${btn('pair-add','plus',addDriveName(),'plain','',busy())}</div>`}</section>
+    ${archivePanel()}
     <button class="schedule-band" data-go="${state.config.accepted?'plan':'drive-help'}">${icon('calendar',22)}<span>${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>
     <div class="section-head"><h2>${t('Dostupné disky','Available drives')} <small> · ${state.mounts.length}</small></h2>${btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',busy())}</div>
     <section class="drive-table">${state.mounts.map(volumeRow).join('')||`<div class="no-drives"><p>${t('Žádný další místní disk není připojený.','No additional local drive is mounted.')}</p></div>`}</section>

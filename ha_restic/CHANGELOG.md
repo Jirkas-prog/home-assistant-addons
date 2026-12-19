@@ -1,3 +1,12 @@
+# 0.8.0
+
+- **Backup coverage changed.** New system archives in both modes use Supervisor's partial backup with Core, its database, all installed apps, local apps and SSL. They exclude `/share` and `/media`. Restic still protects assigned, enabled drives. Back up other shared files and media separately. Existing backups stay intact during the update.
+- Write the Home Assistant archive directly to a dedicated CIFS backup folder on the existing local Share. Follow the English or Czech guide for each destination after all running jobs finish.
+- Run the archive and snapshot concurrently after direct storage checks. Track both parts separately. If one fails, a successful part remains available for manual recovery. Only confirmed pairs enter backup history. Local mode keeps the previous sequential workflow.
+- Verify the folder through Supervisor before every export. Reject incorrect destinations, insufficient space, incomplete exports and existing files. Never switch to the SSD automatically when direct writing is configured.
+- Keep Restic cache and temporary files on the destination. Leave Samba, disk mounts, existing archives and network credentials under the owner's control.
+- Existing installations keep local archive staging until configured. No change to pairing or optional MQTT settings is required.
+
 # 0.7.0
 
 - Discover local drives while the panel is open. Explain why a detected volume is missing from the destination list and update the open picker when it becomes available.

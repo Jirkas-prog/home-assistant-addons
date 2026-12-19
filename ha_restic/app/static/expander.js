@@ -37,6 +37,16 @@ function date(value,opts={dateStyle:'medium',timeStyle:'short'}){
   return value&&!isNaN(d)?d.toLocaleString(locale(),opts):'—';
 }
 const messages = {
+  "Finish direct archive setup before backing up.": "Před zálohováním dokončete nastavení přímého zápisu archivu.",
+  "The external archive location is unavailable or points to another folder.": "Externí úložiště archivu není dostupné nebo odkazuje na jinou složku.",
+  "A previous archive is still in the export folder. Check it before retrying.": "Ve složce pro export je předchozí archiv. Před dalším pokusem ho zkontrolujte.",
+  "Insufficient space on the external archive disk.": "Na externím disku není pro archiv dost místa.",
+  "Checking the external backup folder": "Kontroluji externí složku pro zálohy.",
+  "Writing the Home Assistant archive directly to the backup disk": "Zapisuji archiv Home Assistantu přímo na zálohovací disk.",
+  "External archive verified. Refresh the backup list in Home Assistant.": "Externí archiv je ověřený. Aktualizujte seznam záloh v Home Assistantu.",
+  "Cannot determine the local Home Assistant address.": "Místní adresu Home Assistantu se nepodařilo zjistit.",
+  "Direct archive disk is unavailable.": "Disk pro přímý zápis archivu není dostupný.",
+  "Invalid direct archive settings.": "Neplatné nastavení přímého zápisu archivu.",
   "Invalid backup settings": "Neplatné nastavení záloh.",
   "Invalid schedule": "Neplatný čas zálohy.",
   "Unknown or inactive backup destination.": "Cíl chybí nebo je pozastavený.",
@@ -60,6 +70,9 @@ const messages = {
   "Do not restore onto a disk containing a backup repository.": "Na disk obsahující zálohy nelze obnovovat.",
   "Restic could not estimate the restore size.": "Restic nedokázal určit potřebnou velikost pro obnovu.",
   "Creating full Home Assistant backup": "Vytvářím plnou zálohu Home Assistantu.",
+  "Creating Home Assistant system backup": "Vytvářím systémovou zálohu Home Assistantu.",
+  "Unexpected or encrypted Home Assistant backup.": "Záloha má neočekávaný formát nebo je šifrovaná.",
+  "Unexpected media or share folder in the Home Assistant archive.": "Archiv obsahuje zakázanou složku media nebo share.",
   "Verifying Home Assistant backup and recovery key": "Kontroluji archiv Home Assistantu a klíč k obnově.",
   "Verified archive saved. Check Supervisor for a remaining local copy.": "Ověřený archiv byl uložen. Zkontrolujte, zda v Supervisoru nezůstala dočasná kopie.",
   "Timed out waiting for the Home Assistant backup. Check Supervisor.": "Vypršel čas pro zálohu Home Assistantu. Zkontrolujte Supervisor.",
@@ -122,6 +135,8 @@ const messages = {
   "Checking the repository before rotation": "Kontroluji úložiště před odstraněním starších záloh.",
   "Estimating changed data before freeing space": "Počítám velikost změněných dat před uvolněním místa.",
   "Preparing the Home Assistant archive": "Připravuji archiv Home Assistantu.",
+  "Home Assistant archive verified": "Archiv Home Assistantu je ověřený.",
+  "Data snapshot created": "Datový snímek je vytvořený.",
   "Backing up the data disk": "Zálohuji datový disk.",
   "Checking repository structure and all data blocks": "Kontroluji strukturu úložiště a všechny datové bloky.",
   "Checking Home Assistant archives": "Kontroluji archivy Home Assistantu.",
@@ -164,8 +179,11 @@ const prefixes = {
   "Restored and verified: ": "Data jsou obnovena a ověřena ve složce ",
   "Restoring data to ": "Obnovuji data do složky ",
   "Copying Home Assistant backup ": "Kopíruji zálohu Home Assistantu ",
+  "Creating Home Assistant backup ": "Vytvářím zálohu Home Assistantu ",
   "Retiring older backup ": "Odstraňuji starší zálohu ",
   "Verified standalone archive: ": "Ověřený archiv Home Assistantu · ",
+  "Separate data snapshot: ": "Samostatný snímek dat · ",
+  "Check data snapshot tag: ": "Zkontrolujte štítek datového snímku · ",
   "Archive verification failed: ": "Ověření archivu se nezdařilo · ",
   "Rotation blocked. Damaged backup metadata: ": "Mazání starších záloh je pozastaveno kvůli poškozeným údajům zálohy · "
 };
@@ -342,8 +360,36 @@ function nextRun(){
 function report(text,level='info'){
   return `<div class="notice ${level}">${icon('info',19)}<div>${esc(text)}</div></div>`;
 }
+function backupPhases(){
+  const {action,phases,running,target}=state.job;
+  if(action!=='backup'||!phases?.archive||!phases.data)return '';
+  const sourceNames=Array.isArray(phases.data.sources)?phases.data.sources.join(' · '):'';
+  function phase(key,title,detail){
+    const item=phases[key];
+    let status=['waiting','running','success','error'].includes(item.status)?item.status:'waiting';
+    if(!running&&['waiting','running'].includes(status))status='interrupted';
+    const label={waiting:t('Čeká','Waiting'),running:t('Probíhá','Running'),success:t('Hotovo','Done'),error:t('Chyba','Failed'),interrupted:t('Přerušeno','Interrupted')}[status];
+    const pct=status==='running'&&Number.isFinite(item.progress)?Math.max(0,Math.min(99,Math.floor(item.progress))):null;
+    const text=status==='interrupted'?'':localized(item.message);
+    return `<section class="backup-phase ${status==='error'||status==='interrupted'?'danger':''}" data-phase="${key}" data-status="${status}" aria-label="${title}">
+      <div class="phase-head">${icon(key==='archive'?'server':'hdd',17)}<strong>${title}</strong>
+        <b role="status">${label}${pct===null?'':' · '+pct+' %'}</b></div>
+      ${detail?`<small>${esc(detail)}</small>`:''}
+      ${status==='running'?`<progress aria-label="${title}" max="100" ${pct===null?'':`value="${pct}"`}></progress>`:''}
+      ${text?`<span>${esc(text)}</span>`:''}
+    </section>`;
+  }
+  const finishing=running&&phases.archive.status==='success'&&phases.data.status==='success';
+  return `<div class="backup-phases">
+    ${target?`<small>${t('Cíl','Destination')} · ${esc(target)}</small>`:''}
+    <div class="phase-grid">${phase('archive',archiveTitle(),'')}${phase('data',t('Datové disky','Data drives'),sourceNames)}</div>
+    ${finishing?`<span role="status">${t('Dokončuji kontrolu a zápis do historie.','Finishing verification and saving backup history.')}</span>`:''}
+  </div>`;
+}
 function jobProgress(){
   const j=state.job;
+  const phases=backupPhases();
+  if(phases)return phases;
   const pct=Number.isFinite(j.progress)?Math.max(0,Math.min(100,Math.round(j.progress))):null;
   return `<div class="job-progress"><div class="row"><span>${esc(localized(j.message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div><progress max="100" ${pct===null?'':`value="${pct}"`}></progress></div>`;
 }
@@ -357,12 +403,13 @@ function jobBand(){
   let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">+${bytes(last.added)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
   if(j.status==='success'&&j.action==='restore')subtitle=esc(localized(j.message));
   return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
-    <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>`}</div>
+    <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
     ${btn('logs',null,t('Protokol úlohy','Job log'),'soft')}${btn('logs','right','','narrow',t('Protokol úlohy','Job log'))}</div>`;
 }
 function driveSection(){
   return `<div class="section-head"><h2>${t('Připojené disky','Connected drives')}</h2>${btn('drives','tune',t('Spravovat','Manage'),'plain')}</div>
     ${driveCards()}
+    ${archivePanel()}
     <button class="schedule-band" data-go="plan">${icon('calendar',22)}<span><b>${t('Další záloha','Next backup')}</b> ${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>`;
 }
 function recent(){

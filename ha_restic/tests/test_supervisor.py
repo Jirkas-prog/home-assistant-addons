@@ -20,6 +20,14 @@ ENDPOINT = f"/backups/{SLUG}"
 KEY = b"example-test-key"
 
 
+def assert_system_scope(test, payload, apps):
+    """Request the system, database and installed apps without data volumes."""
+    test.assertIs(payload["homeassistant"], True)
+    test.assertIs(payload["homeassistant_exclude_database"], False)
+    test.assertEqual(payload["addons"], sorted(app["slug"] for app in apps))
+    test.assertEqual(payload["folders"], ["ssl", "addons/local"])
+
+
 def archive(files, compressed=True):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz" if compressed else "w") as tar:
@@ -55,12 +63,12 @@ class SupervisorTests(unittest.TestCase):
         self.previous.write_bytes(b"last known good")
         self.applist = [{"slug": APP}, {"slug": "core_mosquitto"}]
         self.meta = {
-            "slug": SLUG, "protected": False, "compressed": True, "type": "full",
+            "slug": SLUG, "protected": False, "compressed": True, "type": "partial",
             "homeassistant": {"version": "2026.12.0", "exclude_database": False},
-            "folders": ["share", "media", "ssl", "apps/local"], "addons": self.applist,
+            "folders": ["ssl", "apps/local"], "addons": self.applist,
         }
         self.parts = {f"{name}.tar.gz": archive({"file": b"data"}) for name in (
-            "homeassistant", "share", "media", "ssl", "apps_local", "core_mosquitto", "supervisor"
+            "homeassistant", "ssl", "apps_local", "core_mosquitto", "supervisor"
         )}
         self.parts[f"{APP}.tar.gz"] = archive({"data/recovery.key": KEY, "data/settings.json": b"{}"})
         self.job = {"uuid": "job1", "reference": SLUG, "done": True, "errors": []}
@@ -92,8 +100,9 @@ class SupervisorTests(unittest.TestCase):
             data = {"slug": APP}
         elif path == "/supervisor/info":
             data = {"addons": self.applist}
-        elif path == "/backups/new/full":
+        elif path == "/backups/new/partial":
             self.assertEqual(method, "POST")
+            assert_system_scope(self, payload, self.applist)
             self.assertFalse(self.marker.exists())
             self.local_status = 200
             self.request_body = payload
@@ -264,7 +273,9 @@ class SupervisorTests(unittest.TestCase):
 
     def test_bad_metadata(self):
         for field, value in (("protected", True), ("homeassistant_exclude_database", True),
-                             ("type", "partial"), ("extra", {}), ("addons", [{"slug": APP}]),
+                             ("type", "full"), ("extra", {}), ("addons", [{"slug": APP}]),
+                             ("folders", ["ssl", "apps/local", "share"]),
+                             ("folders", ["ssl", "apps/local", "media"]),
                              ("folders", ["ssl"]), ("location_attributes", {".local": {
                                  "protected": True, "size_bytes": 100}})):
             self.local_status = 404
@@ -272,6 +283,21 @@ class SupervisorTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(RuntimeError):
                 self.run_backup()
             self.assert_preserved()
+
+    def test_reject_unexpected_data_volumes_inside_tar(self):
+        for folder in ("share", "media"):
+            self.local_status = 404
+            with self.subTest(folder=folder), patch.dict(
+                self.parts, {f"./{folder}.tar.gz": archive({"unexpected": b"data"})}
+            ), self.assertRaises(RuntimeError):
+                self.run_backup()
+            self.assert_preserved()
+
+    def test_missing_installed_app_tar_despite_complete_metadata(self):
+        del self.parts["core_mosquitto.tar.gz"]
+        with self.assertRaises(RuntimeError):
+            self.run_backup()
+        self.assert_preserved()
 
     def test_inner_history_omission(self):
         self.meta["homeassistant"]["exclude_database"] = True
@@ -289,10 +315,10 @@ class SupervisorTests(unittest.TestCase):
             self.assert_preserved()
 
     def test_non_gzip_or_corrupt_component(self):
-        original = self.parts["media.tar.gz"]
+        original = self.parts["ssl.tar.gz"]
         for contents in (b"encrypted", original[:-8] + bytes(8)):
             self.local_status = 404
-            self.parts["media.tar.gz"] = contents
+            self.parts["ssl.tar.gz"] = contents
             with self.assertRaises(RuntimeError):
                 self.run_backup()
             self.assert_preserved()

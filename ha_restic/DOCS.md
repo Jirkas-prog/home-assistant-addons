@@ -1,6 +1,8 @@
-# Restic Backup 0.7.0 · Experimental
+# Restic Backup 0.8.0 · Experimental
 
-Restic Backup saves a full Home Assistant archive and a snapshot of your data drives to each active backup drive. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
+Restic Backup saves a Home Assistant system archive and a snapshot of the data drives enabled for each destination. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
+
+**Before upgrading to 0.8.0**, check how you protect files under `/share` and `/media`. New system archives exclude both directories in every mode. Restic still backs up each explicitly assigned and enabled drive. Arrange separate backups for remaining files, including media stored directly on the system SSD. The update leaves existing archives and snapshots intact.
 
 **Keep an independent backup and test both recovery paths before relying on this experimental version.** Anyone who can read a backup drive can open the unencrypted Home Assistant archive and use the recovery key to read the Restic data. Restrict physical access, network shares and other apps with access to `/share`.
 
@@ -47,7 +49,7 @@ When the backup drive is ready, mount it as a writable **Share**. In **Drive man
 2. Start the app and open its web interface. **First-time setup** guides you through a single source and destination. For more drives or to save a source on its own, open **Drive manager**. A preselected source appears there as **Awaiting destination**.
 3. Check the names and capacities before assigning a destination. In the wizard, review the security warning and choose **Set up Restic**. In **Drive manager**, use **Choose destination**, confirm that you agree to store the archive and key on that drive, check **Include in backups** and choose **Save**.
 4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Schedule** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
-5. Once the repository is ready, choose **Start first backup** in the wizard or **Back up now** on the dashboard. Check **Backup history** for a complete entry on each destination. Run **Verify backups**, then perform the recovery tests below.
+5. Once the repository is ready, [set up direct writing](#write-the-home-assistant-archive-directly-to-a-backup-drive) before the first run if you want to avoid staging the archive on the SSD. Otherwise, leave enough room for a temporary archive there. Choose **Start first backup** in the wizard or **Back up now** on the dashboard. Check **Backup history** for a complete entry on each destination. Run **Verify backups**, then perform the recovery tests below.
 
 The app creates or verifies `ResticBackup/` on each destination. When reusing a drive, keep the complete folder and its key intact. If validation fails, check the selected drives and the log before retrying. Do not initialize a new repository over existing backups.
 
@@ -106,9 +108,24 @@ Keep the entire `ResticBackup/` folder on every destination. Leave its contents 
 | `history/` | Records linking each completed archive and snapshot. |
 | `RECOVERY.txt` | Recovery steps and Restic commands for a separate computer. |
 
-Supervisor needs temporary space on the system drive to create the full archive. The app verifies the exported archive, including its own settings and key, before removing its temporary copy. The archive covers Home Assistant settings, default database history, local folders and the data apps include in their backups. You need a fresh installation of Home Assistant OS to recover a failed system drive. The archive contains no bootable disk image.
+In both modes, Supervisor creates a **partial backup**. This label means the app selects specific components. The archive contains Home Assistant Core with its settings and built-in database, all installed apps with the data each app supplies, the local apps folder and SSL. It excludes both `/share` and `/media`. App-specific exclusions still apply.
 
-Restic stays on the selected filesystems and skips the app's marked `restored/` folder. Protect external databases, nested mounts, network storage and excluded app data separately. For Immich, confirm that you have both the original media and a current database export. The archive and snapshots are created in sequence. Pause writes when applications need a consistent recovery point.
+Restic reads the individual drives you assign and enable. For example, an enabled drive at `/media/data4tb` still goes into its Restic snapshot, even though the system archive skips `/media`. Other files in `/media` or `/share` need a separate backup. A system restore alone will not bring them back.
+
+### Write the Home Assistant archive directly to a backup drive
+
+Existing installations keep their previous mode until you set up each destination. **Local** creates a temporary archive on the system disk and completes its export and verification before starting the data snapshot. **Direct** runs the archive export and snapshot concurrently on the destination after checking the folder and space for both. Restic keeps its cache and working files on the destination in both modes. Home Assistant still writes normal logs, settings and application data on the system disk.
+
+1. Let all jobs finish before updating the app. Keep the existing writable **Share** and its Samba access. Use a Samba server that stays running during the backup, a stable local IPv4 address and an account with write access to the folder. Never remount the physical disk as **Backup**.
+2. In **Overview** or **App settings**, select **Set up direct writing** for the initialized destination. Confirm preparation. This creates a separate `ResticHA_…` folder next to `ResticBackup/`. Preparation blocks new backups for this destination until verification. Other destinations have their own settings.
+3. Note the default location for unrelated backups. In **Settings → System → Storage**, add network storage for **Backup** using **CIFS**. Copy the exact name, server and share path from the guide, including the final folder. Enter Samba credentials in Home Assistant only. Check the default backup location afterwards and restore the old default if it changed. Reserve the generated folder for this app alone.
+4. Return to the app and choose **Verify connection**. It checks the destination identity, network endpoint and a fresh test file through Supervisor. Run a backup and check both the archive under `ResticBackup/HA/` and the matching snapshot in **History**. Test recovery independently.
+
+Before each direct export the app repeats these checks. It budgets space for the data snapshot, the configured reserve and a conservative archive estimate based on occupied system space plus 5% and 16 MiB. The estimate can exceed the final archive size. Supervisor writes one unencrypted archive on that drive. The app verifies the archive, its settings and key, then renames it on the same filesystem without overwriting existing files. The archive leaves the network backup folder, so use the file in `ResticBackup/HA/` for recovery. The archive can include network storage credentials. Restrict access to the entire drive.
+
+If the folder, mount, server address or verification fails, the app blocks that destination. It never silently stages the archive on the SSD. After a network change, check the address and share in both places. Only an explicit switch back to local mode re-enables SSD staging for this assignment. This does not unmount the drive or delete any data.
+
+Restic stays on the selected filesystems and skips the app's marked `restored/` folder. Protect external databases, nested mounts, network storage and excluded app data separately. For Immich, confirm that you have both the original media and a current database export. Even concurrent jobs can read files at different times. Pause writes when applications need a consistent recovery point.
 
 ## Retention and limited space
 
@@ -116,7 +133,9 @@ For each source on each destination, the app keeps the latest complete backup fo
 
 When free space is low, the app estimates changed data, checks the repository and latest archive, then removes eligible older backups starting with the oldest. It measures free space after each removal. Earlier backups can be removed before the new run finishes. The latest complete backup of each source remains protected. A shared snapshot stays as long as any of its sources needs it. If space is still insufficient, the run fails.
 
-If an export fails, check **Settings → System → Backups** for the temporary copy identified in the log. Save it elsewhere and remove only that copy if prompted. If the file snapshot fails after export, a verified standalone HA archive can remain on the destination. The app leaves unpaired archives and unrelated files untouched.
+**If one part fails**, let the other finish. A successful archive or snapshot remains available for manual recovery. Only confirmed pairs appear in **Backup history**. Check the job log for the archive filename or snapshot identifier. Use a verified archive from `ResticBackup/HA/` for system recovery or follow the standalone Restic instructions in `RECOVERY.txt` to inspect and restore a data snapshot.
+
+If a direct export fails, check the dedicated export folder for an unfinished or unverified file before retrying. Keep it until you have checked it and ruled out an active export. A leftover archive blocks the next direct export. In local mode check **Settings → System → Backups** for the temporary copy identified in the log. Save it elsewhere and remove only that copy if prompted.
 
 ## Verify and restore
 
@@ -146,10 +165,10 @@ Use this procedure when a new physical drive needs to take over an existing sour
 
 ## Replace the system SSD
 
-Before a failure, keep a separate copy of a verified full archive from `ResticBackup/HA/`. The archive contains Home Assistant, its database and the data included by apps and supported folders. It excludes the OS image, boot partitions, existing backup archives, externally mounted volumes and anything an app excludes. The full archive is first staged on the system data partition. Check free space there as well as on the destination.
+Keep a separate copy of a verified system archive from `ResticBackup/HA/` before a failure. The archive excludes the OS image, boot partitions, existing backup archives, `/share`, `/media`, externally mounted volumes and anything an app excludes. Install Home Assistant OS first, then select **all components included in the partial backup**.
 
-- **Boot from a new SSD.** Disconnect other drives, install Home Assistant OS on the replacement SSD and upload the full archive during onboarding. You can also restore from a running installation under **Settings → System → Backups**.
-- **Boot from SD and store data on a replacement SSD.** Start a fresh Home Assistant OS installation on the SD card. Attach only the empty replacement SSD. In **Settings → System → Storage**, use **Move data disk** to prepare that SSD. This erases the selected drive. After restart, upload the archive under **Settings → System → Backups** and restore all components. Keep the drive holding your only backup disconnected throughout the move.
+- **Boot from a new SSD.** Disconnect other drives, install Home Assistant OS on the replacement SSD and upload the verified archive during onboarding. You can also restore from a running installation under **Settings → System → Backups**.
+- **Boot from SD and store data on a replacement SSD.** Start a fresh Home Assistant OS installation on the SD card. Attach only the empty replacement SSD. In **Settings → System → Storage**, use **Move data disk** to prepare that SSD. This erases the selected drive. After restart, upload the archive under **Settings → System → Backups** and restore all included components. Keep the drive holding your only backup disconnected throughout the move.
 
 Sign in with the original account. Reconnect intact drives under their original names. Verify apps, permissions, files and databases. If a data drive failed too, use the matching snapshot and follow [Replace a data drive](#replace-a-data-drive). Review the schedule after recovery and enable it manually when ready.
 

@@ -73,6 +73,16 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.control.start("config", self.config)
 
+    def test_active_job_keeps_its_destination_and_running_state(self):
+        self.control.job["running"] = True
+        with patch.object(self.control.engine, "set_archive") as configure:
+            for action in ("prepare", "verify", "local"):
+                with self.assertRaisesRegex(RuntimeError, "current operation"):
+                    self.control.mount_drive({"target": "/share/dest", "action": action}, archive=True)
+            configure.assert_not_called()
+        self.assertTrue(self.control.job["running"])
+        self.assertFalse(self.control.mounting)
+
     def test_ingress_and_protected_actions(self):
         app = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         app.control = self.control
@@ -100,6 +110,9 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(request(path)[0], 200)
             self.assertEqual(request("/../data/recovery.key")[0], 404)
             self.assertEqual(request("/api/backup", "{}", False)[0], 403)
+            self.assertEqual(request("/api/direct", "{}", False)[0], 403)
+            self.assertEqual(request("/api/direct", '{"action":"prepare","target":"/share/test"}')[0], 400)
+            self.assertEqual(request("/api/direct", '{"action":"verify","password":"ignored"}')[0], 400)
             self.assertEqual(request("/api/config", "[0]")[0], 400)
             self.assertEqual(request("/api/backup", "0" * 9000)[0], 400)
             self.assertEqual(request("/api/backup", "{}")[0], 200)

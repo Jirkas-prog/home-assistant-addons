@@ -1,6 +1,7 @@
 """Small subprocess interface. Keep credentials and Supervisor access out of argv and logs."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -44,15 +45,40 @@ class Restic:
         self.path = path
         self.key = key
         self.log = log
+        self._base = path.absolute().parent
+        self._device = self._base.stat().st_dev
+
+    @contextmanager
+    def _workspace(self):
+        # A crash must not leave untracked files in the signed backup layout.
+        # During initial setup the repository is already in a staging folder.
+        base = self._base
+        root = base.parent if base.name == "ResticBackup" else base
+        for folder in (base, root):
+            if folder.is_symlink() or folder.stat().st_dev != self._device:
+                raise RuntimeError("Backup disk changed before creating the Restic workspace.")
+        if self.path.is_absolute() and (self.path.is_symlink() or self.path.stat().st_dev != self._device):
+            raise RuntimeError("Restic repository changed before creating the workspace.")
+        # Always supply dir explicitly. A missing or unwritable disk must fail
+        # here instead of falling back to the container's temporary directory.
+        with tempfile.TemporaryDirectory(dir=root, prefix=".ha-restic-work-") as work:
+            if os.stat(work).st_dev != self._device:
+                raise RuntimeError("Restic workspace is not on the backup disk.")
+            yield work
 
     def run(self, *args, cwd=None, on_item=None):
-        env = {k: os.environ[k] for k in ("PATH", "TZ", "HOME") if k in os.environ}
+        with self._workspace() as work:
+            return self._run(work, args, cwd, on_item)
+
+    def _run(self, work, args, cwd, on_item):
+        env = {k: os.environ[k] for k in ("PATH", "TZ") if k in os.environ}
         env.update(RESTIC_PASSWORD_FILE=str(self.key), RESTIC_PROGRESS_FPS="1",
-                   RESTIC_CACHE_DIR="/tmp/restic-cache", GOMAXPROCS="2")
+                   RESTIC_CACHE_DIR=os.path.join(work, "cache"), GOMAXPROCS="2",
+                   HOME=work, TMPDIR=work, TMP=work, TEMP=work, XDG_CACHE_HOME=work)
         cmd = ["restic", "-r", str(self.path), "--json", *args]
         last = None
         # A separate stderr avoids a full pipe deadlocking the CLI on a large tree.
-        with tempfile.TemporaryFile() as errors, subprocess.Popen(
+        with tempfile.TemporaryFile(dir=work) as errors, subprocess.Popen(
             cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=errors, cwd=cwd,
         ) as process:
@@ -103,7 +129,7 @@ class Restic:
             allocated += (length + block - 1) // block * block
             largest = max(largest, length)
 
-        with tempfile.TemporaryDirectory() as scratch:
+        with self._workspace() as scratch:
             try:
                 summary = self.run("restore", selected, "--dry-run", "--target", scratch,
                                    "--overwrite", "never", "--verbose=2", on_item=count)

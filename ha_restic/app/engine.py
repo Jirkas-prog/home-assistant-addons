@@ -13,13 +13,15 @@ import secrets
 import shutil
 import tempfile
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from restic import Restic, validate_restore
 from retention import Generation, make_room, normal_removals
 from storage import (atomic, digest, list_mounts, mark_replacement, matches_volume, read_json,
                      regular, restore_capacity, same_drive, save, subdir, sync_dir, validate_pair,
                      volume_marker)
-from supervisor import create_archive
+from supervisor import create_archive, configure_archive
+import direct
 
 DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False,
                 accepted=False, reserve_gb=50)
@@ -137,12 +139,18 @@ class Engine:
     def __init__(self, data: Path, log):
         self.data = data
         self.log = log
+        self.phase = None
         self.settings = data / "settings.json"
         self.key = data / "recovery.key"
         self.config = read_json(self.settings, limit=None) if self.settings.exists() else DEFAULTS.copy()
         # Keep the repository binding in the same atomic file as the schedule.
         # It is restored by HA, but is never part of editable UI settings.
         self._volumes = self.config.pop("source_volumes", {})
+        self._routes = self.config.pop("archive_routes", {})
+        if not isinstance(self._routes, dict):
+            raise ValueError(direct.INVALID)
+        for target, route in self._routes.items():
+            direct.validate(target, route)
         self.replacement = self.config.pop("replacement", None)
         if (not isinstance(self._volumes, dict)
                 or not all(isinstance(v, str) and v for v in self._volumes.values())):
@@ -169,8 +177,12 @@ class Engine:
         elif self.config != DEFAULTS:
             validate_settings(self.config)
 
-    def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None):
+    def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None, routes=None):
         stored = deepcopy(config)
+        if routes is None:
+            routes = self._routes
+        if routes:
+            stored["archive_routes"] = routes
         if volumes is None:
             volumes = self._volumes
         if volumes:
@@ -184,6 +196,7 @@ class Engine:
         if fingerprint is not None:
             stored["repository_sha256"] = fingerprint
         save(self.settings, stored)
+        self._routes = deepcopy(routes)
         self._volumes = volumes.copy()
         self.replacement = replacement
         self._bindings = bindings.copy()
@@ -223,6 +236,29 @@ class Engine:
 
     def configure(self, config):
         self.setup(config)
+
+    def archive_state(self):
+        return {target: direct.public(target, self._routes.get(target)) for target in self._groups()}
+
+    def set_archive(self, payload):
+        self._require_idle_drives()
+        if not isinstance(payload, dict) or set(payload) != {"action", "target"}:
+            raise ValueError(direct.INVALID)
+        target, action = payload["target"], payload["action"]
+        if not isinstance(target, str) or target not in self._groups() or target not in self._bindings:
+            raise ValueError(direct.INVALID)
+        view = self._view(target, self._groups()[target])
+        mounts = view._mounts()
+        base = view._base()
+        routes = deepcopy(self._routes)
+        if action == "local":
+            routes.pop(target, None)
+        else:
+            routes[target] = configure_archive(action, base.parent, view._fingerprint, routes.get(target))
+        if view._mounts()[target]["dev"] != mounts[target]["dev"]:
+            raise RuntimeError(direct.DISK)
+        view._base()
+        self._commit(self.config, self._fingerprint, self._bindings, routes=routes)
 
     def _view(self, target, sources):
         """A per-operation view keeps other drives and concurrent UI reads isolated."""
@@ -661,9 +697,56 @@ class Engine:
             self._commit(self.config, self._fingerprint, self._bindings, volumes=volumes)
         self._run_targets("backup", target)
 
+    def _parallel(self, archives, reserve, ensure_space, route, mounts, repo, sources, run_id, markers):
+        """One HA export and one Restic writer. Join both before releasing the job."""
+        target = self.config["target"]
+        def report(key, message, percent=None, status="running"):
+            if self.phase:
+                self.phase(target, self._sources, key, status, message, percent)
+            else:
+                self.log(message, percent)
+
+        def write_data():
+            try:
+                self._guard(mounts)
+                report("data", "Backing up the data disk")
+                writer = copy(repo)
+                writer.log = lambda *args: report("data", *args)
+                result = writer.backup(sources, run_id, markers=markers)
+                report("data", "Data snapshot created", 100, "success")
+                return result
+            except Exception as error:
+                report("data", str(error)[:512], status="error")
+                self.log(f"Check data snapshot tag: ha-restic:{run_id}")
+                raise
+
+        data = None
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="restic-data") as pool:
+            def start_data():
+                nonlocal data
+                if data is None:
+                    data = pool.submit(write_data)
+
+            try:
+                archive = create_archive(archives, lambda *args: report("archive", *args),
+                                         reserve, ensure_space=ensure_space, route=route,
+                                         guard=lambda: self._guard(mounts), on_started=start_data)
+                report("archive", "Home Assistant archive verified", 100, "success")
+                self.log(f"Verified standalone archive: HA/{archive.name}")
+            except Exception as error:
+                report("archive", str(error)[:512], status="error")
+                if data is not None and data.exception() is None:
+                    self.log("Separate data snapshot: " + data.result()["snapshot_id"])
+                raise
+            start_data()  # A synchronous Supervisor response has no job ID.
+            return archive, data.result()
+
     def _backup(self):
         if not self._fingerprint:
             raise RuntimeError("Run setup to verify the backup drive first.")
+        route = self._routes.get(self.config["target"])
+        if route and (route["mode"] != "direct" or route["repository"] != self._fingerprint):
+            raise RuntimeError(direct.PENDING)
         mounts = self._mounts(backup=True)
         sources = [Path(path) for path in self._sources]
         markers = [path / name for path in sources
@@ -720,9 +803,11 @@ class Engine:
         # A first full read of several TB is expensive. Only do an extra dry run
         # when even a complete copy of the source would approach the limit.
         def ensure_space(archive_bytes):
+            estimated = False
             used = sum(shutil.disk_usage(path).used for path in sources)
             estimate = used + used // 50 + 16 * 1024**2
             while free() < reserve + archive_bytes + estimate:
+                estimated = True
                 self.log("Estimating changed data before freeing space")
                 planned = repo.backup(sources, run_id, estimate=True, markers=markers)
                 packed = planned["data_added_packed"]
@@ -734,13 +819,20 @@ class Engine:
                     break
                 # Pruning can discard deduplicated chunks needed for the next run.
                 estimate = shutil.disk_usage(base).total
+            return estimated
 
         self.log("Preparing the Home Assistant archive")
-        archive = create_archive(archives, self.log, reserve, ensure_space=ensure_space)
-        self.log(f"Verified standalone archive: HA/{archive.name}")
-        self._guard(mounts)
-        self.log("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
-        result = repo.backup(sources, run_id, markers=markers)
+        if self.phase:
+            self.phase(self.config["target"], self._sources, None, "waiting", "", None)
+        if route:
+            archive, result = self._parallel(archives, reserve, ensure_space, route,
+                                             mounts, repo, sources, run_id, markers)
+        else:
+            archive = create_archive(archives, self.log, reserve, ensure_space=ensure_space)
+            self.log(f"Verified standalone archive: HA/{archive.name}")
+            self._guard(mounts)
+            self.log("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
+            result = repo.backup(sources, run_id, markers=markers)
         self._guard(mounts)
         row = dict(id=run_id, time=datetime.now(timezone.utc).isoformat(),
                    source=self._sources[0], sources=list(self._sources), snapshot=result["snapshot_id"],

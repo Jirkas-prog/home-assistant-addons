@@ -19,7 +19,8 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from storage import read_json, save
+import direct
+from storage import read_json, regular, save
 
 
 _BLOCK = 1024 * 1024
@@ -126,18 +127,17 @@ def _wait_for_backup(result, progress, marker, owner):
     finally:
         # Write after the job so the normal recovery .tar contains no pending state.
         # A failed job may still have published an incomplete archive.
-        if isinstance(slug, str) and _SLUG.fullmatch(slug):
+        if marker is not None and isinstance(slug, str) and _SLUG.fullmatch(slug):
             save(marker, {"slug": slug, "owner": owner})
 
 
 def _validate_metadata(meta, slug, owner, apps):
     if (meta["slug"] != slug or meta["extra"].get("ha_restic_run") != owner
-            or meta["type"] != "full" or meta["protected"] is not False
+            or meta["type"] != "partial" or meta["protected"] is not False
             or meta["compressed"] is not True):
-        raise RuntimeError("Unexpected, partial or encrypted Home Assistant backup.")
+        raise RuntimeError("Unexpected or encrypted Home Assistant backup.")
     folders = set(meta["folders"])
-    if (not {"share", "ssl", "media"} <= folders
-            or not folders.intersection({"apps/local", "addons/local"})
+    if (folders not in ({"ssl", "apps/local"}, {"ssl", "addons/local"})
             or not apps.issubset({app["slug"] for app in meta["addons"]})):
         raise RuntimeError("Home Assistant backup is missing applications or folders.")
 
@@ -175,6 +175,8 @@ def _verify_archive(path, slug, owner, apps, self_slug):
         with outer.extractfile(metadata) as data:
             meta = json.load(data)
         _validate_metadata(meta, slug, owner, apps)
+        if any(name.split(".", 1)[0].casefold() in {"share", "media"} for name in entries):
+            raise RuntimeError("Unexpected media or share folder in the Home Assistant archive.")
         if not meta["homeassistant"]["version"] or meta["homeassistant"]["exclude_database"] is not False:
             raise RuntimeError("Home Assistant configuration or history was omitted.")
         parts = {"homeassistant", *(app["slug"] for app in meta["addons"])}
@@ -216,9 +218,97 @@ def _download(directory, slug, size, reserve_bytes, progress):
     return path
 
 
+def configure_archive(action, target, fingerprint, previous):
+    """Only HA owns the credentials, mount configuration and other apps' defaults."""
+    if action == "prepare":
+        return direct.prepare(_api, target, fingerprint, previous)
+    if action != "verify" or not previous:
+        raise ValueError(direct.INVALID)
+    direct.verify(_api, target, previous, fingerprint)
+    return dict(previous, mode="direct")
+
+
+def _external_archive(directory, progress, reserve, ensure_space, route, guard, apps, self_slug, stamp, body,
+                      on_started):
+    if route["mode"] != "direct" or guard is None:
+        raise RuntimeError(direct.PENDING)
+    guard()
+    progress("Checking the external backup folder")
+    target = directory.parent.parent
+    workspace = direct.verify(_api, target, route, route["repository"])
+    budget = direct.check_capacity(_KEY.parent, workspace, reserve)
+    # Finish all estimates and possible retention work before either writer
+    # runs. A slow preflight can outlive a mount, so challenge it again.
+    if ensure_space is not None and ensure_space(budget):
+        guard()
+        workspace = direct.verify(_api, target, route, route["repository"])
+        direct.check_capacity(_KEY.parent, workspace, reserve)
+    initial = directory.stat()
+    folder = workspace.stat()
+    if initial.st_dev != folder.st_dev:
+        raise RuntimeError(direct.DISK)
+    owner = body["extra"]["ha_restic_run"]
+    location = route["location"]
+    path = workspace / f"export-{owner}.tar"
+    if os.path.lexists(path):
+        raise RuntimeError(direct.BUSY)
+    guard()
+    progress("Writing the Home Assistant archive directly to the backup disk")
+    # Exactly one named Backup mount. Never retry with .local or the HA default.
+    result = _api("/backups/new/partial", "POST", dict(body, location=location, filename=path.name))
+    if on_started is not None and isinstance(result.get("job_id"), str) and result["job_id"]:
+        on_started()
+    slug = _wait_for_backup(result, progress, None, owner)
+    endpoint = f"/backups/{slug}/info"
+    info = _api(endpoint)
+    _validate_metadata(info, slug, owner, apps)
+    places = info["location_attributes"]
+    if (set(places) != {location} or places[location]["protected"] is not False
+            or not info["homeassistant"] or info["homeassistant_exclude_database"] is not False):
+        raise RuntimeError(direct.UNAVAILABLE)
+    size = places[location]["size_bytes"]
+    destination = directory / f"ha-{stamp}-{slug}.tar"
+
+    def check_file():
+        guard()
+        if not (os.path.samestat(initial, directory.stat()) and os.path.samestat(folder, workspace.stat())):
+            raise RuntimeError(direct.DISK)
+        if os.path.lexists(destination):
+            raise RuntimeError("Refusing to overwrite an existing Home Assistant archive.")
+        file = regular(path).stat()
+        if type(size) is not int or size <= 0 or file.st_size != size or file.st_dev != initial.st_dev:
+            raise RuntimeError(direct.UNAVAILABLE)
+        return file
+
+    before = check_file()
+    progress("Verifying Home Assistant backup and recovery key")
+    _verify_archive(path, slug, owner, apps, self_slug)
+    if shutil.disk_usage(directory).free < reserve:
+        raise RuntimeError(direct.FULL)
+    current = _api(endpoint)
+    _validate_metadata(current, slug, owner, apps)
+    after = check_file()
+    if (current["location_attributes"] != places or not os.path.samestat(before, after)
+            or before.st_mtime_ns != after.st_mtime_ns or before.st_ctime_ns != after.st_ctime_ns):
+        raise RuntimeError(direct.UNAVAILABLE)
+    with path.open("r+b" if os.name == "nt" else "rb") as stream:
+        if not os.path.samestat(after, os.fstat(stream.fileno())):
+            raise RuntimeError(direct.UNAVAILABLE)
+        os.fsync(stream.fileno())
+    direct.publish(path, destination)
+    # The published archive is outside the HA-managed folder. Refresh metadata
+    # only. DELETE by slug could delete a different copy after a concurrent rescan.
+    try:
+        _api("/backups/reload", "POST", {})
+    except (OSError, RuntimeError, ValueError, http.client.HTTPException):
+        progress("External archive verified. Refresh the backup list in Home Assistant.")
+    return destination
+
+
 def create_archive(directory: Path, progress: Callable[[str], None], reserve_bytes: int,
-                   ensure_space: Callable[[int], None] | None = None) -> Path:
-    """Create, verify and publish a full unencrypted .tar in a validated directory."""
+                   ensure_space: Callable[[int], bool | None] | None = None, *,
+                   route=None, guard=None, on_started=None) -> Path:
+    """Export Core, database, installed apps, local apps and SSL without media or share."""
     try:
         disk = directory.stat()
         marker = _KEY.parent / "pending-ha-export.json"
@@ -229,12 +319,17 @@ def create_archive(directory: Path, progress: Callable[[str], None], reserve_byt
             raise RuntimeError("Unable to identify this app in Supervisor.")
         owner = secrets.token_hex(16)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        progress("Creating full Home Assistant backup")
-        result = _api("/backups/new/full", "POST", {
-            "name": f"HA Restic {stamp}", "location": ".local", "password": None,
+        body = {
+            "name": f"HA Restic {stamp}", "password": None,
+            "homeassistant": True, "addons": sorted(apps), "folders": ["ssl", "addons/local"],
             "compressed": True, "homeassistant_exclude_database": False,
             "background": True, "extra": {"ha_restic_run": owner},
-        })
+        }
+        if route is not None:
+            return _external_archive(directory, progress, reserve_bytes, ensure_space, route,
+                                     guard, apps, self_slug, stamp, body, on_started)
+        progress("Creating Home Assistant system backup")
+        result = _api("/backups/new/partial", "POST", dict(body, location=".local"))
         slug = _wait_for_backup(result, progress, marker, owner)
         endpoint = f"/backups/{slug}"
         info = _api(endpoint + "/info")
