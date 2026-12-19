@@ -1,0 +1,107 @@
+{
+  "title": "Restic Backup",
+  "config": {
+    "flow_title": "Restic Backup · {host}",
+    "step": {
+      "user": {
+        "title": "Connect to Restic Backup",
+        "description": "Enter the local connection details shown in Restic Backup. Home Assistant will only read the backup status and drive counts.",
+        "data": {
+          "host": "App hostname",
+          "token": "Pairing key"
+        },
+        "data_description": {
+          "host": "For example, `1234abcd-ha-restic` or `local-ha-restic`, without a protocol or port.",
+          "token": "Copy the 64-character key from Restic Backup. Use the app's key, not a Home Assistant access token."
+        }
+      },
+      "hassio_confirm": {
+        "title": "Connect to Restic Backup?",
+        "description": "Home Assistant found Restic Backup on `{host}`. Add one device with 12 read-only sensors to monitor backups and connected drives?"
+      },
+      "reauth_confirm": {
+        "title": "Update the pairing key",
+        "description": "Restic Backup on `{host}` rejected the previous key. Enter the current pairing key to reconnect.",
+        "data": {
+          "token": "Pairing key"
+        },
+        "data_description": {
+          "token": "Copy the 64-character key from Restic Backup. Use the app's key, not a Home Assistant access token."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not read the backup status. Check that the app is running and the hostname is correct.",
+      "invalid_auth": "Invalid pairing key. Copy the current key from Restic Backup.",
+      "invalid_host": "Enter the exact local app hostname, such as `1234abcd-ha-restic` or `local-ha-restic`."
+    },
+    "abort": {
+      "already_configured": "This Restic Backup installation is already paired.",
+      "already_in_progress": "Pairing is already in progress.",
+      "invalid_discovery": "The app supplied invalid pairing details. Open Restic Backup and start pairing again.",
+      "wrong_instance": "A different installation responded. Check the app and pair it as a new device if it has been replaced.",
+      "reauth_successful": "The pairing key has been updated."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Job status",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "success": "Completed successfully",
+          "error": "Failed",
+          "waiting_for_source": "Waiting for a source",
+          "waiting_for_target": "Waiting for a destination",
+          "drive_offline": "Drive offline",
+          "replacement": "Drive replacement"
+        }
+      },
+      "action": {
+        "name": "Job type",
+        "state": {
+          "idle": "None",
+          "setup": "Setup",
+          "manage": "Repository management",
+          "backup": "Backup",
+          "check": "Repository check",
+          "plan-restore": "Restore preview",
+          "restore": "Restore"
+        }
+      },
+      "progress": {
+        "name": "Progress"
+      },
+      "last_success": {
+        "name": "Last successful backup"
+      },
+      "source_count": {
+        "name": "Source drives"
+      },
+      "target_count": {
+        "name": "Destination drives"
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "Job running"
+      },
+      "problem": {
+        "name": "Problem"
+      },
+      "schedule": {
+        "name": "Schedule enabled"
+      },
+      "sources_connected": {
+        "name": "Sources connected"
+      },
+      "targets_connected": {
+        "name": "Destinations connected"
+      },
+      "replacement": {
+        "name": "Drive replacement"
+      }
+    }
+  }
+}

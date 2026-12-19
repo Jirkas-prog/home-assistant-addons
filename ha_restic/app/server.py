@@ -1,4 +1,4 @@
-"""Ingress-only web service. All operations on a repository run serially."""
+"""Ingress-only management with an isolated, authenticated sensor endpoint."""
 from __future__ import annotations
 
 import json
@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 from engine import DEFAULTS, DISK, DISK_ERRORS, Engine, job_list, validate_settings
 from storage import list_mounts, mounted_paths, read_json, save, validate_pair
 from telemetry import Telemetry
+from native import Native, integration_archive
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
@@ -56,6 +57,7 @@ class Controller:
         if self.job["action"] == "backup" and self.job["status"] == "success":
             self.last_success = self.job.get("finished") or self.last_success
         self.telemetry = Telemetry(data, self.telemetry_state, VERSION)
+        self.native = Native(data, self.telemetry_state, VERSION)
         # Confirmation is valid only for the current process and the last plan.
         self.restore_plan = None
         if self.job.pop("plan", None) is not None:
@@ -159,7 +161,8 @@ class Controller:
                     changed_sources=engine.changed_sources(mounts),
                     setup=setup, system=dict(total=volume.total, free=volume.free),
                     now=datetime.now().astimezone().isoformat(), scheduled=scheduled,
-                    job=job, warning=warning, version=VERSION, restic=self.version, telemetry=self.telemetry.info())
+                    job=job, warning=warning, version=VERSION, restic=self.version,
+                    native=self.native.info(), telemetry=self.telemetry.info())
 
     def _defer_elapsed_slot(self, config, now):
         # A newly enabled plan starts at the next future slot. It must not
@@ -324,7 +327,9 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime == "application/zip" else mime + "; charset=utf-8")
+        if mime == "application/zip":
+            self.send_header("Content-Disposition", 'attachment; filename="restic-backup-integration.zip"')
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -335,6 +340,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/api/telemetry":
+            native = self.server.control.native
+            if not native.authorized(self.headers.get("Authorization", "")):
+                return self.reply(401, {"error": "Authentication required."})
+            try:
+                return self.reply(200, native.read())
+            except DISK_ERRORS:
+                return self.reply(503, {"error": "Sensor data unavailable."})
         if self.client_address[0] != INGRESS:
             return self.reply(403, {"error": "Use Home Assistant Ingress."})
         path = urlsplit(self.path).path
@@ -343,6 +356,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, file.read_bytes(), mimetypes.guess_type(file)[0] or "text/plain")
         if path == "/api/state":
             return self.reply(200, self.server.control.state())
+        if path == "/api/pairing":
+            pairing = self.server.control.native.pairing()
+            if not pairing:
+                return self.reply(503, {"error": "Pairing is not ready."})
+            return self.reply(200, pairing)
+        if path == "/api/integration.zip":
+            return self.reply(200, integration_archive(MANIFEST.parent), "application/zip")
         if path == "/restic-license":
             return self.reply(200, (MANIFEST.parent / "licenses/restic.txt").read_bytes(), "text/plain")
         self.reply(404, {"error": "Not found"})
@@ -379,9 +399,11 @@ if __name__ == "__main__":
         raise SystemExit
 
     signal.signal(signal.SIGTERM, shutdown)
+    control.native.start()
     control.telemetry.start()
     try:
         httpd.serve_forever()
     finally:
+        control.native.stop()
         control.telemetry.stop()
         httpd.server_close()

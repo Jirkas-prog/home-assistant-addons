@@ -13,15 +13,7 @@ function settingCard(id,ic,label,description,content){
     <summary>${icon(ic,22)}<span>${label}<small>${description}</small></span>${icon('down',18)}</summary>
     <div class="setting-body">${content}</div></details>`;
 }
-function mqttSettings(){
-  const {status,topic}=state.telemetry||{};
-  const labels={
-    connected:t('Připojeno k MQTT','Connected to MQTT'),
-    connecting:t('Připojuji se k MQTT…','Connecting to MQTT…'),
-    unavailable:t('MQTT není dostupné','MQTT unavailable'),
-    disabled:t('Telemetrie je vypnutá','Telemetry disabled')
-  };
-  const label=Object.hasOwn(labels,status)?labels[status]:t('Stav není známý','Status unknown');
+function entityGuide(){
   const entities=[
     ['sensor.restic_backup_status',t('Stav úlohy','Job status')],
     ['sensor.restic_backup_action',t('Typ úlohy','Job type')],
@@ -36,18 +28,52 @@ function mqttSettings(){
     ['sensor.restic_backup_target_count',t('Počet cílů','Destination count')],
     ['binary_sensor.restic_backup_replacement',t('Probíhá výměna disku','Drive replacement in progress')]
   ];
-  const connected=status==='connected'&&online;
-  return settingCard('mqtt-options','house','Home Assistant · MQTT',
-    online?label:t('Stav nelze ověřit','Cannot check status'),`
-    ${connected&&topic?`<p class="mqtt-topic">${t('Základní téma','Base topic')} <code>${esc(topic)}</code></p>`:''}
-    <p>${t('Telemetrii zapnete v Home Assistantu v konfiguraci aplikace Restic Backup volbou','In Home Assistant, open the Restic Backup app configuration and enable')} <code>mqtt_enabled</code>.
-    ${t('Pro zobrazení entit potřebujete MQTT broker a integraci MQTT. Zálohování funguje i bez nich.','Entities require an MQTT broker and the MQTT integration. Backups work without either.')}</p>
-    <h3>${t('Příklad automatizace','Example automation')}</h3>
-    <p>${t('Vytvořte automatizaci se spouštěčem změny stavu entity','Create a state trigger for')} <code>binary_sensor.restic_backup_problem</code>
-    ${t('z','from')} <code>off</code> ${t('na','to')} <code>on</code> ${t('a jako akci vyberte odeslání oznámení do telefonu.','and choose a phone notification as the action.')}</p>
-    <h3>${t('Příklady ID entit','Example entity IDs')}</h3>
-    <p>${t('Pokud už stejné ID existuje, Home Assistant může přidělit jiné. Ověřte ho v seznamu entit integrace MQTT.','If an ID is already in use, Home Assistant may assign a different one. Check the MQTT integration’s entity list.')}</p>
-    <dl>${entities.map(([id,purpose])=>`<div><dt>${purpose}</dt><dd><code>${id}</code></dd></div>`).join('')}</dl>`);
+  return `<details id="native-entities"><summary>${icon('list')}${t('Entity a příklad automatizace','Entities and example automation')}<span>${entities.length}</span>${icon('down',18)}</summary>
+    <p>${t('Chcete upozornění na problém? Nastavte oznámení do telefonu při změně stavu','To get a phone notification when a problem occurs, set a state trigger for')} <code>binary_sensor.restic_backup_problem</code>
+    ${t('z','from')} <code>off</code> ${t('na','to')} <code>on</code>.</p>
+    <p>${t('Pokud už se některé ID používá, ověřte přidělené ID v seznamu entit v Home Assistantu.','If an ID is already in use, check the assigned ID in Home Assistant’s entity list.')}</p>
+    <dl>${entities.map(([id,purpose])=>`<div><dt>${purpose}</dt><dd><code>${id}</code></dd></div>`).join('')}</dl></details>`;
+}
+function nativeSettings(){
+  const {status,host,preview}=state.native||{};
+  const labels={
+    connected:t('Připojeno · poslední kontakt během 45 s','Connected · contact within the last 45 s'),
+    offered:t('V Home Assistantu potvrďte přidání integrace','Confirm the integration in Home Assistant'),
+    waiting:t('Čeká se na spojení s integrací','Waiting for the integration to connect'),
+    unavailable:t('Automatické vyhledání není dostupné','Discovery unavailable')
+  };
+  const label=online&&Object.hasOwn(labels,status)?labels[status]:t('Stav nelze ověřit','Cannot check status');
+  const download=t('Stáhnout integraci (.zip)','Download integration (.zip)');
+  const enabled=online&&!preview;
+  return settingCard('native-options','house',t('Integrace Restic Backup','Restic Backup integration'),label,`
+    <p>${t('Sledujte zálohy v Home Assistantu a využijte 12 entit jen pro čtení v automatizacích. MQTT nepotřebujete.','Monitor backups in Home Assistant and use 12 read-only entities in automations. No MQTT broker is required.')}</p>
+    ${online&&status==='connected'&&state.telemetry?.status==='connected'?report(t('Připojené je i MQTT. Pokud vidíte entity dvakrát, ponechte jen jedno propojení.','MQTT is also connected. If entities appear twice, keep only one connection.'),'warn'):''}
+    ${preview?`<p>${t('Stažení a párování jsou dostupné v nainstalovaném doplňku.','Download and pairing are available in the installed app.')}</p>`:''}
+    <ol class="integration-steps">
+      <li><div><h3>${t('Rozbalte stažený balíček','Extract the downloaded package')}</h3>
+        ${enabled?`<a class="primary" href="api/integration.zip" download>${icon('file')}${download}</a>`:btn('disabled-download','file',download,'primary','',true)}</div></li>
+      <li><div><h3>${t('Nainstalujte integraci','Install the integration')}</h3>
+        <p>${t('Obsah archivu zkopírujte do','Copy the archive contents into')} <code>/config/</code> ${t('v Home Assistantu. Zachovejte ostatní integrace. Zkontrolujte, že vznikla složka','in Home Assistant. Keep the other integrations in place. Check that the folder')} <code>/config/custom_components/restic_backup/</code>${t('. Pak restartujte Home Assistant Core.',' exists, then restart Home Assistant Core.')}</p></div></li>
+      <li><div><h3>${t('Potvrďte propojení','Confirm the connection')}</h3>
+        <p>${t('V Nastavení → Zařízení a služby potvrďte nalezenou integraci Restic Backup. Pokud chybí, zvolte Přidat integraci → Restic Backup a zadejte hostitele a klíč.','In Settings → Devices & services, accept the discovered Restic Backup integration. If it is missing, choose Add integration → Restic Backup and enter the host and token.')}</p>
+        ${btn('native-pairing','shield',t('Zobrazit údaje pro ruční párování','Show manual pairing details'),'soft','',!enabled||!host)}
+        ${enabled&&!host?`<p role="status">${t('Adresa zatím není k dispozici. Zkuste to za chvíli znovu.','The host is not available yet. Try again shortly.')}</p>`:''}</div></li>
+    </ol>${entityGuide()}`);
+}
+function mqttSettings(){
+  const {status,topic}=state.telemetry||{};
+  const labels={
+    connected:t('Připojeno k MQTT','Connected to MQTT'),
+    connecting:t('Připojuji se k MQTT…','Connecting to MQTT…'),
+    unavailable:t('MQTT není dostupné','MQTT unavailable'),
+    disabled:t('MQTT je vypnuté','MQTT disabled')
+  };
+  const label=online&&Object.hasOwn(labels,status)?labels[status]:t('Stav nelze ověřit','Cannot check status');
+  return settingCard('mqtt-options','server',t('MQTT · volitelné','MQTT · optional'),label,`
+    <p>${t('MQTT nabízí stejné entity jako přímá integrace. Zvolte jen jeden způsob, aby se entity nezobrazovaly dvakrát.','MQTT provides the same entities as the direct integration. Use one method to avoid duplicate entities.')}</p>
+    <p>${t('Pro MQTT nastavte broker a integraci MQTT. V konfiguraci doplňku Restic Backup pak zapněte','Set up a broker and the MQTT integration, then open the Restic Backup app configuration and enable')} <code>mqtt_enabled</code>.
+    ${t('Při nové instalaci je tato volba vypnutá.','This option is off on new installations.')}</p>
+    ${online&&status==='connected'&&topic?`<p>${t('Základní téma','Base topic')} <code>${esc(topic)}</code></p>`:''}`);
 }
 function settings(){
   const choice=(action,items,current)=>`<div class="choices">${items.map(([id,label])=>
@@ -59,6 +85,7 @@ function settings(){
         choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
     ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
        (canUseWizard()&&!state.replacement?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
+    ${nativeSettings()}
     ${mqttSettings()}
     ${settingCard('about','info',t('O doplňku','About the app'),'Restic Backup · v'+esc(state.version),
       `<p>${esc(state.restic)} · <a href="restic-license" target="_blank" rel="noopener">${t('Licence Resticu','Restic license')}</a></p>`)}
@@ -96,7 +123,63 @@ function guide(){
     ${report(archiveRisk(),'warn')}
     ${btn(state.config.accepted?'recover':'wizard','restore',state.config.accepted?restorePageName():setupName(),'primary')}</div>`;
 }
+let pairingRequest;
+function hidePairing(){
+  if(!pairingRequest)return;
+  pairingRequest.abort();
+  pairingRequest=undefined;
+  const field=$('#pairing-token');
+  if(field)field.value='';
+  if(dlg.open)dlg.close();
+  dlg.replaceChildren();
+}
+async function showPairing(){
+  if(!online||!state.native?.host||state.native.preview||document.hidden)return;
+  modal(t('Ruční párování','Manual pairing'),`
+    <div id="pairing-fields">
+      <p role="status">${t('Načítám údaje pro párování…','Loading pairing details…')}</p>
+    </div>`,btn('close','close',t('Zavřít','Close'),'plain'));
+  const controller=pairingRequest=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  const fields=$('#pairing-fields');
+  try{
+    const data=await request('pairing',undefined,controller.signal);
+    if(controller!==pairingRequest||!dlg.open||document.hidden)return;
+    if(typeof data.token!=='string'||!data.token.trim()||data.host!==state.native.host)throw new Error();
+    fields.innerHTML=`
+      <p>${t('Zadejte tyto údaje pouze do integrace Restic Backup v Home Assistantu. Klíč umožňuje čtení stavů záloh.','Enter these details only in the Restic Backup integration in Home Assistant. The token grants access to backup status.')}</p>
+      <label for="pairing-host">${t('Hostitel','Host')}</label>
+      <input id="pairing-host" readonly autocomplete="off" spellcheck="false">
+      <label for="pairing-token">${t('Párovací klíč','Pairing token')}</label>
+      <textarea id="pairing-token" rows="3" readonly autocomplete="off" spellcheck="false"></textarea>
+      ${btn('copy-pairing','layers',t('Kopírovat klíč','Copy token'),'soft')}
+      <p id="pairing-feedback" role="status">${t('Po minutě se dialog automaticky zavře.','This dialog closes automatically after one minute.')}</p>`;
+    $('#pairing-host').value=data.host;
+    $('#pairing-token').value=data.token;
+    const expiry=setTimeout(hidePairing,60000);
+    controller.signal.addEventListener('abort',()=>clearTimeout(expiry),{once:true});
+  }catch{
+    if(controller===pairingRequest&&dlg.open){
+      fields.innerHTML=`<p role="alert">${t('Údaje pro párování se nepodařilo načíst. Zkuste to za chvíli znovu.','Could not load pairing details. Try again shortly.')}</p>`+btn('native-pairing','history',t('Zkusit znovu','Retry'),'soft');
+    }
+  }finally{clearTimeout(timeout)}
+}
+async function copyPairing(){
+  const field=$('#pairing-token'),feedback=$('#pairing-feedback');
+  if(!dlg.open||!field||!feedback||document.hidden)return;
+  try{
+    await navigator.clipboard.writeText(field.value);
+    feedback.textContent=t('Klíč byl zkopírován. Po vložení ho ve schránce přepište.','Token copied. Clear your clipboard after pasting.');
+  }catch{
+    if(!field.isConnected)return;
+    field.focus();field.select();
+    feedback.textContent=t('Zkopírujte vybraný klíč ručně.','Copy the selected token manually.');
+  }
+}
+dlg.addEventListener('close',()=>{if(!dlg.open)hidePairing()});
+window.addEventListener('pagehide',hidePairing);
 function modal(title,content,foot=''){
+  hidePairing();
   dlg.innerHTML=`<div class="modal-head"><h2 id="modalHeading">${title}</h2>${btn('close','close','','',t('Zavřít','Close'))}</div>
     <div class="modal-body">${content}<div id="modal-error" role="alert"></div></div>${foot?`<div class="modal-foot">${foot}</div>`:''}`;
   if(!dlg.open)dlg.showModal();
@@ -173,7 +256,7 @@ function showPage(){
   if(!state)return;
   workspace.setAttribute('aria-busy','false');
   const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery};
-  const expanded=[...workspace.querySelectorAll('details.setting-card[open]')].map(el=>el.id);
+  const expanded=[...workspace.querySelectorAll('.settings details[id][open]')].map(el=>el.id);
   workspace.innerHTML=replacementPanel()+(pages[page]?pages[page]():recent());
   for(const id of expanded)if(document.getElementById(id))document.getElementById(id).open=true;
   if(page==='wizard')wizardControls();
@@ -211,6 +294,7 @@ function navigate(to,filter=''){
 
 async function request(action,payload,signal){
   const init={cache:'no-store',signal};
+  if(action==='pairing')init.redirect='error';
   if(payload!==undefined)Object.assign(init,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','X-Restic-UI':'1'}});
   const result=await fetch('api/'+action,init);
   const data=await result.json().catch(()=>null);
@@ -222,6 +306,7 @@ function setConnection(){
   $('#connection').innerHTML=online?'':report(t('Spojení s doplňkem se nezdařilo. Údaje mohou být neaktuální.','Cannot reach the app. Displayed information may be out of date.'),'danger')+btn('rescan','history',t('Zkusit znovu','Retry'),'plain');
 }
 function reconcile(previous,force){
+  if(previous?.native?.host!==state.native?.host)hidePairing();
   if(!page){
     page=state.job.action==='setup'&&state.job.running||canUseWizard()&&['new','pending'].includes(state.setup)?'wizard':state.setup==='waiting'||state.setup==='pending'?'drives':'home';
     if(page==='wizard')beginWizard();
@@ -255,7 +340,10 @@ function reconcile(previous,force){
     else wizardControls();
   }else if(page==='plan'&&$('#save-plan')){
     $('#save-plan').disabled=busy()||!validPlan(plan);
-  }else if(changed||page==='settings'&&JSON.stringify(state.telemetry)!==JSON.stringify(previous?.telemetry))showPage();
+  }else if(page==='settings'){
+    const relevant=['native','telemetry','config','jobs','scheduled','version','restic','replacement'];
+    if(force||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
+  }else if(changed)showPage();
   if(requestedPlan&&!state.job.running){
     const p=restorePlan();
     if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();
@@ -277,7 +365,7 @@ async function refresh(force=false){
     state=next;online=true;setConnection();reconcile(previous,force||wasOffline);
   }catch(error){
     if(id!==sequence)return;
-    online=false;setConnection();
+    hidePairing();online=false;setConnection();
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
@@ -351,7 +439,9 @@ function go(a){
   setMenu(false);
   if(a==='search'){document.body.classList.add('searching');$('.find input').focus();return}
   if(a==='filter-history')return navigate('history',$('.find input').value.trim());
-  if(a==='close')return dlg.close();
+  if(a==='close')return pairingRequest?hidePairing():dlg.close();
+  if(a==='native-pairing')return showPairing();
+  if(a==='copy-pairing')return copyPairing();
   if(a==='next')return advance();
   if(a==='save-source')return saveWizardSource();
   if(a==='back'||/^step[0-3]$/.test(a)){
@@ -433,5 +523,5 @@ document.addEventListener('keydown',e=>{
     items[(items.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
   }
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePairing();else refresh()});
 shell();refresh();

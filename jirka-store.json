@@ -159,15 +159,15 @@
       "id": "restic-backup-ha",
       "name": "Restic Backup",
       "category": "homeassistant",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "kind": "ha-addon",
-      "description": "Zálohujte Home Assistant a soubory z více disků na jeden nebo více místních disků. Obnovte soubory na náhradní disk a využijte 12 volitelných entit MQTT v automatizacích. Součástí doplňku je Restic 0.20.0. Chraňte každý cílový disk, protože obsahuje nešifrovaný archiv i klíč k datům. Tuto experimentální verzi instaluje a aktualizuje Supervisor. Vyžaduje Home Assistant OS na aarch64 nebo amd64 a Home Assistant 2026.11 či novější.",
+      "description": "Zálohujte Home Assistant a soubory z více disků na jeden nebo více místních disků. Obnovte soubory na náhradní disk a využijte v automatizacích 12 entit z doprovodné integrace pro Home Assistant. MQTT je volitelné. Součástí doplňku je Restic 0.20.0. Chraňte každý cílový disk, protože obsahuje nešifrovaný archiv i klíč k datům. Tuto experimentální verzi instaluje a aktualizuje Supervisor. Vyžaduje Home Assistant OS na aarch64 nebo amd64 a Home Assistant 2026.11 či novější.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/preview.jpg",
       "nameEn": "Restic Backup",
-      "descriptionEn": "Back up Home Assistant and files from multiple drives to one or more local destinations. Restore files to a replacement drive and use 12 optional MQTT entities in automations. The app includes Restic 0.20.0. Protect each destination because it holds the unencrypted archive and the key to your data. Supervisor installs and updates this experimental release. It requires Home Assistant OS on aarch64 or amd64 and Home Assistant 2026.11 or later."
+      "descriptionEn": "Back up Home Assistant and files from multiple drives to one or more local destinations. Restore files to a replacement drive and use 12 entities from the companion Home Assistant integration in automations. MQTT is optional. The app includes Restic 0.20.0. Protect each destination because it holds the unencrypted archive and the key to your data. Supervisor installs and updates this experimental release. It requires Home Assistant OS on aarch64 or amd64 and Home Assistant 2026.11 or later."
     },
     {
       "id": "ntfs-auto-repair-ha",

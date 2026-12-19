@@ -126,9 +126,9 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <tr>
 <td width="50%" valign="top">
 <a href="ha_restic/README.md"><img src="docs/catalog/images/ha_restic.png" width="470" alt="Restic Backup dashboard showing data drives and backup history"></a><br>
-<img src="ha_restic/icon.png" width="21" alt="" align="middle"> <strong><a href="ha_restic/README.md">Restic Backup</a></strong> <code>v0.5.0</code><br>
+<img src="ha_restic/icon.png" width="21" alt="" align="middle"> <strong><a href="ha_restic/README.md">Restic Backup</a></strong> <code>v0.6.0</code><br>
 <sub>Experimental · App preview with sample data</sub>
-<p>Back up Home Assistant and multiple drives, restore files to a replacement drive and monitor backups with optional MQTT sensors.</p>
+<p>Back up Home Assistant and multiple drives, restore files to a replacement drive and monitor backups through the companion integration.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Restic Backup in My Home Assistant"></a> &nbsp; <a href="ha_restic/README.md">Details</a>
 </td>
 <td width="50%" valign="top">

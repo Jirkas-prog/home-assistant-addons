@@ -1,0 +1,107 @@
+{
+  "title": "Restic Backup",
+  "config": {
+    "flow_title": "Restic Backup · {host}",
+    "step": {
+      "user": {
+        "title": "Připojení k Restic Backup",
+        "description": "Zadejte místní připojovací údaje z aplikace Restic Backup. Home Assistant bude pouze číst stav zálohování a počty disků.",
+        "data": {
+          "host": "Název hostitele aplikace",
+          "token": "Párovací klíč"
+        },
+        "data_description": {
+          "host": "Například `1234abcd-ha-restic` nebo `local-ha-restic` bez protokolu a portu.",
+          "token": "Zkopírujte 64znakový klíč z aplikace Restic Backup. Přístupový token Home Assistantu zde nelze použít."
+        }
+      },
+      "hassio_confirm": {
+        "title": "Připojit Restic Backup?",
+        "description": "Home Assistant našel aplikaci Restic Backup na hostiteli `{host}`. Chcete přidat jedno zařízení s 12 senzory pro sledování záloh a připojených disků? Senzory slouží pouze ke čtení."
+      },
+      "reauth_confirm": {
+        "title": "Aktualizace párovacího klíče",
+        "description": "Restic Backup na hostiteli `{host}` odmítl původní klíč. Pro obnovení spojení zadejte aktuální párovací klíč.",
+        "data": {
+          "token": "Párovací klíč"
+        },
+        "data_description": {
+          "token": "Zkopírujte 64znakový klíč z aplikace Restic Backup. Přístupový token Home Assistantu zde nelze použít."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Stav zálohování se nepodařilo načíst. Ověřte, že aplikace běží a název hostitele je správný.",
+      "invalid_auth": "Párovací klíč není platný. Zkopírujte aktuální klíč z aplikace Restic Backup.",
+      "invalid_host": "Zadejte přesný místní název hostitele aplikace, například `1234abcd-ha-restic` nebo `local-ha-restic`."
+    },
+    "abort": {
+      "already_configured": "Tato instalace Restic Backup už je spárovaná.",
+      "already_in_progress": "Párování již probíhá.",
+      "invalid_discovery": "Aplikace poskytla neplatné údaje pro párování. Otevřete Restic Backup a spusťte párování znovu.",
+      "wrong_instance": "Odpověděla jiná instalace. Zkontrolujte aplikaci. Pokud jste původní instalaci nahradili, přidejte novou jako nové zařízení.",
+      "reauth_successful": "Párovací klíč byl aktualizován."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Stav úlohy",
+        "state": {
+          "idle": "V klidu",
+          "running": "Probíhá",
+          "success": "Úspěšně dokončeno",
+          "error": "Chyba",
+          "waiting_for_source": "Čeká na zdroj",
+          "waiting_for_target": "Čeká na cíl",
+          "drive_offline": "Disk je odpojený",
+          "replacement": "Výměna disku"
+        }
+      },
+      "action": {
+        "name": "Typ úlohy",
+        "state": {
+          "idle": "Žádná",
+          "setup": "Nastavení",
+          "manage": "Správa úložiště",
+          "backup": "Záloha",
+          "check": "Kontrola úložiště",
+          "plan-restore": "Náhled obnovy",
+          "restore": "Obnova"
+        }
+      },
+      "progress": {
+        "name": "Průběh"
+      },
+      "last_success": {
+        "name": "Poslední úspěšná záloha"
+      },
+      "source_count": {
+        "name": "Počet zdrojových disků"
+      },
+      "target_count": {
+        "name": "Počet cílových disků"
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "Probíhající úloha"
+      },
+      "problem": {
+        "name": "Problém"
+      },
+      "schedule": {
+        "name": "Plánování zapnuto"
+      },
+      "sources_connected": {
+        "name": "Připojení zdrojů"
+      },
+      "targets_connected": {
+        "name": "Připojení cílů"
+      },
+      "replacement": {
+        "name": "Výměna disku"
+      }
+    }
+  }
+}

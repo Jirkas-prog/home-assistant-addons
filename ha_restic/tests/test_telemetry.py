@@ -82,7 +82,8 @@ class TelemetryTests(unittest.TestCase):
             service.assert_not_called()
 
     def test_broker_failure_does_not_break_scheduler_or_expose_errors(self):
-        publisher = self.control.telemetry
+        storage.save(self.data / "options.json", {"mqtt_enabled": True})
+        publisher = server.Controller(self.data).telemetry
         retry = threading.Event()
         with patch("telemetry.broker_config", side_effect=OSError("private")), \
                 patch.object(publisher._stop, "wait", side_effect=lambda _: (retry.set(), publisher._stop.set())):

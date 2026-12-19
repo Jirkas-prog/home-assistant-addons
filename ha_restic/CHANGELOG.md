@@ -1,3 +1,9 @@
+# 0.6.0
+
+- Added the Restic Backup integration for Home Assistant. It polls the app locally every 15 seconds and offers 12 read-only entities without a broker or Core API permissions for the app.
+- Added an integration ZIP download in App settings, automatic discovery and manual pairing with a host and token shown on demand.
+- Made MQTT optional and off by default for new installations. If you already use MQTT, disable it before pairing the integration to avoid duplicates. The app tries once to remove its own retained discovery announcements when you disable MQTT.
+
 # 0.5.0
 
 - Added 12 read-only sensors and binary sensors for Home Assistant dashboards and automations through MQTT Discovery.

@@ -1,9 +1,9 @@
-RESTIC BACKUP 0.5.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
+RESTIC BACKUP 0.6.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
 
 ČESKY
 
-Obnova funguje i bez MQTT. Dostupnost senzorů po výměně disku ověřte
-až po kontrole obnovených dat a připojení disků.
+K obnově nepotřebujete integraci Restic Backup ani MQTT. Nejdříve
+ověřte obnovená data a připojení disků, potom dostupnost senzorů.
 
 Chraňte tento disk. Archiv HA je nešifrovaný a recovery.key odemyká data.
 Uchovejte celou složku ResticBackup včetně history, repository a HA.
@@ -67,8 +67,8 @@ nová složka v restored/. Původní připojení disku zůstane beze změny.
 
 ENGLISH
 
-Recovery works without MQTT. Check sensor availability after verifying
-the restored data and drive connections.
+Recovery works without the Restic Backup integration or MQTT. Verify
+the restored data and drive connections before checking the sensors.
 
 Secure this disk. HA archives are unencrypted. The recovery.key file unlocks
 the data. Keep the entire ResticBackup folder, including history, repository

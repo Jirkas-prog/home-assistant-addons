@@ -1,6 +1,9 @@
 *
 !app/
 !app/**
+!custom_components/
+!custom_components/restic_backup/
+!custom_components/restic_backup/**
 !licenses/
 !licenses/**
 !config.yaml

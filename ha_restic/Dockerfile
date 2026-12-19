@@ -19,6 +19,7 @@ COPY --from=download /restic /usr/local/bin/restic
 WORKDIR /app
 COPY licenses/ ./licenses/
 COPY config.yaml ./
+COPY custom_components/restic_backup/ ./custom_components/restic_backup/
 COPY app/ ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 CMD ["python", "server.py"]

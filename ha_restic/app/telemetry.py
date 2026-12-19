@@ -60,7 +60,7 @@ class Telemetry:
         self._thread = None
         try:
             path = data / "options.json"
-            self.enabled = not path.exists() or read_json(path).get("mqtt_enabled", True) is True
+            self.enabled = path.exists() and read_json(path).get("mqtt_enabled", False) is True
         except (OSError, ValueError, RuntimeError, AttributeError):
             self.enabled = False
         self._info = {"status": "connecting" if self.enabled else "disabled"}
@@ -72,9 +72,26 @@ class Telemetry:
         self._refresh.set()
 
     def start(self):
-        if self.enabled and not self._thread:
-            self._thread = threading.Thread(target=self._run, name="mqtt", daemon=True)
-            self._thread.start()
+        if self._thread:
+            return
+        if not self.enabled and not (self.data / "mqtt-identity.json").is_file():
+            return
+        self._thread = threading.Thread(target=self._run if self.enabled else self._retire,
+                                        name="mqtt", daemon=True)
+        self._thread.start()
+
+    def _retire(self):
+        """One cleanup for an installation that used MQTT before the switch."""
+        try:
+            path = self.data / "mqtt-identity.json"
+            if read_json(path).get("retired") is True:
+                return
+            identity = self._identity()
+            self._session(identity, broker_config(), retire=True)
+            save(path, {"id": identity, "retired": True})
+        except Exception:
+            self._info = {"status": "disabled", "cleanup_pending": True}
+            print("MQTT is disabled. Prior discovery cleanup will retry on next app startup.", flush=True)
 
     def stop(self):
         self._stop.set()
@@ -106,7 +123,7 @@ class Telemetry:
                 self._stop.wait(delay)
                 delay = min(delay * 2, 60)
 
-    def _session(self, identity, config):
+    def _session(self, identity, config, *, retire=False):
         import paho.mqtt.client as mqtt
 
         base = f"restic_backup/{identity}"
@@ -117,7 +134,8 @@ class Telemetry:
             client.username_pw_set(config["username"], config.get("password"))
         if config.get("ssl"):
             client.tls_set()
-        client.will_set(availability, "offline", qos=1, retain=True)
+        if not retire:
+            client.will_set(availability, "offline", qos=1, retain=True)
         client.max_queued_messages_set(64)
         announce = True
 
@@ -138,9 +156,21 @@ class Telemetry:
             deadline = time.monotonic() + 10
             while not client.is_connected():
                 if self._stop.is_set():
-                    return
+                    raise ConnectionError
                 if time.monotonic() > deadline or client.loop(timeout=0.4):
                     raise ConnectionError
+            if retire:
+                records = [publish(topic, b"") for topic, _ in discovery(identity, self.version)]
+                records.extend([publish(base + "/state", b""), publish(availability, b"")])
+                deadline = time.monotonic() + 10
+                while not all(record.is_published() for record in records):
+                    if time.monotonic() > deadline or client.loop(timeout=0.4):
+                        raise ConnectionError
+                return
+            # Re-enable cleanup on the next transition from MQTT to native.
+            path = self.data / "mqtt-identity.json"
+            if read_json(path).get("retired"):
+                save(path, {"id": identity})
             if client.subscribe("homeassistant/status")[0] != mqtt.MQTT_ERR_SUCCESS:
                 raise ConnectionError
             next_update = 0
@@ -165,7 +195,9 @@ class Telemetry:
                 if client.loop(timeout=0.4):
                     raise ConnectionError
         finally:
-            if client.is_connected():
+            if retire:
+                client.disconnect()
+            elif client.is_connected():
                 try:
                     record = publish(availability, "offline")
                     deadline = time.monotonic() + 2

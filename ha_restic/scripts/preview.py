@@ -43,7 +43,8 @@ mock = r"""
     snapshot:['ab184e72','4d39a1e2','6fa17c98','ecaf195f','b145c710','ae831e55','afe92312','d9dc28a0'][i].repeat(8),source,target,sources:[source]
  }));
  const model={
-    telemetry:{status:'connected',topic:'restic_backup/demo'},
+    native:{status:setup?'offered':'connected',host:'restic-backup.example.invalid',preview:true},
+    telemetry:{status:'disabled'},
     config:{source:setup?'':source,target:setup?'':target,enabled:!setup,schedule:'01:00',reserve_gb:50,accepted:!setup},
     mounts:[{path:source,total:4e12,free:1.14e12,writable:false,dev:1},
             {path:target,total:6e12,free:setup?5.99e12:2.76e12,writable:true,dev:2}],
@@ -77,6 +78,7 @@ mock = r"""
      model.targets=Object.fromEntries(model.jobs.filter(j=>j.target).map(j=>[j.target,model.mounts.some(m=>m.path===j.source)?'ready':'offline']));
      return Response.json(model);
    }
+   if(!options.body)return Response.json({error:'Demo'},{status:404});
    const payload=JSON.parse(options.body);
    if(action==='plan-restore'){
      const chosen=model.history.find(r=>r.id===payload.id);

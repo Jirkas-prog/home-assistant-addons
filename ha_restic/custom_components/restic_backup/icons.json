@@ -1,0 +1,29 @@
+{
+  "entity": {
+    "sensor": {
+      "status": {
+        "default": "mdi:backup-restore"
+      },
+      "action": {
+        "default": "mdi:clipboard-list-outline"
+      },
+      "progress": {
+        "default": "mdi:progress-check"
+      },
+      "source_count": {
+        "default": "mdi:harddisk"
+      },
+      "target_count": {
+        "default": "mdi:database"
+      }
+    },
+    "binary_sensor": {
+      "schedule": {
+        "default": "mdi:calendar-clock"
+      },
+      "replacement": {
+        "default": "mdi:swap-horizontal"
+      }
+    }
+  }
+}

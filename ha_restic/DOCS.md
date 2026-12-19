@@ -1,4 +1,4 @@
-# Restic Backup 0.5.0 · Experimental
+# Restic Backup 0.6.0 · Experimental
 
 Restic Backup saves a full Home Assistant archive and a snapshot of your data drives to each active backup drive. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
@@ -43,13 +43,21 @@ When the backup drive is ready, mount it as a writable **Share**. In **Drive man
 
 The app creates or verifies `ResticBackup/` on each destination. When reusing a drive, keep the complete folder and its key intact. If validation fails, check the selected drives and the log before retrying. Do not initialize a new repository over existing backups.
 
-## MQTT Discovery
+## Home Assistant integration
 
-Restic Backup publishes 12 read-only entities for dashboards and automations. Supervisor supplies the local broker connection through the optional `mqtt:want` service. The app does not require access to the Home Assistant Core API. Backups and restores work with MQTT disabled or unavailable.
+The **Restic Backup** integration provides 12 read-only entities on one device. It checks the app’s status locally every 15 seconds. The app needs no Home Assistant Core API permissions. Backups and restores work without the integration.
 
-1. Connect the Home Assistant MQTT integration to the local broker registered with Supervisor. Enable MQTT Discovery.
-2. On the Restic Backup **Configuration** tab in Home Assistant, leave `mqtt_enabled` on (the default). If you change it, save the setting and restart the app when no job is running.
-3. Open **Settings → Devices & services → MQTT** and look for the **Restic Backup** device. Select its entities in your dashboard or automation editor.
+**Moving from MQTT?** Turn off `mqtt_enabled` in the app’s **Configuration** tab before pairing to avoid duplicate entities. Save and restart the app when it is idle. After pairing, update your automations to use the new entities. MQTT remains optional and is off on new installations.
+
+1. Open the app through Home Assistant Ingress. Go to **App settings → Restic Backup integration → Download integration (.zip)**.
+2. Extract `restic-backup-integration.zip` and copy only `custom_components/restic_backup` to `/config/custom_components/restic_backup`. Keep other integrations in place. Restart Home Assistant Core.
+3. In **Settings → Devices & services**, accept the discovered **Restic Backup** integration. If it is missing, choose **Add integration → Restic Backup**. In the app, select **Show manual pairing details** to reveal the host and token. Keep the token private.
+
+The app serves the integration source archive through Ingress. The download contains the integration only. To update the integration, download a fresh copy from the updated app, replace just its `restic_backup` folder and restart Home Assistant Core. If the integration is missing from **Add integration**, check that `/config/custom_components/restic_backup/manifest.json` exists and that Core has restarted.
+
+If entities become unavailable, check that the app is running and that Home Assistant can reach its internal endpoint. A lost connection alone does not mean a backup failed. Use the app’s history to confirm the result.
+
+### Available entities
 
 | Entity type | Values |
 | --- | --- |
@@ -57,6 +65,12 @@ Restic Backup publishes 12 read-only entities for dashboards and automations. Su
 | Six binary sensors | Job running, problem detected, schedule enabled, sources connected, destinations connected, drive replacement in progress |
 
 For a failure alert, create a state trigger on the problem sensor changing from off to on, then add a notification action. To detect a missing destination, first check that the destination count is above zero. A source waiting for its first destination is a normal setup state. Until the first successful backup, the last success time can be unknown.
+
+## MQTT Discovery
+
+MQTT offers the same 12 entities as the companion integration. Choose one method. To use MQTT, connect Home Assistant’s MQTT integration to the local broker supplied by Supervisor through the optional `mqtt:want` service. Enable discovery, turn on `mqtt_enabled` in the app’s **Configuration** tab, save and restart the idle app. Find **Restic Backup** under **Settings → Devices & services → MQTT**.
+
+When you disable MQTT after using it, the app makes one attempt to clear its own retained discovery announcements. Keep the broker available during the change. If it cannot be reached, old entries may remain. The app leaves unrelated topics alone.
 
 MQTT messages contain operational status and discovery metadata. The app sends no files, archive contents, paths, recovery keys or log text through MQTT. Restrict broker access to trusted clients. The entities cannot start a job or change the schedule.
 

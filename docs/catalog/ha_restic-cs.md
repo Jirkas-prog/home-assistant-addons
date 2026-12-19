@@ -1,11 +1,11 @@
 # Restic Backup for Home Assistant
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.5.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.6.0
 
 [All apps](../../README.md) · [Setup guide](../../ha_restic/DOCS.md) · [Changelog](../../ha_restic/CHANGELOG.md) · [Manifest](../../ha_restic/config.yaml) · [Restic Backup overview](../../ha_restic/README.md)
 
-Each destination gets a full Home Assistant archive and a Restic snapshot of its active data drives. Restore Home Assistant, recover a drive’s files in a new folder or replace a failed drive. Optional MQTT entities let you use backup status in Home Assistant automations.
+Each destination gets a full Home Assistant archive and a Restic snapshot of its active data drives. Restore Home Assistant, recover a drive’s files in a new folder or replace a failed drive. Use the companion integration to trigger Home Assistant automations when a backup fails or a drive disconnects.
 
 [![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons) [![Open Restic Backup in My Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
@@ -36,9 +36,13 @@ The app keeps the latest successful backup for each of seven days and four weeks
 
 ## Monitor backups in Home Assistant
 
-Restic Backup can publish 12 read-only entities through MQTT Discovery. Connect the Home Assistant MQTT integration to the local broker provided through Supervisor and enable discovery. In the app's **Configuration** tab, leave `mqtt_enabled` on (the default). Find **Restic Backup** under **Settings → Devices & services → MQTT** and choose its entities as automation triggers or conditions.
+The **Restic Backup** integration provides 12 read-only entities on one device. It checks the app’s status locally every 15 seconds. The app needs no Home Assistant Core API permissions. Backups and restores work without the integration.
 
-Supervisor supplies the broker connection through the optional `mqtt:want` service. The app publishes status information to the broker. It does not send backup contents or use the Home Assistant Core API. You can turn off `mqtt_enabled` or run backups without a broker.
+**Moving from MQTT?** Turn off `mqtt_enabled` in the app’s **Configuration** tab before pairing to avoid duplicate entities. Save and restart the app when it is idle. After pairing, update your automations to use the new entities. MQTT remains optional and is off on new installations.
+
+1. Open the app through Home Assistant Ingress. Go to **App settings → Restic Backup integration → Download integration (.zip)**.
+2. Extract `restic-backup-integration.zip` and copy only `custom_components/restic_backup` to `/config/custom_components/restic_backup`. Keep other integrations in place. Restart Home Assistant Core.
+3. In **Settings → Devices & services**, accept the discovered **Restic Backup** integration. If it is missing, choose **Add integration → Restic Backup**. In the app, select **Show manual pairing details** to reveal the host and token. Keep the token private.
 
 ## Test recovery
 
