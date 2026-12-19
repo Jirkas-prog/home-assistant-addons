@@ -2,7 +2,8 @@
 Object.assign(I,{
   pause:'M8 5v14m8-14v14',play:'M6 4l13 8-13 8z',
   remove:'M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14m-8 4v6m4-6v6',
-  edit:'M4 16 16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4'
+  edit:'M4 16 16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4',
+  replace:'M3 7h17m-5-5 5 5-5 5M21 17H4m5 5-5-5 5-5'
 });
 Object.assign(messages,{
   'Invalid backup jobs':'Neplatný seznam disků.',
@@ -24,11 +25,16 @@ const distinct=values=>[...new Set(values.filter(Boolean))];
 const pathsBy=key=>distinct(state.jobs.map(j=>j[key]));
 const jobSources=r=>r.sources||[r.source];
 const jobTarget=r=>r.target||state.config.target;
+const replaceName=()=>t('Vyměnit disk','Replace drive');
+const versionsFor=(source,target)=>state.history.filter(r=>jobTarget(r)===target&&jobSources(r).includes(source));
+const hasPair=(source,target)=>state.jobs.some(j=>j.source===source&&j.target===target);
 const noTarget=()=>t('Cíl připojím později','Connect a destination later');
 const cancelButton=()=>btn('close',null,t('Zrušit','Cancel'),'plain');
 const selectedDevices=jobs=>Object.fromEntries(distinct(jobs.flatMap(j=>[j.source,j.target])).filter(mount).map(path=>[path,mount(path).dev]));
 let editing;
 function driveState(j){
+  if(state.replacement?.source===j.source)return [t('Probíhá výměna','Replacing drive'),'wait'];
+  if(state.changed_sources?.includes(j.source))return [t('Jiný zdrojový disk','Source changed'),'bad'];
   if(!mount(j.source)||j.target&&(!mount(j.target)||state.targets[j.target]==='offline'))return [disconnected(),'bad'];
   if(!j.target)return [waitName(),'wait'];
   if(state.targets[j.target]==='pending')return [t('Ověřit cíl','Verify target'),'wait'];
@@ -43,6 +49,9 @@ function endpoint(path,target){
 function connection(j,i){
   const [label,style]=driveState(j);
   const edit=j.target?t('Upravit','Edit'):t('Vybrat cíl','Choose destination');
+  const latest=j.target&&versionsFor(j.source,j.target)[0];
+  const summary=latest?t('Poslední záloha','Latest backup')+' · '+date(latest.time):
+    mount(j.target)?t('Zatím bez dostupné zálohy','No backup available yet'):t('Pro zobrazení verzí připojte zálohovací disk.','Connect the backup drive to view versions.');
   return `<article class="drive-pair">
     ${endpoint(j.source,false)}${icon('arrow',18)}${endpoint(j.target,true)}
     <small class="status ${style}">${label}</small>
@@ -50,7 +59,11 @@ function connection(j,i){
       ${j.target?btn('pair-toggle-'+i,j.enabled?'pause':'play','','',j.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups'),busy()):''}
       ${btn('pair-edit-'+i,j.target?'edit':'plus',j.target?'':edit,'plain',edit,busy())}
       ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups'),busy())}
-    </div></article>`;
+    </div>
+    ${j.target?`<div class="pair-recovery">
+      <small>${icon('history',16)}${summary}</small>
+      ${btn('pair-replace-'+i,'replace',replaceName(),'plain','',busy()||!latest||!mount(j.target))}
+    </div>`:''}</article>`;
 }
 function volumeRow(d,i){
   const source=pathsBy('source').includes(d.path),target=pathsBy('target').includes(d.path);
@@ -66,7 +79,7 @@ function volumeRow(d,i){
 function drivesPage(){
   const jobs=state.jobs, s=state.system;
   return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('pair-add','plus',addDriveName(),'primary','',busy())}</div>
-    ${state.job.running||state.job.action==='manage'?jobBand():''}
+    ${state.job.running||['manage','plan-restore'].includes(state.job.action)?jobBand():''}
     ${state.warning?report(localized(state.warning),'danger'):''}
     <section class="managed-system disk0">
       ${diskPicture(0)}<div class="grow"><h2>Home Assistant <small> · HAOS</small></h2>
@@ -139,7 +152,13 @@ function savePairs(jobs){
   return submit('manage',{config:{jobs,schedule,reserve_gb,accepted,enabled:enabled&&jobs.some(j=>j.enabled)},devices:selectedDevices(jobs)});
 }
 function driveAction(a){
+  if(busy())return;
   const index=Number(a.split('-').pop());
+  if(a.startsWith('pair-replace-')){
+    const job=state.jobs[index],version=job&&versionsFor(job.source,job.target)[0];
+    if(version)restoreDialog(version,job.source);
+    return;
+  }
   if(a==='pair-add')return openPair();
   if(a.startsWith('pair-volume-'))return openPair(-1,state.mounts[index]);
   if(a.startsWith('pair-edit-'))return openPair(index);
@@ -173,3 +192,99 @@ document.addEventListener('change',e=>{
   else if(e.target.id==='pair-target'){$('#pair-accept').checked=false;pairControls()}
   else if(e.target.id==='pair-accept')pairControls();
 });
+
+function restorePlan(){
+  const j=state.job;
+  return !state.replacement&&j.action==='plan-restore'&&j.status==='success'&&j.plan;
+}
+function planBand(){
+  const p=restorePlan();
+  return `<section class="success-band replace-summary ${p.fits?'':'danger'}">
+    <div class="seal">${icon(p.fits?'verify':'info',25)}</div>
+    <div class="grow"><h2>${t('Kontrola náhradního disku','Replacement drive check')}</h2>
+    <p>${esc(p.source)} → ${esc(p.destination)} · ${bytes(p.required)} ${t('potřeba','required')}</p></div>
+    ${btn('review-replacement','right',t('Zobrazit výsledek','Review result'),'soft','',busy())}</section>`;
+}
+function planReview(){
+  const p=restorePlan();
+  if(!p||busy())return;
+  reviewedPlan=p;
+  const disk=mount(p.destination);
+  const figures=[
+    [t('Velikost dat','Data size'),bytes(p.bytes)],
+    [t('Počet položek','Items'),amount(p.items)],
+    [t('Potřeba včetně rezervy','Required with headroom'),bytes(p.required)],
+    [t('Volné místo při kontrole','Free space at check'),bytes(p.free)]
+  ];
+  const difference=bytes(Math.abs(p.free-p.required));
+  const result=p.fits?t(`Po obnově by mělo zbýt přibližně ${difference} nad rámec rezervy.`,`Estimated space left after the restore and reserve is ${difference}.`):
+    p.reason==='inodes'?t('Na disku není dost volných míst pro jednotlivé soubory a složky (inode). Vyberte jiný disk.','The drive lacks enough free inodes for all files and folders. Choose another drive.'):
+    t(`Na náhradním disku chybí ${difference}. Vyberte jiný disk.`,`The replacement drive needs ${difference} more space. Choose another drive.`);
+  modal(t('Kontrola náhradního disku','Replacement drive check'),`
+    <p>${t('Verze zálohy','Backup version')} · ${date(p.time)} · ${esc(p.target)}</p>
+    <div class="summary-pair">${icon('hdd')}<span>${esc(p.source)}</span>${icon('arrow')}<b>${esc(p.destination)}</b></div>
+    <dl class="replacement-sizes">${figures.map(([name,value])=>`<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>
+    ${disk?.filesystem?`<small>${t('Souborový systém','Filesystem')} · ${esc(disk.filesystem)}</small>`:''}
+    ${report(result,p.fits?'info':'danger')}
+    ${p.needs_marker&&p.fits?report(t('Po ověření dat doplněk vytvoří prázdný skrytý soubor .ha-restic-volume-… pro rozpoznání disku po přepojení. Na disku ho ponechte.','After verification the app creates an empty hidden .ha-restic-volume-… file to recognize this drive after remounting. Keep it on the drive.')):''}
+    ${p.fits?`<p>${t('Před zápisem se vypne celý plán zálohování. Po ověření dat připojíte disk pod původní cestou a plán zapnete ručně.','The entire backup schedule will turn off before writing. After verification, reconnect the drive at the original path and re-enable the schedule manually.')}</p>
+      <label class="choice"><input type="checkbox" id="confirm-replacement"><span>${t('Potvrzuji obnovu do kořene prázdného disku','I confirm restoring to the root of the empty drive')} <b>${esc(p.destination)}</b>.</span></label>`:''}
+    <div id="review-warning" role="status"></div>`,
+    btn('change-replacement','left',t('Změnit výběr','Change selection'),'plain')+
+    (p.fits?btn('write-replacement','restore',t('Obnovit na disk','Restore to drive'),'primary','',true):cancelButton()));
+  reviewControls();
+}
+function reviewControls(){
+  if(!dlg.open||!$('#review-warning'))return;
+  const p=reviewedPlan,current=restorePlan();
+  const disk=destinations(p.target,true).find(d=>d.path===p.destination&&d.dev===p.expected_device);
+  const valid=current&&current.token===p.token&&disk&&hasPair(p.source,p.target)&&
+    versionsFor(p.source,p.target).some(r=>r.id===p.id)&&(!p.fits||disk.free>=p.required);
+  const confirm=$('#confirm-replacement');
+  if(confirm){
+    if(!valid||busy())confirm.checked=false;
+    confirm.disabled=!valid||busy();
+    $('[data-go=write-replacement]').disabled=confirm.disabled||!confirm.checked||!p.token||p.fits!==true;
+  }
+  $('#review-warning').innerHTML=valid&&online?'':report(t('Kontrola už není platná. Ověřte připojení a výběr znovu.','This check is no longer valid. Review the connections and selection again.'),'warn');
+}
+function replacementPanel(){
+  const r=state.replacement;
+  if(!r)return '';
+  const verified=r.status==='verified',running=r.status==='restoring';
+  const title=verified?t('Data jsou obnovena a ověřena','Data restored and verified'):
+    running?t('Obnovuji data na náhradní disk','Restoring to the replacement drive'):
+    t('Výměna disku byla přerušena','Drive replacement interrupted');
+  const kind=r.source.startsWith('/media/')?t('Média','Media'):t('Sdílení','Share');
+  const original=`<b>${esc(r.source)}</b>`;
+  let next;
+  if(running)next=t('Disk neodpojujte. Počkejte na dokončení obnovy a kontroly dat.','Keep the drive connected until the restore and verification are complete.');
+  else if(!verified)next=t('Na náhradním disku mohou být neúplná data. Zkontrolujte protokol úlohy. Před novým pokusem ukončete tuto výměnu a připravte prázdný disk.','The replacement drive may contain incomplete data. Check the job log. Cancel this replacement and prepare an empty drive before retrying.');
+  else if(r.can_finish)next=t(`Ověřený disk je připojen pod původní cestou ${original}. Dokončete výměnu a ověřte přístup aplikací k datům.`,`The verified drive is mounted at the original path ${original}. Finish the replacement and check that your apps can access the data.`);
+  else next=t(`V Home Assistantu otevřete Nastavení → Systém → Úložiště. Uvolněte původní cestu ${original}. Obnovený oddíl odpojte z dočasného Sdílení a připojte jej jako <b>${kind}</b> s původním názvem <b>${esc(shortPath(r.source))}</b>. Disk neformátujte. Potom zvolte Načíst znovu.`,
+    `In Home Assistant open Settings → System → Storage. Free the original path ${original}. Unmount the restored volume from its temporary Share and mount it as <b>${kind}</b> with its original name <b>${esc(shortPath(r.source))}</b>. Do not format the drive. Then select Rescan.`);
+  return `<section class="replacement-panel ${verified?'verified':running?'restoring':'interrupted'}" aria-labelledby="replacement-heading">
+    <div class="row"><div class="seal">${icon(verified?'shield':running?'clock':'info',25)}</div>
+      <div class="grow"><h2 id="replacement-heading" role="status">${title}</h2><small>${date(r.time)} · ${esc(r.target)}</small></div>
+      ${btn('logs','list','', '',t('Protokol úlohy','Job log'))}</div>
+    <div class="replacement-path">${esc(r.source)} ${icon('arrow',17)} ${esc(r.destination)}</div>
+    ${running&&state.job.running?jobProgress():''}
+    ${!running&&state.job.status==='error'?report(localized(state.job.message),'danger'):''}
+    <p>${next}</p>
+    <p class="schedule-off">${t('Zálohy i úpravy disků jsou zablokované. Plán zůstane vypnutý, dokud ho sami nezapnete.','Backups and drive changes are locked. The schedule will stay off until you turn it back on.')}</p>
+    ${running?'':`<div class="replacement-actions">
+      ${btn('cancel-replacement',null,t('Zrušit výměnu','Cancel replacement'),'plain','',working())}
+      ${verified?btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',working())+
+        btn('finish-replacement','check',t('Dokončit výměnu','Finish replacement'),'primary','',working()||!r.can_finish):''}
+    </div>`}</section>`;
+}
+function cancelReplacement(){
+  const r=state.replacement;
+  if(!r||working()||r.status==='restoring')return;
+  cancelId=r.id;
+  modal(t('Zrušit výměnu disku?','Cancel drive replacement?'),`
+    <p><b>${esc(r.source)}</b> → <b>${esc(r.destination)}</b></p>
+    <p>${t('Původní přiřazení disků zůstane zachované. Žádné soubory na discích se nezmění ani nesmažou.','Original drive assignments will be kept. No files on either drive will be changed or deleted.')}</p>
+    ${report(t('Plán zůstane vypnutý. Před další zálohou zkontrolujte obsah a připojení zdrojového disku.','The schedule will stay off. Check the source drive and its contents before starting another backup.'),'warn')}`,
+    btn('close',null,t('Zpět','Back'),'plain')+btn('confirm-cancel-replacement',null,t('Potvrdit zrušení','Confirm cancellation'),'primary'));
+}

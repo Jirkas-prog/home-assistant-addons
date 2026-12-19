@@ -1,4 +1,9 @@
 configuration:
+  mqtt_enabled:
+    name: Telemetrie MQTT
+    description: >-
+      Publikovat 12 senzorů pouze pro čtení přes službu MQTT od Supervisoru.
+      Zálohy fungují i bez MQTT. Po změně volby restartujte doplněk.
   initial_source:
     name: Výchozí datový disk (nepovinné)
     description: >-

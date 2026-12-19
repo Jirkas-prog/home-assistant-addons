@@ -5,7 +5,9 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -16,13 +18,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from engine import DEFAULTS, DISK, DISK_ERRORS, Engine, job_list, validate_settings
-from storage import list_mounts, read_json, save, validate_pair
+from storage import list_mounts, mounted_paths, read_json, save, validate_pair
+from telemetry import Telemetry
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
 VERSION = re.search(r'^version:\s*"([^"]+)"', MANIFEST.read_text(), re.M)[1]
 FILES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
-         "/expander.js": "expander.js", "/wizard.js": "wizard.js", "/drives.js": "drives.js"}
+         "/expander.js": "expander.js", "/wizard.js": "wizard.js", "/drives.js": "drives.js",
+         "/dm-sans-latin.woff2": "dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2": "dm-sans-latin-ext.woff2"}
 INGRESS = "172.30.32.2"
 
 
@@ -41,6 +45,21 @@ class Controller:
         self.last_job = data / "last-job.json"
         self.last_run = data / "last-schedule.json"
         self.job = read_json(self.last_job) if self.last_job.exists() else idle()
+        self.success_file = data / "last-success.json"
+        self.last_success = None
+        try:
+            if self.success_file.exists():
+                timestamp = datetime.fromisoformat(read_json(self.success_file)["time"])
+                self.last_success = timestamp.astimezone().isoformat()
+        except DISK_ERRORS:
+            pass
+        if self.job["action"] == "backup" and self.job["status"] == "success":
+            self.last_success = self.job.get("finished") or self.last_success
+        self.telemetry = Telemetry(data, self.telemetry_state, VERSION)
+        # Confirmation is valid only for the current process and the last plan.
+        self.restore_plan = None
+        if self.job.pop("plan", None) is not None:
+            self.job = idle()
         if self.job["running"]:
             self.job.update(running=False, status="error", message="Previous job was interrupted.")
             # A native HA archive contains the job while it was running. Never
@@ -83,6 +102,35 @@ class Controller:
                 print(message, flush=True)
             self.job.update(message=message, progress=percent)
 
+    def telemetry_state(self):
+        with self.lock:
+            job = self.job.copy()
+            config = self.engine.config
+            jobs = job_list(config)
+            replacement = self.engine.replacement
+            success = self.last_success
+        paths = mounted_paths()
+        sources = {j["source"] for j in jobs if j["source"]}
+        targets = {j["target"] for j in jobs if j["target"]}
+        missing = any(j["enabled"] and (j["source"] not in paths or j["target"] not in paths)
+                      for j in jobs)
+        status = job["status"]
+        if not job["running"] and status != "error":
+            if replacement:
+                status = "replacement"
+            elif not sources:
+                status = "waiting_for_source"
+            elif not targets:
+                status = "waiting_for_target"
+            elif missing:
+                status = "drive_offline"
+        problem = status == "error" or missing or bool(replacement and replacement["status"] == "interrupted")
+        return dict(status=status, action=job["action"], progress=job["progress"],
+                    last_success=success, running=job["running"], problem=problem,
+                    schedule=config["enabled"], sources_connected=bool(sources) and sources <= paths,
+                    targets_connected=bool(targets) and targets <= paths,
+                    source_count=len(sources), target_count=len(targets), replacement=bool(replacement))
+
     def state(self):
         with self.lock:
             job = {**self.job, "logs": list(self.job["logs"])}
@@ -104,10 +152,14 @@ class Controller:
             if status == "ready" and target in active and not issues:
                 ready = True
         history.sort(key=lambda r: (datetime.fromisoformat(r["time"]).timestamp(), r["id"]), reverse=True)
-        return dict(config=config, jobs=jobs, targets=targets, mounts=list(mounts.values()), ready=ready, history=history,
+        replacement = engine.replacement_status(mounts)
+        public_mounts = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in mounts.values()]
+        return dict(config=config, jobs=jobs, targets=targets, mounts=public_mounts, history=history,
+                    ready=ready and not replacement, replacement=replacement,
+                    changed_sources=engine.changed_sources(mounts),
                     setup=setup, system=dict(total=volume.total, free=volume.free),
                     now=datetime.now().astimezone().isoformat(), scheduled=scheduled,
-                    job=job, warning=warning, version=VERSION, restic=self.version)
+                    job=job, warning=warning, version=VERSION, restic=self.version, telemetry=self.telemetry.info())
 
     def _defer_elapsed_slot(self, config, now):
         # A newly enabled plan starts at the next future slot. It must not
@@ -118,6 +170,7 @@ class Controller:
             self.scheduled = day
 
     def _work(self, action, payload):
+        plan = None
         try:
             if action in ("setup", "manage"):
                 prepare = self.engine.setup if action == "setup" else self.engine.manage
@@ -128,6 +181,11 @@ class Controller:
                 self.engine.backup(**payload)
             elif action == "check":
                 self.engine.check(**payload)
+            elif action == "plan-restore":
+                plan = self.engine.plan_restore(**payload)
+                plan["token"] = secrets.token_hex(16)
+            elif action == "restore" and "plan" in payload:
+                self.engine.execute_restore(payload["plan"])
             elif action == "restore":
                 self.engine.restore(**payload)
             status = "success"
@@ -135,8 +193,18 @@ class Controller:
             status = "error"
             self.log(str(error)[:512] or type(error).__name__)
         with self.lock:
+            if plan is not None and status == "success":
+                self.restore_plan = plan
+                self.job["plan"] = {k: v for k, v in plan.items() if not k.startswith("_")}
             self.job.update(running=False, status=status, finished=datetime.now().astimezone().isoformat())
             save(self.last_job, self.job)
+            if action == "backup" and status == "success":
+                self.last_success = self.job["finished"]
+                try:
+                    save(self.success_file, {"time": self.last_success})
+                except DISK_ERRORS:
+                    print("Could not save the last successful backup timestamp.", flush=True)
+            self.telemetry.notify()
 
     def start(self, action, payload):
         with self.lock:
@@ -144,6 +212,16 @@ class Controller:
                 raise RuntimeError("Wait for the current job to finish.")
             if not isinstance(payload, dict):
                 raise ValueError("Invalid request")
+            if action in ("finish-replacement", "cancel-replacement"):
+                if set(payload) != {"id"} or not isinstance(payload["id"], str):
+                    raise ValueError("Invalid replacement request.")
+                self.engine.close_replacement(payload["id"], cancel=action == "cancel-replacement")
+                self.job = idle()
+                save(self.last_job, self.job)
+                self.telemetry.notify()
+                return
+            if self.engine.replacement and action != "check":
+                raise RuntimeError("Finish or cancel the current drive replacement first.")
             current = self.engine.config
             jobs = job_list(current)
             targets = {j["target"] for j in jobs if j["target"]}
@@ -175,17 +253,24 @@ class Controller:
                 self._defer_elapsed_slot(payload, datetime.now().astimezone())
                 self.engine.set_schedule(payload["enabled"], payload["schedule"], payload["reserve_gb"])
                 return
-            elif action not in ("backup", "check", "restore"):
+            elif action not in ("backup", "check", "restore", "plan-restore"):
                 raise ValueError("Invalid action")
             elif not current["accepted"] or not targets:
                 raise ValueError("Finish setup first.")
             elif "target" in payload and (not isinstance(payload["target"], str) or payload["target"] not in targets):
                 raise ValueError("Unknown backup destination.")
-            elif action == "restore":
+            elif action == "restore" and set(payload) == {"token"}:
+                plan = self.restore_plan
+                if not plan or payload["token"] != plan["token"] or not plan["fits"]:
+                    raise ValueError("Review the replacement drive again.")
+                payload = {"plan": plan}
+            elif action in ("restore", "plan-restore"):
                 required = {"id", "destination", "empty_root", "expected_device"}
+                if action == "plan-restore":
+                    required |= {"source", "target"}
                 if (not required <= set(payload) <= required | {"source", "target"}
                         or type(payload.get("expected_device")) is not int
-                        or type(payload.get("empty_root", False)) is not bool
+                        or payload.get("empty_root") is not (action == "plan-restore")
                         or not all(isinstance(payload[k], str) for k in ("id", "destination"))
                         or not DISK.fullmatch(payload["destination"])
                         or ("source" in payload and (not isinstance(payload["source"], str)
@@ -202,7 +287,9 @@ class Controller:
             job = dict(idle(), action=action, status="running", running=True,
                        started=datetime.now().astimezone().isoformat())
             save(self.last_job, job)
+            self.restore_plan = None
             self.job = job
+            self.telemetry.notify()
             threading.Thread(target=self._work, args=(action, payload), daemon=True).start()
 
     def tick(self, now):
@@ -271,7 +358,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= limit:
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
-            if not isinstance(payload, dict) or not re.fullmatch(r"/api/(setup|manage|config|backup|check|restore)", self.path):
+            if not isinstance(payload, dict) or not re.fullmatch(
+                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement)",
+                    self.path):
                 raise ValueError("Invalid request")
             self.server.control.start(self.path[5:], payload)
         except DISK_ERRORS as error:
@@ -286,4 +375,13 @@ if __name__ == "__main__":
     httpd.control = control
     threading.Thread(target=control.scheduler, daemon=True).start()
     print(f"Restic Backup {VERSION} ready for Ingress ({time.tzname[0]})")
-    httpd.serve_forever()
+    def shutdown(*_):
+        raise SystemExit
+
+    signal.signal(signal.SIGTERM, shutdown)
+    control.telemetry.start()
+    try:
+        httpd.serve_forever()
+    finally:
+        control.telemetry.stop()
+        httpd.server_close()

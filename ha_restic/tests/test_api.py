@@ -95,7 +95,8 @@ class ServiceTests(unittest.TestCase):
 
         self.assertEqual(request("/")[0], 403)
         with patch("server.INGRESS", "127.0.0.1"):
-            for path in ("/", "/app.js", "/styles.css", "/wizard.js", "/expander.js", "/restic-license"):
+            for path in ("/", "/app.js", "/styles.css", "/wizard.js", "/expander.js", "/drives.js",
+                         "/dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2", "/restic-license"):
                 self.assertEqual(request(path)[0], 200)
             self.assertEqual(request("/../data/recovery.key")[0], 404)
             self.assertEqual(request("/api/backup", "{}", False)[0], 403)

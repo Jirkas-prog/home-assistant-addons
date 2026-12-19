@@ -1,8 +1,14 @@
-# Restic Backup 0.3.1 beta
+# Restic Backup 0.5.0 · Experimental
 
 Restic Backup saves a full Home Assistant archive and a snapshot of your data drives to each active backup drive. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
-**Keep an independent backup and test both recovery paths before relying on this beta.** Anyone who can read a backup drive can open the unencrypted Home Assistant archive and use the recovery key to read the Restic data. Restrict physical access, network shares and other apps with access to `/share`.
+**Keep an independent backup and test both recovery paths before relying on this experimental version.** Anyone who can read a backup drive can open the unencrypted Home Assistant archive and use the recovery key to read the Restic data. Restrict physical access, network shares and other apps with access to `/share`.
+
+## Find your way around
+
+The menu at the top left opens the sidebar on smaller screens. **App settings** holds language and theme preferences for the current browser. Use **Ctrl+K** or **⌘K** to search navigation and backups by name, date, path or snapshot identifier. Use the arrow keys and Enter to choose a result, or Escape to dismiss the list.
+
+**Restore data** separates ordinary file recovery, replacement of a failed data drive and instructions for restoring Home Assistant on a system SSD. Opening a recovery option does not start a restore.
 
 ## Prepare your drives
 
@@ -15,9 +21,9 @@ In **Settings → System → Storage → Add storage → Local disk**, connect t
 | Home Assistant installation | Supervisor includes it automatically | Leave the system SSD out of the drive list |
 | Data source | **Media** or **Share** | `/media/data4tb` or `/share/photos` |
 | Backup destination | Writable **Share** on a separate physical drive | `/share/backup6tb` |
-| Test or replacement drive | Writable **Share** distinct from all backup drives | `/share/replacement` |
+| Replacement data drive | Empty writable **Share** with a temporary name, unused by any backup pair | `/share/replacement` |
 
-Select the root of a mounted local drive. Ordinary folders, nested paths and network shares cannot serve as drives. The app reads `/media` and can write to `/share`. The **Backup** usage is reserved for Supervisor. **Move data disk** migrates Home Assistant OS data and is unnecessary here.
+Select the root of a mounted local drive. Ordinary folders, nested paths and network shares cannot serve as drives. The app reads `/media` and can write to `/share`. The **Backup** usage is reserved for Supervisor. **Do not choose Move data disk.** That operation migrates Home Assistant OS data and [overwrites the destination](https://www.home-assistant.io/common-tasks/os/#using-external-data-disk).
 
 Check that each destination is physically separate from the sources and other destinations. Two partitions on one disk share the same risk of hardware failure. Leave enough free space for the first backup plus the configured reserve. For a new empty drive, consider ext4 and check that your recovery computer can read it. Avoid FAT32 because its 4 GiB file size limit can prevent larger archives from being saved. Never format a drive containing data you need.
 
@@ -37,6 +43,25 @@ When the backup drive is ready, mount it as a writable **Share**. In **Drive man
 
 The app creates or verifies `ResticBackup/` on each destination. When reusing a drive, keep the complete folder and its key intact. If validation fails, check the selected drives and the log before retrying. Do not initialize a new repository over existing backups.
 
+## MQTT Discovery
+
+Restic Backup publishes 12 read-only entities for dashboards and automations. Supervisor supplies the local broker connection through the optional `mqtt:want` service. The app does not require access to the Home Assistant Core API. Backups and restores work with MQTT disabled or unavailable.
+
+1. Connect the Home Assistant MQTT integration to the local broker registered with Supervisor. Enable MQTT Discovery.
+2. On the Restic Backup **Configuration** tab in Home Assistant, leave `mqtt_enabled` on (the default). If you change it, save the setting and restart the app when no job is running.
+3. Open **Settings → Devices & services → MQTT** and look for the **Restic Backup** device. Select its entities in your dashboard or automation editor.
+
+| Entity type | Values |
+| --- | --- |
+| Six sensors | Overall status, current action, progress in percent, last successful backup, number of sources, number of destinations |
+| Six binary sensors | Job running, problem detected, schedule enabled, sources connected, destinations connected, drive replacement in progress |
+
+For a failure alert, create a state trigger on the problem sensor changing from off to on, then add a notification action. To detect a missing destination, first check that the destination count is above zero. A source waiting for its first destination is a normal setup state. Until the first successful backup, the last success time can be unknown.
+
+MQTT messages contain operational status and discovery metadata. The app sends no files, archive contents, paths, recovery keys or log text through MQTT. Restrict broker access to trusted clients. The entities cannot start a job or change the schedule.
+
+If the device is missing, verify that Supervisor provides the MQTT service, the integration uses the same broker, discovery is enabled and the broker permits publishing to `homeassistant/` and `restic_backup/`. If the entities are unavailable, check the app and broker connections before treating the state as a backup failure. The app republishes discovery when Home Assistant announces that it is online.
+
 ## Drive manager
 
 Each entry connects one source to one destination. You can add multiple entries for the same source or destination. A drive used as a backup destination cannot also be a source. The app rejects sources with a `ResticBackup/` folder at the root.
@@ -45,7 +70,7 @@ For example, assign both `/media/data4tb` and `/share/photos` to `/share/backup6
 
 Choose **Add drive** and **Connect a destination later** to register just a source. It stays inactive until you assign a destination, accept the security warning and enable the pair. Pause a pair to omit it from new backups. Removing a pair drops it from the configuration. Neither action deletes existing files. Add a removed destination again to see its history.
 
-Turning off the global schedule leaves enabled pairs available for manual backups. If a configured drive is unavailable, check its mount name, connection and permissions. Review the log and history for each destination and retry failed backups after reconnecting the drive.
+Turning off the global schedule normally leaves enabled pairs available for manual backups. During a [data drive replacement](#replace-a-data-drive), all backups are blocked. If a configured drive is unavailable, check its mount name, connection and permissions. Review the log and history for each destination and retry failed backups after reconnecting the drive.
 
 ## Backup contents
 
@@ -75,11 +100,31 @@ If an export fails, check **Settings → System → Backups** for the temporary 
 
 **Verify backups** reads all Restic data blocks and checks archive hashes. Allow several hours for multi-terabyte drives. Test recovery as well.
 
-- **Data drive.** Mount a separate test or replacement drive with enough free space as a writable **Share**. In **Backup history**, choose the destination and backup, select **Restore**, then choose the source you need. The default mode writes to a new folder under `restored/`. Compare restored files with the originals. Repeat for other sources as needed.
-- **Direct restore.** Stop all other writers before selecting this option. It restores the original directory layout at the root of an empty replacement drive. Even hidden files prevent direct restore. Only an empty `lost+found` directory is allowed. Never use a backup drive for recovery output. After verification, restore the original storage name and usage.
-- **Home Assistant.** Disconnect data and backup drives before installing Home Assistant OS on a replacement SSD. Upload the matching `.tar` from `ResticBackup/HA/` during onboarding, restore all components and sign in with the original account. Reconnect storage under its original names. Verify apps, permissions, files and databases. Leave intact data drives unchanged. Test this process on spare hardware first.
+- **Recover a copy.** In **Backup history**, choose a backup, select **Restore** and choose one source. Use a separate writable **Share** with enough room. The app writes to a new folder under `restored/`. Compare the recovered files with the originals. This leaves the original source path and schedule unchanged.
+- **Replace a data drive.** Follow the procedure below to recover the original directory layout at the root of an empty drive.
+- **Replace the system SSD.** [Restore the Home Assistant archive](#replace-the-system-ssd) during onboarding.
 
-If Home Assistant is unavailable, read `ResticBackup/RECOVERY.txt` on the backup drive. After recovery or an interrupted job, check the drives and re-enable the schedule if it was paused.
+If Home Assistant is unavailable, read `ResticBackup/RECOVERY.txt` on the backup drive.
+
+## Replace a data drive
+
+Use this procedure when a new physical drive needs to take over an existing source path, such as `/media/data4tb`. Keep the backup drive connected. If the original drive is still readable, keep it intact until you have checked the replacement.
+
+1. **Prepare the replacement.** Stop other apps and clients that write to the original or replacement drive. Note the original storage name and usage. Use a preformatted, empty drive with its own filesystem identifier. We recommend ext4. Hidden files count as data. Only an empty `lost+found` directory is allowed.
+2. **Mount it temporarily.** In Home Assistant, go to **Settings → System → Storage → Add storage → Local disk**. Select the new partition, give it a temporary name such as `replacement`, select **Share** and leave **Read-only** off. Check that the app sees `/share/replacement`. Keep it out of all source and destination assignments, including paused pairs and waiting sources.
+3. **Check the selection.** Select **Replace drive** in **Drive manager** or choose **Restore** in **Backup history** and check **Replace drive**. Choose the original source, the backup version and the new drive. For a snapshot with multiple sources, the app checks the space required for the selected source alone, plus an allowance for filesystem metadata. Review the paths, date and free space before confirming.
+4. **Restore and verify.** Before the first write, the app turns off the entire schedule and saves the replacement state. It blocks all backups and drive configuration changes until you finish or cancel the replacement. This protection survives errors and restarts. Restic writes the selected source to the new drive's root with `--verify --overwrite never`. The app does not format the drive, delete files or overwrite existing files.
+5. **Restore the original path.** Wait for verification to succeed and inspect the files. Keep other writers stopped. In Home Assistant, remove the temporary storage entry. If the old drive has failed permanently, remove its old storage entry as well. A missing drive can be removed from its [repair issue](https://www.home-assistant.io/common-tasks/os/#keeping-a-local-disk-connected). These steps remove the mount registrations. Keep the restored partition and its files intact.
+6. **Reconnect the same restored partition.** In [Local disk storage](https://www.home-assistant.io/common-tasks/os/#adding-a-local-disk), use the exact original name and usage. For `/media/data4tb`, choose **Media** and name it `data4tb`. For `/share/photos`, choose **Share** and name it `photos`. Home Assistant tracks the filesystem by its identifier. Reconnecting the old entry alone cannot select a different disk.
+7. **Finish the replacement.** Return to Restic Backup. The app checks that the restored volume is now at the original path. Confirm the replacement only when that check passes. Check permissions, file access and any external databases before restarting other apps. Turn the schedule back on manually when ready.
+
+**Drive identification.** On filesystems without a reliable persistent ID available to the app, including exFAT, FAT and F2FS, the review screen explains that the app creates an empty hidden `.ha-restic-volume-…` file after verification. Leave this marker in place. The app checks it after remounting and excludes it from subsequent backups. The app does not add a marker to an existing source during setup. On those original volumes it relies on Home Assistant's storage registration.
+
+**If a step fails or Home Assistant restarts**, keep the backup drive and any restored files intact. Inspect the log and the mounted paths. If the data is complete and only the mount is wrong, correct the mount before finishing. If the restore failed, cancelling the replacement leaves all files in place and the schedule off. Preserve any partial files you need and start again with an empty volume. Never use the backup drive as the replacement.
+
+## Replace the system SSD
+
+Disconnect data and backup drives before installing Home Assistant OS on the replacement SSD. During onboarding, upload the matching `.tar` from `ResticBackup/HA/`, restore all components and sign in with the original account. Reconnect intact drives under their original names. Verify apps, permissions, files and databases. If a data drive failed too, use the matching snapshot and follow [Replace a data drive](#replace-a-data-drive). Review the schedule after recovery and enable it manually when ready.
 
 ## Updates and local installations
 

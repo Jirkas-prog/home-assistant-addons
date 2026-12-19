@@ -1,3 +1,21 @@
+# 0.5.0
+
+- Added 12 read-only sensors and binary sensors for Home Assistant dashboards and automations through MQTT Discovery.
+- The new `mqtt_enabled` option defaults to on. The app uses Supervisor’s optional local MQTT service and needs no Home Assistant Core API access. Backup and recovery remain available without MQTT.
+- MQTT carries operational status and discovery metadata only. Files, archive contents, paths and recovery keys stay out of messages.
+
+# 0.4.1
+
+- Updated the sidebar, mobile navigation, settings and light and dark themes. DM Sans is bundled locally.
+- Search sections and backup history with Ctrl+K or Cmd+K. Search ignores accents.
+- The recovery page now separates file restores, drive replacement and Home Assistant recovery. Storage operations and safeguards are unchanged.
+
+# 0.4.0
+
+- Added an experimental data drive replacement workflow in **Drive manager** and **Backup history**. Choose a source, backup version and empty replacement drive. The app checks the selected source's space requirements and allows room for filesystem metadata before asking for confirmation.
+- Replacement restores files to the drive root with verification and no overwrites. It disables the schedule and blocks backups and drive changes through errors and restarts. After remounting the restored volume at the original path, confirm its identity in the app and re-enable the schedule manually.
+- Cancelling a failed replacement preserves the files and leaves the schedule off. Ordinary recovery to a new folder under `restored/` and system recovery from a Home Assistant archive remain available.
+
 # 0.3.1
 
 - Fixed discovery in the Home Assistant app store by using the supported `experimental` stage for this beta.

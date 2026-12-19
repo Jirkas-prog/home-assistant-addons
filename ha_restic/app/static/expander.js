@@ -11,12 +11,14 @@ const t=(cs,en)=>lang==='cs'?cs:en;
 const locale=()=>t('cs-CZ','en-GB');
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const mount=path=>state.mounts.find(d=>d.path===path);
-const busy=()=>sending||!online||state.job.running;
+const working=()=>sending||!online||state.job.running;
+const busy=()=>working()||!!state.replacement;
 const archiveRisk=()=>t('Archiv Home Assistantu není šifrovaný. Na stejném disku je klíč k datům Resticu. Kdo má k disku přístup, třeba přes Sambu, může číst i hesla a přístupové údaje.','The Home Assistant archive is unencrypted. The Restic key is stored on the same drive. Anyone with access, including over Samba, can read passwords and access tokens.');
 const retention=()=>t('7 denních a 4 týdenní verze','7 daily and 4 weekly versions');
 const setupName=()=>t('Průvodce nastavením','Setup guide');
 const recoveryName=()=>t('Jak obnovit','Recovery guide');
-const settingsName=()=>t('Nastavení','Settings');
+const settingsName=()=>t('Nastavení doplňku','App settings');
+const restorePageName=()=>t('Obnova dat','Restore data');
 const historyName=()=>t('Historie záloh','Backup history');
 const backupName=()=>t('Zálohovat teď','Back up now');
 const verifyName=()=>t('Zkontrolovat zálohy','Verify backups');
@@ -133,6 +135,18 @@ const messages = {
   "Choose a mounted, writable disk other than the backup disk.": "Vyberte jiný připojený disk s povoleným zápisem než zálohovací disk.",
   "Unknown backup": "Neznámá záloha.",
   "Restore destination changed.": "Během obnovy se změnil cílový disk.",
+  "Finish or cancel the current drive replacement first.": "Nejprve dokončete nebo zrušte probíhající výměnu disku.",
+  "The replacement must be an unassigned drive.": "Jako náhradu vyberte volný disk, který není zdrojem ani cílem záloh.",
+  "Cannot identify the replacement filesystem.": "Souborový systém náhradního disku se nepodařilo rozpoznat.",
+  "Review the replacement drive again.": "Zkontrolujte náhradní disk znovu.",
+  "Reconnect the verified drive at the original source path.": "Připojte ověřený disk pod původní cestou zdroje.",
+  "Source drive changed. Check the drive assignments.": "Zdrojový disk se změnil. Zkontrolujte přiřazení disků.",
+  "Checking restore size": "Zjišťuji potřebné místo pro obnovu",
+  "Restore plan ready": "Kontrola náhradního disku je hotová",
+  "The selected drive cannot store files this large.": "Souborový systém vybraného disku nepodporuje tak velké soubory.",
+  "Not enough free inodes for restored files.": "Souborový systém nemá dost volných míst pro jednotlivé soubory a složky (inode).",
+  "The source is no longer assigned to this backup drive.": "Zdroj už není přiřazen k tomuto zálohovacímu disku.",
+  "Invalid replacement request.": "Neplatný požadavek na výměnu disku.",
   "Not enough space for restored files.": "Pro obnovené soubory není dost místa.",
   "The restored folder already exists and is not owned by this app.": "Složku restored už používá někdo jiný. Zvolte jiný cílový disk.",
   "Restore incomplete. Check skipped files or disk connection.": "Obnova je neúplná. Zkontrolujte přeskočené soubory a připojení disku.",
@@ -170,6 +184,8 @@ function localized(message) {
   return message;
 }
 const I={
+  server:'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1',
+  globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
   album:'M5 5h16v16H5zM2 17V2h15M6 17l4-4 3 3 3-4 5 5M11 9h.01',
   layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
@@ -224,40 +240,74 @@ function diskPicture(i){
 function nav(go,ic,label,active=page===go){
   return `<button type="button" class="navbutton ${active?'selected':''}" data-go="${go}" ${active?'aria-current="page"':''}>${icon(ic,21)}<span>${label}</span></button>`;
 }
+function sections(){
+  const showGuide=page==='wizard'||state&&canUseWizard()&&!state.replacement&&['new','pending','waiting'].includes(state.setup);
+  return [
+    ...(showGuide?[['wizard','tune',setupName()]]:[]),
+    ['home','grid',t('Přehled','Overview')],
+    ['drives','hdd',storageName()],
+    ['plan','calendar',planName()],
+    ['history','history',historyName()],
+    ['recover','restore',restorePageName()],
+    ['settings','tune',settingsName()],
+    ['guide','help',t('Nápověda','Help')]
+  ];
+}
 function shell(){
+  const search=t('Hledat zálohy a nastavení','Search backups and settings');
   const themeToggle=btn('theme',theme==='dark'?'sun':'moon','','',t('Změnit vzhled','Toggle theme'));
-  const mark=`<svg viewBox="0 0 36 42" width="36" height="42" aria-hidden="true">${['#a7c7ff','#6ecebc','#e8a1c6'].map((c,i)=>`<rect width="23" height="11" x="${8-i*3}" y="${15+i*10}" transform="skewY(-24)" rx="2" fill="${c}"/>`).join('')}</svg>`;
   document.documentElement.lang=lang;
   document.body.classList.toggle('light',theme==='light');
   document.body.classList.toggle('dark',theme==='dark');
   $('#mast').innerHTML=`
-    ${btn('menu','menu','','menu-button','Menu')}
-    <button class="brand" data-go="home">${mark}<span>Restic Backup</span></button>
-    <label class="find">${icon('search',22)}<input type="search" value="${esc(query)}" placeholder="${t('Hledat v zálohách','Search backups')}" aria-label="${t('Hledat','Search')}"><kbd>Ctrl K</kbd></label>
-    <div class="top-tools">${btn('search','search','','mobile-search',t('Hledat','Search'))}${themeToggle}
+    <button class="menu-button ib" data-go="menu" aria-label="Menu" aria-expanded="false" aria-controls="rail">${icon('menu')}</button>
+    <button class="brand" data-go="home" aria-label="Restic Backup">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Restic <em>Backup</em></span>
+    </button>
+    <div class="find">${icon('search')}
+      <input type="search" autocomplete="off" placeholder="${search}" aria-label="${search}"
+        aria-keyshortcuts="Control+k Meta+k" aria-controls="matches"><kbd>Ctrl K</kbd>
+      <div id="matches" hidden></div>
+    </div>
+    <div class="top-tools">${btn('search','search','','mobile-search',search)}${themeToggle}
       ${btn('language',null,t('EN','CS'),'lang',t('Switch to English','Přepnout do češtiny'))}
-      ${btn('settings','gear','','cog',settingsName())}</div>`;
+      ${btn('settings','tune','','cog',settingsName())}</div>`;
+  setMenu(false);
   renderRail();
 }
+let lastRail='';
 function renderRail(){
-  const shown=page==='wizard'||state&&canUseWizard()&&['new','pending','waiting'].includes(state.setup);
-  $('#rail').innerHTML=`<nav>
-    ${shown?nav('wizard','tune',setupName()):''}
-    ${nav('home','grid',t('Přehled','Overview'))}
-    ${nav('history','history',historyName())}
-    ${nav('drives','hdd',storageName())}
-    ${nav('plan','calendar',planName())}
-    <hr>
-    ${nav('recover','restore',t('Obnova dat','Restore data'))}
-    ${nav('guide','book',recoveryName())}
-    ${nav('settings','gear',settingsName())}
+  const rail=$('#rail');
+  const html=`<nav aria-label="${t('Hlavní navigace','Main navigation')}">
+    <p class="rail-label">${t('Pracovní prostor','Workspace')}</p>
+    ${sections().map(([id,ic,title])=>(id==='settings'?'<hr>':'')+nav(id,ic,title)).join('')}
     </nav>
     <div class="rail-end">
-      <small>${esc(state?.restic)} · <a href="restic-license" target="_blank" rel="noopener">${t('Licence','License')}</a></small>
-      <div class="rail-foot"><span class="healthy ${online?'':'offline'}"><i></i>${online?t('Připojeno','Connected'):t('Odpojeno','Offline')}</span><span>v${esc(state?.version)}</span></div>
+      <div class="rail-foot">${icon('server')}<div>Home Assistant
+        <small class="healthy ${online?'':'offline'}"><i></i>${online?t('Doplněk online','App online'):t('Obnovuji spojení…','Reconnecting…')}</small>
+      </div></div>
+      <small>Restic Backup${state?' · v'+esc(state.version):''}</small>
     </div>`;
+  // Do not replace focused controls on every status poll.
+  if(lastRail!==html){
+    const focus=rail.contains(document.activeElement)&&document.activeElement.dataset.go;
+    rail.innerHTML=html;lastRail=html;
+    if(focus)rail.querySelector(`[data-go="${focus}"]`)?.focus({preventScroll:true});
+  }
 }
-
+const normalized=s=>s.normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
+function matchesBackup(r,q){
+  return normalized([date(r.time),r.snapshot,r.archive,...jobSources(r),jobTarget(r),date(r.time,{month:'long'})].join(' ')).includes(q);
+}
+function suggest(){
+  const value=$('.find input').value.trim(), q=normalized(value), box=$('#matches');
+  if(!state||!q){box.hidden=true;return}
+  const items=sections().filter(([key,,label])=>normalized(label+(key==='settings'?t(' jazyk vzhled',' language theme'):key==='guide'?' '+recoveryName():'')).includes(q));
+  const backups=state.history.filter(r=>matchesBackup(r,q)).length;
+  const filtered=backups?btn('filter-history','layers',esc(value)+' <small>· '+historyName()+' ('+backups+')</small>'):'';
+  box.innerHTML=items.map(([id,ic,title])=>btn(id,ic,title)).join('')+filtered||`<p>${t('Žádné výsledky','No results')}</p>`;
+  box.hidden=false;
+}
 function driveData(config=state.config){
   const pair=config!==state.config;
   const src=pair?[config.source]:pathsBy('source'),dst=pair?[config.target]:pathsBy('target');
@@ -299,7 +349,9 @@ function jobProgress(){
 }
 function jobBand(){
   const j=state.job, last=state.history[0], error=j.status==='error';
-  const actions={manage:t('Ověřuji disky','Checking drives'),setup:t('Nastavení Resticu','Restic setup'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore')};
+  if(state.replacement)return '';
+  if(restorePlan())return planBand();
+  const actions={manage:t('Ověřuji disky','Checking drives'),setup:t('Nastavení Resticu','Restic setup'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
   const done={manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Restic je připraven','Restic is ready'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:error?t('Úloha se nezdařila','Job failed'):done[j.action]||(last?done.backup:t('Připraveno k první záloze','Ready for the first backup'));
   let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">+${bytes(last.added)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
@@ -315,20 +367,28 @@ function driveSection(){
 }
 function recent(){
   if(!state.config.accepted||state.setup==='pending')return state.jobs.length||state.job.action==='manage'?drivesPage():intro();
-  const full=page!=='home'||query;
+  const full=page!=='home';
   return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',busy()||!state.ready)}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
-    ${state.setup==='offline'&&!state.warning?report(t('Úložiště není dostupné. Zkontrolujte připojení disků a jejich obsah.','Storage is unavailable. Check the drives and their contents.'),'danger'):''}
+    ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
     ${full?'':driveSection()}
+    ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
     <div class="section-head"><h2>${full?t('Uložené verze','Saved versions'):t('Poslední zálohy','Recent backups')}</h2>
       ${btn('check','verify',verifyName(),'plain','',busy()||!state.history.some(r=>mount(jobTarget(r))))}</div>
     ${historyRows(full)}
     ${full||state.history.length<=3?'':`<div class="center">${btn('history','history',t('Celá historie','View full history'),'plain')}</div>`}`;
 }
+function offlineNotice(){
+  if(state.changed_sources?.length)return report(localized('Source drive changed. Check the drive assignments.')+' '+state.changed_sources.join(', '),'warn');
+  if(state.history.length&&pathsBy('source').some(path=>!mount(path)))
+    return report(t('Zdrojový disk chybí. Uložené verze jsou dostupné pro obnovu.','A source drive is missing. Saved versions are available for recovery.'),'warn');
+  return report(t('Úložiště není dostupné. Zkontrolujte připojení disků a jejich obsah.','Storage is unavailable. Check the drives and their contents.'),'danger');
+}
 function historyRows(full){
-  const matches=state.history.filter(r=>[date(r.time),r.snapshot,r.archive,...jobSources(r),jobTarget(r),date(r.time,{month:'long'})].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):t('Zatím zde nejsou žádné zálohy','No backups yet')}</h2>${query?btn('home','close',t('Zrušit filtr','Reset filter'),'plain'):''}</div>`;
+  const q=normalized(query);
+  const matches=q?state.history.filter(r=>matchesBackup(r,q)):state.history;
+  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):t('Zatím zde nejsou žádné zálohy','No backups yet')}</h2></div>`;
   return `<div class="list-rows">${(full?matches:matches.slice(0,3)).map(r=>`
     <div class="history-line">
     <button class="row-detail" data-go="open-${esc(r.id)}">

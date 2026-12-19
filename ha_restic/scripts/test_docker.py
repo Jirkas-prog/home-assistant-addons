@@ -19,8 +19,11 @@ common = ["docker", "run", "--rm", "--pull=never", *target, "--network", "none",
           "--env", "TZ=Europe/Prague", "--env", "PYTHONPATH=/app"]
 tests = ["python", "-B", "-m", "unittest", "discover", "-s", "/tests", "-v"]
 subprocess.run([*common, image, *tests], check=True)
-for suite in ("test_engine.py", "test_pressure.py", "test_disaster.py", "test_setup.py", "test_setup_api.py", "test_multidisk.py"):
+for suite in ("test_engine.py", "test_pressure.py", "test_disaster.py", "test_setup.py", "test_setup_api.py",
+              "test_multidisk.py", "test_replacement.py"):
     extra = (["--tmpfs", "/media/second:size=32m", "--tmpfs", "/share/other:size=2g"]
-             if suite == "test_multidisk.py" else [])
+             if suite in ("test_multidisk.py", "test_replacement.py") else [])
+    if suite == "test_replacement.py":
+        extra.extend(["--tmpfs", "/share/small:size=8m"])
     subprocess.run([*common, *extra, "--env", "HA_RESTIC_INTEGRATION=1", image, *tests, "-p", suite], check=True)
 print("All suites passed on", platform)

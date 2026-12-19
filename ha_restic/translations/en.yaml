@@ -1,4 +1,9 @@
 configuration:
+  mqtt_enabled:
+    name: MQTT telemetry
+    description: >-
+      Publish 12 read-only sensors using the MQTT service provided by Supervisor.
+      Backups also work without MQTT. Restart this app after changing the option.
   initial_source:
     name: Initial data drive (optional)
     description: >-

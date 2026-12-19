@@ -1,6 +1,6 @@
 name: Restic Backup
 slug: ha_restic
-version: "0.3.1"
+version: "0.5.0"
 stage: experimental
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/ha_restic
 description: Back up Home Assistant and files from multiple drives to local storage.
@@ -15,6 +15,8 @@ panel_title: Restic Backup
 panel_icon: mdi:backup-restore
 hassio_api: true
 hassio_role: backup
+services:
+  - mqtt:want
 backup: hot
 backup_exclude:
   - cache/*
@@ -24,6 +26,8 @@ map:
   - type: media
     read_only: true
 options:
+  mqtt_enabled: true
   initial_source: ""
 schema:
+  mqtt_enabled: bool
   initial_source: str?

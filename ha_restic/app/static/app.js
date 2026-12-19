@@ -1,6 +1,6 @@
 'use strict';
 let state, page='', query='', online=false, sending=false, poll, pending, sequence=0;
-let chosen, restoreDest='', restoreDev, emptyRoot=false;
+let chosen, restoreDest='', restoreDev, emptyRoot=false, requestedPlan, reviewedPlan, cancelId;
 const workspace=$('#workspace');
 function heading(title){return `<div class="section-head primary-head"><h1>${title}</h1></div>`}
 function logList(){
@@ -8,15 +8,75 @@ function logList(){
   return `<div class="logs">${job.started?`<small>${date(job.started)} ${job.finished?' → '+date(job.finished):''}</small>`:''}
     ${job.logs.map(message=>`<div>${esc(localized(message))}</div>`).join('')||`<p>${t('Zatím bez záznamů.','No activity yet.')}</p>`}</div>`;
 }
+function settingCard(id,ic,label,description,content){
+  return `<details class="setting-card" id="${id}">
+    <summary>${icon(ic,22)}<span>${label}<small>${description}</small></span>${icon('down',18)}</summary>
+    <div class="setting-body">${content}</div></details>`;
+}
+function mqttSettings(){
+  const {status,topic}=state.telemetry||{};
+  const labels={
+    connected:t('Připojeno k MQTT','Connected to MQTT'),
+    connecting:t('Připojuji se k MQTT…','Connecting to MQTT…'),
+    unavailable:t('MQTT není dostupné','MQTT unavailable'),
+    disabled:t('Telemetrie je vypnutá','Telemetry disabled')
+  };
+  const label=Object.hasOwn(labels,status)?labels[status]:t('Stav není známý','Status unknown');
+  const entities=[
+    ['sensor.restic_backup_status',t('Stav úlohy','Job status')],
+    ['sensor.restic_backup_action',t('Typ úlohy','Job type')],
+    ['sensor.restic_backup_progress',t('Průběh v procentech','Progress in percent')],
+    ['sensor.restic_backup_last_success',t('Čas poslední úspěšné zálohy','Last successful backup time')],
+    ['binary_sensor.restic_backup_running',t('Úloha běží','Job running')],
+    ['binary_sensor.restic_backup_problem',t('Zjištěný problém','Problem detected')],
+    ['binary_sensor.restic_backup_schedule',t('Plán je zapnutý','Schedule enabled')],
+    ['binary_sensor.restic_backup_sources_connected',t('Připojení zdrojových disků','Source drive connectivity')],
+    ['binary_sensor.restic_backup_targets_connected',t('Připojení zálohovacích disků','Backup drive connectivity')],
+    ['sensor.restic_backup_source_count',t('Počet zdrojů','Source count')],
+    ['sensor.restic_backup_target_count',t('Počet cílů','Destination count')],
+    ['binary_sensor.restic_backup_replacement',t('Probíhá výměna disku','Drive replacement in progress')]
+  ];
+  const connected=status==='connected'&&online;
+  return settingCard('mqtt-options','house','Home Assistant · MQTT',
+    online?label:t('Stav nelze ověřit','Cannot check status'),`
+    ${connected&&topic?`<p class="mqtt-topic">${t('Základní téma','Base topic')} <code>${esc(topic)}</code></p>`:''}
+    <p>${t('Telemetrii zapnete v Home Assistantu v konfiguraci aplikace Restic Backup volbou','In Home Assistant, open the Restic Backup app configuration and enable')} <code>mqtt_enabled</code>.
+    ${t('Pro zobrazení entit potřebujete MQTT broker a integraci MQTT. Zálohování funguje i bez nich.','Entities require an MQTT broker and the MQTT integration. Backups work without either.')}</p>
+    <h3>${t('Příklad automatizace','Example automation')}</h3>
+    <p>${t('Vytvořte automatizaci se spouštěčem změny stavu entity','Create a state trigger for')} <code>binary_sensor.restic_backup_problem</code>
+    ${t('z','from')} <code>off</code> ${t('na','to')} <code>on</code> ${t('a jako akci vyberte odeslání oznámení do telefonu.','and choose a phone notification as the action.')}</p>
+    <h3>${t('Příklady ID entit','Example entity IDs')}</h3>
+    <p>${t('Pokud už stejné ID existuje, Home Assistant může přidělit jiné. Ověřte ho v seznamu entit integrace MQTT.','If an ID is already in use, Home Assistant may assign a different one. Check the MQTT integration’s entity list.')}</p>
+    <dl>${entities.map(([id,purpose])=>`<div><dt>${purpose}</dt><dd><code>${id}</code></dd></div>`).join('')}</dl>`);
+}
 function settings(){
-  return heading(settingsName())+`<div class="pane settings">
-    ${canUseWizard()?nav('wizard','tune',setupName()):''}
-    ${nav('plan','calendar',planName())}
-    ${nav('drives','hdd',storageName())}
-    ${nav('guide','book',recoveryName())}
-    <hr><p>Restic Backup ${esc(state.version)} · ${esc(state.restic)}</p></div>`;
+  const choice=(action,items,current)=>`<div class="choices">${items.map(([id,label])=>
+    `<button type="button" data-go="${action}-${id}" aria-pressed="${id===current}">${label}</button>`).join('')}</div>`;
+  return heading(settingsName())+`<div class="settings">
+    ${settingCard('language-options','globe',t('Jazyk rozhraní','Interface language'),t('Čeština','English'),
+        choice('language',[['cs','Čeština'],['en','English']],lang))}
+    ${settingCard('theme-options','moon',t('Vzhled','Appearance'),theme==='dark'?t('Tmavý','Dark'):t('Světlý','Light'),
+        choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
+    ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
+       (canUseWizard()&&!state.replacement?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
+    ${mqttSettings()}
+    ${settingCard('about','info',t('O doplňku','About the app'),'Restic Backup · v'+esc(state.version),
+      `<p>${esc(state.restic)} · <a href="restic-license" target="_blank" rel="noopener">${t('Licence Resticu','Restic license')}</a></p>`)}
+  </div>`;
+}
+function recovery(){
+  const link=(to,ic,title,detail)=>`<button class="recovery-link" data-go="${to}">
+    ${icon(ic,24)}<span>${title}<small>${detail}</small></span>${icon('right',18)}</button>`;
+  return heading(restorePageName())+`<div class="recovery-links">
+    ${link('history','folder',t('Obnovit soubory','Restore files'),t('Vyberte verzi v historii. Kopie se uloží do nové složky.','Select a version in history to restore a copy into a new folder.'))}
+    ${link('drives','replace',replaceName(),t('Ve správci vyberte původní disk a ověřte kapacitu náhrady.','Select the original drive in Drive manager and check the new drive’s capacity.'))}
+    ${link('guide','server',t('Obnovit Home Assistant','Recover Home Assistant'),t('Postup pro nové systémové SSD a archiv .tar.','Instructions for a replacement SSD and a .tar archive.'))}
+    </div>${state.warning?report(localized(state.warning),'danger'):''}
+    <div class="section-head"><h2>${t('Poslední zálohy','Recent backups')}</h2>${btn('history','history',historyName(),'plain')}</div>
+    ${historyRows(false)}`;
 }
 function planPage(){
+  if(state.replacement)return '';
   if(!state.config.accepted||state.setup==='pending')return state.jobs.length?drivesPage():intro();
   plan??={...state.config};
   return heading(planName())+`<div class="pane">
@@ -29,12 +89,12 @@ function guide(){
     [t('Nové systémové SSD','Replacement SSD'),t('Před instalací odpojte datové a zálohovací disky. Nainstalujte Home Assistant OS na nové SSD a připravte si nejnovější ověřený soubor .tar ze složky ResticBackup/HA/ na zálohovacím disku.','Disconnect the data and backup drives before installing Home Assistant OS on the new SSD. On another computer, open the latest verified .tar file in ResticBackup/HA/ on the backup drive.')],
     [t('Obnova Home Assistantu','Restore Home Assistant'),t('V úvodním průvodci nahrajte archiv .tar a obnovte všechny části včetně aplikací a místních doplňků. Archiv nevyžaduje heslo. Přihlaste se původním účtem HA.','Upload the .tar during onboarding and restore all components including local apps. No archive password is required. Sign in with your original HA account.')],
     [t('Připojení disků','Connect the drives'),t('V Nastavení → Systém → Úložiště zkontrolujte původní názvy připojení. Zálohovací disk připojte jako Sdílení. Otevřete Restic Backup a zkontrolujte historii. Je-li datový disk v pořádku, ponechte ho beze změny.','In Settings → System → Storage check the original mount names. Connect the backup drive as Share. Open Restic Backup and check its history. Leave an intact data drive untouched.')],
-    [t('Obnova datového HDD','Restore a data HDD'),t('Při ztrátě dat připojte náhradní HDD jako Sdílení a zastavte aplikace, které na něj zapisují. V historii vyberte Obnovit. Výchozí režim uloží data do nové složky. Pro obnovu přímo na disk musí být disk prázdný.','If data has been lost, mount a replacement HDD as Share and stop apps writing to it. Select Restore in the history. The default mode creates a new folder. A direct restore requires an empty disk.')],
+    [t('Výměna datového disku','Replace a data drive'),t('Připojte prázdný náhradní disk jako Sdílení pod novým názvem. Zastavte aplikace zapisující na disk. Ve Správci disků vyberte Vyměnit disk, verzi zálohy a náhradní disk. Ověřte potřebné místo a potvrďte zápis. Pro běžnou kopii do složky použijte Obnovit v historii.','Mount an empty replacement as a Share with a new name. Stop apps that write to the drive. In Drive manager choose Replace drive, a backup version and the replacement drive. Review the space required and confirm the restore. For a copy in a new folder, use Restore in the backup history.')],
     [t('Kontrola po obnově','After recovery'),t('Ověřte původní cesty, oprávnění a případné externí databáze. Znovu povolte plán. Další postup včetně obnovy bez doplňku najdete v souboru ResticBackup/RECOVERY.txt.','Verify paths, permissions and external databases. Re-enable the schedule. See ResticBackup/RECOVERY.txt for standalone recovery instructions.')],
   ];
   return heading(t('Obnova bez hesla','Passwordless recovery'))+`<div class="pane guide">${lines.map(([title,desc],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2><p>${desc}</p></div></section>`).join('')}
     ${report(archiveRisk(),'warn')}
-    ${btn(state.config.accepted?'recover':'wizard','restore',state.config.accepted?historyName():setupName(),'primary')}</div>`;
+    ${btn(state.config.accepted?'recover':'wizard','restore',state.config.accepted?restorePageName():setupName(),'primary')}</div>`;
 }
 function modal(title,content,foot=''){
   dlg.innerHTML=`<div class="modal-head"><h2 id="modalHeading">${title}</h2>${btn('close','close','','',t('Zavřít','Close'))}</div>
@@ -56,56 +116,97 @@ function detail(r){
     <div class="fact">${icon('plus',22)}<div>${t('Přidáno do repozitáře','Added to repository')}</div><b>${bytes(r.added)}</b></div>`,
     btn('guide','book',recoveryName(),'plain')+btn('restore-'+r.id,'restore',restoreName(),'primary','',busy()));
 }
-function destinations(){
-  const target=mount(jobTarget(chosen));
-  return state.mounts.filter(d=>target&&d.writable&&d.dev!==target.dev&&!pathsBy("target").some(p=>mount(p)?.dev===d.dev));
+function destinations(target,replacement){
+  if(!mount(target))return [];
+  const excluded=pathsBy('target').concat(replacement?pathsBy('source'):[]);
+  return state.mounts.filter(d=>d.writable&&d.dev!==mount(target).dev&&
+    !excluded.some(p=>p===d.path||mount(p)?.dev===d.dev));
 }
-function restoreDialog(r){
-  chosen=r;restoreDest='';restoreDev=undefined;emptyRoot=false;
-  modal(t('Obnovit data','Restore data'),`<p>${date(r.time)} · Restic ${esc(r.snapshot.slice(0,8))}</p>
-    <p>${t('Soubory se obnoví do nové složky v restored/. Archiv Home Assistantu obnovte samostatně podle návodu.','Files will be restored under a new folder in restored/. Follow the guide to restore Home Assistant separately.')}</p>
+function restoreDialog(r,source=''){
+  chosen=r;restoreDest='';restoreDev=undefined;emptyRoot=!!source;
+  modal(source?replaceName():t('Obnovit data','Restore data'),`
+    <p>${source?'':date(r.time)+' · '}${t('Zálohovací disk','Backup drive')} <b>${esc(jobTarget(r))}</b></p>
     <label for="restore-source">${t('Zdroj ze zálohy','Backed up source')}</label>
-    <select id="restore-source">${jobSources(r).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
-    <label for="destination">${t('Kam obnovit data','Restore destination')}</label><select id="destination"></select>
+    <select id="restore-source" ${source?'disabled':''}>${(source?[source]:jobSources(r)).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
+    <label class="choice" ${source?'hidden':''}><input type="checkbox" id="empty-root" ${source?'checked':''}><span>${replaceName()}<small>${t('Obnovit data přímo do kořene prázdného náhradního disku.','Restore directly to the root of an empty replacement drive.')}</small></span></label>
+    <div id="copy-note"><p>${t('Soubory se zkopírují do nové složky v restored/. Archiv Home Assistantu obnovte samostatně podle návodu.','Files will be copied to a new folder under restored/. Follow the guide to restore Home Assistant separately.')}</p></div>
+    <div id="replace-options">
+      <label for="restore-version">${t('Verze zálohy','Backup version')}</label>
+      <select id="restore-version"></select>
+      <p>${t('Připojte prázdný disk pod novým názvem jako zapisovatelné Sdílení. Může být menší než původní disk, pokud se na něj vejdou data. Zastavte všechny aplikace, které na něj zapisují.','Mount an empty drive under a new name as a writable Share. A smaller drive is fine if the data fits. Stop all apps that write to it.')}</p>
+    </div>
+    <label id="destination-label" for="destination"></label><select id="destination"></select>
     <div id="restore-hint"></div>
-    <label class="choice"><input type="checkbox" id="empty-root"><span>${t('Obnovit přímo do kořene prázdného náhradního disku','Restore directly to the root of an empty replacement drive')}</span></label>
     <div id="direct-note"></div>`,
     btn('close',null,t('Zrušit','Cancel'),'plain')+btn('restore-submit','restore',t('Spustit obnovu','Start restore'),'primary','',true));
+  restoreVersions();
   restoreControls();
 }
+function restoreVersions(){
+  const source=$('#restore-source').value;
+  $('#restore-version').innerHTML=versionsFor(source,jobTarget(chosen)).map((r,i)=>
+    `<option value="${esc(r.id)}" ${r.id===chosen.id?'selected':''}>${date(r.time)} · ${esc(r.snapshot.slice(0,8))}${i===0?t(' · nejnovější',' · latest'):''}</option>`).join('');
+}
 function restoreControls(){
+  reviewControls();
   const select=$('#destination');
   if(!dlg.open||!select)return;
-  const choices=destinations(),disk=choices.find(d=>d.path===restoreDest&&d.dev===restoreDev);
-  if(!disk){restoreDest='';emptyRoot=false}
+  const target=jobTarget(chosen),source=$('#restore-source').value;
+  const choices=destinations(target,emptyRoot),disk=choices.find(d=>d.path===restoreDest&&d.dev===restoreDev);
+  if(!disk)restoreDest='';
   const markup=options(choices,restoreDest);
   if(select.dataset.items!==markup){select.innerHTML=markup;select.dataset.items=markup}
-  $('#empty-root').checked=emptyRoot;
-  $('#empty-root').disabled=!disk||busy();
-  $('#restore-hint').innerHTML=!choices.length?report(t('Připojte jiný zapisovatelný disk jako Sdílení.','Connect a separate writable drive as Share.'),'warn'):disk?meter(disk):'';
-  $('#direct-note').innerHTML=emptyRoot?report(t('Zastavte všechny zápisy na náhradní disk. Musí být prázdný, včetně skrytých souborů. Povolená je prázdná složka lost+found.','Stop all writers. This drive must be empty, including hidden files. An empty lost+found is allowed.'),'warn'):'';
+  $('#empty-root').disabled=busy()||(!emptyRoot&&!hasPair(source,target));
+  $('#replace-options').hidden=!emptyRoot;
+  $('#copy-note').hidden=emptyRoot;
+  $('#destination-label').textContent=emptyRoot?t('Náhradní disk','Replacement drive'):t('Kam obnovit data','Restore destination');
+  $('#restore-hint').innerHTML=!choices.length?report(emptyRoot?t('Připojte volný disk jako Sdílení. Nelze použít zdroj ani cíl záloh.','Mount an unassigned drive as a Share. Backup sources and destinations cannot be used.'):t('Připojte jiný zapisovatelný disk jako Sdílení.','Connect a separate writable drive as Share.'),'warn'):disk?meter(disk):'';
+  const id=emptyRoot?$('#restore-version').value:chosen.id;
+  const valid=versionsFor(source,target).some(r=>r.id===id)&&(!emptyRoot||hasPair(source,target));
+  $('#direct-note').innerHTML=!valid?report(t('Vybraná záloha nebo přiřazení disku už není dostupné. Vyberte zálohu znovu.','This backup or drive assignment is no longer available. Select a backup again.'),'warn'):emptyRoot?report(t('Nejprve ověříme potřebné místo. Na náhradní disk zapíšeme data až po vašem potvrzení.','We will check the space required first. Writing to the replacement drive requires a separate confirmation.')):'';
   const launch=$('[data-go=restore-submit]');
-  launch.disabled=busy()||!disk||!state.history.some(r=>r.id===chosen.id);
+  launch.querySelector('span').textContent=emptyRoot?t('Zkontrolovat místo','Check capacity'):t('Spustit obnovu','Start restore');
+  launch.disabled=busy()||!disk||!valid;
   if(!online)$('#modal-error').innerHTML=report(t('Spojení přerušeno.','Connection lost.'),'danger');
 }
 function showPage(){
   if(!state)return;
   workspace.setAttribute('aria-busy','false');
-  const pages={wizard,settings,guide,plan:planPage,drives:drivesPage};
-  workspace.innerHTML=pages[page]?pages[page]():recent();
+  const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery};
+  const expanded=[...workspace.querySelectorAll('details.setting-card[open]')].map(el=>el.id);
+  workspace.innerHTML=replacementPanel()+(pages[page]?pages[page]():recent());
+  for(const id of expanded)if(document.getElementById(id))document.getElementById(id).open=true;
   if(page==='wizard')wizardControls();
   renderRail();
 }
-function navigate(to){
+const compactRail=matchMedia('(max-width:860px)');
+function setMenu(open){
+  const show=open&&compactRail.matches;
+  document.body.classList.toggle('menu-open',show);
+  $('.menu-button').setAttribute('aria-expanded',String(show));
+  $('.workspace').inert=show;
+  if(show){
+    closeSearch();
+    ($('#rail [aria-current]')||$('#rail button'))?.focus();
+  }
+}
+compactRail.addEventListener('change',()=>setMenu(false));
+function closeSearch(){
+  document.body.classList.remove('searching');
+  $('#matches').hidden=true;
+  $('.find input').value='';
+}
+function navigate(to,filter=''){
   if(dlg.open)dlg.close();
-  document.body.classList.remove('menu-open','searching');
+  setMenu(false);closeSearch();
   $('#feedback').replaceChildren();
   if(!state)return;
-  query='';$('.find input').value='';
-  if(to==='wizard'&&!canUseWizard())to='drives';
+  query=filter;
+  if(to==='wizard'&&(!canUseWizard()||state.replacement))to='drives';
   if(to==='wizard')beginWizard();
   if(to==='plan')plan={...state.config};
   page=to;showPage();window.scrollTo(0,0);
+  $('.workspace').focus({preventScroll:true});
 }
 
 async function request(action,payload,signal){
@@ -126,7 +227,13 @@ function reconcile(previous,force){
     if(page==='wizard')beginWizard();
     shell();
   }
-  const changed=force||!previous||['mounts','config','jobs','targets','ready','setup','history','job','warning','scheduled','system'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const replacementChanged=state.replacement?.id!==previous?.replacement?.id;
+  if(replacementChanged){
+    if(dlg.open)dlg.close();
+    plan=undefined;
+    if(page==='wizard'||page==='plan')page='home';
+  }
+  const changed=force||!previous||['mounts','config','jobs','targets','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
     const devices=data=>JSON.stringify(data?.mounts.map(m=>[m.path,m.dev,m.writable,m.total]));
     if(state.job.action==='setup'&&state.job.running)step=4;
@@ -148,7 +255,12 @@ function reconcile(previous,force){
     else wizardControls();
   }else if(page==='plan'&&$('#save-plan')){
     $('#save-plan').disabled=busy()||!validPlan(plan);
-  }else if(changed)showPage();
+  }else if(changed||page==='settings'&&JSON.stringify(state.telemetry)!==JSON.stringify(previous?.telemetry))showPage();
+  if(requestedPlan&&!state.job.running){
+    const p=restorePlan();
+    if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();
+    requestedPlan=null;
+  }
   renderRail();restoreControls();pairControls();
 }
 async function refresh(force=false){
@@ -178,7 +290,7 @@ async function refresh(force=false){
   }
 }
 async function submit(action,payload={}){
-  if(busy())return;
+  if(working()||state.replacement&&!['cancel-replacement','finish-replacement'].includes(action))return;
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   const origin=page;
@@ -187,11 +299,14 @@ async function submit(action,payload={}){
   try{
     await request(action,payload,controller.signal);
     if(dlg.open)dlg.close();
+    if(action==='plan-restore')requestedPlan=payload;
     if(action==='setup'){
       step=4;page='wizard';setupError='';
     }else{
       page=action==='manage'?'drives':'home';query='';$('.find input').value='';
       if(action==='config')$('#feedback').innerHTML=report(t('Plán byl uložen.','Schedule saved.'));
+      if(action==='cancel-replacement')$('#feedback').innerHTML=report(t('Výměna byla zrušena. Soubory zůstaly beze změny a plán je vypnutý.','Replacement cancelled. Files were left unchanged and the schedule is off.'),'warn');
+      if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','calendar',planName(),'plain');
     }
     window.scrollTo(0,0);
   }catch(error){
@@ -218,16 +333,24 @@ async function saveWizardSource(){
 }
 function go(a){
   if(a==='rescan')return refresh(true);
-  if(a==='theme'||a==='language'){
-    if(a==='theme')theme=theme==='dark'?'light':'dark';
-    else lang=t('en','cs');
+  if(['theme','language','theme-dark','theme-light','language-cs','language-en'].includes(a)){
+    const [key,value]=a.split('-');
+    const inSettings=document.activeElement.closest('.setting-card');
+    if(key==='theme')theme=value||(theme==='dark'?'light':'dark');
+    else lang=value||t('en','cs');
     try{localStorage.setItem('restic-lang',lang);localStorage.setItem('restic-theme',theme)}catch{}
-    shell();showPage();if(!online)setConnection();return;
+    shell();showPage();if(!online)setConnection();
+    $(inSettings?`#${inSettings.id} [aria-pressed=true]`:`#mast [data-go="${key}"]`)?.focus({preventScroll:true});
+    return;
   }
-  if(a==='menu'){document.body.classList.toggle('menu-open');return}
+  if(a==='menu'){
+    const open=!document.body.classList.contains('menu-open');
+    setMenu(open);if(!open)$('.menu-button').focus();return;
+  }
   if(!state||sending)return;
-  document.body.classList.remove('menu-open');
+  setMenu(false);
   if(a==='search'){document.body.classList.add('searching');$('.find input').focus();return}
+  if(a==='filter-history')return navigate('history',$('.find input').value.trim());
   if(a==='close')return dlg.close();
   if(a==='next')return advance();
   if(a==='save-source')return saveWizardSource();
@@ -239,9 +362,27 @@ function go(a){
   if(a.startsWith('pair-'))return driveAction(a);
   if(a==='logs')return modal(t('Protokol úlohy','Job log'),logList());
   if(a==='backup'||a==='check')return submit(a);
+  if(a==='review-replacement')return planReview();
+  if(a==='change-replacement'){
+    const p=reviewedPlan,r=versionsFor(p.source,p.target).find(row=>row.id===p.id);
+    if(r&&hasPair(p.source,p.target)&&!busy())return restoreDialog(r,p.source);
+    return navigate('drives');
+  }
+  if(a==='write-replacement'){
+    reviewControls();
+    if($('[data-go=write-replacement]')?.disabled===false)return submit('restore',{token:reviewedPlan.token});
+    return;
+  }
+  if(a==='cancel-replacement')return cancelReplacement();
+  if(a==='confirm-cancel-replacement'&&state.replacement?.id===cancelId&&state.replacement?.status!=='restoring')
+    return submit('cancel-replacement',{id:cancelId});
+  if(a==='finish-replacement'&&state.replacement?.status==='verified'&&state.replacement.can_finish)
+    return submit('finish-replacement',{id:state.replacement.id});
   if(a==='restore-submit'){
     restoreControls();
-    if(!$('[data-go=restore-submit]').disabled)submit('restore',{id:chosen.id,source:$('#restore-source').value,target:jobTarget(chosen),destination:restoreDest,empty_root:emptyRoot,expected_device:restoreDev});
+    if(!$('[data-go=restore-submit]').disabled)submit(emptyRoot?'plan-restore':'restore',{
+      id:emptyRoot?$('#restore-version').value:chosen.id,source:$('#restore-source').value,
+      target:jobTarget(chosen),destination:restoreDest,empty_root:emptyRoot,expected_device:restoreDev});
     return;
   }
   if(/^disk\d+$/.test(a))return showDisk(Number(a.slice(4)));
@@ -252,30 +393,45 @@ function go(a){
   if(['home','history','drives','settings','recover','guide','wizard','plan'].includes(a))navigate(a);
 }
 document.addEventListener('click',e=>{
+  if(!e.target.closest('.find'))closeSearch();
   const el=e.target.closest('[data-go]');
   if(el&&!el.disabled)go(el.dataset.go);
 });
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.matches('.find input')){
-    if(!state)return;
-    query=el.value;
-    if(query&&page!=='history')page='home';
-    showPage();window.scrollTo(0,0);
+    suggest();
   }else if(el.id==='destination'){
-    restoreDest=el.value;restoreDev=mount(restoreDest)?.dev;emptyRoot=false;restoreControls();
+    restoreDest=el.value;restoreDev=mount(restoreDest)?.dev;restoreControls();
   }else if(el.id==='empty-root'){
     emptyRoot=el.checked;restoreControls();
+  }else if(el.id==='restore-source'){
+    restoreVersions();restoreControls();
+  }else if(el.id==='restore-version'||el.id==='confirm-replacement'){
+    restoreControls();
   }else updateDraft(el);
 });
-document.addEventListener('focusout',e=>{if(e.target.matches('.find input'))document.body.classList.remove('searching')});
+document.addEventListener('focusin',e=>{
+  if(!e.target.closest('.find'))closeSearch();
+  if(document.body.classList.contains('menu-open')&&!e.target.closest('#rail,.menu-button'))setMenu(false);
+});
 document.addEventListener('keydown',e=>{
   if(dlg.open)return;
   if(e.key==='Escape'){
-    document.body.classList.remove('menu-open','searching');
-    if(e.target.matches('.find input'))navigate('home');
+    if(document.body.classList.contains('menu-open')){setMenu(false);$('.menu-button').focus();return}
+    if(e.target.closest('.find')){
+      e.preventDefault();closeSearch();
+      (window.matchMedia('(max-width:560px)').matches?$('.mobile-search'):$('.find input')).focus();
+    }
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();go('search')}
+  if(!e.target.closest('.find')||$('#matches').hidden||e.isComposing)return;
+  const items=[$('.find input'),...document.querySelectorAll('#matches button')];
+  if(e.key==='Enter'&&e.target===items[0]){e.preventDefault();items[1]?.click()}
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+    e.preventDefault();
+    items[(items.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+  }
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 shell();refresh();

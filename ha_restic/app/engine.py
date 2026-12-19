@@ -14,10 +14,11 @@ import shutil
 import tempfile
 import uuid
 
-from restic import Restic
+from restic import Restic, validate_restore
 from retention import Generation, make_room, normal_removals
-from storage import (atomic, digest, list_mounts, read_json, regular, save, subdir, same_drive,
-                     sync_dir, validate_pair)
+from storage import (atomic, digest, list_mounts, mark_replacement, matches_volume, read_json,
+                     regular, restore_capacity, same_drive, save, subdir, sync_dir, validate_pair,
+                     volume_marker)
 from supervisor import create_archive
 
 DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False,
@@ -141,6 +142,18 @@ class Engine:
         self.config = read_json(self.settings, limit=None) if self.settings.exists() else DEFAULTS.copy()
         # Keep the repository binding in the same atomic file as the schedule.
         # It is restored by HA, but is never part of editable UI settings.
+        self._volumes = self.config.pop("source_volumes", {})
+        self.replacement = self.config.pop("replacement", None)
+        if (not isinstance(self._volumes, dict)
+                or not all(isinstance(v, str) and v for v in self._volumes.values())):
+            raise ValueError("Invalid source identities in settings.")
+        if self.replacement is not None:
+            if (not isinstance(self.replacement, dict)
+                    or self.replacement.get("status") not in ("restoring", "interrupted", "verified")
+                    or self.config["enabled"]):
+                raise ValueError("Invalid replacement state.")
+            if self.replacement["status"] == "restoring":
+                self.replacement["status"] = "interrupted"
         self._fingerprint = self.config.pop("repository_sha256", None)
         self._bindings = self.config.pop("repositories", {})
         if not isinstance(self._bindings, dict):
@@ -156,8 +169,14 @@ class Engine:
         elif self.config != DEFAULTS:
             validate_settings(self.config)
 
-    def _commit(self, config, fingerprint, bindings=None):
+    def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None):
         stored = deepcopy(config)
+        if volumes is None:
+            volumes = self._volumes
+        if volumes:
+            stored["source_volumes"] = volumes
+        if replacement is not None:
+            stored["replacement"] = replacement
         if bindings is None:
             bindings = {config["target"]: fingerprint} if fingerprint else {}
         if "jobs" in stored:
@@ -165,12 +184,37 @@ class Engine:
         if fingerprint is not None:
             stored["repository_sha256"] = fingerprint
         save(self.settings, stored)
+        self._volumes = volumes.copy()
+        self.replacement = replacement
         self._bindings = bindings.copy()
         self._fingerprint = fingerprint
         self.config = deepcopy(config)
 
+    def _require_idle_drives(self):
+        if self.replacement is not None:
+            raise RuntimeError("Finish or cancel the current drive replacement first.")
+
+    def _source_volumes(self, config, mounts):
+        """Bind new sources only. A missing disk cannot silently be replaced."""
+        volumes = {}
+        for job in job_list(config):
+            path = job["source"]
+            volume = self._volumes.get(path) or mounts.get(path, {}).get("volume")
+            if volume:
+                volumes[path] = volume
+        return volumes
+
+    def _check_source(self, mounts, source):
+        if source in self._volumes and not matches_volume(mounts[source], self._volumes[source]):
+            raise RuntimeError("Source drive changed. Check the drive assignments.")
+
+    def changed_sources(self, mounts):
+        return sorted(path for path, volume in self._volumes.items()
+                      if path in mounts and not matches_volume(mounts[path], volume))
+
     def set_schedule(self, enabled, schedule, reserve_gb):
         """A missing drive must not prevent the operator pausing the schedule."""
+        self._require_idle_drives()
         config = dict(self.config, enabled=enabled, schedule=schedule, reserve_gb=reserve_gb)
         validate_settings(config)
         if not any(j["enabled"] and j["target"] for j in job_list(config)):
@@ -202,6 +246,7 @@ class Engine:
         mounts = list_mounts()
         for source in getattr(self, "_sources", [config["source"]]):
             validate_pair(mounts, source, config["target"])
+            self._check_source(mounts, source)
             if previous is not None:
                 for path in (source, config["target"]):
                     if mounts[path]["dev"] != previous[path]["dev"]:
@@ -294,6 +339,7 @@ class Engine:
 
     def setup(self, config, devices=None):
         """Prepare and verify a local disk without taking a backup or rotating data."""
+        self._require_idle_drives()
         validate_settings(config)
         if "jobs" in config:
             raise ValueError("Use multi-drive setup for a list of jobs.")
@@ -301,7 +347,7 @@ class Engine:
         key, fingerprint = self._prepare(config, devices)
         if not os.path.lexists(self.key):
             atomic(self.key, key)
-        self._commit(config, fingerprint)
+        self._commit(config, fingerprint, volumes=self._source_volumes(config, self._setup_mounts(config)))
         self.log("Setup complete", 100)
 
     def _prepare(self, config, devices=None, key_hint=None):
@@ -367,6 +413,7 @@ class Engine:
 
     def plan_management(self, config, devices):
         """Check consent and selected mounts without modifying settings or disks."""
+        self._require_idle_drives()
         config = _managed_config(config)
         if not isinstance(devices, dict) or any(
                 not isinstance(path, str) or not DISK.fullmatch(path) or type(dev) is not int
@@ -423,7 +470,8 @@ class Engine:
                     raise RuntimeError("Backup disk changed before setup finished.")
             if not os.path.lexists(self.key):
                 atomic(self.key, key)
-        self._commit(config, bindings.get(config["target"]), bindings)
+        self._commit(config, bindings.get(config["target"]), bindings,
+                     volumes=self._source_volumes(config, mounts))
         self.log("Setup complete", 100)
 
     @staticmethod
@@ -441,6 +489,8 @@ class Engine:
         mounts = list_mounts()
         for path in getattr(self, "_sources", [self.config["source"]]):
             validate_pair(mounts, path, self.config["target"], allow_missing_source=not backup)
+            if backup:
+                self._check_source(mounts, path)
         return mounts
 
     def _base(self):
@@ -558,20 +608,20 @@ class Engine:
                 marker.unlink()
             sync_dir(history)
 
-    @staticmethod
-    def _nonempty(source, *, require_files=False):
+    def _nonempty(self, source, *, require_files=False, volume=None):
         if os.path.lexists(source / APP_FOLDER):
             raise RuntimeError("Cannot back up a disk containing a ResticBackup repository.")
         # A combined Restic summary counts files across all drives. Do not let
         # one populated drive conceal an empty tree on another.
         device = source.stat().st_dev
+        marker = volume_marker(volume or self._volumes.get(str(source)))
         pending = [source]
         while pending:
             directory = pending.pop()
             with os.scandir(directory) as entries:
                 for item in entries:
                     if directory == source and (
-                        item.name in {"lost+found", "$RECYCLE.BIN", "System Volume Information"}
+                        item.name in {"lost+found", "$RECYCLE.BIN", "System Volume Information", marker}
                         or (item.name == "restored" and (source / "restored" / ".ha-restic-restore").exists())
                     ):
                         continue
@@ -604,6 +654,11 @@ class Engine:
             raise RuntimeError(" | ".join(errors))
 
     def backup(self, target=None):
+        self._require_idle_drives()
+        # Migrate older settings without changing signed backup manifests.
+        volumes = self._source_volumes(self.config, list_mounts())
+        if volumes != self._volumes:
+            self._commit(self.config, self._fingerprint, self._bindings, volumes=volumes)
         self._run_targets("backup", target)
 
     def _backup(self):
@@ -611,6 +666,8 @@ class Engine:
             raise RuntimeError("Run setup to verify the backup drive first.")
         mounts = self._mounts(backup=True)
         sources = [Path(path) for path in self._sources]
+        markers = [path / name for path in sources
+                   if (name := volume_marker(self._volumes.get(str(path))))]
         for source in sources:
             self._nonempty(source, require_files=len(sources) > 1)
         base = self._base()
@@ -667,7 +724,7 @@ class Engine:
             estimate = used + used // 50 + 16 * 1024**2
             while free() < reserve + archive_bytes + estimate:
                 self.log("Estimating changed data before freeing space")
-                planned = repo.backup(sources, run_id, estimate=True)
+                planned = repo.backup(sources, run_id, estimate=True, markers=markers)
                 packed = planned["data_added_packed"]
                 estimate = packed + packed // 20 + 16 * 1024**2
                 need = archive_bytes + reserve + estimate
@@ -683,7 +740,7 @@ class Engine:
         self.log(f"Verified standalone archive: HA/{archive.name}")
         self._guard(mounts)
         self.log("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
-        result = repo.backup(sources, run_id)
+        result = repo.backup(sources, run_id, markers=markers)
         self._guard(mounts)
         row = dict(id=run_id, time=datetime.now(timezone.utc).isoformat(),
                    source=self._sources[0], sources=list(self._sources), snapshot=result["snapshot_id"],
@@ -719,9 +776,8 @@ class Engine:
                 raise RuntimeError(f"Archive verification failed: {row['archive']}")
         self.log("Verification complete", 100)
 
-    def restore(self, id, destination, empty_root=False, expected_device=None, source=None, target=None):
-        if type(empty_root) is not bool:
-            raise ValueError("Invalid restore mode.")
+    def _restore_record(self, id, source, target, direct):
+        self._require_idle_drives()
         matches = [r for r in self.history(issues=[], target=target) if r["id"] == id]
         if len(matches) != 1:
             raise ValueError("Unknown or ambiguous backup. Select its backup disk.")
@@ -731,44 +787,93 @@ class Engine:
             source = sources[0]
         if source not in sources:
             raise ValueError("Choose one of the source disks in this backup.")
+        if direct and source not in self._groups().get(row["target"], []):
+            raise ValueError("The source is no longer assigned to this backup drive.")
         view = self._view(row["target"], sources)
-        return view._restore(row, source, destination, empty_root, expected_device)
+        repo = view._repository(view._base())
+        self._match([row], repo.snapshots())
+        selected = row["snapshot"] + (":" + source if len(sources) > 1 else "")
+        return row, source, repo, selected
 
-    def _restore(self, row, source, destination, empty_root, expected_device):
-        mounts = self._mounts()
-        if (not isinstance(destination, str) or destination not in mounts
-                or not mounts[destination]["writable"]
-                or any(same_drive(mounts[destination], mounts[t]) for t in self._bindings if t in mounts)
-                or same_drive(mounts[destination], mounts[self.config["target"]])):
+    def _restore_disk(self, target, destination, expected_device, direct):
+        mounts = list_mounts()
+        disk = mounts.get(destination)
+        if (not disk or not disk["writable"] or target not in mounts
+                or any(same_drive(disk, mounts[t]) for t in self._groups() if t in mounts)):
             raise RuntimeError("Choose a mounted, writable disk other than the backup disk.")
-        if expected_device is not None and mounts[destination]["dev"] != expected_device:
+        if expected_device is not None and disk["dev"] != expected_device:
             raise RuntimeError("Restore destination changed.")
-        base = self._base()
-        repo = self._repository(base)
-        snapshots = repo.snapshots()
-        self._match([row], snapshots)
-        disk = Path(destination)
-        if os.path.lexists(disk / APP_FOLDER):
+        path = Path(destination)
+        if os.path.lexists(path / APP_FOLDER):
             raise RuntimeError("Do not restore onto a disk containing a backup repository.")
-        if disk.stat().st_dev != mounts[destination]["dev"]:
-            raise RuntimeError("Restore destination changed.")
-        selected = row["snapshot"]
-        if len(row["sources"]) > 1:
-            selected += ":" + source
-        expected = snapshots[row["snapshot"]].get("summary", {}).get("total_bytes_processed", 0)
-        if len(row["sources"]) > 1 and shutil.disk_usage(disk).free < expected:
-            # The snapshot summary covers every disk, yet only one is restored.
-            with tempfile.TemporaryDirectory() as scratch:
-                estimate = repo.run("restore", selected, "--dry-run", "--target", scratch)
-            if not isinstance(estimate, dict) or estimate.get("message_type") != "summary":
-                raise RuntimeError("Restic could not estimate the restore size.")
-            expected = estimate.get("total_bytes", 0)
-        if disk.stat().st_dev != mounts[destination]["dev"] or shutil.disk_usage(disk).free < expected:
-            raise RuntimeError("Not enough space for restored files.")
-        if empty_root:
+        if direct:
+            if not disk.get("mount_id"):
+                raise RuntimeError("Cannot identify the replacement filesystem.")
+            if (any(matches_volume(disk, v) for v in self._volumes.values())
+                    or any(matches_volume(disk, mounts[t].get("volume")) for t in self._groups() if t in mounts)
+                    or any(same_drive(disk, mounts[j["source"]]) for j in job_list(self.config)
+                           if j["source"] in mounts)):
+                raise RuntimeError("The replacement must be an unassigned drive.")
             if any(p.name != "lost+found" or p.is_symlink() or not p.is_dir()
-                   or any(p.iterdir()) for p in disk.iterdir()):
+                   or p.stat().st_dev != disk["dev"] or any(p.iterdir()) for p in path.iterdir()):
                 raise RuntimeError("Direct restore requires an empty disk.")
+        fs = os.statvfs(path)
+        if path.stat().st_dev != disk["dev"]:
+            raise RuntimeError("Restore destination changed.")
+        return dict(expected_device=disk["dev"], _volume=disk.get("volume"), _mount_id=disk.get("mount_id"),
+                    _target_mount=mounts[target].get("mount_id"),
+                    _target_volume=mounts[target].get("volume"), _target_dev=mounts[target]["dev"],
+                    _block=fs.f_frsize or fs.f_bsize, _filesystem=disk.get("filesystem"))
+
+    def plan_restore(self, id, destination, empty_root=True, expected_device=None, source=None, target=None):
+        """Measure exactly the selected snapshot subtree without writing to the destination."""
+        if type(empty_root) is not bool:
+            raise ValueError("Invalid restore mode.")
+        row, source, repo, selected = self._restore_record(id, source, target, empty_root)
+        target = row["target"]
+        disk = self._restore_disk(target, destination, expected_device, empty_root)
+        self.log("Checking restore size")
+        estimate = repo.estimate_restore(selected, disk["_block"])
+        if disk["_filesystem"] == "vfat" and estimate["largest"] >= 2**32:
+            raise RuntimeError("The selected drive cannot store files this large.")
+        if disk != self._restore_disk(target, destination, expected_device, empty_root):
+            raise RuntimeError("Restore destination changed.")
+        capacity = restore_capacity(Path(destination), estimate)
+        self.log("Restore plan ready", 100)
+        return dict(id=id, time=row["time"], source=source, target=target, destination=destination,
+                    needs_marker=empty_root and not disk["_volume"],
+                    bytes=estimate["bytes"], items=estimate["items"], _estimate=estimate,
+                    _selected=selected, _direct=empty_root, **disk, **capacity)
+
+    def _recheck_plan(self, plan):
+        disk = self._restore_disk(plan["target"], plan["destination"], plan["expected_device"], plan["_direct"])
+        if any(plan[key] != value for key, value in disk.items()):
+            raise RuntimeError("Restore destination changed.")
+        capacity = restore_capacity(Path(plan["destination"]), plan["_estimate"])
+        if capacity["reason"] == "inodes":
+            raise RuntimeError("Not enough free inodes for restored files.")
+        if not capacity["fits"] or not plan["fits"]:
+            raise RuntimeError("Not enough space for restored files.")
+
+    def restore(self, id, destination, empty_root=False, expected_device=None, source=None, target=None):
+        plan = self.plan_restore(id, destination, empty_root, expected_device, source, target)
+        return self.execute_restore(plan)
+
+    def execute_restore(self, plan):
+        """A plan is server-owned. Recheck the signed record and mounts after user review."""
+        direct = plan["_direct"]
+        row, source, repo, selected = self._restore_record(plan["id"], plan["source"], plan["target"], direct)
+        if selected != plan["_selected"]:
+            raise RuntimeError("Review the replacement drive again.")
+        self._recheck_plan(plan)
+        disk = Path(plan["destination"])
+        if direct:
+            # One atomic write pauses the timer and locks manual backups and
+            # rotation, even if power is lost before the first file is restored.
+            pending = {key: plan[key] for key in ("id", "time", "source", "target", "destination")}
+            pending.update(status="restoring", volume=plan["_volume"] or "marker:" + secrets.token_hex(16))
+            self._commit(dict(self.config, enabled=False), self._fingerprint, self._bindings,
+                         replacement=pending)
             out = disk
         else:
             if (disk / "restored").exists() and not (disk / "restored" / ".ha-restic-restore").is_file():
@@ -777,9 +882,54 @@ class Engine:
             atomic(root / ".ha-restic-restore", b"Restic Backup\n")
             out = root / (row["id"] + "-" + secrets.token_hex(4))
             out.mkdir(mode=0o700)
-        self.log(f"Restoring data to {out}")
-        restored = repo.run("restore", selected, "--target", str(out), "--verify", "--overwrite", "never")
-        if not restored or restored.get("files_skipped", 0) > 0 or disk.stat().st_dev != mounts[destination]["dev"]:
-            raise RuntimeError("Restore incomplete. Check skipped files or disk connection.")
+        try:
+            self._recheck_plan(plan)
+            self.log(f"Restoring data to {out}")
+            # Keep the mount in use until verification finishes. Never retry
+            # automatically after a disconnect or a partially written restore.
+            restored = repo.run("restore", selected, "--target", str(out), "--verify",
+                                "--overwrite", "never", cwd=out)
+            validate_restore(restored, plan["_estimate"])
+            current = list_mounts().get(str(disk), {})
+            if (current.get("dev") != plan["expected_device"] or current.get("volume") != plan["_volume"]
+                    or current.get("mount_id") != plan["_mount_id"]
+                    or out.stat().st_dev != plan["expected_device"]):
+                raise RuntimeError("Restore incomplete. Check skipped files or disk connection.")
+            sync_dir(out)
+            if direct:
+                mark_replacement(out, plan["expected_device"], pending["volume"])
+                if not matches_volume(list_mounts().get(str(disk)), pending["volume"]):
+                    raise RuntimeError("Restore destination changed.")
+                self._commit(self.config, self._fingerprint, self._bindings,
+                             replacement=dict(pending, status="verified"))
+        except BaseException:
+            if direct:
+                self._commit(self.config, self._fingerprint, self._bindings,
+                             replacement=dict(pending, status="interrupted"))
+            raise
         self.log(f"Restored and verified: {out}", 100)
         return out
+
+    def replacement_status(self, mounts):
+        pending = self.replacement
+        if not pending:
+            return None
+        source = mounts.get(pending["source"])
+        ready = bool(pending["status"] == "verified" and matches_volume(source, pending["volume"])
+                     and not matches_volume(mounts.get(pending["destination"]), pending["volume"])
+                     and not any(same_drive(source, mounts[t]) for t in self._groups() if t in mounts))
+        public = {key: value for key, value in pending.items() if key != "volume"}
+        return dict(public, can_finish=ready)
+
+    def close_replacement(self, id, *, cancel=False):
+        pending = self.replacement
+        if not pending or pending["id"] != id or pending["status"] == "restoring":
+            raise ValueError("Invalid replacement request.")
+        volumes = self._volumes.copy()
+        if not cancel:
+            if not self.replacement_status(list_mounts())["can_finish"]:
+                raise RuntimeError("Reconnect the verified drive at the original source path.")
+            volumes[pending["source"]] = pending["volume"]
+            self._nonempty(Path(pending["source"]), require_files=True, volume=pending["volume"])
+        # Never resume a timer as a side effect of completing or abandoning recovery.
+        self._commit(dict(self.config, enabled=False), self._fingerprint, self._bindings, volumes=volumes)

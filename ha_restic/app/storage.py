@@ -65,39 +65,99 @@ def read_json(path: Path, *, limit=65536):
     return json.loads(path.read_bytes())
 
 
-def _mount_types():
+def _mount_types(ids=None):
     result = {}
     for line in Path("/proc/self/mountinfo").read_text().splitlines():
         raw = line.split()[4]
         path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), raw)
         if re.fullmatch(r"/(?:media|share)/[A-Za-z0-9_-]+", path):
-            result.setdefault(Path(path), set()).add(line.split(" - ", 1)[1].split()[0])
+            kind = line.split(" - ", 1)[1].split()[0]
+            result.setdefault(Path(path), set()).add(kind)
+            if ids is not None and kind != "autofs":
+                ids[Path(path)] = line.split()[0]
     return result
+
+
+def _local_types():
+    local = {"ext2", "ext3", "ext4", "btrfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs"}
+    if os.environ.get("HA_RESTIC_INTEGRATION") == "1":
+        local.add("tmpfs")
+    return local
+
+
+def mounted_paths():
+    """Observe mount entries without probing drives or triggering automounts."""
+    local = _local_types()
+    return {str(path) for path, kinds in _mount_types().items()
+            if len(kinds & local) == 1 and not (kinds - local - {"autofs"})}
 
 
 def list_mounts():
     """Trigger HA automounts, then exclude network aliases and empty mount points."""
     mounts = {}
-    local = {"ext2", "ext3", "ext4", "btrfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs"}
-    if os.environ.get("HA_RESTIC_INTEGRATION") == "1":
-        local.add("tmpfs")
-    for path, kinds in sorted(_mount_types().items()):
+    local = _local_types()
+    ids = {}
+    for path, kinds in sorted(_mount_types(ids).items()):
         try:
             if kinds - local - {"autofs"} or path.is_symlink():
                 continue
             usage = shutil.disk_usage(path)
-            if "autofs" in kinds and not _mount_types().get(path, set()).intersection(local):
+            if "autofs" in kinds:
+                kinds = _mount_types(ids).get(path, set())
+            filesystems = kinds.intersection(local)
+            if len(filesystems) != 1 or kinds - local - {"autofs"}:
                 continue
             info = path.stat()
             if info.st_dev == path.parent.stat().st_dev or not stat.S_ISDIR(info.st_mode):
                 continue
+            fs = os.statvfs(path)
             writable = (path.parent == Path('/share') and os.access(path, os.W_OK)
-                        and not os.statvfs(path).f_flag & os.ST_RDONLY)
+                        and not fs.f_flag & os.ST_RDONLY)
+            # On FAT, exFAT and F2FS f_fsid is just the reusable device number.
+            # Only trust drivers that derive it from a persistent filesystem ID.
+            filesystem = filesystems.pop()
+            stable = filesystem in {"ext4", "btrfs", "ntfs3", "tmpfs"}
+            fsid = getattr(fs, "f_fsid", 0) if stable else None
             mounts[str(path)] = dict(path=str(path), total=usage.total, free=usage.free,
-                                     writable=writable, dev=info.st_dev)
+                                     writable=writable, dev=info.st_dev, filesystem=filesystem,
+                                     mount_id=ids.get(path),
+                                     volume=f"{filesystem}:{fsid:x}" if fsid else None)
         except OSError:
             continue
     return mounts
+
+
+def volume_marker(volume):
+    if volume and re.fullmatch(r"marker:[0-9a-f]{32}", volume):
+        return ".ha-restic-volume-" + volume[7:]
+    return None
+
+
+def matches_volume(mount, volume):
+    if not mount or not volume:
+        return False
+    marker = volume_marker(volume)
+    if not marker:
+        return mount.get("volume") == volume
+    try:
+        info = (Path(mount["path"]) / marker).lstat()
+        return stat.S_ISREG(info.st_mode) and info.st_size == 0 and info.st_dev == mount["dev"]
+    except OSError:
+        return False
+
+
+def mark_replacement(disk, device, volume):
+    """Only mark verified replacements lacking a stable filesystem identifier."""
+    marker = volume_marker(volume)
+    if marker:
+        fd = os.open(disk, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if os.fstat(fd).st_dev != device:
+                raise RuntimeError("Restore destination changed.")
+            os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def _disk(dev):
@@ -113,6 +173,23 @@ def _disk(dev):
 
 def same_drive(first, second):
     return _disk(first["dev"]) == _disk(second["dev"])
+
+
+def restore_capacity(disk, estimate):
+    """Include allocation overhead. Availability may still change during a restore."""
+    fs = os.statvfs(disk)
+    free = shutil.disk_usage(disk).free
+    items = estimate["items"]
+    allocated = estimate["allocated"]
+    # Allow for directory entries, extended attributes and filesystem metadata.
+    # Cap the proportional part so a multi-TB restore needs no multi-GB margin.
+    required = allocated + items * 512 + min(256 * 1024**2, (allocated + 999) // 1000)
+    reason = ""
+    if free < required:
+        reason = "space"
+    elif fs.f_files and fs.f_favail < items:
+        reason = "inodes"
+    return dict(required=required, free=free, fits=not reason, reason=reason)
 
 
 def validate_pair(mounts, source, target, *, allow_missing_source=False):

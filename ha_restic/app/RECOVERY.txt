@@ -1,6 +1,9 @@
-RESTIC BACKUP 0.3.0 BETA  |  Obnova po poruše  |  Disaster recovery
+RESTIC BACKUP 0.5.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
 
 ČESKY
+
+Obnova funguje i bez MQTT. Dostupnost senzorů po výměně disku ověřte
+až po kontrole obnovených dat a připojení disků.
 
 Chraňte tento disk. Archiv HA je nešifrovaný a recovery.key odemyká data.
 Uchovejte celou složku ResticBackup včetně history, repository a HA.
@@ -22,22 +25,50 @@ Při poruše systémového SSD
    obnovený Restic Backup a ve Správci disků zkontrolujte přiřazení.
    Zdravé datové disky ponechte beze změny.
 
-Při poruše datového disku
-1. Připojte náhradní disk s dostatkem místa jako zapisovatelné Sdílení.
-   Zastavte ostatní aplikace, které by na tento disk mohly zapisovat.
-2. V Restic Backup → Historie záloh najděte správný zálohovací disk a čas.
-   Zvolte Obnovit a vyberte zdroj. Další zdroje obnovujte samostatně.
-   Při ztrátě systému i dat použijte snímek odpovídající archivu HA.
-3. Výchozí režim uloží soubory do nové podsložky restored/. Pro původní
-   strukturu přímo na disku vyberte obnovu do kořene prázdného náhradního
-   disku. Nesmí na něm být ani skryté soubory. Povolena je jen prázdná
-   složka lost+found. Zálohovací disk nikdy nepoužívejte jako cíl obnovy.
+Při výměně datového disku
+Pokud doplněk po ověření vytvoří skrytý soubor .ha-restic-volume-…,
+ponechte ho na disku. Podle něj doplněk rozpozná přepojený oddíl.
 
-Po obnově ověřte soubory, cesty a oprávnění aplikací i samostatné databáze.
-Vraťte disku původní název a případně účel Média. Zkontrolujte plán záloh
-v Nastavení a znovu jej zapněte, pokud byl pozastaven.
+1. Zastavte ostatní aplikace zapisující na původní nebo náhradní disk.
+   Poznamenejte si původní cestu. Zálohovací disk ponechte připojený.
+   Nepoužívejte volbu Přesunout datový disk. Přepíše cílový disk.
+2. Připravte prázdný, předem naformátovaný disk. Doporučujeme ext4.
+   Nesmí obsahovat ani skryté soubory, jen prázdnou složku lost+found.
+   V Nastavení → Systém → Úložiště → Přidat úložiště → Místní disk
+   připojte náhradní oddíl jako zapisovatelné Sdílení pod dočasným
+   názvem, např. obnova. Cesta bude /share/obnova. Náhradní disk nesmí
+   být přiřazen jako zdroj ani cíl záloh.
+3. Ve Správci disků zvolte Vyměnit disk. V Historii záloh je tato volba
+   pod tlačítkem Obnovit. Vyberte původní zdroj, verzi zálohy a náhradní
+   disk. Při ztrátě systému i dat vyberte
+   snímek odpovídající archivu HA. Zkontrolujte cesty a výsledek kontroly
+   místa pro vybraný zdroj včetně rezervy na metadata. Pak výměnu potvrďte.
+4. Před zápisem doplněk vypne celý plán a zablokuje zálohy i úpravy disků.
+   Tento stav trvá do dokončení nebo zrušení výměny i po chybě či restartu.
+   Restic obnoví soubory do kořene a ověří je. Doplněk disk neformátuje,
+   nic nemaže a soubory nepřepisuje.
+5. Po úspěšném ověření zkontrolujte soubory. V Home Assistantu odeberte
+   dočasné připojení a záznam vadného disku. Je-li vadný disk odpojený,
+   jeho záznam můžete odebrat také v Nastavení → Systém → Opravy.
+6. Připojte tentýž obnovený oddíl pod původním názvem a se stejným účelem.
+   Pro /media/data4tb zvolte Média a název data4tb. Pro /share/fotky zvolte
+   Sdílení a název fotky. Aplikace zatím ponechte zastavené.
+7. Jakmile doplněk ověří totožnost svazku na původní cestě, potvrďte
+   dokončení výměny. Ověřte oprávnění, databáze a přístup aplikací
+   k souborům. Plán záloh zapněte ručně.
+
+Při chybě nebo restartu zkontrolujte protokol a připojení disků. Pokud
+se data obnovila, ale chybí původní cesta, opravte připojení. Zrušení
+neúspěšné výměny ponechá soubory i vypnutý plán. Pro další pokus o obnovu
+použijte prázdný svazek.
+
+Pokud chcete jen kopii dat, v Historii záloh zvolte Obnovit. Tím vznikne
+nová složka v restored/. Původní připojení disku zůstane beze změny.
 
 ENGLISH
+
+Recovery works without MQTT. Check sensor availability after verifying
+the restored data and drive connections.
 
 Secure this disk. HA archives are unencrypted. The recovery.key file unlocks
 the data. Keep the entire ResticBackup folder, including history, repository
@@ -59,20 +90,46 @@ If the system SSD fails
    Start Restic Backup and check the assignments in Drive manager.
    Leave intact data drives untouched.
 
-If the data drive fails
-1. Mount a replacement drive with enough space as a writable Share.
-   Stop any other apps that might write to this drive.
-2. In Restic Backup → Backup history, find the correct backup drive and time.
-   Select Restore and choose the source. Restore other sources separately.
-   If the system and data failed, use the snapshot paired with the HA archive.
-3. The default mode writes to a new subfolder under restored/. To recover
-   the original layout directly on the drive, choose direct root restore.
-   The replacement must be empty, including hidden files, apart from an empty
-   lost+found directory. Never restore onto the backup drive.
+To replace a data drive
+If the app creates a hidden .ha-restic-volume-… file after verification,
+keep it on the drive. The app uses it to recognize the remounted volume.
 
-After recovery check files, app paths, permissions and external databases.
-Restore the original drive name and switch it back to Media if applicable.
-Check the schedule in Settings and re-enable it if it was paused.
+1. Stop other apps that write to the original drive or its replacement.
+   Note the original path. Keep the backup drive connected. Do not select
+   Move data disk. That operation overwrites its destination.
+2. Prepare an empty, preformatted drive. We recommend ext4. Even hidden
+   files prevent replacement. Only an empty lost+found directory is allowed.
+   In Settings → System → Storage → Add storage → Local disk, mount the new
+   partition as a writable Share with a temporary name such as replacement.
+   Its path will be /share/replacement. Leave it out of all source and
+   destination assignments.
+3. Select Replace drive in Drive manager. In Backup history you can find
+   this option under Restore. Choose the source, backup version and new
+   drive. If both system and data failed, use the
+   snapshot paired with the HA archive. Review the paths and the space
+   estimate for the selected source, including metadata, before confirming.
+4. Before writing, the app turns off the entire schedule and blocks backups
+   and drive changes until you finish or cancel replacement. This persists
+   after errors and restarts. Restic restores files at the root and verifies
+   them. The app does not format the drive, delete files or overwrite them.
+5. After verification, inspect the files. In Home Assistant, remove the
+   temporary storage entry and the obsolete entry for the failed drive.
+   For a missing drive, you can also remove its registration in
+   Settings → System → Repairs.
+6. Reconnect the same restored partition using the original name and usage.
+   For /media/data4tb, select Media and name it data4tb. For /share/photos,
+   select Share and name it photos. Keep other apps stopped for now.
+7. Once Restic Backup verifies the restored volume's identity at the original
+   path, confirm completion. Check permissions, databases and app access to
+   the files. Turn the backup schedule back on manually.
+
+After a failure or restart, check the log and mounts. If the files are
+complete but the original path is missing, correct the mount. Cancelling a
+failed replacement preserves the files and leaves the schedule off. Use an
+empty volume for another restore attempt.
+
+For a separate copy, choose Restore in Backup history. This creates a new
+folder under restored/ and leaves the original drive assignment unchanged.
 
 NOUZOVÁ OBNOVA SOUBORŮ / INDEPENDENT FILE RECOVERY
 
