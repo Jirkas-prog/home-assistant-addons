@@ -1,4 +1,4 @@
-RESTIC BACKUP 0.8.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
+RESTIC BACKUP 0.9.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
 
 ČESKY
 
@@ -42,9 +42,10 @@ Pro přímé spuštění z nového SSD postupujte takto.
    obsažené v archivu včetně aplikací a SSL. Archiv nevyžaduje heslo.
    Přihlaste se původním účtem Home Assistantu.
 4. Připojte disky a v Nastavení → Systém → Úložiště ověřte původní názvy
-   a účely. Zálohovací disky připojte jako zapisovatelné Sdílení. Spusťte
+   a účely. U přímého USB zápisu obnovte úložiště Zálohy a místní bind
+   do /share pod stejným názvem. Ostatní cíle připojte jako Sdílení. Spusťte
    obnovený Restic Backup a ve Správci disků zkontrolujte přiřazení.
-   Zdravé datové disky ponechte beze změny. Při přímém zápisu zkontrolujte
+   Zdravé datové disky ponechte beze změny. U CIFS zkontrolujte
    také síťové úložiště pro archiv a v doplňku ověřte připojení. K obnově
    použijte ověřený soubor z ResticBackup/HA, nikoli rozpracovaný export.
 
@@ -129,9 +130,10 @@ To boot directly from the replacement SSD, follow these steps.
    components, including apps and SSL. No archive password is needed.
    Use the original Home Assistant account to sign in.
 4. Reconnect the drives. In Settings → System → Storage check the original
-   storage names and uses. Mount each backup drive as a writable Share.
+   storage names and uses. For direct USB, restore the Backup mount and
+   local bind under /share with the same name. Use Share for other targets.
    Start Restic Backup and check the assignments in Drive manager.
-   Leave intact data drives untouched. If using direct writing, also check
+   Leave intact data drives untouched. If using CIFS, also check
    the network backup location and verify the connection in the app.
    Recover from the verified file in ResticBackup/HA, never a partial export.
 

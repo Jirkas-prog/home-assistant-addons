@@ -20,8 +20,8 @@ const archiveMode=entry=>({
   __proto__:null,
   local:t('Dočasně na SSD','Temporary copy on SSD'),
   pending:t('Čeká na ověření','Awaiting verification'),
-  error:t('Přímý zápis zablokován','Direct write blocked'),
-  direct:t('Přímo na zálohovací disk','Direct to backup drive')
+  error:entry?.transport==='usb'?t('Zápis na USB zablokován','USB write blocked'):t('Přímý zápis zablokován','Direct write blocked'),
+  direct:entry?.transport==='usb'?t('Přímo na USB disk','Direct to USB drive'):t('Přímo na zálohovací disk','Direct to backup drive')
 })[entry?.mode]||t('Stav není dostupný','Status unavailable');
 const archiveBlocked=entry=>['pending','error'].includes(entry?.mode);
 function archiveLock(target){
@@ -43,7 +43,9 @@ function archivePanel(settingsPage=false){
     const blocked=archiveBlocked(entry);
     const label=mode==='local'?t('Nastavit přímý zápis','Set up direct writing'):
       blocked?t('Dokončit nastavení','Finish setup'):t('Spravovat','Manage');
-    const note=lock||(!entry?'':blocked?t('Zálohy na tento disk čekají. SSD se nepoužije.','Backups to this drive are blocked. No SSD fallback.'):
+    const note=entry?.transport==='usb'&&(!mount(target)?.writable||state.targets?.[target]==='offline')?
+      t('Záloha je zastavená. Zkontrolujte USB disk a jeho připojení v systému. SSD se nepoužije.','Backup stopped. Check the USB drive and its system mount. No SSD fallback.'):
+      lock||(!entry?'':blocked?t('Zálohy na tento disk čekají. SSD se nepoužije.','Backups to this drive are blocked. No SSD fallback.'):
       mode==='local'?t('Nejdřív se archiv vytvoří na SSD. Záloha dat počká na jeho přenos a ověření.','The archive is created on the SSD first. The data backup waits for transfer and verification.'):
       t('Po ověření připojení běží archivace systému a záloha dat souběžně.','Once the connection is verified, the system archive and data backup run in parallel.'));
     return `<div class="archive-row ${lock?'locked':blocked?'blocked':mode==='local'?'legacy':'paired'}">
@@ -78,25 +80,49 @@ function networkStorageSteps(entry){
       <p>${t('Zvolte Ověřit připojení. Doplněk zkontroluje, že úložiště vede do připravené složky na správném disku.','Select Verify connection. The app checks that the storage points to the prepared folder on the correct drive.')}</p></li>
   </ol>`;
 }
+function usbStorageSteps(target,location){
+  return `<ol class="archive-steps">
+    <li>${t('V Home Assistantu musí být fyzický USB disk připojený přes Supervisor s účelem Zálohy a názvem','Supervisor must already have the physical USB drive mounted in Home Assistant for Backup under the name')} <code>${esc(location)}</code>.</li>
+    <li>${t('Správce musí mimo doplněk zpřístupnit kořen téhož disku pro zápis pomocí systémového připojení (bind mount) do','Outside the app, an administrator must create a writable bind mount of the same drive’s root at')} <code>${esc(target)}</code>.
+      ${t('Toto připojení je dočasné. Po restartu ho zkontrolujte a podle potřeby obnovte.','This mount is temporary. Check it after a restart and restore it if needed.')}</li>
+    </ol>
+    <p>${t('Doplněk připojení pouze ověří. Nepotřebuje heslo, disk neformátuje a systém nerestartuje.','The app only verifies the connection. It needs no password and will not format the drive or restart the system.')}</p>`;
+}
 let archiveReview;
-function openArchive(target,revert=false){
+function openArchive(target,view='main'){
   if(archiveLock(target)||sending)return;
   const entry=state.direct[target];
   const blocked=archiveBlocked(entry),local=entry.mode==='local';
-  archiveReview={target,device:driveIdentity(mount(target)),entry:JSON.stringify(entry),revert};
+  const usb=entry.transport==='usb',setupUSB=view==='usb',revert=view==='revert';
+  archiveReview={target,device:driveIdentity(mount(target)),entry:JSON.stringify(entry),view};
   const back=btn('archive-back','left',t('Zpět','Back'),'plain');
   const end=btn('close',null,t('Zavřít','Close'),'plain');
+  const switchUSB=btn('archive-usb-setup','hdd',t('Nastavit USB','Set up USB'),'soft');
+  const switchSSD=btn('archive-revert',null,t('Vrátit zápis na SSD','Switch back to SSD'),'plain');
+  const verify=btn('archive-verify','verify',t('Ověřit připojení','Verify connection'),'primary');
   const path=`<code class="archive-path">${esc(target)}/ResticBackup/HA/</code>`;
   let content,actions;
   if(revert){
     content=report(t('Příští archiv se nejprve vytvoří na systémovém SSD. Při nedostatku místa záloha selže.','The next archive will first be created on the system SSD. The backup will fail if space runs out.'),'warn')+
-      `<p>${t('Změní se pouze způsob vytváření archivu pro tento disk. Síťové úložiště zůstane připojené a žádné soubory se nesmažou.','Only the archive method for this drive will change. Network storage stays mounted and no files will be deleted.')}</p>`;
+      `<p>${t('Změní se pouze způsob vytváření archivu pro tento disk. Připojení úložiště se nezmění a žádné soubory se nesmažou.','Only the archive method for this drive will change. Storage mounts stay unchanged and no files will be deleted.')}</p>`;
     actions=back+btn('archive-local','hdd',t('Potvrdit návrat na SSD','Confirm switch to SSD'),'primary');
+  }else if(setupUSB||usb){
+    const steps=usbStorageSteps(target,usb?entry.location:target.split('/').pop());
+    const safety=report(t('Před každou zálohou doplněk ověří obě připojení. Pokud některé chybí nebo vede na jiný disk, záloha se zastaví. Na SSD se nepřepne.','The app checks both mounts before every backup. If either is missing or points to a different drive, the backup stops. It will not switch to the SSD.'),'warn');
+    if(setupUSB){
+      content=`<p>${t('Na přímý zápis přes USB přejdete až po úspěšném ověření. Do té doby platí současné nastavení.','Direct USB writing replaces the current setting only after verification succeeds.')}</p>`+steps+safety;
+      actions=back+btn('archive-usb','verify',t('Ověřit a zapnout USB','Verify and enable USB'),'primary');
+    }else{
+      content=`<p>${t('USB disk pro zálohy','USB backup drive')} · <code>${esc(entry.location)}</code></p>`+
+        (entry.error?report(localized(entry.error),'danger'):'')+safety+
+        `<details ${blocked?'open':''}><summary>${t('Zkontrolovat připojení USB','Review USB mounts')}</summary>${steps}</details>`;
+      actions=switchSSD+verify;
+    }
   }else if(local){
     content=report(t('Home Assistant teď vytváří celý dočasný archiv na systémovém SSD. Pokud se na něj nevejde, záloha selže.','Home Assistant currently creates the entire temporary archive on the system SSD. If it does not fit, the backup will fail.'),'warn')+
-      `<p>${t('Pro přímý zápis připravíme na cíli samostatnou složku. Poté ji v Home Assistantu přidáte jako síťové úložiště přes Sambu.','Direct writing uses a separate folder on this drive. Once prepared, add it as network storage in Home Assistant using Samba.')}</p>
+      `<p>${t('Pro připravený fyzický disk zvolte Nastavit USB. Pro zápis přes Sambu připravte samostatnou složku a v Home Assistantu ji přidejte jako síťové úložiště.','For a prepared physical drive, select Set up USB. To use Samba, prepare a separate folder and add it as network storage in Home Assistant.')}</p>
        <p><strong>${t('Po přípravě se zálohy na tento disk ihned zablokují až do ověření připojení. Automatický návrat na SSD je vypnutý.','Preparing the folder immediately blocks backups to this drive until you verify the connection. There is no automatic SSD fallback.')}</strong></p>`;
-    actions=end+btn('archive-prepare','folder',t('Připravit složku','Prepare folder'),'primary');
+    actions=end+switchUSB+btn('archive-prepare','folder',t('Připravit složku CIFS','Prepare CIFS folder'),'primary');
   }else{
     const blockedMessage=t('Do úspěšného ověření jsou zálohy na tento disk zablokované. Archiv se na SSD nevytvoří.','Backups to this drive are blocked until verification succeeds. The archive will not be created on the SSD.');
     content=blocked?report(blockedMessage,'warn')+
@@ -104,16 +130,14 @@ function openArchive(target,revert=false){
       `<p>${t('Přímý zápis je nastavený. Před každou zálohou doplněk ověří připojení. Při chybě zastaví zálohu na tento disk bez přechodu na SSD.','Direct writing is configured. The app checks the connection before each backup. A failure blocks this drive without falling back to the SSD.')}</p>
        <p>${t('Síťové úložiště','Network storage')} · <code>${esc(entry.location)}</code></p>
        <details><summary>${t('Zkontrolovat nastavení síťového úložiště','Review network storage settings')}</summary>${networkStorageSteps(entry)}</details>`;
-    actions=btn('archive-revert',null,t('Vrátit zápis na SSD','Switch back to SSD'),'plain')+
-      btn('archive-verify','verify',t('Ověřit připojení','Verify connection'),'primary');
+    actions=switchSSD+switchUSB+verify;
   }
-  modal(revert?t('Vrátit dočasný archiv na SSD?','Switch temporary archive back to SSD?'):archiveTitle(),
-    `<div id="archive-setup" data-mode="${entry.mode}"><h3>${archiveMode(entry)}</h3>
+  modal(revert?t('Vrátit dočasný archiv na SSD?','Switch temporary archive back to SSD?'):setupUSB?t('Přímý zápis na USB','Direct USB writing'):archiveTitle(),
+    `<div id="archive-setup" data-mode="${entry.mode}" data-view="${view}"><h3>${archiveMode(entry)}</h3>
       <small>${t('Konečná složka archivu','Final archive folder')}</small>${path}
-      <p>${archiveScope()}</p>
-      <p>${archiveOrder()}</p>
+      ${setupUSB?'':`<p>${archiveScope()}</p><p>${archiveOrder()}</p>`}
       ${content}
-      ${revert?'':`<p>${t('Během zálohy nerestartujte Sambu.','Do not restart Samba during a backup.')}</p>`}
+      ${revert||setupUSB||usb?'':`<p>${t('Při zálohování přes CIFS nerestartujte Sambu.','Do not restart Samba during a CIFS backup.')}</p>`}
       <div id="archive-result" role="status"></div></div>`,actions);
   dlg.scrollTop=0;
   updateArchive();
@@ -130,15 +154,19 @@ function updateArchive(){
 async function archiveAction(action){
   if(action.startsWith('archive-open-'))return openArchive(pathsBy('target')[Number(action.slice(13))]);
   if(!updateArchive())return;
-  const {target,revert}=archiveReview;
-  if(action==='archive-back'||action==='archive-revert')return openArchive(target,action==='archive-revert');
-  const mode=state.direct[target].mode;
-  const command=revert?'local':mode==='local'?'prepare':'verify';
+  const review=archiveReview;
+  const {target,view}=review;
+  const {mode,transport}=state.direct[target];
+  if(action==='archive-back')return openArchive(target);
+  if(view==='main'&&action==='archive-revert'&&mode!=='local')return openArchive(target,'revert');
+  if(view==='main'&&action==='archive-usb-setup'&&transport!=='usb')return openArchive(target,'usb');
+  const command=view==='revert'?'local':view==='usb'?'usb':mode==='local'?'prepare':'verify';
   if(!command||action!=='archive-'+command)return;
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   updateArchive();
   $('#modal-error').replaceChildren();
-  $('#archive-result').textContent=command==='verify'?t('Ověřuji připojení…','Verifying connection…'):t('Ukládám nastavení…','Saving settings…');
+  const verifying=command==='verify'||command==='usb';
+  $('#archive-result').textContent=verifying?t('Ověřuji připojení…','Verifying connection…'):t('Ukládám nastavení…','Saving settings…');
   let error;
   try{
     await request('direct',{target,action:command},AbortSignal.timeout(60000));
@@ -149,10 +177,17 @@ async function archiveAction(action){
     sending=false;
     await refresh(true);
   }
-  if(!dlg.open||!$('#archive-setup')||archiveReview.target!==target)return;
-  if(!archiveLock(target)&&pathsBy('target').includes(target))openArchive(target);
-  if(error&&state.direct?.[target]?.error!==error)$('#modal-error').innerHTML=report(error,'danger');
-  if(!error&&command==='verify'&&state.direct?.[target]?.mode==='direct'&&online)
+  if(!dlg.open||!$('#archive-setup')||archiveReview!==review||review.device!==driveIdentity(mount(target)))return;
+  const current=state.direct?.[target];
+  if(command==='usb'&&!error&&online&&current?.transport!=='usb')
+    error=t('Zapnutí USB se nepotvrdilo. Zkontrolujte aktuální nastavení disku.','USB activation was not confirmed. Check the current drive settings.');
+  if(!archiveLock(target)&&pathsBy('target').includes(target))
+    openArchive(target,error&&command==='usb'&&review.entry===JSON.stringify(current)?'usb':'main');
+  if(error&&(command==='usb'||localized(current?.error)!==error)){
+    $('#modal-error').innerHTML=report(error,'danger');
+    $('#modal-error').scrollIntoView({block:'nearest'});
+  }
+  if(!error&&verifying&&current?.mode==='direct'&&(command!=='usb'||current.transport==='usb')&&online)
     $('#archive-result').textContent=t('Připojení je ověřené.','Connection verified.');
 }
 function entityGuide(){

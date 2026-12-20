@@ -55,6 +55,8 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
 
         if path == "/mounts":
             return {"mounts": self.registered}
+        if path == "/hardware/info":
+            return self.hardware
         if path == "/network/info":
             return {"interfaces": [dict(primary=True, connected=True, ipv4={"address": [self.address + "/24"]})]}
         if self.location and path == f"/host/disks/{self.location}/usage?max_depth=2":
@@ -89,7 +91,10 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
             self.assertEqual((path, payload), (f"/backups/{self.slug}", {"location": ".local"}))
             return {}
         if (method, path) == ("POST", "/backups/reload"):
-            self.assertFalse(any((TARGET / self.location).iterdir()))
+            if self.location == TARGET.name:
+                self.assertFalse(list(TARGET.glob("export-*.tar")))
+            else:
+                self.assertFalse(any((TARGET / self.location).iterdir()))
             self.reloads += 1
             return {}
         self.fail(f"Unexpected Supervisor request {method} {path}")
@@ -114,7 +119,8 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
         self.info = dict(meta, homeassistant_exclude_database=False, location_attributes=attrs)
         if self.location:
             self.assertRegex(body["filename"], r"^export-[a-f0-9]{32}\.tar$")
-            output = TARGET / self.location / body["filename"]
+            folder = TARGET if self.location == TARGET.name else TARGET / self.location
+            output = folder / body["filename"]
             with output.open("xb") as file:
                 file.write(self.content)
             self.original = output.stat()

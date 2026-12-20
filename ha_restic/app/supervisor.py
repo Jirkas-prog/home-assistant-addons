@@ -220,6 +220,10 @@ def _download(directory, slug, size, reserve_bytes, progress):
 
 def configure_archive(action, target, fingerprint, previous):
     """Only HA owns the credentials, mount configuration and other apps' defaults."""
+    if action == "usb":
+        if previous and previous["repository"] != fingerprint:
+            raise RuntimeError(direct.DISK)
+        return direct.usb(_api, target, fingerprint)
     if action == "prepare":
         return direct.prepare(_api, target, fingerprint, previous)
     if action != "verify" or not previous:

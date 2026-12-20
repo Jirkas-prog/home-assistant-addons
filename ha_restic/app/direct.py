@@ -1,8 +1,4 @@
-"""Prove a Supervisor Backup mount and the app's local Share are the same disk.
-
-The owner registers the nested CIFS location in Home Assistant. This module
-never receives the SMB password, mounts a disk, or changes the default location.
-"""
+"""Verify a native Backup disk with a local bind, or a registered CIFS folder."""
 from __future__ import annotations
 
 import ctypes
@@ -23,6 +19,7 @@ FULL = "Insufficient space on the external archive disk."
 ADDRESS = "Cannot determine the local Home Assistant address."
 DISK = "Direct archive disk is unavailable."
 INVALID = "Invalid direct archive settings."
+USB = "USB backup requires the same local disk at both paths."
 ROUTE = re.compile(r"ResticHA_[a-f0-9]{16}")
 TARGET = re.compile(r"/share/[A-Za-z0-9_-]+")
 MODES = ("pending", "direct")
@@ -46,6 +43,15 @@ def addresses(api):
 
 
 def validate(target, route):
+    if isinstance(route, dict) and route.get("transport") == "usb":
+        if (not isinstance(target, str) or not TARGET.fullmatch(target)
+                or set(route) != {"mode", "location", "transport", "uuid", "repository"}
+                or route["mode"] != "direct" or route["location"] != Path(target).name
+                or not isinstance(route["uuid"], str) or not re.fullmatch(r"[a-z0-9-]{4,80}", route["uuid"])
+                or not isinstance(route["repository"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", route["repository"])):
+            raise ValueError(INVALID)
+        return
     if (not isinstance(target, str) or not TARGET.fullmatch(target)
             or not isinstance(route, dict) or set(route) != {"mode", "location", "server", "repository"}
             or route["mode"] not in MODES or not isinstance(route["location"], str)
@@ -60,6 +66,8 @@ def public(target, route):
     if route is None:
         return dict(mode="local", location="", share="", server="", error="")
     validate(target, route)
+    if route.get("transport") == "usb":
+        return dict(mode="direct", transport="usb", location=route["location"], server="", share="", error="")
     return dict(mode=route["mode"], location=route["location"], server=route["server"],
                 share=target.lstrip("/") + "/" + route["location"], error="")
 
@@ -82,7 +90,7 @@ def prepare(api, target, fingerprint, previous):
         raise RuntimeError(ADDRESS) from error
     if previous:
         validate(str(target), previous)
-        if previous["repository"] != fingerprint:
+        if previous.get("transport") == "usb" or previous["repository"] != fingerprint:
             raise RuntimeError(DISK)
         location = previous["location"]
         subdir(target, location, create=False)
@@ -95,8 +103,53 @@ def prepare(api, target, fingerprint, previous):
     return dict(mode="pending", location=location, server=server, repository=fingerprint)
 
 
+def _usb_id(api, target):
+    """Match the physical block device, filesystem root and both live host paths."""
+    entries = [m for m in api("/mounts")["mounts"] if m.get("name") == target.name]
+    if len(entries) != 1:
+        raise RuntimeError(USB)
+    mount = entries[0]
+    if (mount.get("usage") != "backup" or mount.get("type") != "disk"
+            or mount.get("read_only") is not False or mount.get("state") != "active"
+            or not mount.get("uuid") or target.is_symlink() or not target.is_mount()):
+        raise RuntimeError(USB)
+    uuid = mount["uuid"].casefold()
+    dev = target.stat().st_dev
+    paths = {f"/mnt/data/supervisor/mounts/{target.name}", "/mnt/data/supervisor" + str(target)}
+    inventory = api("/hardware/info")
+    devices = [p["device"] for drive in inventory["drives"] if drive.get("connection_bus") == "usb"
+               for p in drive.get("filesystems") or () if paths.issubset(p.get("mount_points") or ())]
+    if len(devices) != 1:
+        raise RuntimeError(USB)
+    attrs, = [d["attributes"] for d in inventory["devices"] if d.get("dev_path") == devices[0]]
+    if (attrs["ID_FS_UUID"].casefold() != uuid
+            or (os.major(dev), os.minor(dev)) != (int(attrs["MAJOR"]), int(attrs["MINOR"]))):
+        raise RuntimeError(USB)
+    roots = [row.split() for row in Path("/proc/self/mountinfo").read_text().splitlines()
+             if row.split()[4] == str(target)]
+    if (len(roots) != 1 or roots[0][3] != "/" or roots[0][2] != f"{os.major(dev)}:{os.minor(dev)}"
+            or "rw" not in roots[0][5].split(",")):
+        raise RuntimeError(USB)
+    return uuid
+
+
+def usb(api, target, fingerprint):
+    try:
+        route = dict(mode="direct", location=target.name, repository=fingerprint,
+                     transport="usb", uuid=_usb_id(api, target))
+        validate(str(target), route)
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, OverflowError) as error:
+        raise RuntimeError(USB) from error
+    verify(api, target, route, fingerprint)
+    return route
+
+
 def _registered(api, target, route):
     info = public(str(target), route)
+    if route.get("transport") == "usb":
+        if _usb_id(api, target) != route["uuid"]:
+            raise RuntimeError(USB)
+        return target
     mounts = api("/mounts")["mounts"]
     _require_share(target, mounts)
     options = [m for m in mounts if m.get("name") == info["location"]]
@@ -145,15 +198,21 @@ def verify(api, target, route, fingerprint):
         if route["repository"] != fingerprint:
             raise RuntimeError(DISK)
         folder = _registered(api, target, route)
-        if any(p.suffix.casefold() in (".tar", ".part") for p in folder.iterdir()):
+        usb_disk = route.get("transport") == "usb"
+        if any(p.suffix.casefold() in (".tar", ".part") and
+               (not usb_disk or re.fullmatch(r"export-[a-f0-9]{32}\.(tar|part)", p.name, re.I))
+               for p in folder.iterdir()):
             raise RuntimeError(BUSY)
         before = folder.stat()
-        _probe(api, folder)
+        # A USB root may contain terabytes of snapshots. Do not scan the
+        # repository with the recursive disk usage API on this transport.
+        if not usb_disk:
+            _probe(api, folder)
         if not os.path.samestat(before, _registered(api, target, route).stat()):
             raise RuntimeError(UNAVAILABLE)
         return folder
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as error:
-        if str(error) in (BUSY, DISK, UNAVAILABLE):
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError, OverflowError) as error:
+        if str(error) in (BUSY, DISK, UNAVAILABLE, USB):
             raise
         raise RuntimeError(UNAVAILABLE) from error
 

@@ -128,7 +128,7 @@ hr{border:0;border-bottom:1px solid var(--line2);width:calc(100% - 34px);margin:
 .archive-path{margin-bottom:16px}
 #archive-setup code{user-select:all;overflow-wrap:anywhere}
 #archive-setup .notice{margin:8px 0 14px}
-.archive-steps{padding-left:22px}
+.archive-steps{padding-left:22px;margin-bottom:12px}
 .archive-steps li{margin-top:16px}
 .archive-steps li::marker{font-weight:600;color:var(--acc)}
 .archive-steps p{margin:6px 0}

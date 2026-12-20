@@ -159,15 +159,15 @@
       "id": "restic-backup-ha",
       "name": "Restic Backup",
       "category": "homeassistant",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "kind": "ha-addon",
-      "description": "V přímém režimu zapisuje na zálohovací disk současně archiv Home Assistantu bez /share a /media a snímek vybraných disků pomocí Resticu. Vyžaduje roli Supervisor manager a síťovou složku CIFS pro přímý zápis. Nabízí návod k obnově a 12 entit, MQTT je volitelné. Chraňte přístup k nešifrovanému archivu i klíči. Experimentální doplněk pro Home Assistant OS na aarch64 nebo amd64 s Home Assistantem 2026.11 či novějším.",
+      "description": "Ukládá archiv Home Assistantu bez /share a /media souběžně se snímkem vybraných disků. Přímý zápis podporuje USB s místní vazbou nebo CIFS. Vyžaduje roli Supervisor manager. Obsahuje návod k obnově a 12 entit. MQTT je volitelné. Chraňte přístup k nešifrovanému archivu i klíči. Experimentální doplněk pro Home Assistant OS na aarch64 nebo amd64 s Home Assistantem 2026.11 či novějším.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/preview.jpg",
       "nameEn": "Restic Backup",
-      "descriptionEn": "In direct mode, write the Home Assistant archive excluding /share and /media alongside a concurrent Restic snapshot of selected drives. Requires the Supervisor manager role and a CIFS folder for direct writing. Includes a recovery guide and 12 entities. MQTT is optional. Restrict access to the unencrypted archive and key. Experimental app for Home Assistant OS on aarch64 or amd64 with Home Assistant 2026.11 or later."
+      "descriptionEn": "Write a Home Assistant archive excluding /share and /media alongside a concurrent snapshot of selected drives. Direct writing supports USB with a local bind mount or CIFS. Requires the Supervisor manager role. Includes a recovery guide and 12 entities. MQTT is optional. Protect the unencrypted archive and key. Experimental app for Home Assistant OS on aarch64 or amd64 with Home Assistant 2026.11 or later."
     },
     {
       "id": "ntfs-auto-repair-ha",

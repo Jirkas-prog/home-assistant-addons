@@ -46,6 +46,7 @@ const messages = {
   "External archive verified. Refresh the backup list in Home Assistant.": "Externí archiv je ověřený. Aktualizujte seznam záloh v Home Assistantu.",
   "Cannot determine the local Home Assistant address.": "Místní adresu Home Assistantu se nepodařilo zjistit.",
   "Direct archive disk is unavailable.": "Disk pro přímý zápis archivu není dostupný.",
+  "USB backup requires the same local disk at both paths.": "Pro zálohu na USB musí obě cesty vést na stejný místní disk.",
   "Invalid direct archive settings.": "Neplatné nastavení přímého zápisu archivu.",
   "Invalid backup settings": "Neplatné nastavení záloh.",
   "Invalid schedule": "Neplatný čas zálohy.",

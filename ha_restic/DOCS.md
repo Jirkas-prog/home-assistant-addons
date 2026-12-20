@@ -1,8 +1,8 @@
-# Restic Backup 0.8.0 · Experimental
+# Restic Backup 0.9.0 · Experimental
 
 Restic Backup saves a Home Assistant system archive and a snapshot of the data drives enabled for each destination. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
-**Before upgrading to 0.8.0**, check how you protect files under `/share` and `/media`. New system archives exclude both directories in every mode. Restic still backs up each explicitly assigned and enabled drive. Arrange separate backups for remaining files, including media stored directly on the system SSD. The update leaves existing archives and snapshots intact.
+**Before upgrading from 0.7 or earlier**, check how you protect shared files and media. System archives exclude both directories in every mode. Restic still backs up each explicitly assigned and enabled drive. Arrange separate backups for remaining files, including media stored directly on the system SSD. The update leaves existing archives and snapshots intact.
 
 **Keep an independent backup and test both recovery paths before relying on this experimental version.** Anyone who can read a backup drive can open the unencrypted Home Assistant archive and use the recovery key to read the Restic data. Restrict physical access, network shares and other apps with access to `/share`.
 
@@ -116,7 +116,18 @@ Restic reads the individual drives you assign and enable. For example, an enable
 
 Existing installations keep their previous mode until you set up each destination. **Local** creates a temporary archive on the system disk and completes its export and verification before starting the data snapshot. **Direct** runs the archive export and snapshot concurrently on the destination after checking the folder and space for both. Restic keeps its cache and working files on the destination in both modes. Home Assistant still writes normal logs, settings and application data on the system disk.
 
-1. Let all jobs finish before updating the app. Keep the existing writable **Share** and its Samba access. Use a Samba server that stays running during the backup, a stable local IPv4 address and an account with write access to the folder. Never remount the physical disk as **Backup**.
+#### Native USB with a local bind mount (advanced)
+
+This mode needs a host administrator. Supervisor must own the physical USB partition as writable **Backup** storage. Home Assistant OS hides that mount from apps by default. The administrator must also expose the root of that same partition at `/share/<storage-name>` using a local Linux bind mount with the same name. Register the disk only once. The app has no host mount privileges. A bind mount is a custom host configuration and must be re-established after startup. Recheck it after OS updates.
+
+1. Stop other writers, disable scheduling and check the drive identity. Preserve any previous storage entry details for rollback. Switching storage usage temporarily interrupts access to that folder. Avoid any disk migration or formatting operation.
+2. Verify both paths, the filesystem identifier and access from any computers. Keep the bind dependent on the native mount and refuse to bind an empty directory on the system drive. Ensure the bind starts again after a reboot. Review the default destination for unrelated system backups.
+3. Use **Set up USB** in the direct writing dialog. Confirm the verified disk before enabling scheduling. The app compares the Supervisor mount, USB hardware, filesystem identifier, Linux device numbers and mount root. Failure leaves the previous setting unchanged. A missing configured USB target blocks new runs without using the system disk.
+4. Supervisor writes the system archive at the USB root while Restic saves the data snapshot. After verification the app moves its own archive into ResticBackup/HA on the same filesystem. Other backup files remain untouched. If an export is interrupted, inspect the matching export file on the USB root before retrying. Never use an incomplete export for recovery. Ordinary system logs and temporary app packaging can still use the system disk.
+
+#### CIFS folder on the same server
+
+1. Let all jobs finish before updating the app. Keep the existing writable **Share** and its Samba access. Use a Samba server that stays running during the backup, a stable local IPv4 address and an account with write access to the folder. Keep the physical disk registered as **Share** for this method.
 2. In **Overview** or **App settings**, select **Set up direct writing** for the initialized destination. Confirm preparation. This creates a separate `ResticHA_…` folder next to `ResticBackup/`. Preparation blocks new backups for this destination until verification. Other destinations have their own settings.
 3. Note the default location for unrelated backups. In **Settings → System → Storage**, add network storage for **Backup** using **CIFS**. Copy the exact name, server and share path from the guide, including the final folder. Enter Samba credentials in Home Assistant only. Check the default backup location afterwards and restore the old default if it changed. Reserve the generated folder for this app alone.
 4. Return to the app and choose **Verify connection**. It checks the destination identity, network endpoint and a fresh test file through Supervisor. Run a backup and check both the archive under `ResticBackup/HA/` and the matching snapshot in **History**. Test recovery independently.

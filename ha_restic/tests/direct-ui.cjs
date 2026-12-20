@@ -14,7 +14,7 @@ function fixture() {
     jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.8.0',restic:'test',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.9.0',restic:'test',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -30,7 +30,7 @@ async function run(browser, locale, width) {
   const requests = [], errors = [];
   p.on('pageerror', e => errors.push(e.message));
   p.on('console', message => { if (message.type() === 'error' && !message.text().includes('400')) errors.push(message.text()); });
-  let first = true;
+  let first = true, usbPresent = false;
   const values = {location:'Archive_A',server:'192.0.2.15',share:'share/Backup/Archive_A'};
   await p.route('**/*', route => {
     const req = route.request(), url = new URL(req.url()), file = url.pathname.slice(1);
@@ -42,6 +42,10 @@ async function run(browser, locale, width) {
       if (payload.action === 'prepare') {
         Object.assign(entry, values, {mode:'pending'});
         state.ready = false;
+      } else if (payload.action === 'usb' || (payload.action === 'verify' && entry.transport === 'usb')) {
+        if (!usbPresent) return route.fulfill({status:400,json:{error:'USB backup requires the same local disk at both paths.'}});
+        Object.assign(entry,{mode:'direct',transport:'usb',location:'Backup',server:'',share:'',error:''});
+        state.ready = true;
       } else if (payload.action === 'verify' && first) {
         first = false;
         const error = 'The external archive location is unavailable or points to another folder.';
@@ -60,6 +64,19 @@ async function run(browser, locale, width) {
   const go = action => p.locator('[data-go="archive-'+action+'"]');
   const dialog = mode => p.locator('#archive-setup[data-mode="'+mode+'"]');
   const refresh = () => p.evaluate(()=>refresh(true));
+  const usbSetup = p.locator('#archive-setup[data-view=usb]');
+  async function reviewUSB() {
+    const before = requests.length;
+    await go('usb-setup').click();
+    const text = await usbSetup.innerText();
+    for (const piece of ['USB','Supervisor','bind mount',target,'SSD',cs?'dočasné':'temporary',cs?'heslo':'password',cs?'neformátuje':'will not format'])
+      assert.ok(text.includes(piece),piece);
+    assert.deepEqual(await usbSetup.locator('li code').allTextContents(),['Backup',target]);
+    assert.doesNotMatch(text,/CIFS|Samb|síťové úložiště|network storage/i);
+    assert.equal(await p.locator('dialog input,dialog a,[data-go=archive-local],[data-go=archive-prepare]').count(),0);
+    assert.equal(requests.length,before);
+    await fits(p);
+  }
   async function checkScope(locator) {
     const text=await locator.innerText();
     for (const piece of ['Home Assistant Core','SSL','/share','/media','Restic',cs?'výchozí databází':'default database',cs?'vždy vynechané':'always excluded'])
@@ -75,6 +92,8 @@ async function run(browser, locale, width) {
   assert.match(await dialog('local').innerText(), /ResticBackup\/HA\//);
   await checkScope(dialog('local'));
   assert.match(await dialog('local').innerText(),cs?/až po přenosu a ověření/:/after the archive has been transferred and verified/);
+  await reviewUSB();
+  await go('back').click();
   await go('prepare').evaluate(b => {b.click(); b.click();});
   await dialog('pending').waitFor();
   assert.equal(requests.length, 1);
@@ -84,6 +103,9 @@ async function run(browser, locale, width) {
   assert.equal(await p.locator('.archive-steps a').getAttribute('href'), '/config/storage');
   assert.equal(await p.locator('#archive-setup input').count(), 0);
   await fits(p);
+  await reviewUSB();
+  await go('back').click();
+  assert.equal(requests.length,1);
   await go('verify').click();
   await p.locator('#modal-error .danger').waitFor();
   const error = await p.locator('#modal-error').innerText();
@@ -108,9 +130,44 @@ async function run(browser, locale, width) {
   await dialog('local').waitFor();
   assert.deepEqual(requests,['prepare','verify','verify','local'].map(action=>({payload:{action,target},method:'POST',header:'1'})));
   assert.equal(await p.locator('#language-options[open],#archive-options[open]').count(), 2);
+  await reviewUSB();
+  state.mounts[1].dev++;
+  await refresh();
+  assert.ok(await go('usb').isDisabled());
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  await go('open-0').click();
   state.mounts[1].dev++;
   await refresh();
   assert.ok(await go('prepare').isDisabled());
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  Object.assign(entry,values,{mode:'direct'});
+  await refresh();
+  await go('open-0').click();
+  await reviewUSB();
+  await go('usb').click();
+  const usbError = p.locator('#modal-error .danger');
+  await usbError.waitFor();
+  assert.match(await usbError.innerText(),cs?/stejný místní disk/:/same local disk/);
+  assert.equal(entry.location,values.location);
+  assert.equal(entry.mode,'direct');
+  usbPresent=true;
+  await go('usb').evaluate(b=>{b.click(); b.click();});
+  await p.locator('#archive-setup[data-view=main] details').waitFor();
+  assert.match(await p.locator('.archive-row').innerText(),/USB/);
+  assert.match(await dialog('direct').innerText(),cs?/záloha se zastaví/:/backup stops/);
+  assert.doesNotMatch(await dialog('direct').textContent(),/CIFS|Samb|síťové úložiště|network storage/i);
+  assert.equal(await go('usb-setup').count(),0);
+  assert.equal(await go('local').count(),0);
+  await dialog('direct').locator('summary').click();
+  await fits(p);
+  await go('revert').click();
+  assert.doesNotMatch(await dialog('direct').innerText(),/CIFS|Samb|síťové úložiště|network storage/i);
+  await go('back').click();
+  usbPresent=false;
+  await go('verify').click();
+  await usbError.waitFor();
+  assert.equal(entry.transport,'usb');
+  assert.deepEqual(requests.slice(4),['usb','usb','verify'].map(action=>({payload:{action,target},method:'POST',header:'1'})));
   await p.locator('dialog .modal-head [data-go=close]').click();
   state.job.running=true;
   await refresh();
@@ -119,6 +176,7 @@ async function run(browser, locale, width) {
   state.targets[target]='offline';
   await refresh();
   assert.ok(await go('open-0').isDisabled());
+  assert.match(await p.locator('.archive-row').innerText(),cs?/SSD se nepoužije/:/No SSD fallback/);
   state.jobs.push({source,target:other,enabled:true});
   state.targets[other]='ready';
   state.mounts.push({...state.mounts[1],path:other,dev:4});

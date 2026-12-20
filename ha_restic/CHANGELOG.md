@@ -1,3 +1,9 @@
+# 0.9.0
+
+- Write native Home Assistant archives to a USB Backup mount alongside Restic data snapshots. Requires an administrator-managed local bind mount. Samba can serve computers independently.
+- Check the physical USB partition, filesystem ID and both paths before starting. Block missing or mismatched targets without switching to local staging. Preserve unrelated archives and previous settings.
+- Add USB setup and verification in English and Czech. Existing local and CIFS installations retain their current settings.
+
 # 0.8.0
 
 - **Backup coverage changed.** New system archives in both modes use Supervisor's partial backup with Core, its database, all installed apps, local apps and SSL. They exclude `/share` and `/media`. Restic still protects assigned, enabled drives. Back up other shared files and media separately. Existing backups stay intact during the update.
