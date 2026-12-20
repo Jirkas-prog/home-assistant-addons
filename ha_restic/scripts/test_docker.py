@@ -7,7 +7,7 @@ project = Path(__file__).resolve().parents[1]
 platform = sys.argv[1] if len(sys.argv) > 1 else "amd64"
 if platform not in ("amd64", "arm64"):
     raise SystemExit("Use amd64 or arm64.")
-image = "ha-restic-backup:test-090-" + platform
+image = "ha-restic-backup:test-0100-" + platform
 target = ["--platform", "linux/" + platform]
 subprocess.run(["docker", "build", *target, "-t", image, "."], cwd=project, check=True)
 

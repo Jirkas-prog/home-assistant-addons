@@ -1,4 +1,4 @@
-// Generate the three offline fixtures with python -B scripts/preview.py first.
+// Generate the offline fixtures with python -B scripts/preview.py first.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -132,6 +132,53 @@ async function setup(page) {
   await fits(page, 'setup review');
 }
 
+async function plans(page, lang) {
+  await page.goto(preview('live'));
+  const cs=lang==='cs';
+  await page.locator('.phase-metrics').first().waitFor();
+  const stats=page.locator('[data-phase=data]');
+  assert.match(await stats.innerText(),cs?/34,5 MB\/s/:/34.5 MB\/s/);
+  assert.match(await stats.innerText(),cs?/Zbývá asi/:/Time left/);
+  await fits(page,'live metrics');
+  await page.evaluate(()=>navigate('plan'));
+  assert(await page.isDisabled('[data-go=plan-edit]'));
+  assert(await page.isDisabled('[data-go=pair-toggle-0]'));
+  await page.locator('.demo .soft').click();
+  await page.locator('[data-go=plan-edit]:enabled').waitFor();
+  assert.match(await page.locator('.plan-target').innerText(),/ResticBackup\/HA\//);
+  assert.match(await page.locator('.plan-target').innerText(),/ResticBackup\/repository\//);
+  const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
+  await go('plan-edit');
+  await fits(page,'edit rules');
+  for(const item of await page.locator('#rule-days input').all())await item.uncheck();
+  assert(await page.isDisabled('#save-plan'));
+  await page.check('#rule-days input[value="1"]');
+  await page.fill('#schedule','06:15');
+  await page.fill('#keep_weekly','105');
+  assert(await page.isDisabled('#save-plan'));
+  await page.fill('#keep_weekly','0');
+  await page.fill('#keep_daily','3');
+  assert(await page.isDisabled('#save-plan'));
+  await page.check('#rule-confirm');
+  await go('save-plan');
+  await page.locator('dialog').waitFor({state:'hidden'});
+  await current(page,'plan');
+  assert.match(await page.locator('.plan-summary').innerText(),/06:15/);
+  await go('pair-toggle-0');
+  await page.locator('.rule-state').getByText(cs?'Pozastaveno':'Paused',{exact:true}).waitFor();
+  const data=await page.evaluate(()=>fetch('api/state').then(r=>r.json()));
+  assert.equal(data.config.enabled,false);
+  assert.equal(data.jobs[0].enabled,false);
+  assert.deepEqual(data.config.policy,{weekdays:[1],keep_daily:3,keep_weekly:0});
+  await go('plan-add-0');
+  assert.equal(await page.inputValue('#pair-target'),'/share/Backup_6TB');
+  await page.locator('dialog .modal-head [data-go=close]').click();
+  await go('pair-edit-0');
+  assert.equal(await page.inputValue('#pair-source'),'/media/Data_4TB');
+  await page.locator('dialog .modal-head [data-go=close]').click();
+  await fits(page,'destination rules');
+}
+
 async function replacement(page) {
   await page.goto(preview('replacement'));
   await page.locator('#workspace [data-go=pair-replace-0]').click();
@@ -170,6 +217,7 @@ async function replacement(page) {
         const page = await dashboard(await context.newPage(), locale.slice(0, 2), width < 600);
         await setup(page);
         await replacement(page);
+        await plans(page,locale.slice(0,2));
         assert.deepEqual(errors, []);
         console.log(`Offline navigation, setup and replacement OK (${locale}, ${width}px)`);
       } catch (error) {

@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import tarfile
 import tempfile
 import time
@@ -20,6 +21,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import direct
+from metrics import PhaseProgress
 from storage import read_json, regular, save
 
 
@@ -96,7 +98,7 @@ def _check_staging(marker):
     marker.unlink(missing_ok=True)
 
 
-def _wait_for_backup(result, progress, marker, owner):
+def _wait_for_backup(result, progress, marker, owner, *, export=None):
     job_id = result.get("job_id")
     slug = result.get("slug")
     deadline = time.monotonic() + _JOB_TIMEOUT
@@ -120,6 +122,17 @@ def _wait_for_backup(result, progress, marker, owner):
             if job.get("stage") and job["stage"] != previous_stage:
                 previous_stage = job["stage"]
                 progress(f"Creating Home Assistant backup ({previous_stage})")
+            if export is not None and isinstance(progress, PhaseProgress):
+                # Sample the exact random filename already requested, without
+                # opening the archive, following links or enumerating the disk.
+                path, device = export
+                try:
+                    info = path.lstat()
+                except OSError:
+                    pass  # The writer may not have created its file yet.
+                else:
+                    if info.st_dev == device and stat.S_ISREG(info.st_mode):
+                        progress.measure("archive", info.st_size)
             time.sleep(5)
         if not isinstance(slug, str) or not _SLUG.fullmatch(slug):
             raise RuntimeError("Invalid Home Assistant backup slug.")
@@ -142,7 +155,7 @@ def _validate_metadata(meta, slug, owner, apps):
         raise RuntimeError("Home Assistant backup is missing applications or folders.")
 
 
-def _verify_inner(outer, entry, own_app):
+def _verify_inner(outer, entry, own_app, on_read=None):
     """Read through the gzip trailer for its CRC. Never extract files to disk."""
     required = {"data/recovery.key", "data/settings.json"} if own_app else set()
     with outer.extractfile(entry) as raw, gzip.GzipFile(fileobj=raw) as unzipped:
@@ -156,12 +169,13 @@ def _verify_inner(outer, entry, own_app):
                                 raise RuntimeError("The archived Restic recovery key does not match.")
                         required.remove(name)
         while unzipped.read(_BLOCK):
-            pass
+            if on_read is not None:
+                on_read(raw.tell())
     if required:
         raise RuntimeError("Missing recovery key or settings in the Home Assistant backup.")
 
 
-def _verify_archive(path, slug, owner, apps, self_slug):
+def _verify_archive(path, slug, owner, apps, self_slug, progress=None):
     with tarfile.open(path, "r:") as outer:
         entries = {}
         for item in outer:
@@ -183,8 +197,22 @@ def _verify_archive(path, slug, owner, apps, self_slug):
         parts.update(folder.replace("/", "_") for folder in meta["folders"])
         if not {f"{part}.tar.gz" for part in parts}.issubset(entries):
             raise RuntimeError("Missing data inside the Home Assistant archive.")
+        # Count compressed input across members. The outer tar includes headers
+        # and padding, and decompressed output can be much larger than either.
+        total = sum(entry.size for entry in entries.values())
+        checked = 0
+
+        def reading(offset):
+            progress.measure("verify", checked + offset, total)
+
+        on_read = reading if isinstance(progress, PhaseProgress) else None
+        if on_read:
+            on_read(0)
         for name, entry in entries.items():
-            _verify_inner(outer, entry, name == f"{self_slug}.tar.gz")
+            _verify_inner(outer, entry, name == f"{self_slug}.tar.gz", on_read)
+            checked += entry.size
+            if on_read:
+                on_read(0)
 
 
 def _download(directory, slug, size, reserve_bytes, progress):
@@ -195,11 +223,15 @@ def _download(directory, slug, size, reserve_bytes, progress):
                 if int(response.getheader("Content-Length", size)) != size:
                     raise RuntimeError("Unexpected size for the Home Assistant archive.")
                 copied = 0
+                if isinstance(progress, PhaseProgress):
+                    progress("Copying Home Assistant backup")
+                    progress.measure("copy", copied, size)
                 while True:
                     if copied % (64 * _BLOCK) == 0:
                         if shutil.disk_usage(directory).free < size - copied + reserve_bytes:
                             raise RuntimeError("Insufficient space for the Home Assistant archive.")
-                        progress(f"Copying Home Assistant backup ({copied * 100 // size}%)")
+                        if not isinstance(progress, PhaseProgress):
+                            progress(f"Copying Home Assistant backup ({copied * 100 // size}%)")
                     data = response.read(_BLOCK)
                     if not data:
                         break
@@ -207,6 +239,8 @@ def _download(directory, slug, size, reserve_bytes, progress):
                     if copied > size:
                         raise RuntimeError("Excess Home Assistant archive data.")
                     output.write(data)
+                    if isinstance(progress, PhaseProgress):
+                        progress.measure("copy", copied, size)
                 if copied != size:
                     raise RuntimeError("Truncated Home Assistant archive.")
             output.flush()
@@ -258,11 +292,13 @@ def _external_archive(directory, progress, reserve, ensure_space, route, guard, 
         raise RuntimeError(direct.BUSY)
     guard()
     progress("Writing the Home Assistant archive directly to the backup disk")
+    if isinstance(progress, PhaseProgress):
+        progress.measure("archive", 0)
     # Exactly one named Backup mount. Never retry with .local or the HA default.
     result = _api("/backups/new/partial", "POST", dict(body, location=location, filename=path.name))
     if on_started is not None and isinstance(result.get("job_id"), str) and result["job_id"]:
         on_started()
-    slug = _wait_for_backup(result, progress, None, owner)
+    slug = _wait_for_backup(result, progress, None, owner, export=(path, initial.st_dev))
     endpoint = f"/backups/{slug}/info"
     info = _api(endpoint)
     _validate_metadata(info, slug, owner, apps)
@@ -286,7 +322,7 @@ def _external_archive(directory, progress, reserve, ensure_space, route, guard, 
 
     before = check_file()
     progress("Verifying Home Assistant backup and recovery key")
-    _verify_archive(path, slug, owner, apps, self_slug)
+    _verify_archive(path, slug, owner, apps, self_slug, progress)
     if shutil.disk_usage(directory).free < reserve:
         raise RuntimeError(direct.FULL)
     current = _api(endpoint)
@@ -357,7 +393,7 @@ def create_archive(directory: Path, progress: Callable[[str], None], reserve_byt
         temporary = _download(directory, slug, size, reserve_bytes, progress)
         try:
             progress("Verifying Home Assistant backup and recovery key")
-            _verify_archive(temporary, slug, owner, apps, self_slug)
+            _verify_archive(temporary, slug, owner, apps, self_slug, progress)
             verify_destination()
             temporary.replace(destination)
             if os.name == "posix":

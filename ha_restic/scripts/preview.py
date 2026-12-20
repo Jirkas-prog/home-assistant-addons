@@ -33,7 +33,7 @@ shell = shell.replace("</head>", "<!--\n" + ofl + "\n-->\n</head>")
 shell = re.sub(r'<script defer src="[\w.]+"></script>', '', shell)
 shell = shell.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
 mock = r"""
-((setup,replacing) => {
+((setup,replacing,live) => {
  const source='/media/Data_4TB', target='/share/Backup_6TB';
  const entries=[18,17,16,15,14,13,12,6].map((day,i)=>({
     id:String(100+i).padStart(32,'0'),
@@ -55,6 +55,18 @@ mock = r"""
         message:'Backup complete',progress:100,logs:['Preparing the Home Assistant archive','Backing up the data disk','Backup complete']}
  };
  const spare={path:'/share/Restore_4TB',total:3.992e12,free:3.916e12,filesystem:'ext4',writable:true,dev:3};
+ const start=Date.now();
+ if(live){
+   const end=document.createElement('button');
+   end.className='soft';
+   end.innerHTML='<span lang="cs">Vyzkoušet pravidla</span><span lang="en">Try the rules</span>';
+   end.onclick=()=>{
+     live=false;end.remove();
+     model.job={running:false,action:'idle',status:'idle',logs:[]};
+     refresh(true).then(()=>navigate('plan'));
+   };
+   document.querySelector('.demo').append(end);
+ }
  if(!setup)model.mounts.push({...spare});
  if(replacing){
    model.mounts=model.mounts.filter(m=>m.path!==source);
@@ -74,8 +86,23 @@ mock = r"""
    const action=path.slice(4);
    if(action==='state'){
      const c=model.config;
+     if(live){
+       const elapsed=7650+Math.floor((Date.now()-start)/1000)%7200,rate=34500000,total=961000000000;
+       model.now=new Date().toISOString();
+       model.scheduled=model.now.slice(0,10);
+       model.job={action:'backup',running:true,status:'running',target,elapsed_seconds:elapsed,
+         started:new Date(Date.now()-elapsed*1000).toISOString(),logs:['Home Assistant archive verified','Restic backup'],
+         phases:{
+           archive:{status:'success',message:'Home Assistant archive verified',progress:100,
+             metrics:{basis:'verify',elapsed_seconds:1682,bytes_done:21800000000,total_bytes:21800000000}},
+           data:{status:'running',message:'Restic backup',sources:[source],progress:elapsed*rate/total*100,
+             metrics:{basis:'processed',elapsed_seconds:elapsed,bytes_done:rate*elapsed,total_bytes:total,
+             bytes_per_second:rate,eta_seconds:Math.ceil(total/rate-elapsed)}}
+         }};
+     }
      model.jobs=c.jobs||(c.source?[{source:c.source,target:c.target,enabled:true}]:[]);
      model.targets=Object.fromEntries(model.jobs.filter(j=>j.target).map(j=>[j.target,model.mounts.some(m=>m.path===j.source)?'ready':'offline']));
+     model.direct=Object.fromEntries(Object.keys(model.targets).map(p=>[p,{mode:'direct',transport:'usb',location:p.split('/').pop()}]));
      return Response.json(model);
    }
    if(!options.body)return Response.json({error:'Demo'},{status:404});
@@ -97,7 +124,7 @@ mock = r"""
    else if(action==='config')model.config=payload;
    else if(action==='manage'){
      const c=payload.config,first=c.jobs.find(j=>j.target)||c.jobs[0];
-     model.config={...c,source:first?.source||'',target:first?.target||''};
+     model.config={policy:model.config.policy,...c,source:first?.source||'',target:first?.target||''};
      model.ready=c.jobs.some(j=>j.enabled);
      model.setup=c.accepted?'ready':c.jobs.length?'waiting':'new';
      model.history=entries.filter(e=>c.jobs.some(j=>j.target===e.target));
@@ -140,10 +167,11 @@ mock = r"""
    return Response.json({ok:true});
  };
  if(replacing)window.addEventListener('load',async()=>{await refresh(true);navigate('drives')});
-})(SETUP_HERE,REPLACING_HERE);
+})(SETUP_HERE,REPLACING_HERE,LIVE_HERE);
 """.replace("VERSION_HERE", version)
-for name, setup in [('setup', 'true'), ('demo', 'false'), ('replacement', 'false')]:
+for name, setup in [('setup', 'true'), ('demo', 'false'), ('replacement', 'false'), ('live', 'false')]:
     example = mock.replace('SETUP_HERE', setup).replace('REPLACING_HERE', str(name == "replacement").lower())
+    example = example.replace('LIVE_HERE', str(name == 'live').lower())
     content = shell.replace('</body>', banner + '<script>\n' + example
                             + '\n' + js + '</script></body>')
     out = project / "artifacts" / f"Restic-Backup-{name}.html"

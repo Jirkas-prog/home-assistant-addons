@@ -280,15 +280,6 @@ function recovery(){
     <div class="section-head"><h2>${t('Poslední zálohy','Recent backups')}</h2>${btn('history','history',historyName(),'plain')}</div>
     ${historyRows(false)}`;
 }
-function planPage(){
-  if(state.replacement)return '';
-  if(!state.config.accepted||state.setup==='pending')return state.jobs.length?drivesPage():intro();
-  plan??={...state.config};
-  return heading(planName())+`<div class="pane">
-    ${planFields(plan)}
-    <div class="wizard-bottom">${btn('home','left',t('Zpět','Back'),'plain')}
-      <button type="button" class="primary" data-go="save-plan" id="save-plan" ${busy()||!validPlan(plan)?'disabled':''}>${icon('check')}${t('Uložit plán','Save schedule')}</button></div></div>`;
-}
 function guide(){
   const route=(title,steps)=>`<section class="ssd-route"><h3>${title}</h3><ol>${steps.map(text=>`<li>${text}</li>`).join('')}</ol></section>`;
   const upload=t('V běžícím systému otevřete <strong>Nastavení → Systém → Zálohy → Zobrazit všechny zálohy → ⋮ → Nahrát zálohu</strong>. Vyberte místní soubor <code>.tar</code> a nahrajte ho.','On a running system, open <strong>Settings → System → Backups → Show all backups → ⋮ → Upload backup</strong>. Select the local <code>.tar</code> file and upload it.');
@@ -453,7 +444,7 @@ function showPage(){
   if(!state)return;
   workspace.setAttribute('aria-busy','false');
   const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery};
-  const expanded=[...workspace.querySelectorAll('.settings details[id][open]')].map(el=>el.id);
+  const expanded=[...workspace.querySelectorAll('.settings details[id][open],.plan-scope[open]')].map(el=>el.id);
   const guideOpen=workspace.querySelector('.mount-guide')?.open;
   const editor=workspace.querySelector('.mount-editor');
   const focused=editor?.contains(document.activeElement)?document.activeElement:null;
@@ -494,7 +485,6 @@ function navigate(to,filter=''){
   query=filter;
   if(to==='wizard'&&(!canUseWizard()||state.replacement))to='drives';
   if(to==='wizard')beginWizard();
-  if(to==='plan')plan={...state.config};
   page=to;showPage();window.scrollTo(0,0);
   $('.workspace').focus({preventScroll:true});
 }
@@ -545,8 +535,12 @@ function reconcile(previous,force){
     }
     if(!previous||force||step>=4||step===1&&(drivesChanged||discoveryChanged||setupError||state.setup!==previous.setup))showPage();
     else wizardControls();
-  }else if(page==='plan'&&$('#save-plan')){
-    $('#save-plan').disabled=busy()||!validPlan(plan);
+  }else if(page==='plan'){
+    const keys=['config','jobs','targets','direct','scheduled','history','setup','warning','changed_sources'];
+    if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||
+      state.now?.slice(0,16)!==previous?.now?.slice(0,16)||state.job.target!==previous?.job.target||
+      keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
+    planControls();
   }else if(page==='settings'){
     const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','restic','replacement'];
     if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
@@ -578,7 +572,7 @@ async function refresh(force=false){
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
-      renderRail();restoreControls();pairControls();updateMount();updateArchive();
+      renderRail();restoreControls();pairControls();planControls();updateMount();updateArchive();
     }else workspace.replaceChildren();
     if(error.name!=='AbortError')console.error(error.message);
   }finally{
@@ -600,8 +594,8 @@ async function submit(action,payload={}){
     if(action==='setup'){
       step=4;page='wizard';setupError='';
     }else{
-      page=action==='manage'?'drives':'home';query='';$('.find input').value='';
-      if(action==='config')$('#feedback').innerHTML=report(t('Plán byl uložen.','Schedule saved.'));
+      page=action==='config'||action==='manage'&&origin==='plan'?'plan':action==='manage'?'drives':'home';query='';$('.find input').value='';
+      if(action==='config')$('#feedback').innerHTML=report(t('Pravidla byla uložena.','Backup rules saved.'));
       if(action==='cancel-replacement')$('#feedback').innerHTML=report(t('Výměna byla zrušena. Soubory zůstaly beze změny a plán je vypnutý.','Replacement cancelled. Files were left unchanged and the schedule is off.'),'warn');
       if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','calendar',planName(),'plain');
     }
@@ -657,7 +651,16 @@ function go(a){
   if(a==='back'||/^step[0-3]$/.test(a)){
     step=a==='back'?step-1:Number(a.slice(4));draft.accepted=false;setupError='';showPage();return;
   }
-  if(a==='save-plan'&&validPlan(plan))return submit('config',{...plan});
+  if(a==='plan-edit')return editPlan();
+  if(a.startsWith('plan-add-')&&!busy()){
+    const target=pathsBy('target')[Number(a.slice(9))];
+    if(target)return openPair(-1,null,target);
+  }
+  if(a==='save-plan'&&dlg.open&&$('#rule-editor')){
+    planControls();
+    if(!$('#save-plan').disabled)return submit('config',{...plan});
+    return;
+  }
   if(a==='drive-help')return driveHelp();
   if(a.startsWith('pair-'))return driveAction(a);
   if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${backupPhases()}${logList()}</div>`);
@@ -709,7 +712,8 @@ document.addEventListener('input',e=>{
     restoreVersions();restoreControls();
   }else if(el.id==='restore-version'||el.id==='confirm-replacement'){
     restoreControls();
-  }else updateDraft(el);
+  }else if(el.closest('#rule-editor'))updatePlan(el);
+  else updateDraft(el);
 });
 document.addEventListener('focusin',e=>{
   if(!e.target.closest('.find'))closeSearch();

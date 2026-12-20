@@ -78,7 +78,7 @@ function stageDisks(){
     ${discoveryPanel(diskChoices().length)}`;
 }
 function planFields(config){
-  return `<div class="field"><label for="enabled">${t('Automatické zálohy','Automatic backups')}<small>${t('Denně podle času Home Assistantu','Daily in Home Assistant local time')}</small></label>
+  return `<div class="field"><label for="enabled">${t('Automatické zálohy','Automatic backups')}<small>${weekdaysLabel(config)} · ${t('čas Home Assistantu','Home Assistant local time')}</small></label>
     <input id="enabled" type="checkbox" role="switch" ${config.enabled?'checked':''}></div>
     <div class="field"><label for="schedule">${t('Čas spuštění','Start time')}</label><input id="schedule" type="time" required value="${esc(config.schedule)}" ${config.enabled?'':'disabled'}></div>
     <div class="field"><label for="reserve_gb">${t('Rezerva na cíli (GB)','Free space reserve (GB)')}<small>${t('Ponechat volné · 1 až 1 000 GB','Keep free · 1 to 1,000 GB')}</small></label>
@@ -100,7 +100,7 @@ function stageReview(){
   return `<h2>${t('Zkontrolujte cíl zálohování','Confirm where backups will be stored')}</h2>
     <p>${t('Vytvoříme repozitář a klíč k obnově. Pokud už úložiště existuje, nejdřív ověříme jeho původ, strukturu a historii.','We will create a repository and recovery key. If a repository already exists, we will verify its identity, structure and history first.')}</p>
     <div class="summary-pair">${icon('house')}<div>Home Assistant + ${esc(draft.source)}</div>${icon('arrow')}<div>${esc(draft.target)}/ResticBackup/</div></div>
-    <div class="fact">${icon('clock')}<div><b>${draft.enabled?t('Denně v ','Daily at ')+esc(draft.schedule):t('Pouze ručně','Manual only')}</b><small>${retention()} · ${t('Rezerva','Reserve')} ${amount(draft.reserve_gb)} GB</small></div></div>
+    <div class="fact">${icon('clock')}<div><b>${frequency(draft)}</b><small>${retention(draft)} · ${t('Rezerva','Reserve')} ${amount(draft.reserve_gb)} GB</small></div></div>
     ${report(archiveRisk(),'warn')}
     <label class="choice consent"><input type="checkbox" id="accepted" ${draft.accepted?'checked':''}><span>${t('Ověřil jsem oba disky a souhlasím s uložením archivu a klíče pro obnovu bez hesla.','I have checked both drives and agree to store the archive and recovery key for passwordless recovery.')}</span></label>`;
 }
@@ -169,5 +169,4 @@ function updateDraft(el){
     if(!config.enabled&&!config.schedule)config.schedule=$('#schedule').value=state.config.schedule;
   }
   if(page==='wizard')wizardControls();
-  else if($('#save-plan'))$('#save-plan').disabled=busy()||!validPlan(config);
 }

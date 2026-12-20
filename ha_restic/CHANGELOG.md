@@ -1,3 +1,10 @@
+# 0.10.0
+
+- See elapsed time, recent speed, transferred or processed bytes and estimated time remaining for each operation. Restic waits for a complete scan before showing an estimate.
+- Manage sources, destinations and system archive storage together in **Backup plan**. Check exact paths, enabled sources and the next scheduled run.
+- Choose weekdays, local start time, free space reserve and daily and weekly retention. Existing schedules and the default seven daily and four weekly copies are preserved. Saving rules does not delete backups.
+- Wait for active jobs to finish before upgrading.
+
 # 0.9.0
 
 - Write native Home Assistant archives to a USB Backup mount alongside Restic data snapshots. Requires an administrator-managed local bind mount. Samba can serve computers independently.

@@ -14,7 +14,7 @@ const mount=path=>state.mounts.find(d=>d.path===path);
 const working=()=>sending||!online||state.job.running;
 const busy=()=>working()||!!state.replacement;
 const archiveRisk=()=>t('Archiv Home Assistantu není šifrovaný. Na stejném disku je klíč k datům Resticu. Kdo má k disku přístup, třeba přes Sambu, může číst i hesla a přístupové údaje.','The Home Assistant archive is unencrypted. The Restic key is stored on the same drive. Anyone with access, including over Samba, can read passwords and access tokens.');
-const retention=()=>t('7 denních a 4 týdenní verze','7 daily and 4 weekly versions');
+const retention=(config=state.config)=>retentionLabel(policyFor(config));
 const setupName=()=>t('Průvodce nastavením','Setup guide');
 const recoveryName=()=>t('Jak obnovit','Recovery guide');
 const settingsName=()=>t('Nastavení doplňku','App settings');
@@ -24,7 +24,7 @@ const backupName=()=>t('Zálohovat teď','Back up now');
 const verifyName=()=>t('Zkontrolovat zálohy','Verify backups');
 const restoreName=()=>t('Obnovit','Restore');
 const storageName=()=>t('Správce disků','Drive manager');
-const planName=()=>t('Plán zálohování','Schedule');
+const planName=()=>t('Plán a pravidla','Backup plan');
 const disconnected=()=>t('Disk není připojen','Drive disconnected');
 const amount=value=>Number.isFinite(value)?new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value):'—';
 function bytes(value) {
@@ -37,6 +37,7 @@ function date(value,opts={dateStyle:'medium',timeStyle:'short'}){
   return value&&!isNaN(d)?d.toLocaleString(locale(),opts):'—';
 }
 const messages = {
+  "Copying Home Assistant backup": "Kopíruji zálohu Home Assistantu",
   "Finish direct archive setup before backing up.": "Před zálohováním dokončete nastavení přímého zápisu archivu.",
   "The external archive location is unavailable or points to another folder.": "Externí úložiště archivu není dostupné nebo odkazuje na jinou složku.",
   "A previous archive is still in the export folder. Check it before retrying.": "Ve složce pro export je předchozí archiv. Před dalším pokusem ho zkontrolujte.",
@@ -264,8 +265,8 @@ function sections(){
   return [
     ...(showGuide?[['wizard','tune',setupName()]]:[]),
     ['home','grid',t('Přehled','Overview')],
-    ['drives','hdd',storageName()],
     ['plan','calendar',planName()],
+    ['drives','hdd',storageName()],
     ['history','history',historyName()],
     ['recover','restore',restorePageName()],
     ['settings','tune',settingsName()],
@@ -321,7 +322,7 @@ function matchesBackup(r,q){
 function suggest(){
   const value=$('.find input').value.trim(), q=normalized(value), box=$('#matches');
   if(!state||!q){box.hidden=true;return}
-  const items=sections().filter(([key,,label])=>normalized(label+(key==='settings'?t(' jazyk vzhled',' language theme'):key==='guide'?' '+recoveryName():'')).includes(q));
+  const items=sections().filter(([key,,label])=>normalized(label+(key==='settings'?t(' jazyk vzhled',' language theme'):key==='plan'?t(' zálohování zdroj cíl dny čas rezerva verze',' schedule source destination days time reserve retention'):key==='guide'?' '+recoveryName():'')).includes(q));
   const backups=state.history.filter(r=>matchesBackup(r,q)).length;
   const filtered=backups?btn('filter-history','layers',esc(value)+' <small>· '+historyName()+' ('+backups+')</small>'):'';
   box.innerHTML=items.map(([id,ic,title])=>btn(id,ic,title)).join('')+filtered||`<p>${t('Žádné výsledky','No results')}</p>`;
@@ -353,13 +354,54 @@ function driveCards(config=state.config){
     </button>`).join('')}</div>`;
 }
 function nextRun(){
-  if(!state.config.enabled)return t('Plán je vypnutý','Schedule is off');
-  const now=state.now.slice(0,16);
-  const later=now.slice(-5)<state.config.schedule&&state.scheduled<now.slice(0,10);
-  return (later?t('Dnes v ','Today at '):t('Zítra v ','Tomorrow at '))+esc(state.config.schedule);
+  return scheduledRun(state.config);
 }
 function report(text,level='info'){
   return `<div class="notice ${level}">${icon('info',19)}<div>${esc(text)}</div></div>`;
+}
+function duration(seconds,estimate=false){
+  if(!Number.isFinite(seconds)||seconds<0)return '—';
+  if(estimate&&seconds<60)return '< 1 min';
+  const total=estimate?Math.ceil(seconds/60)*60:Math.floor(seconds);
+  const days=Math.floor(total/86400),hours=Math.floor(total/3600)%24,minutes=Math.floor(total/60)%60;
+  const units=[];
+  if(days)units.push(days+' d');
+  if(days||hours)units.push(hours+' h');
+  if(hours||minutes||days)units.push(minutes+' min');
+  if(!days&&!estimate)units.push(total%60+' s');
+  return units.join(' ');
+}
+function phaseMetrics(item,status){
+  const m=item.metrics;
+  if(!m||status==='waiting')return '';
+  const live=status==='running'&&online;
+  const volume=({
+    processed:t('Zpracováno','Processed'),archive:t('Zapsáno','Written'),
+    verify:t('Ověřeno','Verified'),copy:t('Přeneseno','Copied')
+  })[m.basis]||t('Zpracováno','Processed');
+  const rate=({
+    processed:t('Rychlost zpracování','Processing rate'),archive:t('Rychlost zápisu','Write speed'),
+    verify:t('Rychlost kontroly','Verification rate'),copy:t('Rychlost přenosu','Transfer rate')
+  })[m.basis]||t('Rychlost','Speed');
+  const wait=({
+    scanning:t('Restic ještě zjišťuje celkovou velikost souborů.','Restic is still calculating the total size.'),
+    unknown_total:t('Velikost archivu zatím není známá.','Archive size is not yet known.'),
+    sampling:t('Měřím rychlost…','Measuring speed…'),
+    stalled:t('Počítadlo dat se teď nemění. Odhad je pozastavený.','Byte count unchanged. Estimate paused.'),
+    finalizing:t('Dokončuji zpracování…','Finalizing…')
+  })[m.eta_reason];
+  const fact=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`;
+  const timing=live&&Number.isFinite(m.eta_seconds)&&m.eta_seconds>=0&&!wait;
+  const finish=timing?date(Date.parse(state.now)+m.eta_seconds*1000,{weekday:'short',hour:'2-digit',minute:'2-digit'}):'—';
+  const total=Number.isFinite(m.total_bytes)?' / '+bytes(m.total_bytes):'';
+  return `<dl class="phase-metrics">
+    ${live?fact(rate,Number.isFinite(m.bytes_per_second)?bytes(m.bytes_per_second)+'/s':'—'):''}
+    ${fact(status==='running'?t('Běží','Elapsed'):t('Doba běhu','Duration'),duration(m.elapsed_seconds))}
+    ${live?fact(t('Zbývá asi','Time left'),timing?duration(m.eta_seconds,true):'—'):''}
+  </dl>
+  <div class="phase-detail">${Number.isFinite(m.bytes_done)?`<span>${volume} · ${bytes(m.bytes_done)}${total}</span>`:''}
+  ${timing?`<span>${t('Odhad dokončení','Estimated finish')} · ${esc(finish)}</span>`:''}</div>
+  ${live&&wait?`<small class="eta-note">${wait}</small>`:''}`;
 }
 function backupPhases(){
   const {action,phases,running,target}=state.job;
@@ -377,12 +419,15 @@ function backupPhases(){
         <b role="status">${label}${pct===null?'':' · '+pct+' %'}</b></div>
       ${detail?`<small>${esc(detail)}</small>`:''}
       ${status==='running'?`<progress aria-label="${title}" max="100" ${pct===null?'':`value="${pct}"`}></progress>`:''}
+      ${phaseMetrics(item,status)}
       ${text?`<span>${esc(text)}</span>`:''}
     </section>`;
   }
   const finishing=running&&phases.archive.status==='success'&&phases.data.status==='success';
   return `<div class="backup-phases">
-    ${target?`<small>${t('Cíl','Destination')} · ${esc(target)}</small>`:''}
+    <div class="phase-context">${target?`<span>${t('Cíl','Destination')} · ${esc(target)}</span>`:''}
+      ${state.job.started?`<span>${t('Začátek','Started')} · ${date(state.job.started)}</span>`:''}
+      ${Number.isFinite(state.job.elapsed_seconds)?`<strong>${t('Celkem','Total elapsed')} · ${duration(state.job.elapsed_seconds)}</strong>`:''}</div>
     <div class="phase-grid">${phase('archive',archiveTitle(),'')}${phase('data',t('Datové disky','Data drives'),sourceNames)}</div>
     ${finishing?`<span role="status">${t('Dokončuji kontrolu a zápis do historie.','Finishing verification and saving backup history.')}</span>`:''}
   </div>`;
@@ -392,7 +437,8 @@ function jobProgress(){
   const phases=backupPhases();
   if(phases)return phases;
   const pct=Number.isFinite(j.progress)?Math.max(0,Math.min(100,Math.round(j.progress))):null;
-  return `<div class="job-progress"><div class="row"><span>${esc(localized(j.message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div><progress max="100" ${pct===null?'':`value="${pct}"`}></progress></div>`;
+  const elapsed=j.action==='backup'&&Number.isFinite(j.elapsed_seconds)?`<small>${t('Celkem','Total elapsed')} · ${duration(j.elapsed_seconds)}</small>`:'';
+  return `<div class="job-progress"><div class="row"><span>${esc(localized(j.message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div><progress max="100" ${pct===null?'':`value="${pct}"`}></progress>${elapsed}</div>`;
 }
 function jobBand(){
   const j=state.job, last=state.history[0], error=j.status==='error';
@@ -402,6 +448,7 @@ function jobBand(){
   const done={manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Restic je připraven','Restic is ready'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:error?t('Úloha se nezdařila','Job failed'):done[j.action]||(last?done.backup:t('Připraveno k první záloze','Ready for the first backup'));
   let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">+${bytes(last.added)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
+  if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
   if(j.status==='success'&&j.action==='restore')subtitle=esc(localized(j.message));
   return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
     <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>

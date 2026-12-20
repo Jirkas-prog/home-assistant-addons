@@ -159,7 +159,7 @@
       "id": "restic-backup-ha",
       "name": "Restic Backup",
       "category": "homeassistant",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "kind": "ha-addon",
       "description": "Ukládá archiv Home Assistantu bez /share a /media souběžně se snímkem vybraných disků. Přímý zápis podporuje USB s místní vazbou nebo CIFS. Vyžaduje roli Supervisor manager. Obsahuje návod k obnově a 12 entit. MQTT je volitelné. Chraňte přístup k nešifrovanému archivu i klíči. Experimentální doplněk pro Home Assistant OS na aarch64 nebo amd64 s Home Assistantem 2026.11 či novějším.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

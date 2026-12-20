@@ -14,7 +14,7 @@ function fixture() {
     jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.9.0',restic:'test',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.10.0',restic:'test',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -199,6 +199,24 @@ async function run(browser, locale, width) {
   assert.equal(await phases.locator('progress').count(),2);
   assert.equal(await phases.locator('progress:not([value])').count(),1);
   assert.equal(await phases.locator('[data-phase=data] progress').getAttribute('value'),'37');
+  state.job.elapsed_seconds=3711;
+  const dataPhase=state.job.phases.data;
+  const metrics=dataPhase.metrics={basis:'processed',elapsed_seconds:3665,bytes_done:42e9,bytes_per_second:1.75e6,eta_reason:'scanning'};
+  dataPhase.progress=null;
+  await refresh();
+  assert.match(await phases.innerText(),/1 h 1 min 5 s/);
+  assert.match(await phases.innerText(),cs?/1,75 MB\/s/:/1.75 MB\/s/);
+  assert.match(await phases.innerText(),cs?/celkovou velikost/:/total size/);
+  assert.equal(await phases.locator('progress[value]').count(),0);
+  Object.assign(metrics,{total_bytes:111e9,eta_reason:null,eta_seconds:80});
+  dataPhase.progress=37.8;
+  await refresh();
+  assert.match(await phases.innerText(),cs?/Odhad dokončení/:/Estimated finish/);
+  assert.match(await phases.innerText(),/2 min/);
+  Object.assign(metrics,{eta_reason:'stalled',bytes_per_second:0});
+  await refresh();
+  assert.doesNotMatch(await phases.innerText(),/Odhad dokončení|Estimated finish/);
+  assert.match(await phases.innerText(),/0 B\/s/);
   for(const s of [target,source,'37 %',cs?'Vytvářím zálohu Home Assistantu':'Creating Home Assistant backup',cs?'Zálohuji data pomocí Resticu':'Restic backup'])
     assert.ok((await phases.innerText()).includes(s),s);
   await fits(p);

@@ -9,6 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+DEFAULT_DAILY = 7
+DEFAULT_WEEKLY = 4
+
 
 @dataclass(frozen=True)
 class Generation:
@@ -35,19 +38,28 @@ def _oldest_first(generations: list[Generation]) -> list[Generation]:
     return sorted(pairs, key=lambda pair: (pair.time.astimezone(timezone.utc), pair.id))
 
 
-def normal_removals(generations: list[Generation]) -> list[Generation]:
-    """Keep the newest pair on each of 7 distinct local days and 4 ISO weeks.
+def validate_retention(keep_daily: int, keep_weekly: int) -> None:
+    if type(keep_daily) is not int or not 1 <= keep_daily <= 365:
+        raise ValueError("Daily retention must be between 1 and 365.")
+    if type(keep_weekly) is not int or not 0 <= keep_weekly <= 104:
+        raise ValueError("Weekly retention must be between 0 and 104.")
+
+
+def normal_removals(generations: list[Generation], *, keep_daily: int = DEFAULT_DAILY,
+                    keep_weekly: int = DEFAULT_WEEKLY) -> list[Generation]:
+    """Keep the newest pair per local day and ISO week up to the configured counts.
 
     Only days and weeks with backups count. A pair may satisfy both rules.
     Return the other pairs oldest first, leaving the input unchanged.
     """
+    validate_retention(keep_daily, keep_weekly)
     days, weeks = set(), set()
     removals = []
     for pair in reversed(_oldest_first(generations)):
         day = pair.time.date()
         week = day.isocalendar()[:2]
-        daily = len(days) < 7 and day not in days
-        weekly = len(weeks) < 4 and week not in weeks
+        daily = len(days) < keep_daily and day not in days
+        weekly = len(weeks) < keep_weekly and week not in weeks
         if daily:
             days.add(day)
         if weekly:

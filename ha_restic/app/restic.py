@@ -9,6 +9,8 @@ import re
 import subprocess
 import tempfile
 
+from metrics import PhaseProgress
+
 
 _SIZE_ERROR = "Restic could not estimate the restore size."
 
@@ -91,7 +93,22 @@ class Restic:
                     if on_item is not None and (last is not None or kind not in ("status", "verbose_status", "summary")):
                         raise ValueError("Unexpected Restic event stream.")
                     if kind == "status":
-                        self.log(f"Restic {args[0]}", min(100, max(0, 100 * event.get("percent_done", 0))))
+                        if args[0] == "backup" and "--dry-run" in args:
+                            # The capacity preflight is not progress on the actual snapshot.
+                            continue
+                        if args[0] == "backup" and isinstance(self.log, PhaseProgress):
+                            # Forward only numeric counters, never current_files or paths.
+                            done = event.get("bytes_done", 0)
+                            total = event.get("total_bytes")
+                            eta = event.get("seconds_remaining")
+                            if _uint(done):
+                                if not _uint(total) or done > total or event.get("error_count"):
+                                    total = None
+                                if not total or not _uint(eta) or not eta:
+                                    eta = None
+                                self.log.measure("processed", done, total, eta)
+                        else:
+                            self.log(f"Restic {args[0]}", min(100, max(0, 100 * event.get("percent_done", 0))))
                     elif on_item is not None and kind == "verbose_status":
                         on_item(event)
                     else:
@@ -178,4 +195,7 @@ class Restic:
             raise RuntimeError("Restic did not confirm a nonempty data backup.")
         if not estimate and not re.fullmatch("[a-f0-9]{64}", summary.get("snapshot_id", "")):
             raise RuntimeError("Restic did not return a valid snapshot ID.")
+        if not estimate and isinstance(self.log, PhaseProgress) and _uint(summary.get("total_bytes_processed")):
+            done = summary["total_bytes_processed"]
+            self.log.measure("processed", done, done, 0)
         return summary

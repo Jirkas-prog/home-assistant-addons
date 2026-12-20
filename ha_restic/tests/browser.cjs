@@ -10,7 +10,7 @@ const assert=require('node:assert/strict');
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-090-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0100-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -89,6 +89,23 @@ const assert=require('node:assert/strict');
     await p.locator('.restore-btn:enabled').first().waitFor();
     await go('check');
     await p.getByText('Kontrola dokončena',{exact:true}).waitFor();
+    await p.locator('#rail [data-go=plan]').click();
+    await go('plan-edit');
+    await p.uncheck('#rule-days input[value="7"]');
+    await p.fill('#keep_daily','9');
+    await p.fill('#keep_weekly','5');
+    await go('save-plan');
+    await p.locator('dialog').waitFor({state:'hidden'});
+    await p.reload();
+    await p.locator('#rail [data-go=plan]').click();
+    await go('plan-edit');
+    assert.equal(await p.inputValue('#keep_daily'),'9');
+    assert.equal(await p.inputValue('#keep_weekly'),'5');
+    assert(!await p.isChecked('#rule-days input[value="7"]'));
+    await p.locator('dialog .modal-head [data-go=close]').click();
+    const saved=await p.evaluate(()=>fetch('api/state').then(r=>r.json()));
+    assert.deepEqual(saved.config.policy,{keep_daily:9,keep_weekly:5,weekdays:[1,2,3,4,5,6]});
+    assert.equal(saved.history.length,1);
     missingSource=true;
     await p.reload();
     await p.locator('.restore-btn').first().click();

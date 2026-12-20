@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 from engine import DEFAULTS, DISK, DISK_ERRORS, Engine, job_list, validate_settings
 from storage import list_mounts, mounted_paths, read_json, save, validate_pair
 from telemetry import Telemetry
+from metrics import PhaseMetrics
 from native import Native, integration_archive
 from discovery import DriveDiscovery
 
@@ -27,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
 VERSION = re.search(r'^version:\s*"([^"]+)"', MANIFEST.read_text(), re.M)[1]
 FILES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
+         "/plans.js": "plans.js",
          "/expander.js": "expander.js", "/wizard.js": "wizard.js", "/drives.js": "drives.js",
          "/dm-sans-latin.woff2": "dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2": "dm-sans-latin-ext.woff2"}
 INGRESS = "172.30.32.2"
@@ -45,6 +47,8 @@ class Controller:
         self._initial_source()
         self.engine.log = self.log
         self.engine.phase = self.phase
+        self._job_started = None
+        self._phase_metrics = {}
         self.last_job = data / "last-job.json"
         self.last_run = data / "last-schedule.json"
         self.job = read_json(self.last_job) if self.last_job.exists() else idle()
@@ -108,16 +112,30 @@ class Controller:
                 print(message, flush=True)
             self.job.update(message=message, progress=percent)
 
-    def phase(self, target, sources, key, status, message, percent):
+    def phase(self, target, sources, key, status, message, percent, sample=None):
         with self.lock:
             if key is None:
                 self.job.pop("phases", None)
+                self._phase_metrics.clear()
                 self.job["target"] = target
                 return
             old = self.job.get("phases") or {
                 name: dict(status="waiting", message="", progress=None) for name in ("archive", "data")
             }
+            now = time.monotonic()
+            if key not in self._phase_metrics:
+                self._phase_metrics[key] = PhaseMetrics(key, now)
+            meter = self._phase_metrics[key]
+            if sample is not None:
+                meter.record(sample, now)
+            if message is None:
+                message = old[key]["message"]
+            if status == "running":
+                percent = meter.percent()
             value = dict(status=status, message=message, progress=percent)
+            if status in ("success", "error"):
+                value["metrics"] = meter.snapshot(now, status=status)
+                del self._phase_metrics[key]
             phases = {**old, key: value}
             phases["data"] = dict(phases["data"], sources=list(sources))
             self.job.update(phases=phases, target=target)
@@ -158,6 +176,13 @@ class Controller:
     def state(self):
         with self.lock:
             job = {**self.job, "logs": list(self.job["logs"])}
+            now = time.monotonic()
+            if self._job_started is not None:
+                job["elapsed_seconds"] = int(now - self._job_started)
+            if self._phase_metrics and "phases" in job:
+                job["phases"] = job["phases"].copy()
+                for key, meter in self._phase_metrics.items():
+                    job["phases"][key] = dict(job["phases"][key], metrics=meter.snapshot(now))
             engine = copy(self.engine)
             config = engine.config
             scheduled = self.scheduled
@@ -189,13 +214,16 @@ class Controller:
                     native=self.native.info(), telemetry=self.telemetry.info(),
                     discovery=self.discovery.info(mounts))
 
-    def _defer_elapsed_slot(self, config, now):
-        # A newly enabled plan starts at the next future slot. It must not
-        # silently start moving or expiring data when the wizard finishes.
+    def _claim_elapsed_slot(self, config, now):
+        # A local calendar day runs once even on a restart or at the DST fallback.
+        # Saving a plan also claims any elapsed slot, without starting a backup.
         day = now.date().isoformat()
-        if config["enabled"] and now.strftime("%H:%M") >= config["schedule"] and self.scheduled < day:
-            save(self.last_run, {"day": day})
-            self.scheduled = day
+        if (not config["enabled"] or now.isoweekday() not in config["policy"]["weekdays"]
+                or self.scheduled >= day or now.strftime("%H:%M") < config["schedule"]):
+            return False
+        save(self.last_run, {"day": day})
+        self.scheduled = day
+        return True
 
     def _work(self, action, payload):
         plan = None
@@ -204,7 +232,7 @@ class Controller:
                 prepare = self.engine.setup if action == "setup" else self.engine.manage
                 prepare(payload["config"], devices=payload["devices"])
                 with self.lock:
-                    self._defer_elapsed_slot(self.engine.config, datetime.now().astimezone())
+                    self._claim_elapsed_slot(self.engine.config, datetime.now().astimezone())
             elif action == "backup":
                 self.engine.backup(**payload)
             elif action == "check":
@@ -224,6 +252,10 @@ class Controller:
             if plan is not None and status == "success":
                 self.restore_plan = plan
                 self.job["plan"] = {k: v for k, v in plan.items() if not k.startswith("_")}
+            if self._job_started is not None:
+                self.job["elapsed_seconds"] = int(time.monotonic() - self._job_started)
+                self._job_started = None
+            self._phase_metrics.clear()
             self.job.update(running=False, status=status, finished=datetime.now().astimezone().isoformat())
             save(self.last_job, self.job)
             if action == "backup" and status == "success":
@@ -273,7 +305,7 @@ class Controller:
                         or len(payload["devices"]) != 2 or not all(type(d) is int for d in payload["devices"])):
                     raise ValueError("Invalid disk selection")
                 config = payload["config"]
-                validate_settings(config)
+                validate_settings(config, current_policy=current["policy"])
                 if "jobs" in config or ("jobs" in current and jobs and (
                         len(jobs) > 1 or targets or config["source"] != current["source"])):
                     raise ValueError("Use drive management to change configured jobs.")
@@ -286,14 +318,17 @@ class Controller:
                     raise ValueError("Invalid drive management request")
                 self.engine.plan_management(payload["config"], payload["devices"])
             elif action == "config":
+                # Clients predating configurable retention can still change the timer.
+                payload = {"policy": current["policy"], **payload}
                 validate_settings(payload)
-                if set(payload) != set(current) or any(
-                        payload[k] != current[k] for k in current.keys() - {"enabled", "schedule", "reserve_gb"}):
+                fixed = current.keys() - {"enabled", "schedule", "reserve_gb", "policy"}
+                if set(payload) != set(current) or any(payload[k] != current[k] for k in fixed):
                     raise ValueError("Use setup to change drives.")
                 if payload["enabled"] and (not active or self.engine.setup_status() != "ready"):
                     raise RuntimeError("Finish setup first.")
-                self._defer_elapsed_slot(payload, datetime.now().astimezone())
-                self.engine.set_schedule(payload["enabled"], payload["schedule"], payload["reserve_gb"])
+                self._claim_elapsed_slot(payload, datetime.now().astimezone())
+                self.engine.set_schedule(payload["enabled"], payload["schedule"], payload["reserve_gb"],
+                                         policy=payload["policy"])
                 return
             elif action not in ("backup", "check", "restore", "plan-restore"):
                 raise ValueError("Invalid action")
@@ -331,20 +366,17 @@ class Controller:
             save(self.last_job, job)
             self.restore_plan = None
             self.job = job
+            self._job_started = time.monotonic() if action == "backup" else None
+            self._phase_metrics.clear()
             self.telemetry.notify()
             threading.Thread(target=self._work, args=(action, payload), daemon=True).start()
 
     def tick(self, now):
         with self.lock:
-            cfg = self.engine.config
-            day = now.date().isoformat()
-            if (not cfg["enabled"] or self.scheduled >= day or self.job["running"] or self.mounting
-                    or now.strftime("%H:%M") < cfg["schedule"]):
+            if self.job["running"] or self.mounting:
                 return
-            # A local calendar day runs once even on a restart or at the DST fallback.
-            save(self.last_run, {"day": day})
-            self.scheduled = day
-            self.start("backup", {})
+            if self._claim_elapsed_slot(self.engine.config, now):
+                self.start("backup", {})
 
     def scheduler(self):
         while True:

@@ -679,3 +679,93 @@ progress::-webkit-progress-value{background:var(--acc)}
   .replace-summary .grow{flex:1 1 62%}
   .replace-summary .soft{font-size:13px;padding:7px 12px}
 }
+
+/* Live transfer details. Each phase has its own byte counter and clock. */
+.phase-context,.phase-detail{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px}
+.phase-context{margin-bottom:5px}
+.phase-context strong{color:var(--fg)}
+.backup-phase{container-type:inline-size;padding:15px;gap:8px}
+.phase-metrics{display:flex;flex-wrap:wrap;gap:12px 20px;margin:4px 0;padding:12px 0;border-block:1px solid var(--line)}
+.phase-metrics div{flex:1 1 auto}
+.phase-metrics dt,.phase-detail,.eta-note{font-size:12px;color:var(--dim)}
+.phase-metrics dd{color:var(--fg);font-size:clamp(15px,4cqi,20px);font-weight:620;letter-spacing:-.03em;margin:4px 0 0}
+.backup-phase[data-status=running] .phase-metrics div:first-child dd{color:var(--acc)}
+.backup-phase[data-status=success] .phase-head svg{color:var(--phase-success)}
+.phase-detail:empty{display:none}
+.phase-detail span{color:var(--fg)}
+@container (max-width:320px){
+  .phase-metrics{flex-direction:column;gap:6px}
+  .phase-metrics div{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+  .phase-metrics dd{text-align:right;margin:0;font-size:14px}
+}
+/* Backup plan, grouped by the drive that receives each verified pair. */
+.plan-summary,.plan-target{border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow-wrap:anywhere}
+.plan-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:20px;margin-bottom:26px}
+.plan-summary>div{display:grid;align-content:start;grid-template-columns:auto 1fr;gap:6px 9px;font-size:13px;color:var(--dim)}
+.plan-summary .icon,.rule-row>.icon{color:var(--acc)}
+.plan-summary strong{font-size:17px;color:var(--fg);grid-column:2;letter-spacing:-.35px}
+.plan-target{margin-bottom:16px;container-type:inline-size;overflow:hidden}
+.plan-target header,.plan-target footer,.rule-source{display:flex;align-items:center;gap:12px}
+.plan-target header{flex-wrap:wrap;gap:10px 20px;padding:13px 20px;background:var(--shade)}
+.plan-target header .rule-source{flex:1 1 200px}
+.plan-target header .status,.rule-row .status{font-size:12px;white-space:normal}
+.plan-target footer{border-top:1px solid var(--line2);padding:12px 20px;color:var(--dim);font-size:13px}
+.plan-target header .plain,.rule-tools .plain{padding:7px 10px}
+.rule-row{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1.3fr) minmax(125px,.68fr) 118px;align-items:center;border-top:1px solid var(--line);gap:14px;padding:19px 20px}
+.rule-source,.rule-dest,.rule-state{min-width:0}
+.rule-source .icon{color:var(--drive)}
+.rule-source small,.rule-dest small,.rule-state>small+small{display:block;margin-top:4px}
+.rule-state{display:grid;align-items:start}
+.rule-tools{justify-self:end}
+.plan-scope{padding:6px 0}
+.plan-scope summary{color:var(--acc)}
+.plan-scope p{margin:8px 0;font-size:14px}
+#rule-editor .field{padding:12px 0}
+#rule-editor .field label{font-size:14px}
+#rule-editor .field small{margin-top:3px}
+#rule-editor input[type=number],#rule-editor input[type=time]{width:118px}
+#rule-editor #rule-days{border:0;padding:5px 0 16px;margin:0;min-width:0}
+#rule-days legend{font-size:14px;color:var(--dim);padding:0 0 6px}
+#rule-days>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#rule-days label{position:relative;cursor:pointer}
+#rule-days input{position:absolute;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#rule-days input+span{display:block;text-align:center;border-radius:10px;padding:10px 0;border:1px solid var(--line);color:var(--dim);font-size:14px}
+#rule-days input:checked+span{background:var(--tint);color:var(--acc);border-color:var(--acc);font-weight:650}
+#rule-days input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+#rule-days:disabled{opacity:.55}
+#rule-days:disabled input{cursor:default}
+#rule-warning:not(:empty),#rule-consent{color:#f3be7e;font-size:14px;margin-top:12px}
+.light #rule-warning,.light #rule-consent{color:#8f490f}
+@container (max-width:820px){
+  .rule-row{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:12px}
+  .rule-state{grid-column:1/3}
+  .rule-tools,.rule-row>.pair-tools{grid-column:3;grid-row:2}
+}
+@container (max-width:480px){
+  .plan-target header,.rule-row,.plan-target footer{padding:14px}
+  .plan-target header{gap:6px}
+  .plan-target header .rule-source{flex-basis:100%}
+  .plan-target header .plain{margin-left:auto}
+  .rule-row{grid-template-columns:22px minmax(0,1fr);gap:12px}
+  .rule-row .rule-source{grid-column:1/-1}
+  .rule-row>.icon{transform:rotate(90deg)}
+  .rule-state{grid-column:1/-1;margin-left:34px}
+  .rule-tools,.rule-row>.pair-tools{grid-column:1/-1;grid-row:auto}
+  .rule-row>.pair-tools{justify-content:flex-end}
+  .rule-row .pair-tools button{min-width:42px}
+}
+@media(max-width:1100px){
+  .plan-summary{grid-template-columns:1fr 1fr}
+}
+@media(max-width:560px){
+  .plan-summary{padding:15px;gap:16px 10px}
+  .plan-summary>div{display:flex;flex-direction:column;gap:4px}
+  .plan-summary strong{font-size:15px}
+  .plan-target header h2{font-size:16px}
+  .plan-target footer{align-items:flex-start}
+  #rule-days>div{gap:3px}
+  #rule-days input+span{font-size:12px}
+  #rule-editor input[type=number],#rule-editor input[type=time]{width:95px}
+  .phase-context{font-size:12px}
+  .backup-phase{padding:12px}
+}

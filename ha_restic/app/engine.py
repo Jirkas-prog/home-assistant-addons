@@ -14,17 +14,20 @@ import shutil
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 from restic import Restic, validate_restore
-from retention import Generation, make_room, normal_removals
+from metrics import PhaseProgress
+from retention import (DEFAULT_DAILY, DEFAULT_WEEKLY, Generation, make_room, normal_removals,
+                       validate_retention)
 from storage import (atomic, digest, list_mounts, mark_replacement, matches_volume, read_json,
                      regular, restore_capacity, same_drive, save, subdir, sync_dir, validate_pair,
                      volume_marker)
 from supervisor import create_archive, configure_archive
 import direct
 
-DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False,
-                accepted=False, reserve_gb=50)
+DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False, accepted=False, reserve_gb=50,
+                policy=dict(weekdays=list(range(1, 8)), keep_daily=DEFAULT_DAILY, keep_weekly=DEFAULT_WEEKLY))
 GB = 1_000_000_000
 APP_FOLDER = "ResticBackup"
 MANAGED_FIELDS = {"jobs", "accepted", "enabled", "schedule", "reserve_gb"}
@@ -41,8 +44,9 @@ def job_list(config):
     return []
 
 
-def _managed_config(config):
-    if not isinstance(config, dict) or set(config) != MANAGED_FIELDS or not isinstance(config["jobs"], list):
+def _managed_config(config, *, current_policy=None):
+    if (not isinstance(config, dict) or set(config) - {"policy"} != MANAGED_FIELDS
+            or not isinstance(config["jobs"], list)):
         raise ValueError("Invalid backup jobs")
     config = deepcopy(config)
     seen, sources, targets = set(), set(), set()
@@ -71,7 +75,9 @@ def _managed_config(config):
     first = next((j for j in config["jobs"] if j["target"]), None)
     first = first or next(iter(config["jobs"]), DEFAULTS)
     config.update(source=first["source"], target=first["target"])
-    validate_settings(config)
+    validate_settings(config, current_policy=current_policy)
+    if current_policy is not None and "policy" not in config:
+        config["policy"] = deepcopy(current_policy)
     return config
 
 
@@ -79,9 +85,24 @@ def _row_sources(row):
     return row.get("sources", [row["source"]])
 
 
-def validate_settings(config):
-    if not isinstance(config, dict) or set(config) not in (set(DEFAULTS), set(DEFAULTS) | {"jobs"}):
+def validate_policy(policy):
+    if not isinstance(policy, dict) or set(policy) != {"weekdays", "keep_daily", "keep_weekly"}:
+        raise ValueError("Invalid backup policy.")
+    days = policy["weekdays"]
+    if (not isinstance(days, list) or not 1 <= len(days) <= 7
+            or any(type(day) is not int or not 1 <= day <= 7 for day in days)
+            or days != sorted(set(days))):
+        raise ValueError("Select at least one weekday in ISO order (1–7).")
+    validate_retention(policy["keep_daily"], policy["keep_weekly"])
+
+
+def validate_settings(config, *, current_policy=None):
+    if not isinstance(config, dict) or set(config) - {"jobs", "policy"} != DEFAULTS.keys() - {"policy"}:
         raise ValueError("Invalid settings")
+    if "policy" in config:
+        validate_policy(config["policy"])
+        if current_policy is not None and config["policy"] != current_policy:
+            raise ValueError("Use schedule settings to change the backup policy.")
     if (type(config["accepted"]) is not bool or (not config["accepted"] and ("jobs" not in config or config["target"]))
             or type(config["enabled"]) is not bool):
         raise ValueError("Confirm that the backup disk will contain readable secrets.")
@@ -101,12 +122,14 @@ def generation(row):
     return Generation(row['id'], datetime.fromisoformat(row['time']).astimezone())
 
 
-def _retention(rows, sources):
+def _retention(rows, sources, policy=None):
     """Plan one target's rotation from its verified manifests, newest first.
 
     A shared generation survives if any of its sources needs it. A paused or
     detached source keeps its history until it is explicitly included again.
     """
+    if policy is None:
+        policy = DEFAULTS["policy"]
     active = set(sources)
     cohorts = {}
     protected = set()
@@ -126,7 +149,8 @@ def _retention(rows, sources):
     # Days and weeks without a backup of this particular source do not count.
     keep = set()
     for versions_for_source in cohorts.values():
-        expired = set(normal_removals(versions_for_source))
+        expired = set(normal_removals(versions_for_source, keep_daily=policy["keep_daily"],
+                                      keep_weekly=policy["keep_weekly"]))
         keep.update(v.id for v in versions_for_source if v not in expired)
     normal = [v for v in reversed(versions) if v.id not in keep]
     # make_room always leaves its newest element in place. Also withhold
@@ -142,7 +166,10 @@ class Engine:
         self.phase = None
         self.settings = data / "settings.json"
         self.key = data / "recovery.key"
-        self.config = read_json(self.settings, limit=None) if self.settings.exists() else DEFAULTS.copy()
+        self.config = read_json(self.settings, limit=None) if self.settings.exists() else deepcopy(DEFAULTS)
+        # Upgrade in memory without touching the old file on startup.
+        if "policy" not in self.config:
+            self.config["policy"] = deepcopy(DEFAULTS["policy"])
         # Keep the repository binding in the same atomic file as the schedule.
         # It is restored by HA, but is never part of editable UI settings.
         self._volumes = self.config.pop("source_volumes", {})
@@ -173,12 +200,18 @@ class Engine:
                 or self._bindings.get(self.config["target"]) != self._fingerprint):
             raise ValueError("Invalid repository identity in settings.")
         if "jobs" in self.config:
-            self.config = _managed_config({k: self.config[k] for k in MANAGED_FIELDS})
+            self.config = _managed_config({k: self.config[k] for k in MANAGED_FIELDS | {"policy"}})
         elif self.config != DEFAULTS:
             validate_settings(self.config)
+        else:
+            # JSON booleans and floats can compare equal to integer defaults.
+            validate_policy(self.config["policy"])
 
     def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None, routes=None):
         stored = deepcopy(config)
+        # Keep the original settings format for installations using the defaults.
+        if stored.get("policy") == DEFAULTS["policy"]:
+            del stored["policy"]
         if routes is None:
             routes = self._routes
         if routes:
@@ -225,10 +258,12 @@ class Engine:
         return sorted(path for path, volume in self._volumes.items()
                       if path in mounts and not matches_volume(mounts[path], volume))
 
-    def set_schedule(self, enabled, schedule, reserve_gb):
+    def set_schedule(self, enabled, schedule, reserve_gb, *, policy=None):
         """A missing drive must not prevent the operator pausing the schedule."""
         self._require_idle_drives()
         config = dict(self.config, enabled=enabled, schedule=schedule, reserve_gb=reserve_gb)
+        if policy is not None:
+            config["policy"] = policy
         validate_settings(config)
         if not any(j["enabled"] and j["target"] for j in job_list(config)):
             config["enabled"] = False
@@ -376,10 +411,10 @@ class Engine:
     def setup(self, config, devices=None):
         """Prepare and verify a local disk without taking a backup or rotating data."""
         self._require_idle_drives()
-        validate_settings(config)
+        validate_settings(config, current_policy=self.config["policy"])
         if "jobs" in config:
             raise ValueError("Use multi-drive setup for a list of jobs.")
-        config = config.copy()
+        config = dict(config, policy=self.config["policy"])
         key, fingerprint = self._prepare(config, devices)
         if not os.path.lexists(self.key):
             atomic(self.key, key)
@@ -450,7 +485,7 @@ class Engine:
     def plan_management(self, config, devices):
         """Check consent and selected mounts without modifying settings or disks."""
         self._require_idle_drives()
-        config = _managed_config(config)
+        config = _managed_config(config, current_policy=self.config["policy"])
         if not isinstance(devices, dict) or any(
                 not isinstance(path, str) or not DISK.fullmatch(path) or type(dev) is not int
                 for path, dev in devices.items()):
@@ -700,23 +735,26 @@ class Engine:
     def _parallel(self, archives, reserve, ensure_space, route, mounts, repo, sources, run_id, markers):
         """One HA export and one Restic writer. Join both before releasing the job."""
         target = self.config["target"]
-        def report(key, message, percent=None, status="running"):
+        def report(key, message, percent, status, sample):
             if self.phase:
-                self.phase(target, self._sources, key, status, message, percent)
-            else:
+                self.phase(target, self._sources, key, status, message, percent, sample)
+            elif message:
                 self.log(message, percent)
+
+        archive_progress = PhaseProgress(partial(report, "archive"))
+        data_progress = PhaseProgress(partial(report, "data"))
 
         def write_data():
             try:
                 self._guard(mounts)
-                report("data", "Backing up the data disk")
+                data_progress("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
                 writer = copy(repo)
-                writer.log = lambda *args: report("data", *args)
+                writer.log = data_progress
                 result = writer.backup(sources, run_id, markers=markers)
-                report("data", "Data snapshot created", 100, "success")
+                data_progress("Data snapshot created", 100, "success")
                 return result
             except Exception as error:
-                report("data", str(error)[:512], status="error")
+                data_progress(str(error)[:512], status="error")
                 self.log(f"Check data snapshot tag: ha-restic:{run_id}")
                 raise
 
@@ -728,20 +766,23 @@ class Engine:
                     data = pool.submit(write_data)
 
             try:
-                archive = create_archive(archives, lambda *args: report("archive", *args),
-                                         reserve, ensure_space=ensure_space, route=route,
-                                         guard=lambda: self._guard(mounts), on_started=start_data)
-                report("archive", "Home Assistant archive verified", 100, "success")
+                options = dict(route=route, guard=lambda: self._guard(mounts), on_started=start_data) if route else {}
+                archive = create_archive(archives, archive_progress, reserve, ensure_space=ensure_space, **options)
+                archive_progress("Home Assistant archive verified", 100, "success")
                 self.log(f"Verified standalone archive: HA/{archive.name}")
             except Exception as error:
-                report("archive", str(error)[:512], status="error")
+                archive_progress(str(error)[:512], status="error")
                 if data is not None and data.exception() is None:
                     self.log("Separate data snapshot: " + data.result()["snapshot_id"])
                 raise
+            if not route:  # Local staging must finish before the data writer starts.
+                return archive, write_data()
             start_data()  # A synchronous Supervisor response has no job ID.
             return archive, data.result()
 
     def _backup(self):
+        if self.phase:
+            self.phase(self.config["target"], self._sources, None, "waiting", "", None)
         if not self._fingerprint:
             raise RuntimeError("Run setup to verify the backup drive first.")
         route = self._routes.get(self.config["target"])
@@ -762,7 +803,7 @@ class Engine:
         reserve = self.config["reserve_gb"] * GB
         rows = self._records(base)
         self._match(rows, repo.snapshots())
-        protected, _, pressure = _retention(rows, self._sources)
+        protected, _, pressure = _retention(rows, self._sources, self.config["policy"])
         checked = False
 
         def free():
@@ -822,17 +863,8 @@ class Engine:
             return estimated
 
         self.log("Preparing the Home Assistant archive")
-        if self.phase:
-            self.phase(self.config["target"], self._sources, None, "waiting", "", None)
-        if route:
-            archive, result = self._parallel(archives, reserve, ensure_space, route,
-                                             mounts, repo, sources, run_id, markers)
-        else:
-            archive = create_archive(archives, self.log, reserve, ensure_space=ensure_space)
-            self.log(f"Verified standalone archive: HA/{archive.name}")
-            self._guard(mounts)
-            self.log("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
-            result = repo.backup(sources, run_id, markers=markers)
+        archive, result = self._parallel(archives, reserve, ensure_space, route,
+                                         mounts, repo, sources, run_id, markers)
         self._guard(mounts)
         row = dict(id=run_id, time=datetime.now(timezone.utc).isoformat(),
                    source=self._sources[0], sources=list(self._sources), snapshot=result["snapshot_id"],
@@ -843,7 +875,7 @@ class Engine:
             raise RuntimeError("System clock moved backwards. Automatic rotation cancelled.")
         save(history / f"{run_id}.json", dict(row, signature=signature(self._read_key(self.key), row)))
         rows = self._records(base)
-        protected, obsolete, pressure = _retention(rows, self._sources)
+        protected, obsolete, pressure = _retention(rows, self._sources, self.config["policy"])
         checked = False
         for old in obsolete:
             remove(old)

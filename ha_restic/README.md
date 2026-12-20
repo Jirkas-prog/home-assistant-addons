@@ -1,7 +1,7 @@
 # Restic Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.9.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.10.0
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -29,7 +29,7 @@ Use Home Assistant 2026.11 or later on Home Assistant OS. The app image includes
 3. Choose **Set up Restic** to create or verify the repository. To avoid staging the archive on the SSD, configure **direct writing** before starting the first backup or enabling the schedule.
 4. Choose **Start first backup** or wait for the next scheduled run. Check both parts in the overview.
 
-**Backup coverage in 0.9.0.** In every mode, Supervisor creates a **partial backup** containing Home Assistant Core, its database, all installed apps, the local apps folder and SSL. App-specific exclusions still apply. The archive excludes `/share` and `/media`. Restic still backs up each drive you explicitly assign and enable under those paths. Protect all other media and shared files separately. The update leaves existing backups intact.
+**Backup coverage in 0.10.0.** In every mode, Supervisor creates a **partial backup** containing Home Assistant Core, its database, all installed apps, the local apps folder and SSL. App-specific exclusions still apply. The archive excludes `/share` and `/media`. Restic still backs up each drive you explicitly assign and enable under those paths. Protect all other media and shared files separately. The update leaves existing backups intact.
 
 **Direct writing.** Select **Set up USB** for a physical Supervisor Backup disk whose root is also available locally at the matching Share path. A host administrator must provide this bind mount and re-establish it at startup. Samba is optional for PC access. Alternatively, keep a writable Share and register its dedicated CIFS folder for backups. The app verifies the destination before starting both writers. If verification fails, the export stops without falling back to the system disk. [Instructions](DOCS.md#write-the-home-assistant-archive-directly-to-a-backup-drive).
 
@@ -38,6 +38,8 @@ Use Home Assistant 2026.11 or later on Home Assistant OS. The app image includes
 **Protect each backup drive and limit access to its network shares.** Anyone who can read the drive can access the unencrypted Home Assistant archive, which may contain passwords and tokens. The encrypted Restic repository and its `recovery.key` are on the same drive so you can recover without entering a backup password. Keep the whole `ResticBackup/` folder together.
 
 ## Navigate the app
+
+Open **Backup plan** to see each source, destination and archive path. Choose **Edit rules** to set weekdays, time, free space and daily and weekly retention for all active destinations. **Overview** shows elapsed time and recent speed for each operation. Estimates appear once size and rate are available. Let active jobs finish before upgrading.
 
 The sidebar follows the Immich Expander layout. Open **Drive manager** to review sources and destinations, or **Restore data** to choose a recovery method. On a phone, use the menu at the top left. Press **Ctrl+K** or **⌘K** to search for a section or a backup. **App settings** lets you change the language and theme.
 

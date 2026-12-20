@@ -1,4 +1,4 @@
-# Restic Backup 0.9.0 · Experimental
+# Restic Backup 0.10.0 · Experimental
 
 Restic Backup saves a Home Assistant system archive and a snapshot of the data drives enabled for each destination. You can recover Home Assistant, one data drive or both. The web interface is available in English and Czech.
 
@@ -41,14 +41,14 @@ Check that each destination is physically separate from the sources and other de
 
 Open the app and choose **Continue** in **First-time setup**. Select the local data drive, leave the destination empty and choose **Save source without a destination**. Home Assistant is included automatically. The source appears in **Drive manager** as **Awaiting destination**. The app saves the selection without creating a repository, starting a backup or turning on the schedule.
 
-When the backup drive is ready, mount it as a writable **Share**. In **Drive manager**, select **Rescan**, then **Choose destination**. Review the security warning, save the pair and enable automatic backups in **Schedule**.
+When the backup drive is ready, mount it as a writable **Share**. In **Drive manager**, select **Rescan**, then **Choose destination**. Review the security warning, save the pair and enable automatic backups in **Backup plan**.
 
 ## First backup
 
 1. **Optional first source.** Before first startup you can set `initial_source` on the app's **Configuration** tab. Enter one mounted path such as `/media/data4tb`, or leave it blank to choose drives in the web interface. The app uses it only when no saved settings exist. This option only adds a waiting source. It cannot authorize a destination, enable the schedule or start a backup.
 2. Start the app and open its web interface. **First-time setup** guides you through a single source and destination. For more drives or to save a source on its own, open **Drive manager**. A preselected source appears there as **Awaiting destination**.
 3. Check the names and capacities before assigning a destination. In the wizard, review the security warning and choose **Set up Restic**. In **Drive manager**, use **Choose destination**, confirm that you agree to store the archive and key on that drive, check **Include in backups** and choose **Save**.
-4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Schedule** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
+4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Backup plan** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
 5. Once the repository is ready, [set up direct writing](#write-the-home-assistant-archive-directly-to-a-backup-drive) before the first run if you want to avoid staging the archive on the SSD. Otherwise, leave enough room for a temporary archive there. Choose **Start first backup** in the wizard or **Back up now** on the dashboard. Check **Backup history** for a complete entry on each destination. Run **Verify backups**, then perform the recovery tests below.
 
 The app creates or verifies `ResticBackup/` on each destination. When reusing a drive, keep the complete folder and its key intact. If validation fails, check the selected drives and the log before retrying. Do not initialize a new repository over existing backups.
@@ -138,9 +138,17 @@ If the folder, mount, server address or verification fails, the app blocks that 
 
 Restic stays on the selected filesystems and skips the app's marked `restored/` folder. Protect external databases, nested mounts, network storage and excluded app data separately. For Immich, confirm that you have both the original media and a current database export. Even concurrent jobs can read files at different times. Pause writes when applications need a consistent recovery point.
 
+## Backup plan and progress
+
+Open **Backup plan** in the sidebar. Each destination shows a system archive in `ResticBackup/HA/` and the assigned data sources in `ResticBackup/repository/`. Enabled sources for the same destination share a single snapshot. Use **Add backup** to choose a source and destination, **Add source** to reuse a destination, or the row buttons to pause, edit or remove a pair. With no enabled source, that destination also stops receiving system archives. Removing an assignment leaves existing files intact.
+
+**Edit rules** sets the local start time, weekdays, reserve per destination and daily and weekly retention for all active pairs in this app. Disable automatic backups for manual use. Home Assistant's built-in automatic backups have a separate schedule. Changing rules does not run cleanup immediately. Reducing retention or increasing the reserve requires confirmation. Let the current job finish before editing.
+
+In **Overview** and **Job log**, each active phase reports elapsed time, bytes and recent speed. Restic measures source data processed, which can differ from USB writes due to deduplication and compression. The estimate appears once Restic has finished scanning and has a usable rate. During system archive creation the final size is unknown. The direct write rate measures archive growth, then verification has its own progress and estimate. A phase estimate covers only that operation. Other destinations, cleanup and final checks can add time. If the byte counter stops moving, the app pauses the estimate.
+
 ## Retention and limited space
 
-For each source on each destination, the app keeps the latest complete backup for each of the last seven distinct local days and four ISO weeks with backups. These sets can overlap. A newer backup can replace an earlier one from the same day.
+By default, each source on each destination keeps the latest complete backup for each of the last seven distinct local days and four ISO weeks with backups. Choose 1–365 daily and 0–104 weekly copies in **Backup plan**. These sets can overlap. A newer backup can replace an earlier one from the same day.
 
 When free space is low, the app estimates changed data, checks the repository and latest archive, then removes eligible older backups starting with the oldest. It measures free space after each removal. Earlier backups can be removed before the new run finishes. The latest complete backup of each source remains protected. A shared snapshot stays as long as any of its sources needs it. If space is still insufficient, the run fails.
 
