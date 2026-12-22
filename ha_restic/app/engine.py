@@ -25,6 +25,7 @@ from storage import (atomic, digest, list_mounts, mark_replacement, matches_volu
 from supervisor import create_archive, configure_archive
 import direct
 import filelayout
+import localfolders
 import rescue
 from rescuecheck import check_rescues
 from filecopy import FileCopy
@@ -47,6 +48,14 @@ def job_list(config):
     return []
 
 
+def _job_mounts(sources):
+    """Local HA folders can be selected as inputs, never as writable drives."""
+    mounts = list_mounts()
+    if localfolders.ROOTS.intersection(sources):
+        mounts = {**mounts, **localfolders.local_mounts()}
+    return mounts
+
+
 def _managed_config(config, *, current_policy=None):
     if (not isinstance(config, dict) or set(config) - {"policy"} != MANAGED_FIELDS
             or not isinstance(config["jobs"], list)):
@@ -57,7 +66,7 @@ def _managed_config(config, *, current_policy=None):
         if not isinstance(job, dict) or set(job) != {"source", "target", "enabled"}:
             raise ValueError("Invalid backup job")
         src, dst = job["source"], job["target"]
-        if (not isinstance(src, str) or not DISK.fullmatch(src) or not isinstance(dst, str)
+        if (not isinstance(src, str) or not filelayout.SOURCE.fullmatch(src) or not isinstance(dst, str)
                 or (dst and (not DISK.fullmatch(dst) or not dst.startswith("/share/")))
                 or type(job["enabled"]) is not bool):
             raise ValueError("Invalid job source or destination")
@@ -88,6 +97,13 @@ def _row_sources(row):
     return row.get("sources", [row["source"]])
 
 
+def _archive_selection(value):
+    if (not isinstance(value, list) or not all(v in ("media", "share") for v in value)
+            or len(value) != len(set(value))):
+        raise ValueError("Invalid archive folder selection.")
+    return sorted(value)
+
+
 def validate_policy(policy):
     if not isinstance(policy, dict) or set(policy) != {"weekdays", "keep_daily", "keep_weekly"}:
         raise ValueError("Invalid backup policy.")
@@ -114,6 +130,9 @@ def validate_settings(config, *, current_policy=None):
     if type(config["reserve_gb"]) is not int or not 1 <= config["reserve_gb"] <= 1000:
         raise ValueError("Reserve must be between 1 and 1000 GB.")
     if not all(isinstance(config[k], str) for k in ("source", "target")):
+        raise ValueError("Invalid disk selection")
+    if (config["target"] in localfolders.ROOTS
+            or "jobs" not in config and config["source"] in localfolders.ROOTS):
         raise ValueError("Invalid disk selection")
 
 
@@ -175,6 +194,7 @@ class Engine:
         # Keep the repository binding in the same atomic file as the schedule.
         # It is restored by HA, but is never part of editable UI settings.
         self._volumes = self.config.pop("source_volumes", {})
+        self._archive_folders = self.config.pop("archive_folders", {})
         self._routes = self.config.pop("archive_routes", {})
         if not isinstance(self._routes, dict):
             raise ValueError(direct.INVALID)
@@ -187,6 +207,7 @@ class Engine:
         if self.replacement is not None:
             if (not isinstance(self.replacement, dict)
                     or self.replacement.get("status") not in ("restoring", "interrupted", "verified")
+                    or any(self.replacement.get(k) in localfolders.ROOTS for k in ("source", "destination"))
                     or self.config["enabled"]):
                 raise ValueError("Invalid replacement state.")
             if self.replacement["status"] == "restoring":
@@ -203,6 +224,10 @@ class Engine:
             raise ValueError("Invalid repository identities in settings.")
         if self._fingerprint is not None:
             self._bindings.setdefault(self.config["target"], self._fingerprint)
+        if not isinstance(self._archive_folders, dict) or self._archive_folders.keys() - self._bindings.keys():
+            raise ValueError("Invalid archive folder selection.")
+        for selected in self._archive_folders.values():
+            _archive_selection(selected)
         if (any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
                 for value in self._bindings.values())
                 or self._bindings.get(self.config["target"]) != self._fingerprint):
@@ -221,7 +246,7 @@ class Engine:
             validate_policy(self.config["policy"])
 
     def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None, routes=None,
-                files=None, pending=None):
+                files=None, pending=None, archive_folders=None):
         stored = deepcopy(config)
         files = self._files if files is None else files
         if files:
@@ -243,6 +268,10 @@ class Engine:
             stored["replacement"] = replacement
         if bindings is None:
             bindings = {config["target"]: fingerprint} if fingerprint else {}
+        selected = self._archive_folders if archive_folders is None else archive_folders
+        selected = {t: list(names) for t, names in selected.items() if t in bindings and names}
+        if selected:
+            stored["archive_folders"] = selected
         pending = (self._pending_files if pending is None else set(pending)).intersection(bindings)
         if pending:
             stored["pending_file_targets"] = sorted(pending)
@@ -254,6 +283,7 @@ class Engine:
         self._files = files
         self._pending_files = pending
         self._routes = deepcopy(routes)
+        self._archive_folders = selected
         self._volumes = volumes.copy()
         self.replacement = replacement
         self._bindings = bindings.copy()
@@ -279,12 +309,18 @@ class Engine:
         volumes = {}
         for job in job_list(config):
             path = job["source"]
+            if path in localfolders.ROOTS:
+                continue
             volume = self._volumes.get(path) or mounts.get(path, {}).get("volume")
             if volume:
                 volumes[path] = volume
         return volumes
 
     def _check_source(self, mounts, source):
+        if source in localfolders.ROOTS:
+            if not mounts[source].get("local_folder") or not mounts[source].get("mount_id"):
+                raise RuntimeError("Source drive changed. Check the drive assignments.")
+            return
         if source in self._volumes and not matches_volume(mounts[source], self._volumes[source]):
             raise RuntimeError("Source drive changed. Check the drive assignments.")
 
@@ -307,11 +343,35 @@ class Engine:
         self.setup(config)
 
     def archive_state(self):
-        return {target: direct.public(target, self._routes.get(target)) for target in self._groups()}
+        state = {target: direct.public(target, self._routes.get(target)) for target in self._groups()}
+        for target in state.keys() & self._archive_folders.keys():
+            state[target]["folders"] = list(self._archive_folders[target])
+        return state
+
+    def _configured_paths(self):
+        paths = {job[key] for job in job_list(self.config) for key in ("source", "target") if job[key]}
+        return paths.union(self._bindings, self._volumes)
+
+    def _check_archive_folders(self, selected):
+        if not selected:
+            return
+        if "share" in selected and any(self._routes.get(t, {}).get("transport") == "usb" for t in self._bindings):
+            raise RuntimeError("Share cannot be included in the archive with direct USB writing.")
+        for name in selected:
+            if not localfolders.archive_allowed(name, self._configured_paths()):
+                raise RuntimeError("Unsafe archive folder. Check mounts or deselect this folder in the Home Assistant archive.")
+
+    def _archive_options(self):
+        selected = tuple(self._archive_folders.get(self.config["target"], []))
+        if not selected:
+            return {}
+        self._check_archive_folders(selected)
+        return dict(archive_folders=selected, before_export=partial(self._check_archive_folders, selected))
 
     def set_archive(self, payload):
         self._require_idle_drives()
-        if not isinstance(payload, dict) or set(payload) != {"action", "target"}:
+        if not isinstance(payload, dict) or set(payload) != (
+                {"action", "target", "folders"} if payload.get("action") == "folders" else {"action", "target"}):
             raise ValueError(direct.INVALID)
         target, action = payload["target"], payload["action"]
         if not isinstance(target, str) or target not in self._groups() or target not in self._bindings:
@@ -320,14 +380,21 @@ class Engine:
         mounts = view._mounts()
         base = view._base()
         routes = deepcopy(self._routes)
-        if action == "local":
+        folders = deepcopy(self._archive_folders)
+        if action == "folders":
+            folders[target] = _archive_selection(payload["folders"])
+            view._check_archive_folders(folders[target])
+        elif action == "local":
             routes.pop(target, None)
         else:
+            if action == "usb" and any("share" in selected for selected in folders.values()):
+                raise RuntimeError("Share cannot be included in the archive with direct USB writing.")
             routes[target] = configure_archive(action, base.parent, view._fingerprint, routes.get(target))
-        if view._mounts()[target]["dev"] != mounts[target]["dev"]:
+        actual = view._mounts()[target]
+        if any(actual.get(k) != mounts[target].get(k) for k in ("dev", "volume", "mount_id")):
             raise RuntimeError(direct.DISK)
         view._base()
-        self._commit(self.config, self._fingerprint, self._bindings, routes=routes)
+        self._commit(self.config, self._fingerprint, self._bindings, routes=routes, archive_folders=folders)
 
     def _view(self, target, sources):
         """A per-operation view keeps other drives and concurrent UI reads isolated."""
@@ -348,13 +415,15 @@ class Engine:
         return groups
 
     def _setup_mounts(self, config, previous=None):
-        mounts = list_mounts()
-        for source in getattr(self, "_sources", [config["source"]]):
+        sources = getattr(self, "_sources", [config["source"]])
+        mounts = _job_mounts(sources)
+        for source in sources:
             validate_pair(mounts, source, config["target"])
             self._check_source(mounts, source)
             if previous is not None:
                 for path in (source, config["target"]):
-                    if mounts[path]["dev"] != previous[path]["dev"]:
+                    if any(mounts[path].get(k) != previous[path].get(k)
+                           for k in ("dev", "volume", "mount_id")):
                         raise RuntimeError("A disk changed during setup. Check both drives.")
             self._readable(source)
         return mounts
@@ -362,7 +431,8 @@ class Engine:
     @staticmethod
     def _readable(path):
         source = Path(path)
-        if any(os.path.lexists(source / name) for name in (APP_FOLDER, filelayout.ROOT)):
+        if str(source) not in localfolders.ROOTS and any(
+                os.path.lexists(source / name) for name in (APP_FOLDER, filelayout.ROOT)):
             raise RuntimeError("The source drive contains a backup folder.")
         with os.scandir(source) as entries:
             next(entries, None)  # Reading an empty drive is valid during setup.
@@ -481,16 +551,16 @@ class Engine:
             raise RuntimeError("Confirm file backup mode first.")
         config = _managed_config(config, current_policy=self.config["policy"])
         if not isinstance(devices, dict) or any(
-                not isinstance(path, str) or not DISK.fullmatch(path) or type(dev) is not int
+                not isinstance(path, str) or not filelayout.SOURCE.fullmatch(path) or type(dev) is not int
                 for path, dev in devices.items()):
             raise ValueError("Expected the selected drive identities.")
         old = {(j["source"], j["target"]): j["enabled"] for j in job_list(self.config)}
         known_sources = {source for source, _ in old}
-        mounts = list_mounts() if config["jobs"] else {}
+        sources = {j["source"] for j in config["jobs"]}
+        mounts = _job_mounts(sources) if config["jobs"] else {}
         targets = {j["target"] for j in config["jobs"] if j["target"]}
         bindings = {t: self._bindings[t] for t in targets if t in self._bindings}
         prepare = {}
-        sources = {j["source"] for j in config["jobs"]}
         for target in targets.intersection(mounts):
             for other in (sources | targets).intersection(mounts) - {target}:
                 if same_drive(mounts[other], mounts[target]):
@@ -551,8 +621,10 @@ class Engine:
     def _mounts(self, backup=False):
         if not self.config["accepted"]:
             raise RuntimeError("Finish setup first.")
-        mounts = list_mounts()
-        for path in getattr(self, "_sources", [self.config["source"]]):
+        sources = getattr(self, "_sources", [self.config["source"]])
+        # A restore or integrity check must work with only the backup disk.
+        mounts = _job_mounts(sources) if backup else list_mounts()
+        for path in sources:
             validate_pair(mounts, path, self.config["target"], allow_missing_source=not backup)
             if backup:
                 self._check_source(mounts, path)
@@ -608,7 +680,23 @@ class Engine:
                 raise RuntimeError("A disk changed during the operation.")
         self._base()
         for source in self._sources:
-            self._nonempty(Path(source), require_files=len(self._sources) > 1)
+            if source not in localfolders.ROOTS:
+                self._nonempty(Path(source), require_files=len(self._sources) > 1)
+
+    def _exclusions(self, source):
+        if source in localfolders.ROOTS:
+            # Paused jobs and currently disconnected drives must also stay out
+            # of the ordinary folder copy. Never probe their mount points here.
+            return localfolders.exclusions(source, self._configured_paths().union(self._routes))
+        ignored = {"lost+found", "$RECYCLE.BIN", "System Volume Information"}
+        marker = volume_marker(self._volumes.get(source))
+        if marker:
+            ignored.add(marker)
+        restored = Path(source) / "restored"
+        marker = restored / ".ha-restic-restore"
+        if not restored.is_symlink() and not marker.is_symlink() and marker.is_file():
+            ignored.add("restored")
+        return ignored
 
     def _file_guard(self, mounts, key):
         current = list_mounts().get(self.config["target"], {})
@@ -710,15 +798,10 @@ class Engine:
         excluded = {}
         for name in sources:
             path = Path(name)
-            if any(os.path.lexists(path / part) for part in (APP_FOLDER, filelayout.ROOT)):
+            if name not in localfolders.ROOTS and any(
+                    os.path.lexists(path / part) for part in (APP_FOLDER, filelayout.ROOT)):
                 raise RuntimeError("Cannot back up a disk containing a backup folder.")
-            ignored = {"lost+found", "$RECYCLE.BIN", "System Volume Information",
-                       volume_marker(self._volumes.get(name))}
-            restored = path / "restored"
-            if (not restored.is_symlink() and (restored / ".ha-restic-restore").is_file()
-                    and not (restored / ".ha-restic-restore").is_symlink()):
-                ignored.add("restored")
-            excluded[name] = ignored
+            excluded[name] = view._exclusions(name)
         stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S-") + uuid.uuid4().hex[:8]
         folder = base / filelayout.RECOVERY / ("Zachrana-" + stamp)
         tree = rescue._Tree(base)
@@ -730,9 +813,10 @@ class Engine:
             with job.tree.directory(filelayout.HA) as fd:
                 expected = os.fstat(fd)
             options = dict(route=route, guard=guard) if route else {}
+            options.update(view._archive_options())
             # The direct USB transport resolves the disk from the standard
             # archive directory. Move only this newly verified export.
-            path = create_archive(base / filelayout.HA, self.log, reserve,
+            path = create_archive(base / filelayout.HA, job.archive_progress, reserve,
                                   ensure_space=ensure_space, **options)
             guard()
             if (path.parent != base / filelayout.HA
@@ -753,7 +837,8 @@ class Engine:
         try:
             tree.mkdir(folder.relative_to(base).as_posix())
             sync_dir(folder.parent)
-            job = rescue.Rescue(folder, sources, guard, self.log, reserve, mounts[target].get("filesystem"))
+            job = rescue.Rescue(folder, sources, guard, self.log, reserve, mounts[target].get("filesystem"),
+                                phase=partial(self.phase, target, sources) if self.phase else None)
             return job.run(excluded, export)
         except rescue.RescueError:
             raise
@@ -805,6 +890,7 @@ class Engine:
 
             try:
                 options = dict(route=route, guard=lambda: self._guard(mounts), on_started=start_data) if route else {}
+                options.update(self._archive_options())
                 archive = create_archive(archives, archive_progress, reserve, ensure_space=ensure_space, **options)
                 archive_progress("Home Assistant archive verified", 100, "success")
                 self.log(f"Verified standalone archive: {archives.name}/{archive.name}")
@@ -833,8 +919,9 @@ class Engine:
         raise RuntimeError("Incomplete backup. Could not read all source files.") from error
 
     def _review_changes(self, plans, expected):
-        risky = any((n := p["changed"] + p["deleted"]) >= 20 and n * 10 >= p["previous_files"]
-                    for p in plans.values())
+        risky = any(((n := p["changed"] + p["deleted"]) >= 20 and n * 10 >= p["previous_files"])
+                    or (s in localfolders.ROOTS and p["previous_files"] and not p["files"])
+                    for s, p in plans.items())
         identity = [self.config["target"], self._fingerprint,
                     [[s, self._volumes.get(s), p["changeset"]] for s, p in plans.items()]]
         token = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
@@ -951,12 +1038,9 @@ class Engine:
             self.log("Scanning source files")
             for s, writer in copies.items():
                 source = Path(s)
-                ignored = [source / name for name in ("lost+found", "$RECYCLE.BIN", "System Volume Information",
-                                                        volume_marker(self._volumes.get(s))) if name]
-                if (source / "restored" / ".ha-restic-restore").is_file():
-                    ignored.append(source / "restored")
+                ignored = tuple(source / name for name in self._exclusions(s))
                 try:
-                    plans[s] = writer.prepare(run_id, stamp, tuple(ignored))
+                    plans[s] = writer.prepare(run_id, stamp, ignored)
                 except OSError as error:
                     self._copy_error(source, error, True)
                 if mounts[target].get("filesystem") == "vfat" and plans[s]["largest"] >= 2**32:
@@ -1035,6 +1119,8 @@ class Engine:
                     # interrupted write transactions as a side effect of a test.
                     reader = FileCopy(base / row["folders"][source], Path(source), guard, self.log, key)
                     sample = reader.sample(row["id"])
+                    if not sample["files"] and source in localfolders.ROOTS:
+                        self.log("No files to test in the selected Home Assistant folder.")
                     result["files"] += sample["files"]
                     result["bytes"] += sample["bytes"]
                 result["targets"] += 1
@@ -1045,7 +1131,8 @@ class Engine:
                 self.log(errors[-1])
         if errors:
             raise RuntimeError(" | ".join(errors))
-        self.log("Test restore complete", 100)
+        if result["files"]:
+            self.log("Test restore complete", 100)
         return result
 
     def _reader(self, row, source, *, recover=False):
@@ -1091,6 +1178,8 @@ class Engine:
             source = sources[0]
         if source not in sources:
             raise ValueError("Choose one of the source disks in this backup.")
+        if direct and source in localfolders.ROOTS:
+            raise ValueError("Home Assistant folders can only be restored to a new folder.")
         if direct and source not in self._groups().get(row["target"], []):
             raise ValueError("The source is no longer assigned to this backup drive.")
         view = self._view(row["target"], sources)
@@ -1099,7 +1188,7 @@ class Engine:
     def _restore_disk(self, target, destination, expected_device, direct):
         mounts = list_mounts()
         disk = mounts.get(destination)
-        if (not disk or not disk["writable"] or target not in mounts
+        if (destination in localfolders.ROOTS or not disk or not disk["writable"] or target not in mounts
                 or any(same_drive(disk, mounts[t]) for t in self._groups() if t in mounts)):
             raise RuntimeError("Choose a mounted, writable disk other than the backup disk.")
         if expected_device is not None and disk["dev"] != expected_device:

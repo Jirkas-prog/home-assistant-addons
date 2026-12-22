@@ -14,6 +14,7 @@ import time
 import unicodedata
 
 from filecopy import _BLOCK, _Tree, _digest, _meta, _safe_name
+from metrics import PhaseProgress
 from storage import sync_dir
 
 
@@ -37,7 +38,7 @@ def _line(stream, record):
 class Rescue:
     """One disposable inventory and one unique, append-only output tree."""
 
-    def __init__(self, folder, sources, guard, log, reserve, filesystem):
+    def __init__(self, folder, sources, guard, log, reserve, filesystem, *, phase=None):
         self.tree = _Tree(folder)
         self.sources = {name: _Tree(Path(name)) for name in sources}
         if len({name.casefold() for name in sources}) != len(self.sources):
@@ -45,7 +46,17 @@ class Rescue:
         for name in sources:
             for part in Path(name).parts[1:]:
                 _safe_name(part)
-        self.guard, self.log = guard, log
+        def progress(key):
+            def report(message, percent, status, sample):
+                if phase:
+                    phase(key, status, message, percent, sample)
+                elif message:
+                    log(message, percent)
+            return PhaseProgress(report)
+
+        self.guard = guard
+        self.data_progress = progress("data")
+        self.archive_progress = progress("archive")
         self.reserve, self.filesystem = reserve, filesystem
         self.block = os.statvfs(folder).f_frsize or 4096
         self.files = self.total = self.skipped = self.errors = 0
@@ -53,6 +64,17 @@ class Rescue:
         self.next_guard = 0
         self.next_log = time.monotonic() + 15
         self.copying = self.exporting = False
+
+    def _scan_status(self):
+        return (f"Scanning rescue sources: {self.scanned} items, {self.planned} bytes, "
+                f"{self.skipped} skipped")
+
+    def _copy_status(self):
+        return (f"Rescuing readable files: {self.files} files, {self.total + self.in_flight} bytes, "
+                f"{self.skipped} skipped")
+
+    def _measure(self, *, force=False):
+        self.data_progress.measure("copy", self.total + self.in_flight, self.to_copy, force=force)
 
     def _tick(self, force=False):
         now = time.monotonic()
@@ -68,13 +90,12 @@ class Rescue:
             self.next_guard = now + 1
         if now >= self.next_log:
             if self.copying:
-                self.saved.flush()
+                if not self.saved.closed:
+                    self.saved.flush()
                 done = self.total + self.in_flight
-                self.log(f"Rescuing readable files: {self.files} files, {done} bytes, {self.skipped} skipped",
-                         min(99, int(done * 100 / max(1, self.planned))))
+                self.data_progress(self._copy_status(), min(99, int(done * 100 / max(1, self.to_copy))))
             elif not self.exporting:
-                self.log(f"Scanning rescue sources: {self.scanned} items, {self.planned} bytes, "
-                         f"{self.skipped} skipped")
+                self.data_progress(self._scan_status())
             self.next_log = now + 15
 
     def _skip(self, source, path, reason, error=None):
@@ -145,7 +166,7 @@ class Rescue:
                     yield path, _meta(st)
 
     def _scan(self, plan, excluded):
-        self.log("Scanning rescue sources")
+        self.data_progress("Scanning rescue sources")
         for name in self.sources:
             for path, meta in self._walk(name, excluded[name]):
                 size = meta[1]
@@ -168,6 +189,26 @@ class Rescue:
                 or fs.f_files and fs.f_favail < self.scanned + len(self.sources) * 2 + 8):
             raise RescueError(_NO_SPACE)
         return False
+
+    def _verify_file(self, stream):
+        """Only show a separate reading speed for checks long enough to measure."""
+        started = time.monotonic()
+        measuring = False
+
+        def tick():
+            nonlocal measuring
+            self._tick()
+            if not measuring and time.monotonic() - started >= 2:
+                self._measure(force=True)
+                measuring = True
+            if measuring:
+                self.data_progress.measure("rescue_verify", stream.tell())
+
+        try:
+            return _digest(stream, tick)
+        finally:
+            if measuring:
+                self._measure(force=True)
 
     def _copy(self, name, path, meta, dest, slot):
         source = self.sources[name]
@@ -197,12 +238,13 @@ class Rescue:
                         return
                     if not block:
                         break
-                    self.in_flight += len(block)
-                    if self.in_flight > meta[1]:
+                    if self.in_flight + len(block) > meta[1]:
                         self._skip(name, path, "changed")
                         return
                     checksum.update(block)
                     out.write(block)
+                    self.in_flight += len(block)
+                    self._measure()
                 out.flush()
                 os.utime(out.fileno(), ns=(meta[2], meta[2]))
                 written = os.fstat(out.fileno())
@@ -219,7 +261,7 @@ class Rescue:
         expected = checksum.hexdigest()
         with self.tree.file(stage) as saved:
             if (written.st_size != meta[1] or _meta(os.fstat(saved.fileno())) != _meta(written)
-                    or _digest(saved, self._tick) != expected
+                    or self._verify_file(saved) != expected
                     or _meta(os.fstat(saved.fileno())) != _meta(written)):
                 raise RescueError("Rescue destination verification failed.")
         self.tree.move(stage, dest)
@@ -231,8 +273,21 @@ class Rescue:
         self.total += meta[1]
         self.in_flight = 0
         _line(self.saved, dict(source=name, path=path, bytes=meta[1], mtime_ns=meta[2], sha256=expected))
+        return True
 
     def run(self, excluded, export):
+        try:
+            summary = self._run(excluded, export)
+        except Exception as error:
+            if self.copying:
+                self._measure(force=True)
+            progress = self.archive_progress if self.exporting else self.data_progress
+            progress(str(error) if isinstance(error, RescueError) else FAILED, status="error")
+            raise
+        self.data_progress("Rescue copy complete", 100, "success")
+        return summary
+
+    def _run(self, excluded, export):
         self._tick(True)
         for directory in ("Data", "Home_Assistant", ".Porizovani"):
             self.tree.mkdir(directory)
@@ -240,33 +295,56 @@ class Rescue:
               self.tree.file("Soubory.jsonl", write=True) as self.saved,
               tempfile.TemporaryFile(dir=self.tree.path) as plan):
             self._scan(plan, excluded)
+            self.data_progress(self._scan_status(), status="waiting")
             self.exporting = True
-            self.log("Preparing the Home Assistant archive")
+            self.archive_progress("Preparing the Home Assistant archive")
             archive = export(self.ensure_space)
             self._tick(True)
             relative = archive.relative_to(self.tree.path).as_posix()
             with self.tree.file(relative) as stream:
                 start = _meta(os.fstat(stream.fileno()))
-                archive_hash = _digest(stream, self._tick)
+                self.archive_progress.measure("verify", 0, start[1], force=True)
+
+                def verify_archive():
+                    self._tick()
+                    self.archive_progress.measure("verify", stream.tell(), start[1])
+
+                archive_hash = _digest(stream, verify_archive)
                 if start[1] <= 0 or stream.tell() != start[1] or _meta(os.fstat(stream.fileno())) != start:
                     raise RescueError("Rescue destination verification failed.")
             if _meta(self.tree.info(relative)) != start:
                 raise RescueError("Rescue destination verification failed.")
             self.ensure_space(0)
+            self.archive_progress("Home Assistant archive verified", 100, "success")
+            self.exporting = False
+            self.to_copy = self.planned
             self.copying = True
-            self.log("Rescuing readable files")
+            self.data_progress(self._copy_status())
+            self._measure(force=True)
+            created = set()
             for name in self.sources:
-                with self.tree.directory("Data" + str(Path(name).parent), create=True):
-                    pass
-                self.tree.mkdir("Data" + name)
+                # The shared parent may already exist when the operator chose
+                # both a local folder and one or more disks mounted below it.
+                directory = "Data"
+                for part in Path(name).parts[1:]:
+                    directory += "/" + part
+                    if directory not in created:
+                        self.tree.mkdir(directory)
+                        created.add(directory)
             for slot, line in enumerate(plan, 1):
                 self._tick()
                 name, path, fields = json.loads(line)
                 dest = f"Data{name}/{path}"
                 if fields[0]:
-                    self._copy(name, path, tuple(fields), dest, slot)
+                    if not self._copy(name, path, tuple(fields), dest, slot):
+                        # A partially written but unverified file is not rescued.
+                        self.in_flight = 0
+                        self.to_copy -= fields[1]
+                        self._measure(force=True)
                 else:
                     self.tree.mkdir(dest)
+            self._measure(force=True)
+            self.data_progress(self._copy_status(), 99)
             if not self.files:
                 raise RescueError(_NO_FILES)
         self._tick(True)
@@ -279,5 +357,4 @@ class Rescue:
             os.fsync(stream.fileno())
         sync_dir(self.tree.path)
         self._tick(True)
-        self.log("Rescue copy complete", 100)
         return summary

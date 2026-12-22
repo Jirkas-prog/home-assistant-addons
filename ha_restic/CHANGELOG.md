@@ -1,3 +1,15 @@
+# 0.14.0 · Manage backups by destination
+
+- Use **Manage backups** for data sources, the Home Assistant archive, schedule and retention. Use **Drive manager** to connect and inspect physical drives.
+- Back up Media and Share as separate sources. New destinations preselect available folders. Existing settings stay unchanged. File copies skip other mounts and symbolic links.
+- Configure the contents of the Home Assistant .tar separately. Both shared folders stay outside the archive by default. Direct USB writing and unverified mounts block unsafe selections.
+- Follow elapsed time, time left and recent speed in a green progress panel for both regular backups and backups that skip read errors.
+- Restore a local folder into a new directory on a separate writable drive.
+- Use version 0.14.0 or later for catalogs that contain a local folder.
+- Show which sources are being copied to which backup drive when unreadable items are skipped.
+- Distinguish copied files from skipped items in the English and Czech progress messages. Clarify that the app copies existing files and never searches for deleted data.
+- Keep existing backup paths, reports and restore operations unchanged.
+
 # 0.13.1 · Checks for rescue copies
 
 - Verify finished rescue copies, their Home Assistant archives and completed supplemental file maps during integrity checks.

@@ -31,7 +31,7 @@ function canRetry(r){
   const active=state.jobs.filter(j=>j.enabled&&j.target===r.target);
   return active.length&&active.every(j=>mount(j.source)&&!state.changed_sources?.includes(j.source));
 }
-const rescueName=()=>t('Zachránit čitelné soubory','Rescue readable files');
+const rescueName=()=>t('Zálohování s vynecháním chyb','Backup with unreadable items skipped');
 const rescueScope=()=>t('Soubory a protokoly se uloží samostatně. Nebudou v historii úplných záloh a pravidla pro automatické mazání se na ně nevztahují.','Files and reports are saved separately. They stay outside complete backup history and are not subject to automatic cleanup.');
 let rescueReview;
 function rescueTargets(){
@@ -48,7 +48,7 @@ function rescueOffer(){
   if(!targets.length)return '';
   return `<section class="file-review" id="rescue-offer">
     <h2>${rescueName()}</h2>
-    <p>${t('Když nelze přečíst celý zdroj, můžete uložit dostupné soubory do nové složky na zálohovacím disku.','If the source cannot be read in full, you can copy the readable files into a new folder on the backup drive.')} ${rescueScope()}</p>
+    <p>${t('Zkopíruje současné soubory na zálohovací disk. Nečitelné položky přeskočí a zapíše do protokolu. Smazané soubory nevyhledává.','Copies current files to the backup drive. Unreadable items are skipped and logged. Deleted files are never searched for.')} ${rescueScope()}</p>
     ${targets.map((target,i)=>`<div class="rescue-target"><bdi>${esc(target)}</bdi>
       ${btn('rescue-open-'+i,'folder',rescueName(),'soft','',!rescueKey(target))}</div>`).join('')}
   </section>`;
@@ -62,9 +62,9 @@ function openRescue(index){
     <p>${t('Nová složka','New folder')} · <code>${esc(target)}/Zalohy/Obnova/Zachrana-…</code></p>
     <p>${t('Počítejte s místem na další kopii všech čitelných souborů a archiv Home Assistantu. Vynechané položky najdete v souboru Chyby.jsonl.','Allow space for another copy of all readable files and a Home Assistant archive. See Chyby.jsonl for skipped items.')}</p>
     <p>${rescueScope()}</p>${report(archiveRisk(),'warn')}
-    <label class="choice"><input type="checkbox" id="rescue-consent"><span>${t('Ověřil jsem cílový disk a rozumím, že záchranná kopie není úplná záloha.','I checked the destination and understand this rescue copy is not a complete backup.')}</span></label>
+    <label class="choice"><input type="checkbox" id="rescue-consent"><span>${t('Ověřil jsem cílový disk a rozumím, že záloha bude označena jako neúplná.','I checked the destination and understand that this backup will be marked incomplete.')}</span></label>
     <small role="status" id="rescue-warning"></small>`,
-    cancelButton()+btn('rescue-confirm','folder',t('Spustit záchranu','Start rescue'),'primary','',true));
+    cancelButton()+btn('rescue-confirm','folder',t('Spustit zálohu','Start backup'),'primary','',true));
 }
 function rescueControls(){
   const consent=$('#rescue-consent');
@@ -80,9 +80,9 @@ function rescueCheckNotice(){
   const targets=storedRescueTargets(),last=state.last_rescue;
   if(!targets.length)return '';
   const folder=last?.folder&&targets.includes(last.target)?last.folder:null;
-  const label=folder?t('Vynechané položky z poslední záchrany','Skipped items from the latest rescue'):t('Vynechané položky','Skipped items');
-  return report(t('Kontroly ověřují jen uložená data. Záchranná kopie zůstává neúplná.',
-    'Checks cover saved data only. The rescue copy remains incomplete.')+' '+label+' · '+(folder||'Zalohy/Obnova/Zachrana-…')+'/Chyby.jsonl','warn');
+  const label=folder?t('Vynechané položky z poslední neúplné zálohy','Skipped items from the last incomplete backup'):t('Vynechané položky','Skipped items');
+  return report(t('Kontroly ověřují jen uložená data. Záloha zůstává neúplná.',
+    'Checks cover saved data only. The backup remains incomplete.')+' '+label+' · '+(folder||'Zalohy/Obnova/Zachrana-…')+'/Chyby.jsonl','warn');
 }
 function rescueResult(){
   const current=state.job.action==='rescue'&&!state.job.running&&state.job.rescue;
@@ -90,7 +90,7 @@ function rescueResult(){
   if(!r?.folder)return '';
   const time=current?state.job.finished||state.last_rescue?.time:r.time;
   return `<details class="file-review" id="rescue-summary" ${current?'open':''}>
-    <summary>${t('Neúplná záchranná kopie','Incomplete rescue copy')}${time?' · '+date(time):''}</summary>
+    <summary>${t('Neúplná záloha','Incomplete backup')}${time?' · '+date(time):''}</summary>
     <dl class="change-counts">${[[t('Uloženo souborů','Files saved'),amount(r.files)],[t('Velikost','Size'),bytes(r.bytes)],
       [t('Vynecháno','Skipped'),amount(r.skipped)]].map(([label,n])=>`<div><dt>${label}</dt><dd>${n}</dd></div>`).join('')}</dl>
     <p>${t('Cílová složka','Destination folder')} · <code>${esc(r.folder)}</code></p>
@@ -214,7 +214,7 @@ function settingCard(id,ic,label,description,content){
     <div class="setting-body">${content}</div></details>`;
 }
 const archiveTitle=()=>t('Archiv Home Assistantu','Home Assistant archive');
-const archiveScope=()=>t('Systémový archiv obsahuje Home Assistant Core s nastavením a výchozí databází, aplikace včetně místních, jejich zahrnutá data a složku SSL. Složky /media a /share jsou vždy vynechané. Vybrané datové disky se kopírují samostatně.','The system archive includes Home Assistant Core, settings, the default database, apps including local apps, their included data and the SSL folder. Both /media and /share are always excluded. Selected data drives are copied separately.');
+const archiveScope=()=>t('Archiv .tar obsahuje Home Assistant Core, nastavení, výchozí databázi, aplikace včetně místních, jejich zálohovaná data a SSL. Ve výchozím nastavení jsou /media a /share mimo archiv.','The .tar archive includes Home Assistant Core, settings, the default database, apps including local apps, their backed-up data and SSL. By default, /media and /share stay outside the archive.');
 const archiveOrder=()=>t('Při přímém zápisu běží obě zálohy souběžně. V místním režimu se nejprve vytvoří dočasný archiv na SSD. Kopírování souborů začne až po přenosu a ověření archivu.','Direct writing runs both backups in parallel. Local mode first creates a temporary archive on the SSD. File copying starts after the archive has been transferred and verified.');
 const archiveMode=entry=>({
   __proto__:null,
@@ -233,33 +233,6 @@ function archiveLock(target){
   if(!mount(target)?.writable||state.targets?.[target]!=='ready')return t('Zkontrolujte připojení disku a oprávnění k zápisu.','Check the drive connection and write access.');
   if(!['local','pending','error','direct'].includes(state.direct?.[target]?.mode))return t('Načtěte stav disku znovu.','Refresh the drive status.');
   return '';
-}
-function archivePanel(settingsPage=false){
-  if(!state.direct)return '';
-  const targets=pathsBy('target');
-  if(!targets.length)return settingsPage?settingCard('archive-options','file',archiveTitle(),
-    t('Nejprve vyberte zálohovací disk.','Select a backup drive first.'),nav('drives','hdd',storageName())):'';
-  const rows=targets.map((target,i)=>{
-    const entry=state.direct?.[target],mode=entry?.mode,lock=archiveLock(target);
-    const blocked=archiveBlocked(entry);
-    const label=mode==='local'?t('Nastavit přímý zápis','Set up direct writing'):
-      blocked?t('Dokončit nastavení','Finish setup'):t('Spravovat','Manage');
-    const note=entry?.transport==='usb'&&(!mount(target)?.writable||state.targets?.[target]==='offline')?
-      t('Záloha je zastavená. Zkontrolujte USB disk a jeho připojení v systému. SSD se nepoužije.','Backup stopped. Check the USB drive and its system mount. No SSD fallback.'):
-      lock||(!entry?'':blocked?t('Zálohy na tento disk čekají. SSD se nepoužije.','Backups to this drive are blocked. No SSD fallback.'):
-      mode==='local'?t('Nejdřív se archiv vytvoří na SSD. Záloha dat počká na jeho přenos a ověření.','The archive is created on the SSD first. The data backup waits for transfer and verification.'):
-      t('Po ověření připojení běží archivace systému a záloha dat souběžně.','Once the connection is verified, the system archive and data backup run in parallel.'));
-    return `<div class="archive-row ${lock?'locked':blocked?'blocked':mode==='local'?'legacy':'paired'}">
-      ${icon(lock||blocked||mode==='local'?'info':'ok',21)}
-      <div class="grow"><b>${archiveMode(entry)}</b><code>${esc(target)}</code><small>${note}</small></div>
-      ${btn('archive-open-'+i,'tune',label,'soft',label+' · '+target,!!lock||sending)}</div>`;
-  }).join('');
-  if(settingsPage){
-    const active=targets.filter(path=>state.direct?.[path]?.mode==='direct').length;
-    return settingCard('archive-options','file',archiveTitle(),
-      t('Přímý zápis na cíle','Direct destinations')+' · '+active+' / '+targets.length,rows);
-  }
-  return `<section class="archive-panel"><h2>${archiveTitle()}</h2>${rows}</section>`;
 }
 function networkStorageSteps(entry){
   const fields=[
@@ -290,6 +263,26 @@ function usbStorageSteps(target,location){
     <p>${t('Doplněk připojení pouze ověří. Nepotřebuje heslo, disk neformátuje a systém nerestartuje.','The app only verifies the connection. It needs no password and will not format the drive or restart the system.')}</p>`;
 }
 let archiveReview;
+function archiveContent(target,entry){
+  const usb=Object.values(state.direct).some(v=>v.transport==='usb');
+  const rows=sharedFolderPaths.map(path=>{
+    const name=path.slice(1),checked=entry.folders?.includes(name);
+    const active=state.jobs.some(job=>job.source===path&&job.target===target&&job.enabled);
+    const blocked=(usb&&name==='share')||!folderAvailable(path);
+    return `<div class="field"><label for="archive-${name}">${sourceLabel(path)} · ${path}
+      <small>${active?t('Samostatná kopie je aktivní','Separate file backup is active'):t('Samostatná kopie je neaktivní','Separate file backup is inactive')}</small></label>
+      <input type="checkbox" id="archive-${name}" data-archive-folder="${name}" ${checked?'checked':''} ${blocked&&!checked?'disabled':''}></div>`;
+  });
+  return `<section class="archive-content"><h3>${t('Obsah archivu Home Assistantu','Home Assistant archive contents')}</h3>
+    <p>${archiveScope()}</p>
+    <strong>${t('Přidat také do souboru .tar','Also include in the .tar file')}</strong>
+    ${rows.join('')}
+    <small>${t('Tyto volby nemění samostatné souborové zálohy. Při obnově přes Home Assistant se obsah zvolených složek nahradí.','These options leave separate file backups unchanged. Restoring a selected folder through Home Assistant replaces its contents.')}</small>
+    ${usb?`<small>${t('Při přímém zápisu na USB musí /share zůstat mimo archiv, protože obsahuje cestu k zálohovacímu disku.','Direct USB writing keeps /share outside the archive because it contains the path to the backup drive.')}</small>`:''}
+    ${btn('archive-folders','check',t('Uložit obsah archivu','Save archive contents'),'soft')}
+  </section>`;
+}
+const archiveSelection=()=>[...dlg.querySelectorAll('[data-archive-folder]:checked')].map(input=>input.dataset.archiveFolder);
 function openArchive(target,view='main'){
   if(archiveLock(target)||sending)return;
   const entry=state.direct[target];
@@ -334,9 +327,11 @@ function openArchive(target,view='main'){
     actions=switchSSD+switchUSB+verify;
   }
   modal(revert?t('Vrátit dočasný archiv na SSD?','Switch temporary archive back to SSD?'):setupUSB?t('Přímý zápis na USB','Direct USB writing'):archiveTitle(),
-    `<div id="archive-setup" data-mode="${entry.mode}" data-view="${view}"><h3>${archiveMode(entry)}</h3>
+    `<div id="archive-setup" data-mode="${entry.mode}" data-view="${view}">
+      ${view==='main'?archiveContent(target,entry):''}
+      <h3>${t('Způsob zápisu','Storage method')} · ${archiveMode(entry)}</h3>
       <small>${t('Konečná složka archivu','Final archive folder')}</small>${path}
-      ${setupUSB?'':`<p>${archiveScope()}</p><p>${archiveOrder()}</p>`}
+      ${setupUSB?'':`<p>${archiveOrder()}</p>`}
       ${content}
       ${revert||setupUSB||usb?'':`<p>${t('Při zálohování přes CIFS nerestartujte Sambu.','Do not restart Samba during a CIFS backup.')}</p>`}
       <div id="archive-result" role="status"></div></div>`,actions);
@@ -348,7 +343,10 @@ function updateArchive(){
   const {target,device,entry}=archiveReview;
   const changed=driveIdentity(mount(target))!==device||JSON.stringify(state.direct?.[target])!==entry||!pathsBy('target').includes(target);
   const lock=archiveLock(target)||(changed?t('Stav se změnil. Zavřete dialog a znovu vyberte disk.','Status changed. Close this dialog and select the drive again.'):'');
-  dlg.querySelectorAll('button[data-go^="archive-"]').forEach(button=>button.disabled=!!lock||sending);
+  const edited=archiveReview.view==='main'&&JSON.stringify(archiveSelection())!==JSON.stringify(state.direct?.[target]?.folders||[]);
+  dlg.querySelectorAll('button[data-go^="archive-"]').forEach(button=>{
+    button.disabled=!!lock||sending||(button.dataset.go==='archive-folders'?!edited:edited);
+  });
   if(!sending)$('#archive-result').textContent=lock;
   return !lock&&!sending;
 }
@@ -361,7 +359,7 @@ async function archiveAction(action){
   if(action==='archive-back')return openArchive(target);
   if(view==='main'&&action==='archive-revert'&&mode!=='local')return openArchive(target,'revert');
   if(view==='main'&&action==='archive-usb-setup'&&transport!=='usb')return openArchive(target,'usb');
-  const command=view==='revert'?'local':view==='usb'?'usb':mode==='local'?'prepare':'verify';
+  const command=view==='main'&&action==='archive-folders'?'folders':view==='revert'?'local':view==='usb'?'usb':mode==='local'?'prepare':'verify';
   if(!command||action!=='archive-'+command)return;
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   updateArchive();
@@ -370,7 +368,9 @@ async function archiveAction(action){
   $('#archive-result').textContent=verifying?t('Ověřuji připojení…','Verifying connection…'):t('Ukládám nastavení…','Saving settings…');
   let error;
   try{
-    await request('direct',{target,action:command},AbortSignal.timeout(60000));
+    const payload={target,action:command};
+    if(command==='folders')payload.folders=archiveSelection();
+    await request('direct',payload,AbortSignal.timeout(60000));
   }catch(e){
     error=e.name==='TimeoutError'?t('Časový limit vypršel. Zkontrolujte aktuální stav před dalším pokusem.','Request timed out. Check the current status before trying again.'):
       e instanceof TypeError?t('Nepodařilo se spojit s doplňkem. Zkontrolujte připojení.','Could not reach the app. Check your connection.'):e.message;
@@ -380,6 +380,8 @@ async function archiveAction(action){
   }
   if(!dlg.open||!$('#archive-setup')||archiveReview!==review||review.device!==driveIdentity(mount(target)))return;
   const current=state.direct?.[target];
+  if(command==='folders'&&!error&&(!online||JSON.stringify(current?.folders||[])!==JSON.stringify(archiveSelection())))
+    error=t('Uložení obsahu archivu se nepotvrdilo.','The archive contents could not be confirmed.');
   if(command==='usb'&&!error&&online&&current?.transport!=='usb')
     error=t('Zapnutí USB se nepotvrdilo. Zkontrolujte aktuální nastavení disku.','USB activation was not confirmed. Check the current drive settings.');
   if(!archiveLock(target)&&pathsBy('target').includes(target))
@@ -390,6 +392,7 @@ async function archiveAction(action){
   }
   if(!error&&verifying&&current?.mode==='direct'&&(command!=='usb'||current.transport==='usb')&&online)
     $('#archive-result').textContent=t('Připojení je ověřené.','Connection verified.');
+  if(!error&&command==='folders')$('#archive-result').textContent=t('Obsah archivu byl uložen.','Archive contents saved.');
 }
 function entityGuide(){
   const entities=[
@@ -462,8 +465,7 @@ function settings(){
     ${settingCard('theme-options','moon',t('Vzhled','Appearance'),theme==='dark'?t('Tmavý','Dark'):t('Světlý','Light'),
         choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
     ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
-       (canUseWizard()&&!state.replacement&&!needsFileConsent()?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName())+nav('maintenance','shield',maintenanceName()))}
-    ${archivePanel(true)}
+       (canUseWizard()&&!state.replacement&&!needsFileConsent()?nav('wizard','tune',setupName()):'')+nav('plan','layers',planName()))}
     ${nativeSettings()}
     ${mqttSettings()}
     ${settingCard('about','info',t('O doplňku','About the app'),'Drive Backup · v'+esc(state.version),
@@ -473,15 +475,21 @@ function settings(){
 function recovery(){
   const link=(to,ic,title,detail)=>`<button class="recovery-link" data-go="${to}">
     ${icon(ic,24)}<span>${title}<small>${detail}</small></span>${icon('right',18)}</button>`;
+  const canReplace=state.jobs.some(j=>j.target&&!isLocalFolder(j.source)&&versionsFor(j.source,j.target).length);
   return heading(restorePageName())+`<div class="recovery-links">
     ${link('history','folder',t('Obnovit soubory','Restore files'),t('Vyberte verzi v historii. Kopie se uloží do nové složky.','Select a version in history to restore a copy into a new folder.'))}
-    ${link('drives','replace',replaceName(),t('Ve správci vyberte původní disk a ověřte kapacitu náhrady.','Select the original drive in Drive manager and check the new drive’s capacity.'))}
-    ${link('guide','server',t('Obnovit Home Assistant','Recover Home Assistant'),t('Postup pro nové systémové SSD a archiv .tar.','Instructions for a replacement SSD and a .tar archive.'))}
+    ${link('plan','replace',replaceName(),canReplace?
+      t('Ve Správě záloh u původního zdroje zvolte Vyměnit disk.','In Manage backups, choose Replace drive for the original source.'):
+      t('Vyžaduje úplnou zálohu datového disku. Ve Správě záloh zkontrolujte zdroj a připojení cíle.','Requires a complete data drive backup. Check the source and connected destination in Manage backups.'))}
+    ${link('guide','server',t('Jak obnovit Home Assistant','How to recover Home Assistant'),t('Postup pro nové systémové SSD a archiv .tar.','Instructions for a replacement SSD and a .tar archive.'))}
     </div>${state.warning?report(localized(state.warning),'danger'):''}
     <div class="section-head"><h2>${t('Poslední zálohy','Recent backups')}</h2>${btn('history','history',historyName(),'plain')}</div>
     ${historyRows(false)}`;
 }
 function guide(){
+  const next=state.config.accepted?btn('recover','restore',restorePageName(),'primary'):
+    state.jobs.length||needsFileConsent()||state.replacement?btn('plan','layers',planName(),'primary'):
+    btn('wizard','tune',setupName(),'primary');
   const route=(title,steps)=>`<section class="ssd-route"><h3>${title}</h3><ol>${steps.map(text=>`<li>${text}</li>`).join('')}</ol></section>`;
   const upload=t('V běžícím systému otevřete <strong>Nastavení → Systém → Zálohy → Zobrazit všechny zálohy → ⋮ → Nahrát zálohu</strong>. Vyberte místní soubor <code>.tar</code> a nahrajte ho.','On a running system, open <strong>Settings → System → Backups → Show all backups → ⋮ → Upload backup</strong>. Select the local <code>.tar</code> file and upload it.');
   const routes=route(t('A · Home Assistant OS startuje z SSD','A · Home Assistant OS boots from SSD'),[
@@ -502,7 +510,7 @@ function guide(){
     [t('Vyberte jeden postup podle způsobu spouštění','Choose one route based on your boot device'),'',routes],
     [t('Dokončete obnovu','Complete the restore'),t('Otevřete nahranou zálohu, vyberte všechny součásti a potvrďte Obnovit. Obnova přepíše aktuální nastavení a vybraná data. Archiv z Drive Backup nevyžaduje heslo. Po restartu se přihlaste původním účtem.','Open the uploaded backup, select all parts and confirm Restore. This overwrites current settings and selected data. The archive created by Drive Backup requires no password. Sign in with your original account after the restart.')],
     [t('Připojení disků','Connect the drives'),t('V Nastavení → Systém → Úložiště zkontrolujte původní názvy připojení. Zálohovací disk připojte jako Sdílení. Otevřete Drive Backup a zkontrolujte historii. Je-li datový disk v pořádku, ponechte ho beze změny.','In Settings → System → Storage check the original mount names. Connect the backup drive as Share. Open Drive Backup and check its history. Leave an intact data drive untouched.')],
-    [t('Výměna datového disku','Replace a data drive'),t('Připojte prázdný náhradní disk jako Sdílení pod novým názvem. Zastavte aplikace zapisující na disk. Ve Správci disků vyberte Vyměnit disk, verzi zálohy a náhradní disk. Ověřte potřebné místo a potvrďte zápis. Pro běžnou kopii do složky použijte Obnovit v historii.','Mount an empty replacement as a Share with a new name. Stop apps that write to the drive. In Drive manager choose Replace drive, a backup version and the replacement drive. Review the space required and confirm the restore. For a copy in a new folder, use Restore in the backup history.')],
+    [t('Výměna datového disku','Replace a data drive'),t('Připojte prázdný náhradní disk jako Sdílení pod novým názvem. Zastavte aplikace zapisující na disk. Ve Správě záloh vyberte Vyměnit disk, verzi zálohy a náhradní disk. Ověřte potřebné místo a potvrďte zápis. Pro běžnou kopii do složky použijte Obnovit v historii.','Mount an empty replacement as a Share with a new name. Stop apps that write to the drive. In Manage backups choose Replace drive, a backup version and the replacement drive. Review the space required and confirm the restore. For a copy in a new folder, use Restore in the backup history.')],
     [t('Kontrola po obnově','After recovery'),t('Ověřte původní cesty, oprávnění a případné externí databáze. Vyzkoušejte obnovu do nové složky a až poté znovu zapněte plán.','Verify paths, permissions and external databases. Test restoring to a new folder before enabling the schedule again.')+' '+recoveryFiles()],
   ];
   return heading(t('Obnova souborů a systému','File and system recovery'))+`<div class="pane guide">${lines.map(([title,desc,content],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2>${content||`<p>${desc}</p>`}</div></section>`).join('')}
@@ -511,7 +519,7 @@ function guide(){
       <a href="https://www.home-assistant.io/common-tasks/os/#using-external-data-disk" target="_blank" rel="noopener noreferrer">${t('Použití externího datového disku','Using an external data disk')}</a>
     </div>
     ${report(archiveRisk(),'warn')}
-    ${btn(state.config.accepted?'recover':'wizard','restore',state.config.accepted?restorePageName():setupName(),'primary')}</div>`;
+    ${next}</div>`;
 }
 let pairingRequest;
 function hidePairing(){
@@ -587,14 +595,16 @@ function showDisk(i){
     fileScope(),
     esc(fileLayout())+' '+recoveryFiles()
   ];
-  modal(esc(d.title),`<div class="disk${i}"><h3>${esc(d.path)}</h3>${meter(d.disk)}<p>${info[i]}</p></div>`,btn('drives','hdd',storageName(),'primary','',busy()));
+  modal(esc(d.title),`<div class="disk${i}"><h3>${esc(d.path)}</h3>${meter(d.disk)}<p>${info[i]}</p></div>`,
+    i===0?btn('plan','layers',planName(),'primary'):btn('drives','hdd',storageName(),'primary'));
 }
+const backupSourceText=path=>isLocalFolder(path)?sourceLabel(path)+' · '+path:path;
 function detail(r){
   const data=`<div class="fact">${icon('folder',23)}<div><b>${fileLabel()}</b>
       <small>${t('Počet souborů','File count')} · ${amount(r.files)}</small></div><b>${bytes(r.bytes)}</b></div>
     ${jobSources(r).map(source=>{
       const root=rootFolder(r,source);
-      return `<div class="fact">${icon('hdd',23)}<div><b>${esc(source)}</b>
+      return `<div class="fact">${icon(isLocalFolder(source)?'folder':'hdd',23)}<div><b>${esc(backupSourceText(source))}</b>
         ${root?`<small>${esc(root)}Aktualni/</small><small>${esc(root)}Historie/</small>`:`<small>${esc(jobTarget(r))}/Zalohy/</small>`}
         </div></div>`;
     }).join('')}
@@ -609,11 +619,12 @@ function destinations(target,replacement){
     !excluded.some(p=>p===d.path||mount(p)?.dev===d.dev));
 }
 function restoreDialog(r,source=''){
+  if(isLocalFolder(source))return;
   chosen=r;restoreDest='';restoreDev=undefined;emptyRoot=!!source;
   modal(source?replaceName():t('Obnovit data','Restore data'),`
     <p>${source?'':date(r.time)+' · '+fileLabel()+' · '}${t('Zálohovací disk','Backup drive')} <b>${esc(jobTarget(r))}</b></p>
     <label for="restore-source">${t('Zdroj ze zálohy','Backed up source')}</label>
-    <select id="restore-source" ${source?'disabled':''}>${(source?[source]:jobSources(r)).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
+    <select id="restore-source" ${source?'disabled':''}>${(source?[source]:jobSources(r)).map(p=>`<option value="${esc(p)}">${esc(backupSourceText(p))}</option>`).join('')}</select>
     <label class="choice" ${source?'hidden':''}><input type="checkbox" id="empty-root" ${source?'checked':''}><span>${replaceName()}<small>${t('Obnovit data přímo do kořene prázdného náhradního disku.','Restore directly to the root of an empty replacement drive.')}</small></span></label>
     <div id="copy-note"><p>${t('Soubory se zkopírují do nové složky v restored/. Archiv Home Assistantu obnovte samostatně podle návodu.','Files will be copied to a new folder under restored/. Follow the guide to restore Home Assistant separately.')}</p></div>
     <div id="replace-options">
@@ -638,11 +649,14 @@ function restoreControls(){
   const select=$('#destination');
   if(!dlg.open||!select)return;
   const target=jobTarget(chosen),source=$('#restore-source').value;
+  const local=isLocalFolder(source),replace=$('#empty-root');
+  replace.closest('label').hidden=local||$('#restore-source').disabled;
+  if(local){emptyRoot=false;replace.checked=false}
   const choices=destinations(target,emptyRoot),disk=choices.find(d=>d.path===restoreDest&&d.dev===restoreDev);
   if(!disk)restoreDest='';
   const markup=options(choices,restoreDest);
   if(select.dataset.items!==markup){select.innerHTML=markup;select.dataset.items=markup}
-  $('#empty-root').disabled=busy()||(!emptyRoot&&!hasPair(source,target));
+  replace.disabled=busy()||local||(!emptyRoot&&!hasPair(source,target));
   $('#replace-options').hidden=!emptyRoot;
   $('#copy-note').hidden=emptyRoot;
   $('#destination-label').textContent=emptyRoot?t('Náhradní disk','Replacement drive'):t('Kam obnovit data','Restore destination');
@@ -700,7 +714,7 @@ function navigate(to,filter=''){
   $('#feedback').replaceChildren();
   if(!state)return;
   query=filter;
-  if(to==='wizard'&&(needsFileConsent()||!canUseWizard()||state.replacement))to='drives';
+  if(to==='wizard'&&(needsFileConsent()||!canUseWizard()||state.replacement))to='plan';
   if(to==='wizard')beginWizard();
   page=to;showPage();window.scrollTo(0,0);
   $('.workspace').focus({preventScroll:true});
@@ -722,7 +736,7 @@ function setConnection(){
 function reconcile(previous,force){
   if(previous?.native?.host!==state.native?.host)hidePairing();
   if(!page){
-    page=needsFileConsent()?'home':state.job.action==='setup'&&state.job.running||canUseWizard()&&['new','pending'].includes(state.setup)?'wizard':state.setup==='waiting'||state.setup==='pending'?'drives':'home';
+    page=needsFileConsent()?'home':state.job.action==='setup'&&state.job.running||canUseWizard()&&['new','pending'].includes(state.setup)?'wizard':state.setup==='waiting'||state.setup==='pending'?'plan':'home';
     if(page==='wizard')beginWizard();
     shell();
   }
@@ -735,7 +749,7 @@ function reconcile(previous,force){
     if(page==='wizard'||page==='plan')page='home';
   }
   const discoveryChanged=JSON.stringify(previous?.discovery)!==JSON.stringify(state.discovery);
-  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','last_rescue','rescue_targets','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','local_folders','config','jobs','targets','direct','ready','setup','history','last_rescue','rescue_targets','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
     if(state.job.action==='setup'&&state.job.running)step=4;
     if(step===4&&!state.job.running){
@@ -755,7 +769,7 @@ function reconcile(previous,force){
     if(!previous||force||step>=4||step===1&&(drivesChanged||discoveryChanged||setupError||state.setup!==previous.setup))showPage();
     else wizardControls();
   }else if(page==='plan'){
-    const keys=['config','jobs','targets','direct','scheduled','history','setup','warning','changed_sources'];
+    const keys=['config','jobs','targets','direct','scheduled','history','setup','warning','changed_sources','last_rescue','local_folders'];
     if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||
       state.now?.slice(0,16)!==previous?.now?.slice(0,16)||state.job.target!==previous?.job.target||
       keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
@@ -823,11 +837,11 @@ async function submit(action,payload={}){
     if(action==='setup'){
       step=4;page='wizard';setupError='';
     }else{
-      page=keepChecks?'maintenance':action==='config'||action==='manage'&&origin==='plan'?'plan':action==='manage'?'drives':'home';query='';$('.find input').value='';
-      if(action==='config')$('#feedback').innerHTML=report(t('Pravidla byla uložena.','Backup rules saved.'));
-      if(action==='file-mode')$('#feedback').innerHTML=report(t('Souborové kopie jsou povolené. Záloha se nespustila a plán zůstává vypnutý.','File copies are enabled. No backup was started and the schedule remains off.'))+btn('plan','calendar',planName(),'plain');
+      page=keepChecks?'maintenance':action==='config'||action==='manage'?'plan':'home';query='';$('.find input').value='';
+      if(action==='config')$('#feedback').innerHTML=report(t('Plán zálohování byl uložen.','Backup schedule saved.'));
+      if(action==='file-mode')$('#feedback').innerHTML=report(t('Souborové kopie jsou povolené. Záloha se nespustila a plán zůstává vypnutý.','File copies are enabled. No backup was started and the schedule remains off.'))+btn('plan','layers',planName(),'plain');
       if(action==='cancel-replacement')$('#feedback').innerHTML=report(t('Výměna byla zrušena. Soubory zůstaly beze změny a plán je vypnutý.','Replacement cancelled. Files were left unchanged and the schedule is off.'),'warn');
-      if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','calendar',planName(),'plain');
+      if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','layers',planName(),'plain');
     }
     if(!setting)window.scrollTo(0,0);
   }catch(error){
@@ -849,7 +863,11 @@ async function saveWizardSource(){
   const source=draft.source,device=mount(source).dev,baseline=JSON.stringify(state.config);
   await refresh(true);
   if(page!=='wizard'||busy()||step!==1)return;
-  if(!newSource()||JSON.stringify(state.config)!==baseline)return navigate('drives');
+  if(!newSource()||JSON.stringify(state.config)!==baseline){
+    navigate('plan');
+    $('#feedback').innerHTML=report(t('Nastavení se mezitím změnilo. Zdroj se neuložil. Zkontrolujte seznam zdrojů.','Settings changed. The source was not saved. Review the current sources.'),'warn');
+    return;
+  }
   if(!sourceOnly()||draft.source!==source||mount(source)?.dev!==device){
     setupError=t('Připojení se změnilo. Zkontrolujte výběr disků.','Drives changed. Review your selection.');
     return showPage();
@@ -897,6 +915,12 @@ function go(a){
     return;
   }
   if(a==='drive-help')return driveHelp();
+  const folder=a.match(/^folder-(media|share)-(\d+)$/);
+  if(folder&&!settingsLocked()){
+    const source='/'+folder[1],target=pathsBy('target')[Number(folder[2])];
+    if(target&&mount(source)&&!hasPair(source,target))return openPair(-1,mount(source),target);
+    return;
+  }
   if(a.startsWith('pair-'))return driveAction(a);
   if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${jobLog()}</div>`);
   if(a==='file-mode'||a==='review-changes')return openApproval(a==='file-mode');
@@ -911,7 +935,7 @@ function go(a){
   if(a==='change-replacement'){
     const p=reviewedPlan,r=versionsFor(p.source,p.target).find(row=>row.id===p.id);
     if(r&&hasPair(p.source,p.target)&&!busy())return restoreDialog(r,p.source);
-    return navigate('drives');
+    return navigate('plan');
   }
   if(a==='write-replacement'){
     reviewControls();
@@ -946,6 +970,8 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.matches('.find input')){
     suggest();
+  }else if(el.matches('[data-archive-folder]')){
+    updateArchive();
   }else if(el.id==='file-confirm'){
     approvalControls();
   }else if(el.id==='smart-entity'){
@@ -987,3 +1013,27 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePairing();else refresh()});
 shell();refresh();
+
+function partialBackupRoute(){
+  const j=state.job;
+  const path=value=>typeof value==='string'&&value.startsWith('/');
+  let target=path(j.target)?j.target:'';
+  let sources=Array.isArray(j.sources)?distinct(j.sources.filter(path)):[];
+  // Older jobs lack a route. Never choose between multiple active destinations.
+  if(!target||!sources.length){
+    const active=state.jobs.filter(row=>row.enabled&&path(row.target)&&path(row.source));
+    const only=active[0]?.target;
+    if(only&&active.every(row=>row.target===only)&&(!target||target===only)&&
+       sources.every(source=>active.some(row=>row.source===source))){
+      target=only;
+      if(!sources.length)sources=distinct(active.map(row=>row.source));
+    }
+  }
+  const drive=value=>`<bdi dir="ltr">${esc(value)}</bdi>`;
+  const from=sources.length===1?t('Zdroj','Source'):t('Zdroje','Sources');
+  return `<div class="partial-route">
+    <div>${sources.length?from+' · '+sources.map(drive).join(', '):t('Zdrojové disky','Source drives')}</div>
+    <span aria-hidden="true">→</span>
+    <div>${target?t('Cíl','Destination')+' · '+drive(target):t('Zálohovací disk','Backup drive')}</div>
+  </div>`;
+}

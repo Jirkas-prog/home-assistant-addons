@@ -20,7 +20,8 @@ HA = "Home_Assistant"
 RECOVERY = "Obnova"
 CATALOG = "Katalog"
 IDENTITY = "identita.json"
-SOURCE = re.compile(r"/(?:media|share)/[A-Za-z0-9_-]{1,255}")
+SOURCE = re.compile(r"/(?:media|share)(?:/[A-Za-z0-9_-]{1,255})?")
+LOCAL_NAMES = {"/media": "HA_Media", "/share": "HA_Share"}
 HEX = re.compile(r"[0-9a-f]{64}")
 GENERATION = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
 ARCHIVE = re.compile(r"Home_Assistant/ha-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\.tar")
@@ -203,7 +204,7 @@ def folders(base: Path, key: bytes, sources: list[str], *, create=False) -> dict
             continue
         if not create:
             raise RuntimeError("Source is missing from the file backup catalog.")
-        name = source.rsplit("/", 1)[-1]
+        name = LOCAL_NAMES.get(source, source.rsplit("/", 1)[-1])
         sid = _source_id(source)
         if _reserved(name) or name.casefold() in used:
             name = name[:230] + "_" + sid[:16]

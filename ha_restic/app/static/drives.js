@@ -21,11 +21,16 @@ Object.assign(messages,{
   'Drive selection changed. Review the connected drives.':'Připojení se změnilo. Zkontrolujte výběr disků.',
   'Backup disk changed before setup finished.':'Během nastavení se změnil zálohovací disk.',
   'Confirm that the backup disk will contain readable secrets.':'Potvrďte, že rozumíte rizikům obnovy bez hesla.',
-  'Drive settings saved':'Nastavení disků je uloženo.'
+  'Drive settings saved':'Nastavení záloh je uloženo.'
 });
-const addDriveName=()=>t('Přidat disk','Add drive');
+const addDriveName=()=>t('Přidat zdroj','Add source');
 const waitName=()=>t('Čeká na cíl','Awaiting destination');
-const pausedName=()=>t('Pozastaveno','Paused');
+const sharedFolderPaths=['/media','/share'];
+const sharedFolderScope=()=>t('Obsah vybraných sdílených složek /media a /share se kopíruje na zálohovací disk samostatně, mimo archiv Home Assistantu (.tar). Kopie vynechá připojené disky, symbolické odkazy a cíl zálohy.','The contents of the selected shared folders (/media and /share) are copied separately to the backup drive, outside the Home Assistant archive (.tar). Mounted drives, symbolic links and the backup destination are skipped.');
+function folderAvailable(path){
+  const folder=mount(path);
+  return !!folder&&folder.available!==false&&folder.readable!==false;
+}
 const shortPath=path=>path?.split('/').pop()||'';
 const distinct=values=>[...new Set(values.filter(Boolean))];
 const pathsBy=key=>distinct(state.jobs.map(j=>j[key]));
@@ -34,12 +39,14 @@ const jobTarget=r=>r.target||state.config.target;
 const replaceName=()=>t('Vyměnit disk','Replace drive');
 const versionsFor=(source,target)=>state.history.filter(r=>jobTarget(r)===target&&jobSources(r).includes(source));
 const hasPair=(source,target)=>state.jobs.some(j=>j.source===source&&j.target===target);
+const waitingSourceIndex=path=>state.jobs.findIndex(j=>j.source===path&&!j.target);
+const chooseDestination=()=>t('Vybrat cíl','Choose destination');
 const noTarget=()=>t('Cíl připojím později','Connect a destination later');
 const cancelButton=()=>btn('close',null,t('Zrušit','Cancel'),'plain');
 const selectedDevices=jobs=>Object.fromEntries(distinct(jobs.flatMap(j=>[j.source,j.target])).filter(mount).map(path=>[path,mount(path).dev]));
 let editing;
 const driveIdentity=d=>d&&JSON.stringify([d.dev,d.total,d.filesystem,d.writable]);
-const driveListKey=data=>JSON.stringify(data?.mounts.map(d=>[d.path,driveIdentity(d)]));
+const driveListKey=data=>JSON.stringify([...(data?.mounts||[]),...(data?.local_folders||[])].map(d=>[d.path,driveIdentity(d)]));
 function detectedPartitions(){
   const rows=[];
   if(state.discovery?.status!=='ok')return rows;
@@ -72,7 +79,7 @@ function storageGuide(){
     <li>${t('V Home Assistantu otevřete <b>Nastavení → Systém → Úložiště → Přidat úložiště → Místní disk</b>.','In Home Assistant, go to <b>Settings → System → Storage → Add storage → Local disk</b>.')}</li>
     <li>${t('Podle modelu a velikosti ověřte správný disk. Vyberte jeho existující oddíl a zadejte název, třeba <b>Backup</b>.','Check the model and capacity. Select the existing partition and enter a name such as <b>Backup</b>.')}</li>
     <li>${t('Pro cíl zvolte <b>Sdílení</b>, vypněte <b>Pouze pro čtení</b> a uložte. Účel <b>Zálohy</b> je vyhrazený Supervisoru. Zdroj může být i v Médiích.','For a destination, choose <b>Share</b>, turn off <b>Read-only</b> and save. <b>Backup</b> is reserved for Supervisor. A source may also use Media.')}</li>
-    <li>${t('Vraťte se sem. Až se objeví <b>/share/Backup</b>, vyberte jej jako zálohovací disk. U uloženého zdroje použijte <b>Vybrat cíl</b>.','Return here. When <b>/share/Backup</b> appears, select it as the backup drive. For an existing source, use <b>Choose destination</b>.')}</li>
+    <li>${t('V otevřeném výběru zvolte jako zálohovací disk <b>/share/Backup</b>. Výběr otevřete také ve <b>Správě záloh</b> přes <b>Vybrat cíl</b> u uloženého zdroje nebo přes <b>Přidat zdroj</b>.','Choose <b>/share/Backup</b> as the backup drive. You can also open the selector in <b>Manage backups</b> using <b>Choose destination</b> for a saved source or <b>Add source</b> for a new one.')}</li>
   </ol>
   <p>${t('Pro zálohu použijte jiný fyzický disk. Neformátujte ho a nepoužívejte volbu <b>Přesunout datový disk</b>. Mohli byste přijít o data.','Use a separate physical drive for backups. To avoid losing data, do not format it or use <b>Move data disk</b>.')}</p>
   ${state.native?.preview?'':`<a class="open-storage" href="/config/storage" target="_blank" rel="noopener noreferrer">${icon('openStorage',17)}${label}</a>`}`;
@@ -194,105 +201,102 @@ document.addEventListener('click',e=>{
   if(button)openMount(button);
 });
 dlg.addEventListener('close',()=>{if(mountReview?.inDialog)cancelMount()});
-function driveState(j){
+function driveNotice(j){
   if(state.replacement?.source===j.source)return [t('Probíhá výměna','Replacing drive'),'wait'];
   if(state.changed_sources?.includes(j.source))return [t('Jiný zdrojový disk','Source changed'),'bad'];
   if(needsFileConsent())return [awaitingConsent(),'wait'];
-  if(!mount(j.source)||j.target&&(!mount(j.target)||state.targets[j.target]==='offline'))return [disconnected(),'bad'];
+  if(isLocalFolder(j.source)&&!folderAvailable(j.source))return [t('Složka nedostupná','Folder unavailable'),'bad'];
+  if(!mount(j.source)||j.target&&!mount(j.target))return [disconnected(),'bad'];
   if(!j.target)return [waitName(),'wait'];
+  if(state.targets[j.target]==='offline')return [t('Zkontrolujte připojení disků','Check drive connections'),'bad'];
   if(state.targets[j.target]==='pending')return [t('Ověřit cíl','Verify target'),'wait'];
-  return j.enabled?[t('Aktivní','Active'),'on']:[pausedName(),''];
+  return [];
 }
-function endpoint(path,target){
-  const d=mount(path);
-  return `<div class="endpoint ${target?'disk2':'disk1'}">
-    ${icon(target?'shield':'hdd',22)}<div><b>${path?esc(shortPath(path)):noTarget()}</b>
-    <small>${path?esc(path)+(d?' · '+bytes(d.total):''):t('Zálohy zatím neprobíhají','No backups yet')}</small></div></div>`;
-}
-function connection(j,i){
-  const [label,style]=driveState(j);
-  const edit=j.target?t('Upravit','Edit'):t('Vybrat cíl','Choose destination');
-  const latest=j.target&&versionsFor(j.source,j.target)[0];
-  const summary=latest?t('Poslední záloha','Latest backup')+' · '+date(latest.time)+' · '+bytes(latest.bytes):
-    mount(j.target)?t('Zatím bez dostupné zálohy','No backup available yet'):t('Pro zobrazení verzí připojte zálohovací disk.','Connect the backup drive to view versions.');
-  return `<article class="drive-pair">
-    ${endpoint(j.source,false)}${icon('arrow',18)}${endpoint(j.target,true)}
-    <small class="status ${style}">${label}</small>
-    <div class="pair-tools">
-      ${j.target?btn('pair-toggle-'+i,j.enabled?'pause':'play','','',j.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups'),settingsLocked()):''}
-      ${btn('pair-edit-'+i,j.target?'edit':'plus',j.target?'':edit,'plain',edit,settingsLocked())}
-      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups'),settingsLocked())}
-    </div>
-    ${j.target?`<div class="pair-recovery">
-      <small>${icon('history',16)}${summary}</small>
-      ${btn('pair-replace-'+i,'replace',replaceName(),'plain','',busy()||!latest||!mount(j.target))}
-    </div>`:''}</article>`;
+function volumeAction(path){
+  if(waitingSourceIndex(path)>=0)return chooseDestination();
+  if(pathsBy('target').includes(path))return addDriveName();
+  if(pathsBy('source').includes(path))return t('Přidat cíl','Add destination');
+  return t('Použít jako zdroj','Use as source');
 }
 function volumeRow(d,i){
   const source=pathsBy('source').includes(d.path),target=pathsBy('target').includes(d.path);
   const role=target?t('Cíl','Target'):source?t('Zdroj','Source'):t('Volný','Unused');
-  const action=target?t('Přidat zdroj','Add source'):source?t('Další cíl','Add destination'):t('Použít','Assign');
   return `<div class="volume-row disk${target?2:1}">
     <div class="endpoint">${icon(target?'shield':'hdd',22)}<div><b>${esc(d.path)}</b>
     <small>${role} · ${d.writable?t('Čtení a zápis','Read and write'):t('Pouze čtení','Read only')}</small></div></div>
     <div class="volume-meter">${meter(d,36)}</div>
     <span>${bytes(d.free)} ${t('volno','free')}</span>
-    ${btn('pair-volume-'+i,'plus',action,'plain','',settingsLocked())}</div>`;
+    ${btn('pair-volume-'+i,'plus',volumeAction(d.path),'plain','',settingsLocked())}</div>`;
 }
 function drivesPage(){
-  const jobs=state.jobs, s=state.system;
-  return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('pair-add','plus',addDriveName(),'primary','',settingsLocked())}</div>
-    ${state.job.running||['manage','plan-restore'].includes(state.job.action)?jobBand():''}
+  const s=state.system;
+  return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('plan','layers',planName(),'soft')}</div>
+    ${state.job.running?jobBand():''}
     ${state.warning?report(localized(state.warning),'danger'):''}
     <section class="managed-system disk0">
       ${diskPicture(0)}<div class="grow"><h2>Home Assistant <small> · HAOS</small></h2>
-      <p>${archiveScope()} ${t('Systémový disk nevybíráte.','Leave the system drive out of the drive list.')}</p></div>
+      <p>${t('Systémový disk · Nastavení archivu a místních složek najdete ve Správě záloh.','System drive · Set up the archive and local folders in Manage backups.')}</p></div>
       <div class="volume-meter">${meter(s,36)}</div>${btn('disk0','info','','',t('Co archiv obsahuje','Archive contents'))}</section>
-    <div class="section-head"><h2>${t('Zdroje a cíle','Sources and destinations')} <small> · ${jobs.length}</small></h2>
-      ${btn('drive-help','help','','',t('Jak připojit disk','How to connect a drive'))}</div>
-    <section class="drive-table">${jobs.map(connection).join('')||`<div class="no-drives"><p>${t('Přidejte datový disk. Cíl můžete vybrat později.','Add a data drive. You can choose a destination later.')}</p>${btn('pair-add','plus',addDriveName(),'plain','',settingsLocked())}</div>`}</section>
-    ${archivePanel()}
-    <button class="schedule-band" data-go="${state.config.accepted?'plan':'drive-help'}">${icon('calendar',22)}<span>${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>
     <div class="section-head"><h2>${t('Dostupné disky','Available drives')} <small> · ${state.mounts.length}</small></h2>${btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',busy())}</div>
     <section class="drive-table">${state.mounts.map(volumeRow).join('')||`<div class="no-drives"><p>${t('Žádný další místní disk není připojený.','No additional local drive is mounted.')}</p></div>`}</section>
-    ${discoveryPanel(state.mounts.some(d=>d.writable&&!pathsBy('source').includes(d.path)))}`;
+    ${discoveryPanel(state.mounts.some(d=>d.writable&&!pathsBy('source').includes(d.path)))}
+    ${btn('drive-help','help',t('Jak připojit disk','How to connect a drive'),'plain')}`;
 }
 function driveHelp(){
   modal(t('Připojení disků','Connecting drives'),`${storageGuide()}
     <p>${t('Pro další záložní disk přidejte stejný zdroj s jiným cílem. Každý zdroj má vlastní složku. Zdroje se společným cílem sdílejí jeden systémový archiv. Odebráním dvojice data nesmažete.','For a second backup drive, add the same source with a different destination. Each source gets its own folder. Sources sharing a destination use one system archive. Removing a pair leaves the data in place.')}</p>
-    <p>${t('Po připojení cíle zapněte automatické zálohy v plánu. Rezerva se počítá pro každý cíl zvlášť.','After connecting a destination, enable automatic backups in Schedule. The reserve applies separately to each destination.')}</p>`,
-    btn('drives','hdd',storageName(),'primary'));
+    <p>${t('Automatické zálohy zapnete ve Správě záloh v části Plán a uchování verzí. Rezerva se počítá pro každý cíl zvlášť.','Enable automatic backups under Manage backups → Schedule and retention. The reserve applies separately to each destination.')}</p>`,
+    btn('plan','layers',planName(),'primary'));
+}
+function selectedPairFolders(){
+  return [...dlg.querySelectorAll('#pair-folders:not([hidden]) input:checked')].map(input=>input.value);
 }
 function openPair(index=-1,disk=null,selectedTarget=''){
   const job=state.jobs[index],isTarget=disk&&pathsBy('target').includes(disk.path);
   const source=job?.source||(disk&&!isTarget?disk.path:''),target=selectedTarget||job?.target||(isTarget?disk.path:'');
-  editing={index,baseline:JSON.stringify(state.config),source:driveIdentity(mount(source)),target:driveIdentity(mount(target))};
-  modal(job?t('Upravit zálohování','Edit backup'):addDriveName(),`
+  const addFolder=!job&&isLocalFolder(source)&&!!selectedTarget;
+  const folders=sharedFolderPaths.filter(folderAvailable);
+  editing={index,baseline:JSON.stringify(state.config),source:driveIdentity(mount(source)),target:driveIdentity(mount(target)),
+    folders:new Map(folders.map(path=>[path,driveIdentity(mount(path))]))};
+  const title=job?(job.target?t('Upravit zdroj a cíl','Edit source and destination'):chooseDestination()):
+    addFolder?t('Přidat sdílenou složku','Add shared folder'):disk?volumeAction(disk.path):addDriveName();
+  modal(title,`
     <label for="pair-source">${t('Zdroj dat','Data source')}</label>
-    <select id="pair-source"></select>
+    <select id="pair-source" ${addFolder?'disabled':''}></select>
+    <p id="folder-scope" hidden>${sharedFolderScope()}</p>
     <label for="pair-target">${t('Zálohovací disk','Backup destination')}</label>
-    <select id="pair-target"></select><div id="pair-capacity" class="disk2"></div>
-    ${discoveryPanel(true)}
+    <select id="pair-target" ${addFolder?'disabled':''}></select><div id="pair-capacity" class="disk2"></div>
+    ${addFolder?'':discoveryPanel(true)}
     <div id="pair-options">
-      <label class="choice"><input id="pair-enabled" type="checkbox" ${!job?.target||job.enabled?'checked':''}><span>${t('Zahrnout do záloh','Include in backups')}</span></label>
+      <label class="choice" ${addFolder?'hidden':''}><input id="pair-enabled" type="checkbox" ${!job?.target||job.enabled?'checked':''}><span>${t('Zálohovat tento zdroj','Back up this source')}</span></label>
+      <fieldset id="pair-folders" hidden>
+        <legend>${t('Sdílené složky Home Assistantu','Home Assistant shared folders')}</legend>
+        <p>${sharedFolderScope()}</p>
+        ${folders.map(path=>`<label class="choice"><input type="checkbox" id="pair-${path.slice(1)}" value="${path}" checked>
+          <span>${sourceLabel(path)} · <bdi dir="ltr">${path}</bdi></span></label>`).join('')}
+      </fieldset>
       <div id="pair-consent">${report(archiveRisk(),'warn')}
       <label class="choice"><input id="pair-accept" type="checkbox"><span>${fileConsent()}</span></label></div>
     </div><div id="pair-hint"></div>`,
-    cancelButton()+btn('pair-save','check',t('Uložit','Save'),'primary','',true));
+    cancelButton()+btn('pair-save','check',addFolder?t('Přidat','Add'):t('Uložit','Save'),'primary','',true));
   fillPair(source,target);
   pairControls();
 }
 function fillPair(source,target){
-  const sources=state.mounts.filter(d=>!pathsBy('target').includes(d.path));
+  const sources=[...state.mounts,...(state.local_folders||[])].filter(d=>!pathsBy('target').includes(d.path));
   const choices=state.mounts.filter(d=>d.writable&&d.dev!==mount(source)?.dev&&!pathsBy('source').includes(d.path));
   editing.hasTarget=!!choices.length;
   // Keep a disconnected selection visible and blocked until the user reviews it.
   if(source&&!sources.some(d=>d.path===source))sources.push({path:source});
   if(target&&!choices.some(d=>d.path===target))choices.push({path:target});
-  $('#pair-source').innerHTML=options(sources,source);
+  const sourceSelect=$('#pair-source');
+  sourceSelect.innerHTML=options(sources,source);
+  sourceSelect.options[0].textContent=t('Vyberte disk nebo sdílenou složku','Choose a drive or shared folder');
+  for(const entry of sourceSelect.options)if(isLocalFolder(entry.value))entry.textContent=sourceLabel(entry.value)+' · '+entry.value;
+  $('#folder-scope').hidden=!isLocalFolder(source);
   const select=$('#pair-target');
   select.innerHTML=options(choices,target);
-  select.options[0].textContent=noTarget();
+  select.options[0].textContent=isLocalFolder(source)?t('Vyberte zálohovací disk','Choose a backup drive'):noTarget();
   editing.list=driveListKey(state);
   editing.discovery=null;
 }
@@ -303,24 +307,30 @@ function pairControls(){
   const inventory=JSON.stringify([state.discovery,busy()]);
   if(editing.discovery!==inventory){
     const discovered=dlg.querySelector('.discovery-results');
-    discovered.innerHTML=discoveryRows(editing.hasTarget);
+    if(discovered)discovered.innerHTML=discoveryRows(editing.hasTarget);
     editing.discovery=inventory;
   }
   const job=state.jobs[editing.index],dest=mount(target);
   const consent=!!target&&(source!==job?.source||target!==job?.target||!state.config.accepted||state.targets[target]==='pending');
   $('#pair-options').hidden=!target;
+  // Keep the original inputs and their checked state across polls and target changes.
+  $('#pair-folders').hidden=!editing.folders.size||!!job?.target||!source||isLocalFolder(source)||
+    !dest?.writable||pathsBy('target').includes(target)||!$('#pair-enabled').checked;
+  const extra=selectedPairFolders();
   $('#pair-consent').hidden=!consent;
   $('#pair-capacity').innerHTML=dest?meter(dest):'';
   if(source&&editing.source!==driveIdentity(mount(source)))editing.source=null;
   if(target&&editing.target!==driveIdentity(dest))editing.target=null;
-  const changed=editing.baseline!==JSON.stringify(state.config)||editing.source===null||editing.target===null;
+  const changed=editing.baseline!==JSON.stringify(state.config)||editing.source===null||editing.target===null||
+    extra.some(path=>!folderAvailable(path)||editing.folders.get(path)!==driveIdentity(mount(path)));
   if(changed)$('#pair-accept').checked=false;
   const duplicate=state.jobs.some((j,i)=>i!==editing.index&&j.source===source&&j.target===target);
   let error='';
   if(changed)error=t('Připojení nebo nastavení se změnilo. Otevřete výběr znovu.','Drives or settings changed. Reopen this dialog.');
   else if(duplicate)error=localized('Duplicate backup job');
   else if(source&&!mount(source)||target&&!dest?.writable)error=disconnected();
-  else if(target&&(mount(source)?.dev===dest.dev||pathsBy('source').includes(target)))error=localized('Select physically separate source and backup drives.');
+  else if(target&&(mount(source)?.dev===dest.dev||extra.some(path=>mount(path).dev===dest.dev)||pathsBy('source').includes(target)))error=localized('Select physically separate source and backup drives.');
+  else if(isLocalFolder(source)&&!target)error=t('Pro sdílenou složku vyberte zálohovací disk.','Select a backup drive for the shared folder.');
   else if(!$('#pair-source').options[1])error=t('Připojte zdrojový disk a načtěte seznam znovu.','Connect a source drive and rescan.');
   const hint=target?`${t('Složka záloh','Backup folder')} · ${target}/Zalohy/`:t('Uloží se pouze výběr zdroje. Na disky se zatím nebude zapisovat.','Only the source selection will be saved. No data will be written to the drives.');
   $('#pair-hint').innerHTML=error?report(error,'danger'):`<p>${esc(hint)}</p>`;
@@ -337,18 +347,26 @@ function driveAction(a){
   const index=Number(a.split('-').pop());
   if(a.startsWith('pair-replace-')){
     const job=state.jobs[index],version=job&&versionsFor(job.source,job.target)[0];
-    if(version)restoreDialog(version,job.source);
+    if(version&&!isLocalFolder(job.source))restoreDialog(version,job.source);
     return;
   }
   if(a==='pair-add')return openPair();
-  if(a.startsWith('pair-volume-'))return openPair(-1,state.mounts[index]);
+  if(a.startsWith('pair-volume-')){
+    const selected=state.mounts[index];
+    if(!selected)return;
+    navigate('plan');
+    return openPair(waitingSourceIndex(selected.path),selected);
+  }
   if(a.startsWith('pair-edit-'))return openPair(index);
   const jobs=state.jobs.map(j=>({...j}));
   if(a==='pair-save'){
     pairControls();
     if($('[data-go=pair-save]').disabled)return;
     const source=$('#pair-source').value,target=$('#pair-target').value;
-    jobs[editing.index<0?jobs.length:editing.index]={source,target,enabled:!!target&&$('#pair-enabled').checked};
+    // A source selected via Add source can already be waiting for its first destination.
+    const index=editing.index<0&&target?waitingSourceIndex(source):editing.index;
+    jobs[index<0?jobs.length:index]={source,target,enabled:!!target&&$('#pair-enabled').checked};
+    for(const folder of selectedPairFolders())jobs.push({source:folder,target,enabled:true});
     return savePairs(jobs);
   }
   if(a.startsWith('pair-toggle-')){
@@ -382,7 +400,10 @@ document.addEventListener('change',e=>{
     $('#pair-accept').checked=false;
     pairControls();
   }
-  else if(e.target.id==='pair-accept')pairControls();
+  else if(e.target.id==='pair-enabled'||e.target.closest('#pair-folders')){
+    $('#pair-accept').checked=false;
+    pairControls();
+  }else if(e.target.id==='pair-accept')pairControls();
 });
 
 function restorePlan(){

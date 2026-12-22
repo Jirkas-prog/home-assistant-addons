@@ -12,7 +12,7 @@ DEFAULTS = dict(integrity=True, sample=True, smart=True, notify=True)
 ACTIONS = {"check": "integrity", "test-restore": "sample", "check-smart": "smart"}
 ALERTS = {
     "backup": ("Záloha se nezdařila.", "Backup failed."),
-    "rescue": ("Záchranná kopie není úplnou zálohou.", "The rescue copy is not a complete backup."),
+    "rescue": ("Záloha s vynecháním chyb není úplná.", "The backup that skips unreadable items is incomplete."),
     "check": ("Kontrola integrity se nezdařila.", "Integrity check failed."),
     "test-restore": ("Zkušební obnova se nezdařila.", "Test restore failed."),
     "check-smart": ("SMART hlásí problém s diskem.", "SMART reported a drive problem."),

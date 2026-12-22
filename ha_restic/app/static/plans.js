@@ -46,78 +46,130 @@ Object.assign(messages,{
 function planSummary(){
   const c=state.config,p=policyFor(c);
   const item=(iconName,label,value)=>`<div>${icon(iconName,19)}<span>${label}</span><strong>${value}</strong></div>`;
-  return `<section class="plan-summary" aria-label="${t('Uložená pravidla','Saved rules')}">
-    ${item('calendar',t('Spouštění','Schedule'),frequency(c))}
-    ${item('clock',t('Příští spuštění','Next run'),c.enabled?nextRun():t('Nenaplánováno','Not scheduled'))}
+  return `<section class="plan-summary" aria-label="${scheduleName()}">
+    <header><h2>${scheduleName()}</h2>
+      ${btn('plan-edit','tune',t('Upravit plán','Edit schedule'),'plain','',!c.accepted||!pathsBy('target').length||settingsLocked())}</header>
+    ${item('calendar',t('Automatické zálohy','Automatic backups'),frequency(c))}
+    ${item('clock',t('Další záloha','Next backup'),c.enabled?nextRun():t('Nenaplánováno','Not scheduled'))}
     ${item('history',t('Denní / týdenní verze','Daily / weekly copies'),`${p.keep_daily} / ${p.keep_weekly}`)}
     ${item('shield',t('Rezerva na každém cíli','Reserve per destination'),amount(c.reserve_gb)+' GB')}
   </section>`;
 }
-function planSource(job){
-  const i=state.jobs.indexOf(job);
-  const [label,style]=driveState(job);
-  const path=job.target, source=esc(job.source);
-  const latest=path&&versionsFor(job.source,path)[0];
-  const edit=path?t('Upravit','Edit'):t('Vybrat cíl','Choose destination');
-  const toggle=job.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups');
-  const copy=path&&versionsFor(job.source,path)[0];
-  const root=rootFolder(copy,job.source);
-  const destination=path?`<strong>${fileLabel()}</strong><small>${root?esc(root)+'Aktualni/':esc(path)+'/Zalohy/'}</small>`:
-    `<strong>${waitName()}</strong><small>${t('Zatím se nezálohuje','Not backed up yet')}</small>`;
-  return `<div class="rule-row">
-    <div class="rule-source disk1">${icon('hdd',21)}<div><strong>${esc(shortPath(job.source))}</strong><small>${source}</small></div></div>
-    ${icon('arrow',18)}<div class="rule-dest">${destination}</div>
-    <div class="rule-state"><small class="status ${style}">${label}</small>
-      ${latest?`<small>${t('Naposledy','Last run')} · ${date(latest.time)}</small>`:''}</div>
-    <div class="pair-tools">
-      ${path?btn('pair-toggle-'+i,job.enabled?'pause':'play','','',toggle+' · '+job.source,settingsLocked()):''}
-      ${btn('pair-edit-'+i,path?'edit':'plus',path?'':edit,'plain',edit+' · '+job.source,settingsLocked())}
-      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups')+' · '+job.source,settingsLocked())}
-    </div></div>`;
+
+// Keep the route visible even before the first copy. Folder names are assigned
+// on the destination and may differ from the source name after a collision.
+function planRow({kind,source,target,name,detail,destination,active,tools,recovery='',notice=[]}){
+  const archive=kind==='archive',drive=kind==='drive';
+  const [note,tone]=notice;
+  const label=active?t('Aktivní','Active'):t('Neaktivní','Inactive');
+  return `<div class="rule-row" data-kind="${kind}" data-source="${esc(source)}" data-target="${esc(target)}">
+    <div class="rule-source disk${drive?1:0}">
+      ${icon(archive?'server':drive?'hdd':'folder',21)}
+      <div><strong><bdi>${esc(name)}</bdi></strong><small>${detail}</small></div>
+    </div>
+    ${icon('arrow',18)}
+    <div class="rule-dest"><strong><bdi>${target?esc(shortPath(target)):t('Bez cíle','No destination')}</bdi></strong>
+      <small><bdi dir="ltr">${esc(destination)}</bdi></small></div>
+    <div class="rule-state"><small class="status ${active&&!note?'on':''}">${label}</small>
+      ${note?`<small class="rule-note ${tone}">${esc(note)}</small>`:''}</div>
+    <div class="rule-tools">${tools}</div>
+    ${recovery}
+  </div>`;
 }
+
+function planSource(job,targetIndex){
+  const {source,target}=job,i=state.jobs.indexOf(job);
+  const kind=source==='/media'?'media':source==='/share'?'share':'drive';
+  const folder=kind!=='drive',included=i>=0;
+  const name=sourceLabel(source);
+  const unavailable=folder&&!folderAvailable(source);
+  const latest=target&&versionsFor(source,target)[0];
+  const root=rootFolder(latest,source);
+  const destination=!target?t('Vyberte zálohovací disk','Choose a backup drive'):root?root+'Aktualni/':target+'/Zalohy/';
+  const route=source+(target?' → '+target:'');
+  let tools;
+  if(included){
+    const toggle=job.enabled?t('Vypnout','Disable'):t('Zapnout','Enable');
+    const edit=target?t('Upravit','Edit'):chooseDestination();
+    tools=(target?btn('pair-toggle-'+i,job.enabled?'pause':'play',toggle,'plain',toggle+' · '+route,settingsLocked()||unavailable&&!job.enabled):'')+
+      btn('pair-edit-'+i,target?'edit':'plus',edit,'plain',edit+' · '+route,settingsLocked())+
+      btn('pair-remove-'+i,'remove',t('Odebrat','Remove'),'plain',t('Odebrat ze zálohování','Remove from backups')+' · '+route,settingsLocked());
+  }else{
+    const add=t('Zapnout','Enable');
+    tools=btn('folder-'+kind+'-'+targetIndex,'play',add,'plain',add+' · '+route,
+      settingsLocked()||unavailable||!mount(target)?.writable||state.targets[target]!=='ready');
+  }
+  const recovery=latest&&!folder?`<div class="pair-recovery">
+    <small>${icon('history',16)}${t('Poslední záloha','Latest backup')} · ${date(latest.time)}</small>
+    ${btn('pair-replace-'+i,'replace',replaceName(),'plain',replaceName()+' · '+route,busy()||!mount(target))}
+  </div>`:'';
+  const detail=`${folder?'Home Assistant':t('Datový disk','Data drive')} · <bdi dir="ltr">${esc(source)}</bdi>`;
+  return planRow({kind,source,target,name,detail,destination,active:!!target&&job.enabled,
+    notice:driveNotice(job),tools,recovery});
+}
+
 function planTarget(target,i){
   const jobs=state.jobs.filter(j=>j.target===target);
-  const active=jobs.filter(j=>j.enabled);
-  const entry=state.direct?.[target], lock=archiveLock(target), disk=mount(target);
-  const unavailable=!disk?.writable||state.targets[target]!=='ready'||archiveBlocked(entry);
-  const phase=state.job.running&&state.job.action==='backup'&&state.job.target===target;
-  const status=phase?t('Zálohuje se','Backing up'):!active.length?pausedName():unavailable?t('Cíl není připraven','Destination not ready'):frequency(state.config);
-  const path=esc(target);
-  return `<article class="plan-target">
+  const active=jobs.some(j=>j.enabled);
+  const entry=state.direct?.[target],lock=archiveLock(target),disk=mount(target);
+  const phase=state.job.running&&['backup','rescue'].includes(state.job.action)&&state.job.target===target;
+  const pending=state.targets[target]==='pending';
+  const blocked=!disk?.writable||state.targets[target]!=='ready'||archiveBlocked(entry);
+  const usbBlocked=entry?.transport==='usb'&&blocked;
+  const status=phase?t('Zálohuje se','Backing up'):!disk?disconnected():
+    pending?t('Čeká na ověření','Awaiting verification'):!active?t('Neaktivní','Inactive'):
+    blocked?t('Záloha není připravená','Backup not ready'):t('Připraveno','Ready');
+  const configure=t('Nastavit','Configure');
+  const notice=usbBlocked?[t('Zápis na USB není dostupný. SSD se nepoužije.','USB writing unavailable. No SSD fallback.'),'bad']:
+    !disk?[disconnected(),'bad']:pending||entry?.mode==='pending'?[t('Čeká na ověření','Awaiting verification'),'wait']:
+    blocked?[t('Zkontrolujte připojení a nastavení archivu.','Check the connection and archive settings.'),'bad']:[];
+  const archive=planRow({
+    kind:'archive',source:'Home Assistant',target,name:'Home Assistant',
+    detail:t('Systémová záloha · archiv .tar','System backup · .tar archive'),
+    destination:target+'/Zalohy/Home_Assistant/',
+    active,notice,
+    tools:btn('archive-open-'+i,'tune',configure,'plain',configure+' · Home Assistant → '+target+(lock?' · '+lock:''),!!lock||sending)
+  });
+  return `<article class="plan-target" data-target="${esc(target)}">
     <header>
-      <div class="rule-source disk2">${icon('shield',24)}<div><h2>${esc(shortPath(target))}</h2>
-      <small>${path}${disk?' · '+bytes(disk.free)+' '+t('volno','free'):''}</small></div></div>
-      <span class="status ${unavailable?'bad':active.length?'on':''}">${status}</span>
-      ${btn('plan-add-'+i,'plus',t('Přidat zdroj','Add source'),'plain','',settingsLocked())}
+      <div class="rule-source disk2">${icon('shield',24)}<div>
+        <h2><bdi>${esc(shortPath(target))}</bdi></h2>
+        <small><bdi dir="ltr">${esc(target)}</bdi>${disk?' · '+bytes(disk.free)+' '+t('volno','free'):''}</small>
+      </div></div>
+      <span class="status ${pending?'wait':!disk||blocked&&active?'bad':active?'on':''}">${status}</span>
+      ${btn('plan-add-'+i,'plus',t('Přidat zdroj','Add source'),'plain',t('Přidat zdroj pro','Add source to')+' '+target,settingsLocked()||!disk?.writable)}
     </header>
-    <div class="rule-row">
-      <div class="rule-source disk0">${icon('server',21)}<div><strong>Home Assistant</strong><small>${t('Systém, aplikace a databáze','System, apps and database')}</small></div></div>
-      ${icon('arrow',18)}<div class="rule-dest"><strong>${t('Archiv .tar','Archive .tar')}</strong><small>${path}/Zalohy/Home_Assistant/</small></div>
-      <div class="rule-state"><small class="status ${archiveBlocked(entry)?'bad':entry?.mode==='direct'?'on':'wait'}">${archiveMode(entry)}</small></div>
-      <div class="rule-tools">${btn('archive-open-'+i,'tune',t('Zápis','Storage'),'plain',lock||t('Způsob zápisu archivu','Archive storage')+' · '+target,!!lock||sending)}</div>
-    </div>
-    ${jobs.map(planSource).join('')}
-    <footer>${icon('info',16)}<span>${!active.length?t('Bez aktivního zdroje se na tento cíl neukládá ani systémový archiv.','With no active source, the system archive is also paused for this destination.'):
-      t('Každý zdroj má vlastní složku pod Zalohy/. Pro celý cíl vznikne jeden archiv Home Assistantu.','Each source has its own folder under Zalohy/. Each destination gets one Home Assistant archive.')}</span></footer>
+    ${archive}
+    ${jobs.filter(j=>!isLocalFolder(j.source)).map(job=>planSource(job,i)).join('')}
+    ${sharedFolderPaths.map(source=>planSource(jobs.find(j=>j.source===source)||{source,target},i)).join('')}
+    <footer>${icon('info',16)}<span>${active?
+      t('Na tento disk se při každé záloze uloží jeden společný archiv Home Assistantu.','Each backup saves one shared Home Assistant archive on this drive.'):
+      t('Bez zapnutého zdroje se na tento disk neukládá ani systémový archiv.','Enable a source to include the system archive on this drive.')}</span></footer>
   </article>`;
 }
+
 function planPage(){
-  if(state.replacement)return '';
-  const targets=pathsBy('target'), waiting=state.jobs.filter(job=>!job.target);
-  const title=t('Co a kam se zálohuje','What goes where');
+  const targets=pathsBy('target'),waiting=state.jobs.filter(j=>!j.target);
   return `<div class="section-head primary-head"><h1>${planName()}</h1>
-    ${btn('plan-edit','tune',t('Upravit pravidla','Edit rules'),'primary','',!targets.length||!state.config.accepted||settingsLocked())}</div>
+    ${btn('pair-add','plus',addDriveName(),'primary','',settingsLocked())}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
-    ${state.job.running?report(t('Změny budou dostupné po dokončení úlohy. Probíhající zálohu sledujte v Přehledu.','Editing is available once the job finishes. Follow the current backup in Overview.')):''}
+    ${state.job.running&&!state.replacement?`<div class="plan-progress">
+      <p>${t('Zálohování můžete upravit po dokončení úlohy.','You can edit backups once the current job finishes.')}</p>
+      ${btn('home','clock',t('Zobrazit průběh','View progress'),'plain')}</div>`:''}
     ${state.job.action==='manage'&&state.job.status==='error'?report(localized(state.job.message),'danger'):''}
-    ${planSummary()}
-    <div class="section-head"><h2>${title}</h2>${btn('pair-add','plus',t('Přidat zálohu','Add backup'),'soft','',settingsLocked())}</div>
+    ${state.jobs.length?planSummary():''}
+    ${targets.length?`<div class="plan-intro"><h2>${t('Co a kam se zálohuje','Sources and destinations')}</h2>
+      <p>${sharedFolderScope()} ${t('Datové disky přidejte samostatně.','Add data drives separately.')}</p>
+    </div>`:''}
     ${targets.map(planTarget).join('')}
-    ${waiting.length?`<article class="plan-target">${waiting.map(planSource).join('')}</article>`:''}
-    ${state.jobs.length?'':`<div class="no-drives"><p>${t('Zvolte zdroj dat a disk, kam chcete uložit zálohu.','Choose a data source and the drive to store the backup.')}</p>${btn('wizard','tune',setupName(),'plain','',busy())}</div>`}
+    ${waiting.length?`<article class="plan-waiting"><header><h2>${t('Zdroje bez cíle','Sources without a destination')}</h2>
+      ${!targets.length?`<small>${t('Nejdřív vyberte cíl. Potom můžete nastavit plán.','Choose a destination first, then set the schedule.')}</small>`:''}</header>
+      ${waiting.map(job=>planSource(job)).join('')}</article>`:''}
+    ${state.jobs.length?'':`<div class="no-drives"><p>${t('Přidejte první zdroj a vyberte disk, kam chcete zálohovat. S nastavením vám pomůže průvodce.','Add your first source and choose a backup drive. The setup guide can walk you through the steps.')}</p>
+      ${btn('wizard','tune',setupName(),'soft','',settingsLocked())}</div>`}
     <details class="plan-scope" id="plan-scope"><summary>${t('Obsah záloh a výjimky','Included and excluded files')}</summary>
       <p>${archiveScope()}</p><p>${esc(fileLayout())}</p>
-      <p>${fileScope()} ${t('Pravidla nemění samostatný plán zálohování Home Assistantu.','These rules leave Home Assistant’s own backup schedule unchanged.')}</p>
+      <p>${fileScope()} ${t('Tento plán nemění samostatný plán zálohování Home Assistantu.','This schedule leaves Home Assistant’s own backup schedule unchanged.')}</p>
       <p>${archiveRisk()}</p></details>`;
 }
 let planBaseline;
@@ -128,7 +180,7 @@ function editPlan(){
   const policy=plan.policy;
   const number=(id,label,hint,min,max,value)=>`<div class="field"><label for="${id}">${label}<small>${hint}</small></label>
     <input id="${id}" type="number" step="1" min="${min}" max="${max}" required value="${value}"></div>`;
-  modal(t('Pravidla zálohování','Backup rules'),`<div id="rule-editor">
+  modal(scheduleName(),`<div id="rule-editor">
     <p>${t('Platí pro všechny aktivní zdroje a cíle v Drive Backup.','Applied to all active sources and destinations in Drive Backup.')}</p>
     <div class="field"><label for="enabled">${t('Automatické zálohy','Automatic backups')}<small id="rule-next"></small></label>
       <input id="enabled" type="checkbox" role="switch" ${plan.enabled?'checked':''}></div>
@@ -143,7 +195,7 @@ function editPlan(){
     <small>${t('Jedna verze může splnit obě pravidla. Doplněk může odstraňovat starší verze souborové kopie. Poslední úplná kopie zůstává chráněná.','One version can satisfy both rules. The app can retire older file versions. The latest complete copy stays protected.')}</small>
     <label class="choice" id="rule-consent" hidden><input type="checkbox" id="rule-confirm"><span>${t('Rozumím, že při další záloze může dojít k odebrání starších verzí.','I understand older copies may be removed on the next backup.')}</span></label>
     <div id="rule-warning" role="status"></div></div>`,
-    cancelButton()+`<button type="button" class="primary" data-go="save-plan" id="save-plan">${icon('check')}${t('Uložit pravidla','Save rules')}</button>`);
+    cancelButton()+`<button type="button" class="primary" data-go="save-plan" id="save-plan">${icon('check')}${t('Uložit plán','Save schedule')}</button>`);
   planControls();
 }
 function planControls(){
@@ -155,7 +207,7 @@ function planControls(){
   $('#rule-days').disabled=!plan.enabled;
   $('#schedule').disabled=!plan.enabled;
   const invalid=!validPlan(plan)||!$('#keep_daily').validity.valid||!$('#keep_weekly').validity.valid;
-  const reason=disabled?t('Stav se změnil. Před uložením znovu otevřete pravidla.','The state changed. Reopen the rules before saving.'):
+  const reason=disabled?t('Stav se změnil. Před uložením znovu otevřete plán.','The state changed. Reopen the schedule before saving.'):
     !p.weekdays.length?localized('Select at least one weekday in ISO order (1–7).'):
     invalid?t('Zkontrolujte čas a rozsah hodnot.','Check the time and allowed ranges.'):
     plan.enabled&&(!state.jobs.some(j=>j.enabled&&j.target)||state.setup!=='ready')?t('Pro automatické zálohy nejprve zapněte zdroj a ověřte cíl.','Enable a source and verify the destination before scheduling backups.'):'';

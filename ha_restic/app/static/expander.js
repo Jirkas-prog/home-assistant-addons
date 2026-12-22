@@ -10,7 +10,9 @@ try {
 const t=(cs,en)=>lang==='cs'?cs:en;
 const locale=()=>t('cs-CZ','en-GB');
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-const mount=path=>state.mounts.find(d=>d.path===path);
+const isLocalFolder=path=>path==='/media'||path==='/share';
+const mount=path=>isLocalFolder(path)?state.local_folders?.find(d=>d.path===path):state.mounts.find(d=>d.path===path);
+const sourceLabel=path=>path==='/media'?t('Média (Samba)','Media (Samba)'):path==='/share'?t('Sdílení (Samba)','Share (Samba)'):shortPath(path);
 const working=()=>sending||!online||state.job.running;
 const busy=()=>working()||!!state.replacement;
 const needsFileConsent=()=>state.file_backup_ready!==true;
@@ -41,7 +43,8 @@ const backupName=()=>t('Zálohovat teď','Back up now');
 const verifyName=()=>t('Zkontrolovat zálohy','Verify backups');
 const restoreName=()=>t('Obnovit','Restore');
 const storageName=()=>t('Správce disků','Drive manager');
-const planName=()=>t('Plán a pravidla','Backup plan');
+const planName=()=>t('Správa záloh','Manage backups');
+const scheduleName=()=>t('Plán a uchování verzí','Schedule and retention');
 const maintenanceName=()=>t('Kontroly a upozornění','Checks & alerts');
 const disconnected=()=>t('Disk není připojen','Drive disconnected');
 const amount=value=>Number.isFinite(value)?new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value):'—';
@@ -54,34 +57,48 @@ function date(value,opts={dateStyle:'medium',timeStyle:'short'}){
   const d=new Date(value);
   return value&&!isNaN(d)?d.toLocaleString(locale(),opts):'—';
 }
+// Preserve persisted job messages while presenting the same terminology in both languages.
+const partialBackupMessages = {
+  "Confirm the rescue destination.": ["Potvrďte cíl zálohy.","Confirm the backup destination."],
+  "The rescue source is unavailable.": ["Zdrojový disk pro zálohu není dostupný.","The backup source is unavailable."],
+  "A completed rescue copy is missing.": ["Chybí složka dříve uložené neúplné zálohy.","A previously saved incomplete backup is missing."],
+  "Rescue destination verification failed.": ["Ověření cíle zálohy se nezdařilo.","The backup destination could not be verified."],
+  "Rescue copy is incomplete. See the report on the backup drive.": ["Seznam vynechaných položek najdete v souboru Chyby.jsonl na zálohovacím disku.","See Chyby.jsonl on the backup drive for the list of skipped items."],
+  "Scanning rescue sources": ["Procházím zdrojové disky před zálohováním.","Scanning backup sources"],
+  "Rescuing readable files": ["Kopíruji soubory na zálohovací disk.","Copying files to the backup drive"],
+  "Rescue copy complete": ["Kopírování čitelných souborů skončilo.","Finished copying readable files"],
+  "Too many source errors. Rescue stopped.": ["Zálohování se zastavilo kvůli příliš mnoha chybám čtení.","Backup stopped after too many read errors."],
+  "Insufficient space for a rescue copy.": ["Na tuto zálohu není dost místa.","Insufficient space for this backup."],
+  "Checking rescue copies": ["Ověřuji neúplné zálohy","Verifying incomplete backups"],
+  "Testing rescue copies": ["Zkouším obnovu z neúplných záloh","Testing restores from incomplete backups"],
+  "Invalid rescue report.": ["Protokol neúplné zálohy není platný.","Invalid report for an incomplete backup."],
+  "Rescue file verification failed.": ["Ověření souboru v neúplné záloze se nezdařilo.","A file in an incomplete backup failed verification."],
+  "Expected rescue copy is missing or incomplete.": ["Neúplná záloha chybí nebo nemá platný záznam o dokončení.","An incomplete backup or its completion record is missing."],
+  "No readable files were rescued.": ["Nepodařilo se zkopírovat žádný čitelný soubor.","No readable files could be copied."],
+  "Rescue copy failed. Check the rescue folder on the backup disk.": ["Zálohování se zastavilo. Zkontrolujte cílovou složku na zálohovacím disku.","Backup stopped. Check the destination folder on the backup drive."],
+  "The rescue source folder names conflict.": ["Názvy zdrojových složek jsou v konfliktu.","Backup source folder names conflict."],
+};
 const messages = {
+  "Home Assistant folders can only be restored to a new folder.": "Místní složky Home Assistantu lze obnovit pouze do nové složky.",
+  "Cannot verify the local Home Assistant folder mounts.": "Nelze ověřit, které disky jsou připojené v místních složkách Home Assistantu. Zkontrolujte úložiště v systému.",
+  "Local Home Assistant folder unavailable.": "Místní složka Home Assistantu není dostupná.",
+  "Local folder mount changed.": "Připojení místní složky se během kopírování změnilo.",
+  "Invalid local folder selection.": "Neplatný výběr sdílených složek.",
+  "Invalid archive folder selection.": "Zkontrolujte výběr složek pro archiv Home Assistantu.",
+  "Invalid Home Assistant archive folder selection.": "Zkontrolujte výběr složek pro archiv Home Assistantu.",
+  "Share cannot be included in the archive with direct USB writing.": "Před přímým zápisem na USB vypněte přidávání /share do archivu .tar u všech cílů. Samostatnou kopii ponechte aktivní.",
+  "Unsafe archive folder. Check mounts or deselect this folder in the Home Assistant archive.": "Nelze bezpečně ověřit obsah složky. Zkontrolujte připojené disky nebo složku odeberte z výběru pro archiv .tar.",
+  "No files to test in the selected Home Assistant folder.": "Ve vybrané složce Home Assistantu nejsou soubory pro zkušební obnovu.",
   "Invalid maintenance settings.": "Nastavení kontrol není platné.",
   "Invalid maintenance records.": "Záznamy o kontrolách nejsou platné.",
   "Choose a configured disk.": "Vyberte některý z nastavených disků.",
-  "Confirm the rescue destination.": "Potvrďte cíl záchranné kopie.",
   "Select active sources first.": "Nejdřív zapněte alespoň jeden zdroj zálohování.",
   "No complete backup to test.": "Chybí úplná záloha pro zkušební obnovu.",
   "No nonempty file fits the test restore limit.": "Pro zkušební obnovu se nenašel žádný neprázdný soubor, který se vejde do dostupného místa a limitu 64 MiB.",
   "Not enough temporary space for a test restore.": "Pro zkušební obnovu není dost dočasného místa.",
   "Unsafe test restore workspace.": "Dočasný prostor pro zkušební obnovu není bezpečný.",
   "Test restore complete": "Zkušební obnova je dokončená.",
-  "The rescue source is unavailable.": "Zdroj pro záchrannou kopii není dostupný.",
-  "A completed rescue copy is missing.": "Dokončená záchranná kopie chybí.",
-  "Rescue destination verification failed.": "Ověření cíle záchranné kopie se nezdařilo.",
-  "Rescue copy is incomplete. See the report on the backup drive.": "Záchranná kopie je neúplná. Prohlédněte si protokol na zálohovacím disku.",
   "Saving readable files outside backup history": "Ukládám čitelné soubory mimo historii záloh.",
-  "Scanning rescue sources": "Procházím zdrojové disky pro záchranu souborů.",
-  "Rescuing readable files": "Zachraňuji čitelné soubory.",
-  "Rescue copy complete": "Záchrana čitelných souborů skončila.",
-  "Too many source errors. Rescue stopped.": "Záchrana se zastavila kvůli příliš mnoha chybám zdroje.",
-  "Insufficient space for a rescue copy.": "Na záchrannou kopii není dost místa.",
-  "Checking rescue copies": "Ověřuji záchranné kopie",
-  "Testing rescue copies": "Zkouším obnovu ze záchranných kopií",
-  "Invalid rescue report.": "Protokol záchranné kopie není platný.",
-  "Rescue file verification failed.": "Ověření souboru v záchranné kopii se nezdařilo.",
-  "Expected rescue copy is missing or incomplete.": "Uložená záchranná kopie chybí nebo nemá platný záznam o dokončení.",
-  "No readable files were rescued.": "Nepodařilo se zachránit žádný čitelný soubor.",
-  "Rescue copy failed. Check the rescue folder on the backup disk.": "Záchranná kopie selhala. Zkontrolujte složku pro záchranu na zálohovacím disku.",
   "Invalid SMART sensor mapping.": "Neplatné přiřazení senzoru SMART.",
   "Choose a SMART sensor or binary sensor.": "Vyberte senzor SMART nebo binární senzor.",
   "Select a connected drive for SMART monitoring.": "Pro sledování SMART vyberte připojený disk.",
@@ -114,7 +131,7 @@ const messages = {
   "Unable to identify this app in Supervisor.": "Supervisor nedokázal rozpoznat tento doplněk.",
   "Staging backup identity changed.": "Identifikátor dočasné zálohy se změnil.",
   "Invalid storage paths": "Cesty k úložištím nejsou platné.",
-  "Drive settings saved": "Nastavení disků je uložené.",
+  "Drive settings saved": "Nastavení záloh je uložené.",
   "No safe archive rename on this platform": "Na tomto systému nelze archiv bezpečně přejmenovat.",
   "Backup disk operation failed.": "Operace na zálohovacím disku selhala. Zkontrolujte připojení a volné místo.",
   "Backup plan changed. Review it again.": "Od potvrzení se změnil seznam souborů. Zkontrolujte změny znovu.",
@@ -172,7 +189,7 @@ const messages = {
   "Insufficient space for the staged backup.": "K přípravě zálohy není na cíli dost místa.",
   "Invalid source identities in settings.": "V nastavení jsou neplatné identifikátory zdrojů.",
   "Invalid replacement state.": "Neplatný stav výměny disku.",
-  "Use multi-drive setup for a list of jobs.": "Více zdrojů nastavte ve Správci disků.",
+  "Use multi-drive setup for a list of jobs.": "Více zdrojů nastavte ve Správě záloh.",
   "Invalid restore request": "Neplatný požadavek na obnovu.",
   "Invalid request": "Neplatný požadavek.",
   "Invalid action": "Neplatná akce.",
@@ -196,7 +213,7 @@ const messages = {
   "Invalid schedule": "Neplatný čas zálohy.",
   "Unknown or inactive backup destination.": "Cíl chybí nebo je pozastavený.",
   "Unknown backup destination.": "Neznámý zálohovací disk.",
-  "Use drive management to change configured jobs.": "Uložené dvojice změňte ve Správci disků.",
+  "Use drive management to change configured jobs.": "Uložené dvojice změňte ve Správě záloh.",
   "Invalid drive management request": "Zkontrolujte výběr disků.",
   "Expected the selected drive identities.": "Znovu načtěte seznam disků.",
   "Backup folder appeared during setup. Nothing was replaced.": "Během nastavení již vznikla zálohovací složka. Nic se nepřepsalo.",
@@ -243,7 +260,7 @@ const messages = {
   "Missing recovery key. Connect the original backup drive.": "Chybí klíč k obnově. Připojte původní zálohovací disk.",
   "Backup drive changed or has insufficient free space.": "Disk se změnil nebo na něm není dostatek místa.",
   "Use setup to change drives.": "Disky změníte v průvodci nastavením.",
-  "Backup schedule paused after recovery. Review the drives and re-enable it in Settings.": "Po obnově je plán zálohování pozastavený. V Nastavení zkontrolujte disky a plán znovu zapněte.",
+  "Backup schedule paused after recovery. Review the drives and re-enable it under Manage backups → Edit schedule.": "Po obnově je plán zálohování pozastavený. Zkontrolujte disky a plán znovu zapněte přes Správa záloh → Upravit plán.",
   "Previous job was interrupted.": "Předchozí úloha byla přerušena.",
   "Direct restore requires an empty disk.": "Pro přímou obnovu je potřeba prázdný disk.",
   "Backup disk unavailable. Mount it as a writable Share.": "Zálohovací disk není dostupný. Připojte ho jako Sdílení s povoleným zápisem.",
@@ -338,11 +355,13 @@ const prefixes = {
   "Archive verification failed: ": "Ověření archivu se nezdařilo · ",
   "Rotation blocked. Damaged backup metadata: ": "Mazání starších záloh je pozastaveno kvůli poškozeným údajům zálohy · "
 };
+const partialCounts=/^(Scanning rescue sources|Rescuing readable files): (\d+) (?:items|files), (\d+) bytes, (\d+) skipped$/;
 function localized(message) {
   if (!message) return message;
-  const rescue=message.match(/^(Scanning rescue sources|Rescuing readable files): (\d+) (?:items|files), (\d+) bytes, (\d+) skipped$/);
+  if(Object.hasOwn(partialBackupMessages,message))return t(...partialBackupMessages[message]);
+  const rescue=message.match(partialCounts);
   if(rescue){
-    const phase=rescue[1]==='Scanning rescue sources'?t('Procházení položek','Items scanned'):t('Zachráněné soubory','Files rescued');
+    const phase=rescue[1]==='Scanning rescue sources'?t('Procházení položek','Items scanned'):t('Zkopírováno souborů','Files copied');
     return phase+' · '+amount(Number(rescue[2]))+' · '+bytes(Number(rescue[3]))+' · '+t('Vynecháno','Skipped')+' '+amount(Number(rescue[4]));
   }
   const copying=message.match(/^Copying files: (\d+) \/ (\d+) bytes$/);
@@ -432,10 +451,10 @@ function sections(){
   return [
     ...(showGuide?[['wizard','tune',setupName()]]:[]),
     ['home','grid',t('Přehled','Overview')],
-    ['plan','calendar',planName()],
-    ['drives','hdd',storageName()],
+    ['plan','layers',planName()],
     ['history','history',historyName()],
     ['recover','restore',restorePageName()],
+    ['drives','hdd',storageName()],
     ['maintenance','shield',maintenanceName()],
     ['settings','tune',settingsName()],
     ['guide','help',t('Nápověda','Help')]
@@ -467,8 +486,8 @@ let lastRail='';
 function renderRail(){
   const rail=$('#rail');
   const html=`<nav aria-label="${t('Hlavní navigace','Main navigation')}">
-    <p class="rail-label">${t('Pracovní prostor','Workspace')}</p>
-    ${sections().map(([id,ic,title])=>(id==='settings'?'<hr>':'')+nav(id,ic,title)).join('')}
+    <p class="rail-label">${t('Zálohování','Backups')}</p>
+    ${sections().map(([id,ic,title])=>(id==='drives'?'<hr><p class="rail-label">'+t('Úložiště','Storage')+'</p>':id==='settings'?'<hr>':'')+nav(id,ic,title)).join('')}
     </nav>
     <div class="rail-end">
       <div class="rail-foot">${icon('server')}<div>Home Assistant
@@ -490,7 +509,7 @@ function matchesBackup(r,q){
 function suggest(){
   const value=$('.find input').value.trim(), q=normalized(value), box=$('#matches');
   if(!state||!q){box.hidden=true;return}
-  const items=sections().filter(([key,,label])=>normalized(label+(key==='settings'?t(' jazyk vzhled',' language theme'):key==='plan'?t(' zálohování zdroj cíl dny čas rezerva verze',' schedule source destination days time reserve retention'):key==='guide'?' '+recoveryName():'')).includes(q));
+  const items=sections().filter(([key,,label])=>normalized(label+(key==='settings'?t(' jazyk vzhled',' language theme'):key==='plan'?t(' zálohování plán a pravidla zdroj cíl dny čas rezerva verze média sdílení media share archiv Home Assistant zápis výměna',' backup plan schedule source destination days time reserve retention media share Home Assistant archive storage replacement'):key==='guide'?' '+recoveryName():'')).includes(q));
   const backups=state.history.filter(r=>matchesBackup(r,q)).length;
   const filtered=backups?btn('filter-history','layers',esc(value)+' <small>· '+historyName()+' ('+backups+')</small>'):'';
   box.innerHTML=items.map(([id,ic,title])=>btn(id,ic,title)).join('')+filtered||`<p>${t('Žádné výsledky','No results')}</p>`;
@@ -498,7 +517,7 @@ function suggest(){
 }
 function driveData(config=state.config){
   const pair=config!==state.config;
-  const src=pair?[config.source]:pathsBy('source'),dst=pair?[config.target]:pathsBy('target');
+  const src=(pair?[config.source]:pathsBy('source')).filter(p=>!isLocalFolder(p)),dst=pair?[config.target]:pathsBy('target');
   const group=(paths,kind,label,tag)=>paths.map(path=>({
     kind,title:paths.length>1?shortPath(path):label,tag,path,disk:mount(path)
   }));
@@ -539,6 +558,16 @@ function duration(seconds,estimate=false){
   if(!days&&!estimate)units.push(total%60+' s');
   return units.join(' ');
 }
+function estimateNotice(m){
+  return ({
+    scanning:t('Zjišťuji celkovou velikost souborů.','Calculating the total size of the files.'),
+    unknown_total:m.basis==='copy'?t('Celková velikost souborů zatím není známá.','The total size of the files is not known yet.'):t('Velikost archivu zatím není známá.','Archive size is not yet known.'),
+    sampling:t('Měřím rychlost…','Measuring speed…'),
+    stalled:t('Počítadlo dat se teď nemění. Odhad je pozastavený.','Byte count unchanged. Estimate paused.'),
+    verifying:t('Ověřuji soubor.','Verifying file.'),
+    finalizing:t('Dokončuji zpracování…','Finalizing…')
+  })[m.eta_reason];
+}
 function phaseMetrics(item,status){
   const m=item.metrics;
   if(!m||status==='waiting')return '';
@@ -551,13 +580,7 @@ function phaseMetrics(item,status){
     processed:t('Rychlost zpracování','Processing rate'),archive:t('Rychlost zápisu','Write speed'),
     verify:t('Rychlost kontroly','Verification rate'),copy:t('Rychlost přenosu','Transfer rate')
   })[m.basis]||t('Rychlost','Speed');
-  const wait=({
-    scanning:t('Zjišťuji celkovou velikost souborů.','Calculating the total size of the files.'),
-    unknown_total:m.basis==='copy'?t('Celková velikost souborů zatím není známá.','The total size of the files is not known yet.'):t('Velikost archivu zatím není známá.','Archive size is not yet known.'),
-    sampling:t('Měřím rychlost…','Measuring speed…'),
-    stalled:t('Počítadlo dat se teď nemění. Odhad je pozastavený.','Byte count unchanged. Estimate paused.'),
-    finalizing:t('Dokončuji zpracování…','Finalizing…')
-  })[m.eta_reason];
+  const wait=estimateNotice(m);
   const fact=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`;
   const timing=live&&Number.isFinite(m.eta_seconds)&&m.eta_seconds>=0&&!wait;
   const finish=timing?date(Date.parse(state.now)+m.eta_seconds*1000,{weekday:'short',hour:'2-digit',minute:'2-digit'}):'—';
@@ -609,27 +632,69 @@ function backupPhases(inLog=false){
   return `<div class="backup-phases">
     <div class="phase-context">${target?`<span>${t('Cíl','Destination')} · ${esc(target)}</span>`:''}
       ${state.job.started?`<span>${t('Začátek','Started')} · ${date(state.job.started)}</span>`:''}
-      ${Number.isFinite(state.job.elapsed_seconds)?`<strong>${t('Celkem','Total elapsed')} · ${duration(state.job.elapsed_seconds)}</strong>`:''}</div>
+      ${(inLog||!running)&&Number.isFinite(state.job.elapsed_seconds)?`<strong>${t('Celkem','Total elapsed')} · ${duration(state.job.elapsed_seconds)}</strong>`:''}</div>
     <div class="phase-grid">${phase('archive',archiveTitle(),'')}${phase('data',t('Kopie souborů','File copy'),sourceNames)}</div>
     ${finishing?`<span role="status">${t('Dokončuji kontrolu a zápis do historie.','Finishing verification and saving backup history.')}</span>`:''}
+  </div>`;
+}
+function activeBackupPhase(j){
+  const {archive,data}=j.phases||{};
+  // A concurrent archive and file transfer have different rates and finish times.
+  if(data?.status==='running')return data;
+  if(archive?.status==='running')return archive;
+}
+function liveBackupMetrics(j){
+  const phase=activeBackupPhase(j),m=phase?.metrics||{};
+  const data=phase&&phase===j.phases.data;
+  const elapsed=Number.isFinite(j.elapsed_seconds)?j.elapsed_seconds:(Date.parse(state.now)-Date.parse(j.started))/1000;
+  const rate=online&&Number.isFinite(m.bytes_per_second)&&m.bytes_per_second>=0?m.bytes_per_second:null;
+  const timed=online&&!m.eta_reason&&rate>0&&Number.isFinite(m.eta_seconds)&&m.eta_seconds>=0;
+  const fact=(key,label,value)=>`<div data-metric="${key}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+  const finished=j.phases?.archive?.status==='success'&&j.phases?.data?.status==='success';
+  let note;
+  if(!online)note=t('Spojení přerušeno. Údaje odpovídají poslednímu měření.','Disconnected. Showing the last recorded time.');
+  else if(finished)note=t('Dokončuji zálohování…','Finishing the backup…');
+  else if(m.eta_reason==='verifying')note=estimateNotice(m)+' '+t('Zobrazená rychlost je rychlost čtení.','The speed shown is the read speed.');
+  else if(!phase?.metrics)note=t('Čekám na první měření…','Waiting for the first reading…');
+  else if(m.eta_reason)note=estimateNotice(m);
+  else if(data)note=t('Odhad a rychlost platí pro zpracování souborů na tomto cíli.','The estimate and speed apply to file processing on this destination.');
+  else note=t('Odhad a rychlost platí pro aktuální fázi archivace Home Assistantu.','The estimate and speed apply to the current Home Assistant archive step.');
+  return `<div class="job-summary">
+    <dl class="job-metrics">
+      ${fact('elapsed',t('Uplynulo','Elapsed'),duration(elapsed))}
+      ${fact('remaining',t('Zbývá přibližně','Estimated time left'),timed?duration(m.eta_seconds,true):'—')}
+      ${fact('speed',t('Rychlost','Speed'),rate===null?'—':bytes(rate)+'/s')}
+    </dl>
+    ${note?`<small class="job-estimate">${esc(note)}</small>`:''}
   </div>`;
 }
 function jobProgress(){
   const j=state.job;
   const phases=backupPhases();
   if(phases)return phases;
-  const pct=Number.isFinite(j.progress)?Math.max(0,Math.min(100,Math.round(j.progress))):null;
-  const elapsed=j.action==='backup'&&Number.isFinite(j.elapsed_seconds)?`<small>${t('Celkem','Total elapsed')} · ${duration(j.elapsed_seconds)}</small>`:'';
-  return `<div class="job-progress"><div class="row"><span>${esc(localized(j.message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div><progress max="100" ${pct===null?'':`value="${pct}"`}></progress>${elapsed}</div>`;
+  const partial=j.action==='rescue',phase=partial?activeBackupPhase(j):null;
+  const progress=phase&&phase.progress!==undefined?phase.progress:j.progress;
+  const backup=partial||j.action==='backup';
+  const pct=Number.isFinite(progress)?Math.max(0,backup?Math.min(99,Math.floor(progress)):Math.min(100,Math.round(progress))):null;
+  const summary=partial&&(partialCounts.test(j.message)?j.message:j.phases?.data?.message);
+  const message=phase&&phase===j.phases.data&&partialCounts.test(summary)?summary:phase?.message||j.message;
+  const showSummary=partialCounts.test(summary)&&!partialCounts.test(message);
+  return `<div class="job-progress">
+    <div class="row"><span>${esc(localized(message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div>
+    <progress aria-label="${t('Průběh úlohy','Job progress')}" max="100" ${pct===null?'':`value="${pct}"`}></progress>
+    ${showSummary?`<small>${esc(localized(summary))}</small>`:''}
+  </div>`;
 }
 function jobBand(){
-  const j=state.job, last=state.history[0], error=j.status==='error';
+  const j=state.job,last=state.history[0];
+  const error=j.status==='error'||!j.running&&j.action==='rescue'&&!!j.rescue;
+  const live=j.running&&!error&&['backup','rescue'].includes(j.action);
   if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
-  const actions={rescue:t('Záchrana čitelných souborů','Rescuing readable files'),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
-  const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
+  const actions={rescue:rescueName(),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
+  const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení záloh uloženo','Backup settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
-    error&&j.action==='rescue'&&j.rescue?t('Záchranná kopie je neúplná','Rescue copy is incomplete'):
+    error&&j.action==='rescue'&&j.rescue?t('Neúplná záloha','Incomplete backup'):
     error?t('Úloha se nezdařila','Job failed'):j.status==='success'&&done[j.action]?done[j.action]:
     last?t('Uložená verze','Saved version'):t('Připraveno k první záloze','Ready for the first backup');
   let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">${fileLabel()+' · '+bytes(last.bytes)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
@@ -639,19 +704,18 @@ function jobBand(){
     subtitle+=`<br>${esc(readErrorNotice(failures))}`;
   if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
   if(j.status==='success'&&['restore','test-restore','check-smart'].includes(j.action))subtitle=esc(localized(j.message));
-  return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
-    <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
+  return `<div class="success-band ${error?'danger':live?'running backup-live':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
+    <div class="grow"><h2>${heading}</h2>${live&&j.action==='rescue'?partialBackupRoute():''}${live?liveBackupMetrics(j):''}${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
     ${btn('logs',null,t('Protokol úlohy','Job log'),'soft')}${btn('logs','right','','narrow',t('Protokol úlohy','Job log'))}</div>`;
 }
 function driveSection(){
-  return `<div class="section-head"><h2>${t('Připojené disky','Connected drives')}</h2>${btn('drives','tune',t('Spravovat','Manage'),'plain')}</div>
+  return `<div class="section-head"><h2>${t('Připojené disky','Connected drives')}</h2>${btn('drives','hdd',storageName(),'plain')}</div>
     ${driveCards()}
-    ${archivePanel()}
     <button class="schedule-band" data-go="plan">${icon('calendar',22)}<span><b>${t('Další záloha','Next backup')}</b> ${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>`;
 }
 function recent(){
-  if(!needsFileConsent()&&(!state.config.accepted||state.setup==='pending'))return state.jobs.length||state.job.action==='manage'?drivesPage():intro();
   const full=page!=='home';
+  if(!full&&!needsFileConsent()&&(!state.config.accepted||state.setup==='pending'))return intro();
   return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',!canBackUp())}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
     ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
@@ -669,7 +733,7 @@ function recent(){
 function offlineNotice(){
   if(state.changed_sources?.length)return report(localized('Source drive changed. Check the drive assignments.')+' '+state.changed_sources.join(', '),'warn');
   if(!state.history.length&&storedRescueTargets().some(mount)&&pathsBy('source').some(path=>!mount(path)))
-    return report(t('Zdrojový disk chybí. Zachráněné soubory můžete ověřit na zálohovacím disku.','A source drive is missing. You can still check rescued files on the backup drive.'),'warn');
+    return report(t('Zdrojový disk chybí. Uložené soubory můžete ověřit na zálohovacím disku.','A source drive is missing. You can still check the copied files on the backup drive.'),'warn');
   if(state.history.length&&pathsBy('source').some(path=>!mount(path)))
     return report(t('Zdrojový disk chybí. Uložené verze jsou dostupné pro obnovu.','A source drive is missing. Saved versions are available for recovery.'),'warn');
   return report(t('Úložiště není dostupné. Zkontrolujte připojení disků a jejich obsah.','Storage is unavailable. Check the drives and their contents.'),'danger');

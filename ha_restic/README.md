@@ -1,7 +1,7 @@
 # Drive Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.13.1
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.14.0
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -14,9 +14,17 @@ Add the repository once, then open Drive Backup and confirm installation in Home
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png" width="780" alt="Drive Backup dashboard showing data drives and backup history"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
 
-## Checks and rescue copies
+## Manage backups
 
-Monthly integrity checks and random test restores cover complete backups and finished rescue copies. A verified rescue stays marked incomplete and outside normal history. Assign existing Home Assistant SMART sensors for daily readings. Failures can create persistent Home Assistant notifications. The app now requests administrator-level Core API access through Supervisor for these functions. A separate manual rescue operation saves readable files and an archive outside normal history. Rescue copies are always incomplete.
+**Manage backups** lists the Home Assistant archive, data drives, **Media (Samba)** (`/media`) and **Share (Samba)** (`/share`) for every destination. **Active** and **Inactive** refer to the source assignment. The timer is independent. For a new destination the setup wizard preselects the available shared folders. Review the selection before saving. For existing destinations use **Enable** or **Disable** on individual rows. Each folder has its own file copy outside the system archive. Copies skip mounted storage, configured drive paths, symbolic links and recognized backup folders. Add external drives separately.
+
+**Home Assistant → Configure** controls the archive contents and storage method. Both optional folders are off in the `.tar` by default. Keep them off for separate file copies only. Adding one to the archive can duplicate data and restoring it through Home Assistant replaces its local contents. Direct USB writing blocks `/share` in the archive to protect the backup drive. An unverified mount also blocks the affected archive selection.
+
+The green progress panel shows elapsed time, estimated time left and recent speed. Estimates depend on available measurements. Use version 0.14.0 or later to open catalogs containing shared folders.
+
+## Checks and incomplete backups
+
+Monthly integrity checks and random test restores cover both complete and incomplete backups. Verification does not change the completeness of a backup. Assign existing Home Assistant SMART sensors for daily readings. Failures can create persistent Home Assistant notifications. The app now requests administrator-level Core API access through Supervisor for these functions. After a read error, **Backup with unreadable items skipped** copies existing files and a Home Assistant archive to the displayed destination. This backup is marked incomplete and stays outside normal history.
 
 ## Before upgrading
 
@@ -25,8 +33,8 @@ Drive Backup uses its own file copy engine. It does not include Restic or open e
 ## First backup
 
 1. On Home Assistant OS, mount each local source as Media or Share and choose a physically separate, writable Share for the destination.
-2. Open **Drive manager**, review the selected source and target, and check free space. You need enough space for a complete first copy, the system archive, working files and the reserve, alongside any earlier repository.
-3. Secure the destination. Files and the passwordless system archive are readable to anyone with access to the disk. The archive excludes the contents of /media and /share. Select each required data source separately.
+2. Open **Manage backups**, review the selected source and target, and check free space. You need enough space for a complete first copy, the system archive, working files and the reserve, alongside any earlier repository.
+3. Secure the destination. Files and the passwordless system archive are readable to anyone with access to the disk. By default the archive excludes /media and /share. Select each required data source separately.
 4. Choose **Back up now**. After both parts finish, choose **Verify backups** and perform a test recovery. Enable the schedule only when you have checked the results.
 
 ## Recovery

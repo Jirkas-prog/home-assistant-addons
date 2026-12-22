@@ -1,4 +1,4 @@
-# Drive Backup 0.13.1 · Experimental
+# Drive Backup 0.14.0 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 
@@ -27,7 +27,7 @@ Open **Drive manager**. While the panel is open, the app checks Supervisor for n
 
 1. Check the drive model, capacity and partition label. If the disk is already mounted, keep its existing name and usage.
 2. Select **Mount as Share** for the intended backup partition. Review the name and confirm. This registers an existing filesystem with Home Assistant. It does not erase the disk. Other apps with Share access and potentially network clients can see the contents.
-3. Wait for the writable path to appear. On an existing data source, use **Choose destination**. Review the folder and the unencrypted recovery material before saving. Connecting a disk does not start a backup.
+3. Wait for the writable path to appear. In **Manage backups**, use **Choose destination** on an existing data source. Review the folder and the unencrypted recovery material before saving. Connecting a disk does not start a backup.
 
 Mount registration uses the Supervisor **manager** role, which can also manage other apps. This app restricts the action to local partitions offered by Supervisor. It rechecks drive identity and name conflicts before submitting a mount. Only use this build if you trust the app with that role. The app does not format devices or move Home Assistant data.
 
@@ -46,9 +46,9 @@ Check that each destination is physically separate from the sources and other de
 
 ## Set up the source now and add a destination later
 
-Open the app and choose **Continue** in **First-time setup**. Select the local data drive, leave the destination empty and choose **Save source without a destination**. Home Assistant is included automatically. The source appears in **Drive manager** as **Awaiting destination**. The app saves the selection without creating backup folders, starting a backup or turning on the schedule.
+Open the app and choose **Continue** in **First-time setup**. Select the local data drive, leave the destination empty and choose **Save source without a destination**. Home Assistant is included automatically. The source appears in **Manage backups** as **Awaiting destination**. The app saves the selection without creating backup folders, starting a backup or turning on the schedule.
 
-When the backup drive is ready, mount it as a writable **Share**. In **Drive manager**, select **Rescan**, then **Choose destination**. Review the security warning, save the pair and enable automatic backups in **Backup plan**.
+When the backup drive is ready, mount it as a writable **Share**. In **Drive manager**, select **Rescan**. In **Manage backups**, select **Choose destination**. Review the security warning, save the pair and enable automatic backups in **Manage backups**.
 
 ## File and NTFS limitations
 
@@ -71,27 +71,27 @@ Read **Job log** before the next job or restart. Source read errors can include 
 ## First backup
 
 1. **Optional first source.** Before first startup you can set `initial_source` on the app's **Configuration** tab. Enter one mounted path such as `/media/data4tb`, or leave it blank to choose drives in the web interface. The app uses it only when no saved settings exist. This option only adds a waiting source. It cannot authorize a destination, enable the schedule or start a backup.
-2. Start the app and open its web interface. **First-time setup** guides you through a single source and destination. For more drives or to save a source on its own, open **Drive manager**. A preselected source appears there as **Awaiting destination**.
-3. Check the names and capacities before assigning a destination. In the wizard, review the security warning and choose **Save setup**. In **Drive manager**, use **Choose destination**, confirm that you agree to store readable files, the archive and key on that drive, check **Include in backups** and choose **Save**.
-4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Backup plan** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
+2. Start the app and open its web interface. **First-time setup** guides you through a single source and destination. For more drives or to save a source on its own, open **Manage backups**. A preselected source appears there as **Awaiting destination**.
+3. Check the names and capacities before assigning a destination. In the wizard, review the security warning and choose **Save setup**. In **Manage backups**, use **Choose destination**, confirm that you agree to store readable files, the archive and key on that drive, check **Back up this source** and choose **Save**.
+4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Manage backups** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
 5. Once the destination is ready, [set up direct writing](#write-the-home-assistant-archive-directly-to-a-backup-drive) before the first run if you want to avoid staging the archive on the SSD. Otherwise, leave enough room for a temporary archive there. Choose **Start first backup** in the wizard or **Back up now** on the dashboard. Check **Backup history** for a complete entry on each destination. Run **Verify backups**, then perform the recovery tests below.
 
 ## Checks and alerts
 
-Open **Checks & alerts** in the app. Each switch is independent of the backup timer. A running job takes priority. Missed monthly checks catch up when the app is idle after a successful backup or a finished rescue copy. Times use the local clock of the app.
+Open **Checks & alerts** in the app. Each switch is independent of the backup timer. A running job takes priority. Missed monthly checks catch up when the app is idle after a backup finishes, even if some items were skipped. Times use the local clock of the app.
 
-- **Integrity.** From 03:00 on the first Sunday of each month the app checks all configured destinations. It reads the retained payloads and paired archives, verifies SHA-256 digests and checks catalog signatures. This can take hours. Finished rescue copies are checked separately against their file and archive hashes, including completed supplemental file maps. Rescue reports are unsigned. They can reveal damage but cannot establish authenticity. Unpaired archives without a recorded hash require a separate check.
-- **Test restore.** From 03:00 on the first day of each month, the app selects up to three random nonempty files per active source and destination from their latest complete pair. The app also samples finished rescue copies independently, even when there is no complete pair. Each file must fit within 64 MiB. The app writes and verifies one temporary file at a time and releases it after the check. No suitable file or insufficient temporary space produces an error. This test does not simulate an OS reinstall.
+- **Integrity.** From 03:00 on the first Sunday of each month the app checks all configured destinations. It reads the retained payloads and paired archives, verifies SHA-256 digests and checks catalog signatures. This can take hours. Incomplete backups are checked separately against their file and archive hashes, including completed supplemental file maps. Reports for incomplete backups are unsigned. They can reveal damage but cannot establish authenticity. Unpaired archives without a recorded hash require a separate check.
+- **Test restore.** From 03:00 on the first day of each month, the app selects up to three random nonempty files per active source and destination from their latest complete pair. The app also samples incomplete backups independently, even when there is no complete pair. Each file must fit within 64 MiB. The app writes and verifies one temporary file at a time and releases it after the check. No suitable file or insufficient temporary space produces an error. This test does not simulate an OS reinstall.
 - **SMART.** Assign the existing Home Assistant entity for the physical drive. Use a problem-class binary sensor or an explicit overall result such as PASSED or FAILED. Check the drive and sensor identities before saving. The system entry refers to the Home Assistant data volume. Refresh daily or manually. Unknown, unsupported, offline or stale readings are shown as unknown. Without a SMART provider in Home Assistant no measurement is possible. A new mount or app restart may require reassignment if the volume lacks a stable ID. [Drive Health](https://github.com/Jirkas-prog/home-assistant-addons/tree/main/drive_health) can provide problem sensors via MQTT discovery.
-- **Notifications.** A failed backup or verification, an incomplete rescue or a SMART warning can create a persistent Home Assistant notification. Repeated failures of the same type update the same notice. To protect private data the notification omits filenames and paths. Open the job log in Ingress for details. Delivery retries do not rerun the backup.
+- **Notifications.** A failed backup or verification, an incomplete backup or a SMART warning can create a persistent Home Assistant notification. Repeated failures of the same type update the same notice. To protect private data the notification omits filenames and paths. Open the job log in Ingress for details. Delivery retries do not rerun the backup.
 
 Drive Backup requests [Home Assistant Core API access](https://contributors.home-assistant.io/apps/guides/communication/) through Supervisor for these sensors and alerts. This grants administrator-level API access. The app uses fixed endpoints, requires no personal token and does not request direct access to block devices.
 
-## Rescue readable files
+## Backup with unreadable items skipped
 
-After a read error, select the affected destination and confirm a **rescue copy**. This is a separate manual operation. It first inventories the source, then exports the Home Assistant archive and copies readable files, verifying the written bytes. Keep the computer powered and limit changes on the source. Widespread source errors, a disconnected disk, insufficient space or a destination error stop the operation.
+After a read error, select **Backup with unreadable items skipped** and confirm the destination. The app copies current files from the displayed sources to the backup drive. It never searches for deleted files or writes data back to the source. It first inventories the source, then exports the Home Assistant archive and copies readable files, verifying the written bytes. Keep the computer powered and limit changes on the source. Widespread source errors, a disconnected disk, insufficient space or a destination error stop the operation.
 
-Look under `Zalohy/Obnova/Zachrana-…/`. The `Data/` folder holds ordinary files. `Home_Assistant/` holds the verified system archive. `Chyby.jsonl` lists skipped paths and reasons. `Soubory.jsonl` records verified files and checksums. `Vysledek.json` is written after completion. A failed or interrupted rescue may leave working files. The app treats a rescue as incomplete, never rotates it, and keeps it outside normal history. It cannot replace a complete restore point. Secure this copy and resolve the source errors before retrying a normal backup. Allow space for both copies.
+Look under `Zalohy/Obnova/Zachrana-…/`. The `Data/` folder holds ordinary files. `Home_Assistant/` holds the verified system archive. `Chyby.jsonl` lists skipped paths and reasons. `Soubory.jsonl` records verified files and checksums. `Vysledek.json` is written after completion. A failed or interrupted copy may leave working files. The app marks this backup as incomplete and keeps it outside normal history and retention. It cannot replace a complete restore point. Secure this copy and resolve the source errors before retrying a normal backup. Allow space for both copies.
 
 ## Home Assistant integration
 
@@ -126,13 +126,19 @@ MQTT messages contain operational status and discovery metadata. The app sends n
 
 If the device is missing, verify that Supervisor provides the MQTT service, the integration uses the same broker, discovery is enabled and the broker permits publishing to `homeassistant/` and `restic_backup/`. If the entities are unavailable, check the app and broker connections before treating the state as a backup failure. The app republishes discovery when Home Assistant announces that it is online.
 
-## Drive manager
+## Manage backups
+
+**Manage backups** lists the Home Assistant archive, data drives, **Media (Samba)** (`/media`) and **Share (Samba)** (`/share`) for every destination. **Active** and **Inactive** refer to the source assignment. The timer is independent. For a new destination the setup wizard preselects the available shared folders. Review the selection before saving. For existing destinations use **Enable** or **Disable** on individual rows. Each folder has its own file copy outside the system archive. Copies skip mounted storage, configured drive paths, symbolic links and recognized backup folders. Add external drives separately.
+
+**Home Assistant → Configure** controls the archive contents and storage method. Both optional folders are off in the `.tar` by default. Keep them off for separate file copies only. Adding one to the archive can duplicate data and restoring it through Home Assistant replaces its local contents. Direct USB writing blocks `/share` in the archive to protect the backup drive. An unverified mount also blocks the affected archive selection.
+
+Look for `HA_Media/Aktualni/` and `HA_Share/Aktualni/` under `Zalohy/`. A suffix may be added to avoid a name conflict. Older versions of changed and deleted files go in `Historie/`. Restore a local folder into a new directory on a separate writable drive and review its contents before copying files back into Home Assistant. Once a local folder is recorded in a catalog, use Drive Backup 0.14.0 or later to open that catalog.
 
 Each entry connects one source to one destination. You can add multiple entries for the same source or destination. A drive used as a backup destination cannot also be a source. The app rejects sources with a `Zalohy/` or `ResticBackup/` folder at the root.
 
 For example, assign both `/media/data4tb` and `/share/photos` to `/share/backup6tb`. Assign just `/share/photos` to a second backup drive. The first drive gets one HA archive and two source folders, linked by a single signed record for that run. The second gets its own HA archive and the photos only. If one destination fails, check the results for the others.
 
-Choose **Add drive** and **Connect a destination later** to register just a source. It stays inactive until you assign a destination, accept the security warning and enable the pair. Pause a pair to omit it from new backups. Removing a pair drops it from the configuration. Neither action deletes existing files. Add a removed destination again to see its history.
+Choose **Add source** and **Connect a destination later** to register just a source. It stays inactive until you assign a destination, accept the security warning and enable the pair. Pause a pair to omit it from new backups. Removing a pair drops it from the configuration. Neither action deletes existing files. Add a removed destination again to see its history.
 
 Turning off the global schedule normally leaves enabled pairs available for manual backups. During a [data drive replacement](#replace-a-data-drive), all backups are blocked. If a configured drive is unavailable, check its mount name, connection and permissions. Review the log and history for each destination and retry failed backups after reconnecting the drive.
 
@@ -162,9 +168,9 @@ The installation keeps its key in `/data/recovery.key` and copies it to each des
 
 ### What the Home Assistant archive includes
 
-In both modes, Supervisor creates a compressed, passwordless **partial backup**. This label means the app selects specific components. The archive contains Home Assistant Core with its settings and built-in database, all installed apps with the data each app supplies, the local apps folder and SSL. It excludes both `/share` and `/media`. App-specific exclusions still apply.
+In both modes, Supervisor creates a compressed, passwordless **partial backup**. This label means the app selects specific components. The archive contains Home Assistant Core with its settings and built-in database, all installed apps with the data each app supplies, the local apps folder and SSL. By default, it excludes both `/share` and `/media`. App-specific exclusions still apply.
 
-For example, an enabled source at `/media/data4tb` is copied separately under `Zalohy/`, even though the system archive skips `/media`. Protect other files in `/media` or `/share` separately. Restoring HA alone will not bring them back.
+For example, an enabled source at `/media/data4tb` is copied separately under `Zalohy/`, even though the system archive skips `/media`. Use **Enable** to back up local files in `/media` or `/share` separately. Restoring the default archive alone leaves those files out.
 
 ### Reading older backups
 
@@ -180,13 +186,13 @@ This mode needs a host administrator. Supervisor must own the physical USB parti
 
 1. Stop other writers, disable scheduling and check the drive identity. Preserve any previous storage entry details for rollback. Switching storage usage temporarily interrupts access to that folder. Avoid any disk migration or formatting operation.
 2. Verify both paths, the filesystem identifier and access from any computers. Keep the bind dependent on the native mount and refuse to bind an empty directory on the system drive. Ensure the bind starts again after a reboot. Review the default destination for unrelated system backups.
-3. Use **Set up USB** in the direct writing dialog. Confirm the verified disk before enabling scheduling. The app compares the Supervisor mount, USB hardware, filesystem identifier, Linux device numbers and mount root. Failure leaves the previous setting unchanged. A missing configured USB target blocks new runs without using the system disk.
+3. Open **Manage backups → Home Assistant → Configure → Set up USB**. Confirm the verified disk before enabling scheduling. The app compares the Supervisor mount, USB hardware, filesystem identifier, Linux device numbers and mount root. Failure leaves the previous setting unchanged. A missing configured USB target blocks new runs without using the system disk.
 4. Supervisor writes the system archive at the USB root while the app copies the data files. After verification the app moves its own archive into `Zalohy/Home_Assistant/` on the same filesystem. Other backup files remain untouched. If an export is interrupted, inspect the matching export file on the USB root before retrying. Never use an incomplete export for recovery. Ordinary system logs and temporary app packaging can still use the system disk.
 
 #### CIFS folder on the same server
 
 1. Let all jobs finish before updating the app. Keep the existing writable **Share** and its Samba access. Use a Samba server that stays running during the backup, a stable local IPv4 address and an account with write access to the folder. Keep the physical disk registered as **Share** for this method.
-2. In **Overview** or **App settings**, select **Set up direct writing** for the initialized destination. Confirm preparation. This creates a separate `ResticHA_…` folder at the root of the destination, outside `Zalohy/`. Preparation blocks new backups for this destination until verification. Other destinations have their own settings.
+2. In **Manage backups**, choose **Configure** on the Home Assistant row of the initialized destination. Confirm preparation. This creates a separate `ResticHA_…` folder at the root of the destination, outside `Zalohy/`. Preparation blocks new backups for this destination until verification. Other destinations have their own settings.
 3. Note the default location for unrelated backups. In **Settings → System → Storage**, add network storage for **Backup** using **CIFS**. Copy the exact name, server and share path from the guide, including the final folder. Enter Samba credentials in Home Assistant only. Check the default backup location afterwards and restore the old default if it changed. Reserve the generated folder for this app alone.
 4. Return to the app and choose **Verify connection**. It checks the destination identity, network endpoint and a fresh test file through Supervisor. Run a backup and check both the archive under `Zalohy/Home_Assistant/` and the matching entry in **History**. Test recovery independently.
 
@@ -198,15 +204,17 @@ Protect external databases, nested mounts, network storage and excluded app data
 
 ## Backup plan and progress
 
-Open **Backup plan** in the sidebar. Each destination shows the system archive under `Zalohy/Home_Assistant/` and its assigned sources. Enabled sources for the same destination share a single entry in history. Use **Add backup** to choose a source and destination, **Add source** to reuse a destination, or the row buttons to pause, edit or remove a pair. With no enabled source, that destination also stops receiving system archives. Removing an assignment leaves existing files intact.
+The green panel tracks total elapsed time, the estimated time left for the current phase and recent speed. It reports skipped items even while copying continues. During a scan or an additional verification pass the app may have no reliable time estimate. An incomplete backup stays marked incomplete after the transfer finishes.
 
-**Edit rules** sets the local start time, weekdays, reserve per destination and daily and weekly retention for all active pairs in this app. Disable automatic backups for manual use. Home Assistant's built-in automatic backups have a separate schedule. Changing rules does not run cleanup immediately. Reducing retention or increasing the reserve requires confirmation. Let the current job finish before editing.
+Open **Manage backups** in the sidebar. Each destination shows the system archive under `Zalohy/Home_Assistant/` and its assigned sources. Enabled sources for the same destination share a single entry in history. Use **Add source** at the top to choose a source and destination. The same button on a destination preselects that drive. Each assignment has its own pause, edit and remove controls. With no enabled source, that destination also stops receiving system archives. Removing an assignment leaves existing files intact.
+
+**Edit schedule** sets the local start time, weekdays, reserve per destination and daily and weekly retention for all active pairs in this app. Disable automatic backups for manual use. Home Assistant's built-in automatic backups have a separate schedule. Changing rules does not run cleanup immediately. Reducing retention or increasing the reserve requires confirmation. Let the current job finish before editing.
 
 In **Overview** and **Job log**, each active phase reports progress as measurements become available. During a file copy, the transfer total covers new and changed files. The logical size of a backup can be much larger. During archive creation the final size is unknown. The direct write rate measures archive growth, then verification has its own progress. An estimate covers only the current phase. Other destinations, cleanup and final checks can add time.
 
 ## Retention and limited space
 
-By default, each source on each destination keeps the latest complete backup for each of the last seven distinct local days and four ISO weeks with backups. Choose 1–365 daily and 0–104 weekly copies in **Backup plan**. These sets can overlap. A newer backup can replace an earlier one from the same day.
+By default, each source on each destination keeps the latest complete backup for each of the last seven distinct local days and four ISO weeks with backups. Choose 1–365 daily and 0–104 weekly copies in **Manage backups**. These sets can overlap. A newer backup can replace an earlier one from the same day.
 
 The policy applies only to completed file backups. A shared pair is kept while any source needs it. Pairs containing a paused or removed source are excluded from rotation until all their sources are active on that destination again. Standalone HA archives, unfinished exports and the entire older `ResticBackup/` tree are outside this cleanup. Home Assistant’s own retention settings are separate.
 
@@ -232,7 +240,7 @@ Use this procedure when a new physical drive needs to take over an existing sour
 
 1. **Prepare the replacement.** Stop other apps and clients that write to the original or replacement drive. Note the original storage name and usage. Use a preformatted, empty drive with its own filesystem identifier. We recommend ext4. Hidden files count as data. Only an empty `lost+found` directory is allowed.
 2. **Mount it temporarily.** In Home Assistant, go to **Settings → System → Storage → Add storage → Local disk**. Select the new partition, give it a temporary name such as `replacement`, select **Share** and leave **Read-only** off. Check that the app sees `/share/replacement`. Keep it out of all source and destination assignments, including paused pairs and waiting sources.
-3. **Check the selection.** Select **Replace drive** in **Drive manager** or choose **Restore** in **Backup history** and check **Replace drive**. Choose the original source, the backup version and the new drive. For a backup with multiple sources, the app checks the space required for the selected source alone, plus an allowance for filesystem metadata. Review the paths, date and free space before confirming.
+3. **Check the selection.** Select **Replace drive** in **Manage backups** or choose **Restore** in **Backup history** and check **Replace drive**. Choose the original source, the backup version and the new drive. For a backup with multiple sources, the app checks the space required for the selected source alone, plus an allowance for filesystem metadata. Review the paths, date and free space before confirming.
 4. **Restore and verify.** Before the first write, the app turns off the entire schedule and saves the replacement state. It blocks all backups and drive configuration changes until you finish or cancel the replacement. This protection survives errors and restarts. The app restores the source at the new drive’s root and compares each file’s SHA-256 digest with the catalog and the bytes read back from disk. The app does not format the drive, delete files or overwrite existing files.
 5. **Restore the original path.** Wait for verification to succeed and inspect the files. Keep other writers stopped. In Home Assistant, remove the temporary storage entry. If the old drive has failed permanently, remove its old storage entry as well. A missing drive can be removed from its [repair issue](https://www.home-assistant.io/common-tasks/os/#keeping-a-local-disk-connected). These steps remove the mount registrations. Keep the restored partition and its files intact.
 6. **Reconnect the same restored partition.** In [Local disk storage](https://www.home-assistant.io/common-tasks/os/#adding-a-local-disk), use the exact original name and usage. For `/media/data4tb`, choose **Media** and name it `data4tb`. For `/share/photos`, choose **Share** and name it `photos`. Home Assistant tracks the filesystem by its identifier. Reconnecting the old entry alone cannot select a different disk.
@@ -244,7 +252,7 @@ Use this procedure when a new physical drive needs to take over an existing sour
 
 ## Replace the system SSD
 
-Keep a separate copy of a verified system archive from `Zalohy/Home_Assistant/` or the older `ResticBackup/HA/` before a failure. The archive excludes the OS image, boot partitions, existing backup archives, `/share`, `/media`, externally mounted volumes and anything an app excludes. Install Home Assistant OS first, then select **all components included in the partial backup**.
+Keep a separate copy of a verified system archive from `Zalohy/Home_Assistant/` or the older `ResticBackup/HA/` before a failure. The archive excludes the OS image, boot partitions, existing backup archives, externally mounted volumes and anything an app excludes. Check the original archive selection for `/share` and `/media`. Install Home Assistant OS first, then select **all components included in the partial backup**.
 
 - **Boot from a new SSD.** Disconnect other drives, install Home Assistant OS on the replacement SSD and upload the verified archive during onboarding. You can also restore from a running installation under **Settings → System → Backups**.
 - **Boot from SD and store data on a replacement SSD.** Start a fresh Home Assistant OS installation on the SD card. Attach only the empty replacement SSD. In **Settings → System → Storage**, use **Move data disk** to prepare that SSD. This erases the selected drive. After restart, upload the archive under **Settings → System → Backups** and restore all included components. Keep the drive holding your only backup disconnected throughout the move.

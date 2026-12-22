@@ -48,10 +48,16 @@ jen kopírujte. Nepřejmenovávejte je ani je nepřesouvejte.
 Rozsah systémové zálohy
 Od verze 0.8.0 vytváří Supervisor částečnou zálohu. Obsahuje Home Assistant
 Core s databází, všechny nainstalované aplikace v rozsahu jejich zálohy,
-složku místních aplikací a SSL. Složky /share a /media, obraz systému
-a spouštěcí oddíly v archivu nejsou. Doplněk samostatně zálohuje jen
+složku místních aplikací a SSL. Obraz systému ani spouštěcí oddíly
+v archivu nejsou. Složky /share a /media obsahuje pouze při výslovném
+výběru v nastavení archivu. Při obnově přes HA se jejich obsah nahradí. Doplněk samostatně zálohuje jen
 přiřazené a zapnuté datové zdroje. Ostatní média, sdílené soubory a externí
 databáze obnovte z jiné zálohy. U starších archivů ověřte jejich obsah.
+
+Pokud jste ve Správě záloh zahrnuli místní /media nebo /share, použijte
+pro jejich obnovu verzi 0.14.0 nebo novější. Data obnovte do nové složky
+na jiném disku. Zkontrolujte je a ručně vraťte do původních složek.
+Připojené disky mají vlastní zálohy, jen pokud jste je přidali zvlášť.
 
 Při poruše systémového SSD
 Pokud chcete startovat z SD karty a ukládat data na externí SSD, nainstalujte
@@ -74,7 +80,7 @@ Pro přímé spuštění z nového SSD postupujte takto.
 4. Připojte disky a v Nastavení → Systém → Úložiště ověřte původní názvy
    a účely. U přímého USB zápisu obnovte úložiště Zálohy a místní bind
    do /share pod stejným názvem. Ostatní cíle připojte jako Sdílení. Spusťte
-   obnovený Drive Backup a ve Správci disků zkontrolujte přiřazení.
+   obnovený Drive Backup a ve Správě záloh zkontrolujte přiřazení.
    Zdravé datové disky ponechte beze změny. U CIFS zkontrolujte
    také síťové úložiště pro archiv a v doplňku ověřte připojení.
    Plán znovu zapněte až po ověření dat, oprávnění a běhu aplikací.
@@ -92,7 +98,7 @@ ponechte ho na disku. Podle něj doplněk rozpozná přepojený oddíl.
    připojte náhradní oddíl jako zapisovatelné Sdílení pod dočasným
    názvem, např. obnova. Cesta bude /share/obnova. Náhradní disk nesmí
    být přiřazen jako zdroj ani cíl záloh.
-3. Ve Správci disků zvolte Vyměnit disk. V Historii záloh je tato volba
+3. Ve Správě záloh zvolte Vyměnit disk. V Historii záloh je tato volba
    pod tlačítkem Obnovit. Vyberte původní zdroj, verzi zálohy a náhradní
    disk. Při ztrátě systému i dat vyberte verzi odpovídající archivu HA.
    Zkontrolujte cesty a výsledek kontroly místa pro vybraný zdroj včetně
@@ -167,10 +173,16 @@ files out of the backup. Do not move or rename anything inside it.
 System backup coverage
 Starting with 0.8.0, Supervisor creates a partial backup. It contains Home
 Assistant Core with its database, all installed apps and the data each app
-supplies, the local apps folder and SSL. The archive excludes /share, /media,
-the OS image and boot partitions. The app copies only assigned and enabled
+supplies, the local apps folder and SSL. The archive excludes the OS image
+and boot partitions. It only contains /share or /media if you explicitly
+selected them for the archive. HA replaces their contents on restore. The app copies only assigned and enabled
 data sources separately. Recover other media, shared files and external
 databases from another backup. Check older archives for their contents.
+
+If you included local /media or /share in Manage backups, use version
+0.14.0 or later to restore them into a new folder on a separate drive.
+Review the files before copying them back manually. Mounted drives have
+separate backups only if you added those drives individually.
 
 If the system SSD fails
 To boot from SD with data on an external SSD, install Home Assistant OS on
@@ -192,7 +204,7 @@ To boot directly from the replacement SSD, follow these steps.
 4. Reconnect the drives. In Settings → System → Storage check the original
    storage names and uses. For direct USB, restore the Backup mount and
    local bind under /share with the same name. Use Share for other targets.
-   Start Drive Backup and check the assignments in Drive manager.
+   Start Drive Backup and check the assignments in Manage backups.
    Leave intact data drives untouched. If using CIFS, also check
    the network backup location and verify the connection in the app.
    Keep scheduling off until you have checked data, permissions and apps.
@@ -210,7 +222,7 @@ keep it on the drive. The app uses it to recognize the remounted volume.
    partition as a writable Share with a temporary name such as replacement.
    Its path will be /share/replacement. Leave it out of all source and
    destination assignments.
-3. Select Replace drive in Drive manager. In Backup history you can find
+3. Select Replace drive in Manage backups. In Backup history you can find
    this option under Restore. Choose the source, backup version and new
    drive. If both system and data failed, use the version paired with the
    HA archive. Review the paths and the space estimate for the selected

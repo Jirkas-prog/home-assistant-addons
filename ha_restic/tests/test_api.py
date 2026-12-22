@@ -28,6 +28,41 @@ class ServiceTests(unittest.TestCase):
         self.config = dict(DEFAULTS, enabled=True, accepted=True, source="/media/source", target="/share/dest")
         self.control = server.Controller(self.data)
 
+    def test_local_folders_are_not_disks_or_smart_sensors(self):
+        source = dict(path="/media", dev=22, mount_id="example", volume=None, writable=False,
+                      local_folder=True, total=1000, free=200, filesystem="ext4")
+        with patch("server.localfolders.local_mounts", return_value={"/media": source}), \
+                patch("server.list_mounts", return_value={}), \
+                patch.object(self.control.discovery, "info", return_value={}):
+            view = self.control.state()
+        self.assertEqual(view["mounts"], [])
+        self.assertEqual(view["local_folders"][0]["path"], "/media")
+        self.assertNotIn("mount_id", view["local_folders"][0])
+        self.assertNotIn("volume", view["local_folders"][0])
+        self.assertNotIn("/media", view["maintenance"]["disks"])
+        self.control.engine.config = dict(self.config, jobs=[
+            dict(source="/media", target="/share/dest", enabled=True)])
+        with patch("server.mounted_paths", return_value={"/share/dest"}), \
+                patch("server.localfolders.local_mounts", return_value={"/media": source}):
+            self.assertTrue(self.control.telemetry_state()["sources_connected"])
+        with self.assertRaises(ValueError):
+            self.control.start("smart", dict(path="/media", entity="binary_sensor.media_smart"))
+
+    def test_local_folder_restore_is_never_a_physical_replacement(self):
+        self.control.engine.config = self.config
+        args = dict(source="/media", target="/share/dest", destination="/share/spare",
+                    id="a"*32, empty_root=False, expected_device=42)
+        with patch("server.threading.Thread") as thread:
+            for bad in (dict(args, source="/media/../etc"), dict(args, destination="/share"),
+                        dict(args, destination="/media"), dict(args, source="/media", empty_root=True)):
+                with self.assertRaises(ValueError):
+                    self.control.start("restore", bad)
+            with self.assertRaises(ValueError):
+                self.control.start("plan-restore", dict(args, empty_root=True))
+            thread.assert_not_called()
+            self.control.start("restore", args)
+            thread.return_value.start.assert_called_once_with()
+
     def test_schedule_once_per_day_even_after_restart_and_clock_change(self):
         save(self.control.engine.settings, dict(self.config, format="files"))
         self.control.engine.config = self.config

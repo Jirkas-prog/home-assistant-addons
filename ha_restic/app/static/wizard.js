@@ -1,5 +1,7 @@
 'use strict';
 let draft, step=0, confirmDevices='', setupError='', plan, pickedSource;
+let wizardFolders={};
+const selectedFolders=()=>Object.keys(wizardFolders).filter(p=>wizardFolders[p]);
 const steps=()=>[t('Obsah','Contents'),t('Disky','Drives'),t('Plán','Schedule'),t('Potvrzení','Review')];
 function suggested(tb,writable){
   const found=state.mounts.filter(m=>Math.abs(m.total/1e12-tb)<tb*.1&&(!writable||m.writable));
@@ -21,6 +23,7 @@ function beginWizard(){
   const cfg=state.config;
   draft=cfg.accepted?{...cfg,accepted:false}:{...cfg,source:cfg.source||suggested(4,false),target:suggested(6,true),enabled:true,accepted:false};
   delete draft.jobs;
+  wizardFolders=cfg.accepted?{}:Object.fromEntries(sharedFolderPaths.filter(folderAvailable).map(p=>[p,true]));
   pickedSource=undefined;
   selectSingleDrive();
   step=state.job.running&&state.job.action==='setup'?4:0;
@@ -32,9 +35,13 @@ function navSteps(){
     </li>`).join('')}</ol>`;
 }
 function intro(){
-  return `<div class="section-head primary-head"><h1>${setupName()}</h1></div>
-    <div class="pane"><h2>${t('Nejdřív nastavte zálohování','Set up your backups first')}</h2><p>${t('Vyberte dva různé disky a nastavte čas zálohy.','Choose two separate drives and a backup time.')}</p>
-    ${btn('wizard','tune',setupName(),'primary')}</div>`;
+  const waiting=state.jobs.length>0;
+  return `<div class="section-head primary-head"><h1>${t('Přehled záloh','Backup overview')}</h1></div>
+    ${state.warning?report(localized(state.warning),'danger'):''}
+    ${state.job.running||state.job.status==='error'?jobBand():''}
+    ${state.job.running?'':`<div class="pane"><h2>${waiting?t('Dokončete nastavení záloh','Finish setting up backups'):t('Nejdřív nastavte zálohování','Set up your backups first')}</h2>
+      <p>${waiting?t('Ve Správě záloh vyberte pro zdroj cíl a potvrďte nastavení.','In Manage backups, choose a destination for the source and confirm your settings.'):t('Vyberte zdroj, zálohovací disk a čas zálohy.','Choose a source, a backup drive and a backup time.')}</p>
+      ${waiting?btn('plan','layers',planName(),'primary'):btn('wizard','tune',setupName(),'primary')}</div>`}`;
 }
 function stageFiles(){
   return `<div class="wizard-lead"><div class="grow">
@@ -60,21 +67,25 @@ function drivePick(i,choices){
     <div class="row"><div class="grow"><h3><label for="${name}">${i===1?t('Datový disk','Data drive'):t('Zálohovací disk','Backup drive')}</label></h3>
       <small>${i===1?t('Zdroj · Média nebo Sdílení','Source · Media or Share'):t('Cíl · Sdílení se zápisem','Target · Writable Share')}</small></div>${diskPicture(i)}</div>
     <select required id="${name}" ${i===1&&state.config.jobs?.length?'disabled':''}>${options(choices,draft[name])}</select>
-    ${i===1&&state.config.jobs?.length?`<small>${t('Zdroj změníte ve Správci disků.','Edit this source in Drive manager.')}</small>`:''}
+    ${i===1&&state.config.jobs?.length?`<small>${t('Zdroj změníte ve Správě záloh.','Edit this source in Manage backups.')}</small>`:''}
     ${d?`${meter(d,24)}<small>${t('Volné místo','Free space')} · ${bytes(d.free)}</small>`:`<small>${t('Vyberte připojený disk.','Select a mounted drive.')}</small>`}</section>`;
 }
 function pairValid(){
-  return !!mount(draft.source)&&diskChoices().some(m=>m.path===draft.target);
+  return !!mount(draft.source)&&diskChoices().some(m=>m.path===draft.target)&&selectedFolders().every(folderAvailable);
 }
 function deviceIds(){
-  return JSON.stringify([mount(draft.source)?.dev,mount(draft.target)?.dev]);
+  return JSON.stringify([mount(draft.source)?.dev,mount(draft.target)?.dev,...selectedFolders().map(p=>mount(p)?.dev)]);
 }
 function stageDisks(){
   return `<div class="section-head"><h2>${newSource()?t('Vyberte datový disk','Choose a data drive'):t('Vyberte dva různé fyzické disky','Select two separate physical drives')}</h2>
       ${btn('rescan','history',t('Načíst znovu','Refresh'),'plain')}</div>
     <p>${t('Záloha systému se přidá automaticky. Ověřte názvy i kapacitu obou HDD. Doplněk disky neformátuje.','The system archive is included automatically. Check the names and capacities of both drives. The app does not format drives.')}</p>
     <div class="picks">${drivePick(1,state.mounts)}${drivePick(2,diskChoices())}</div>
-    ${sourceOnly()?report(t('Uloží se pouze výběr zdroje. Zálohování zůstane vypnuté. Cíl později vyberete ve Správci disků.','Only the source selection will be saved. Backups will stay off. Choose a destination later in Drive manager.')):
+    ${!draft.target||!Object.keys(wizardFolders).length?'':`<section class="wizard-folders"><h3>${t('Samostatné souborové zálohy','Separate file backups')}</h3>
+      <p>${t('Sdílené složky se uloží vedle archivu Home Assistantu. Připojené disky a symbolické odkazy se vynechají.','Shared folders are copied alongside the Home Assistant archive. Mounted drives and symbolic links are skipped.')}</p>
+      ${Object.keys(wizardFolders).map(p=>`<div class="field"><label for="wizard-${p.slice(1)}">${sourceLabel(p)}<small>${p} → ${esc(draft.target)}</small></label>
+        <input type="checkbox" id="wizard-${p.slice(1)}" data-local-source="${p}" ${wizardFolders[p]?'checked':''}></div>`).join('')}</section>`}
+    ${sourceOnly()?report(t('Uloží se pouze výběr zdroje. Zálohování zůstane vypnuté. Cíl později vyberete ve Správě záloh.','Only the source selection will be saved. Backups will stay off. Choose a destination later in Manage backups.')):
       !pairValid()?report(newSource()?t('Vyberte zdroj. Můžete ho uložit i bez cíle.','Select a source. You can save it without a destination.'):t('Potřebujete místní zdroj a samostatný cíl připojený jako Sdílení s právem zápisu.','Choose a local source and a separate writable Share as the destination.'),'warn'):''}
     ${discoveryPanel(diskChoices().length)}`;
 }
@@ -91,7 +102,7 @@ function validPlan(c){
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.schedule)&&Number.isInteger(c.reserve_gb)&&c.reserve_gb>=1&&c.reserve_gb<=1000;
 }
 function stagePlan(){
-  return `<h2>${planName()}</h2><p>${t('Plán začne nejbližším budoucím termínem. První zálohu můžete spustit ručně hned po nastavení.','The schedule starts at the next future time slot. You can also start the first backup manually after setup.')}</p>
+  return `<h2>${scheduleName()}</h2><p>${t('Plán začne nejbližším budoucím termínem. První zálohu můžete spustit ručně hned po nastavení.','The schedule starts at the next future time slot. You can also start the first backup manually after setup.')}</p>
     ${planFields(draft)}<div id="reserve-message"></div>`;
 }
 function capacityProblem(){
@@ -100,7 +111,7 @@ function capacityProblem(){
 function stageReview(){
   return `<h2>${t('Zkontrolujte cíl zálohování','Confirm where backups will be stored')}</h2>
     <p>${t('Na cíli připravíme složku Zalohy. Pro první kopii potřebujete místo na všechny soubory i archiv Home Assistantu.','The app will prepare the Zalohy folder. The first copy needs room for all files and the Home Assistant archive.')}</p>
-    <div class="summary-pair">${icon('house')}<div>Home Assistant + ${esc(draft.source)}</div>${icon('arrow')}<div>${esc(draft.target)}/Zalohy/</div></div>
+    ${['Home Assistant (.tar)',draft.source,...selectedFolders()].map((name,i)=>`<div class="summary-pair">${icon(i?'folder':'house')}<div>${esc(name)}</div>${icon('arrow')}<div>${esc(draft.target)}/Zalohy/</div></div>`).join('')}
     <div class="fact">${icon('clock')}<div><b>${frequency(draft)}</b><small>${retention(draft)} · ${t('Rezerva','Reserve')} ${amount(draft.reserve_gb)} GB</small></div></div>
     ${report(archiveRisk(),'warn')}
     <label class="choice consent"><input type="checkbox" id="accepted" ${draft.accepted?'checked':''}><span>${t('Ověřil jsem oba disky.','I checked both drives.')} ${fileConsent()}</span></label>`;
@@ -123,7 +134,7 @@ function wizard(){
       ${pages[step]()}
       ${setupError?report(localized(setupError),'danger'):''}
       <div id="wizard-warning"></div>
-      ${step<2?btn('drives','hdd',step===1?t('Přidat více disků','Add multiple drives'):t('Přidat více disků nebo uložit zdroj bez cíle','Add multiple drives or save a source without a destination'),'plain wizard-manager'):''}
+      ${step<2?btn('plan','layers',t('Správa záloh · více disků a místní složky','Manage backups · multiple drives and local folders'),'plain wizard-manager'):''}
       <div class="wizard-bottom">
       ${step<4&&step>0?btn('back','left',t('Zpět','Back'),'plain'):btn('home','grid',t('Přehled','Overview'),'plain')}
       ${step===5?btn('backup','cloud',state.history.length?backupName():t('Spustit první zálohu','Start first backup'),'primary','',!canBackUp()):
@@ -153,10 +164,19 @@ function advance(){
   if(step===0)selectSingleDrive();
   if(step===1)confirmDevices=deviceIds();
   setupError='';
-  if(step===3)return submit('setup',{config:{...draft},devices:JSON.parse(confirmDevices)});
+  if(step===3){
+    const ids=JSON.parse(confirmDevices),payload={config:{...draft},devices:ids.slice(0,2)};
+    if(selectedFolders().length)payload.local_sources=Object.fromEntries(selectedFolders().map((p,i)=>[p,ids[i+2]]));
+    return submit('setup',payload);
+  }
   step++;showPage();
 }
 function updateDraft(el){
+  if(page==='wizard'&&step===1&&Object.hasOwn(wizardFolders,el.dataset.localSource)){
+    wizardFolders[el.dataset.localSource]=el.checked;
+    draft.accepted=false;
+    wizardControls();return;
+  }
   const config=page==='wizard'?draft:plan;
   if(!config||!['source','target','enabled','schedule','reserve_gb','accepted'].includes(el.id))return;
   config[el.id]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;

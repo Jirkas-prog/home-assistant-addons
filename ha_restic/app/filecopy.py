@@ -26,6 +26,8 @@ import tempfile
 import time
 import unicodedata
 
+import localfolders
+import storage
 from storage import atomic, sync_dir
 
 _RUN = re.compile(r"[a-f0-9]{32}")
@@ -145,17 +147,23 @@ class _Tree:
         self.identity = self.path.lstat()
         self.dev = self.identity.st_dev
         _require(stat.S_ISDIR(self.identity.st_mode), f"Invalid root: {path}")
-        self.mounts = set()
-        for line in Path("/proc/self/mountinfo").read_text().splitlines():
-            mounted = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4])
-            if mounted.startswith(str(self.path) + "/"):
-                self.mounts.add(mounted[len(str(self.path)) + 1:])
+        self.mounts = localfolders.nested_mounts(str(self.path))
+        self.local_id = None
+        if str(self.path) in localfolders.ROOTS:
+            local = localfolders.local_mounts().get(str(self.path))
+            _require(local and local["dev"] == self.dev, "Local Home Assistant folder unavailable.")
+            self.local_id = local["mount_id"]
+
+    def _check_mount(self, fd):
+        if self.local_id is not None:
+            _require(localfolders.mount_id(fd) == self.local_id, "Local folder mount changed.")
 
     @contextmanager
     def directory(self, rel="", create=False):
         fd = os.open(self.path, _DIR)
         try:
             _require(os.path.samestat(os.fstat(fd), self.identity), "Storage device changed.")
+            self._check_mount(fd)
             prefix = ""
             for name in rel.split("/") if rel else ():
                 _require(name and name not in (".", "..") and "\\" not in name)
@@ -170,6 +178,7 @@ class _Tree:
                 os.close(fd)
                 fd = child
                 _require(os.fstat(fd).st_dev == self.dev, f"Nested mount: {prefix}")
+                self._check_mount(fd)
             yield fd
         finally:
             os.close(fd)
@@ -201,6 +210,7 @@ class _Tree:
             flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY if write else os.O_RDONLY
             handle = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=fd)
         with os.fdopen(handle, "wb" if write else "rb") as stream:
+            self._check_mount(handle)
             st = os.fstat(handle)
             _regular(st, rel, single=not source)
             _require(st.st_dev == self.dev, f"Storage changed: {rel}")
@@ -237,17 +247,20 @@ class _Tree:
                         rel = prefix + name
                         if rel in excludes:
                             continue
-                        _safe_name(name)
+                        _require(rel not in self.mounts, f"Nested mount: {rel}")
                         try:
                             st = entry.stat(follow_symlinks=False)
-                            _require(rel not in self.mounts and st.st_dev == self.dev,
-                                     f"Nested mount: {rel}")
+                            if self.local_id is not None and stat.S_ISLNK(st.st_mode):
+                                continue
+                            _safe_name(name)
+                            _require(st.st_dev == self.dev, f"Nested mount: {rel}")
                             if not stat.S_ISDIR(st.st_mode):
                                 _regular(st, self.path / rel, single=single)
                             yield rel, _meta(st)
                             if stat.S_ISDIR(st.st_mode):
                                 child = os.open(name, _DIR, dir_fd=fd)
                                 try:
+                                    self._check_mount(child)
                                     _require(os.fstat(child).st_dev == self.dev)
                                     yield from visit(child, rel + "/")
                                 finally:
@@ -438,17 +451,41 @@ class FileCopy:
             _require(count == db.execute("SELECT count(*) FROM versions WHERE end IS NULL").fetchone()[0],
                      "Current backup files are missing.")
 
+    def _separate_share_target(self, source, ignored):
+        """Only allow /share/<separate mount>/Zalohy/<folder> below a local source."""
+        parts = self.root.relative_to(self.source).parts
+        if (self.source != Path("/share") or source.local_id is None or len(parts) != 3
+                or parts[1] != "Zalohy" or parts[0] not in ignored or parts[0] not in source.mounts
+                or source.dev == self.tree.dev):
+            return False
+        disk = self.source / parts[0]
+        ids = {}
+        kinds = storage._mount_types(ids).get(disk, set()) - {"autofs"}
+        if len(kinds) != 1 or not kinds <= storage._local_types():
+            return False
+        # Do not accept another bind or a second filesystem under the disk root.
+        with self.tree.directory() as fd:
+            return (localfolders.mount_id(fd) == ids.get(disk)
+                    and os.fstat(fd).st_dev == disk.lstat().st_dev)
+
+    def _prepared_source(self):
+        source = _Tree(self.source)
+        _require(source.local_id == self._source_mount, "Local folder mount changed.")
+        return source
+
     def prepare(self, run_id, stamp, excludes=()):
         _require(_RUN.fullmatch(run_id) and _STAMP.fullmatch(stamp), "Invalid backup ID or date.")
-        _require(not (self.source.is_relative_to(self.root) or self.root.is_relative_to(self.source)),
-                 "Source and backup folders overlap.")
+        ignored = {str(Path(x).relative_to(self.source)) for x in excludes}
         source = _Tree(self.source)
+        _require(not self.source.is_relative_to(self.root)
+                 and (not self.root.is_relative_to(self.source) or self._separate_share_target(source, ignored)),
+                 "Source and backup folders overlap.")
+        self._source_mount = source.local_id
         state = self._state(create=True)
         _require(not state["work"] and not state["retirement"], "Recover the previous backup first.")
         previous = self._check(state["active"]) if state["active"] else None
         self._live(previous)
         _require(not self.tree.exists("Historie/" + stamp), "History folder already exists.")
-        ignored = {str(Path(x).relative_to(self.source)) for x in excludes}
         self._ignored = ignored
         w = state["work"] = dict(id=run_id, stamp=stamp, phase="scan", token=secrets.token_hex(16))
         self._save(state)
@@ -476,7 +513,7 @@ class FileCopy:
                 else:
                     db.execute("CREATE TABLE versions(path TEXT, kind INTEGER, end INTEGER, digest TEXT)")
                 stats = self._plan_stats(db)
-                _require(stats["files"], "Source drive is empty.")
+                _require(stats["files"] or source.local_id is not None, "Source drive is empty.")
             w.update(phase="prepared", scan=self._hash("Katalog/" + plan.name))
             self._save(state)
             self._prepared = w["token"]
@@ -599,7 +636,7 @@ class FileCopy:
     def preflight_read(self):
         """Check candidate bytes before sacrificing any history to free space."""
         w = self._prepared_work(self._state())
-        source = _Tree(self.source)
+        source = self._prepared_source()
         with _db(self._scan_file(w)) as db:
             for row in db.execute("SELECT * FROM scan WHERE dirty=1 AND kind=1 ORDER BY slot"):
                 self._tick()
@@ -709,7 +746,7 @@ class FileCopy:
             _require(not state["retirement"], "Finish the previous cleanup first.")
             _require(shutil.disk_usage(self.root).free >= self._stats["required"],
                      "Insufficient space for the staged backup.")
-            self._prepare_database(state, w, _Tree(self.source))
+            self._prepare_database(state, w, self._prepared_source())
             for name in ("Aktualni", "Historie"):
                 with self.tree.directory(name, create=True):
                     pass
@@ -948,6 +985,10 @@ class FileCopy:
                     index = secrets.randbelow(seen)
                     if index < _SAMPLE_COUNT:
                         selected[index] = row
+            if not selected and str(self.source) in localfolders.ROOTS:
+                if db.execute("""SELECT 1 FROM versions WHERE kind=1 AND first<=?
+                        AND (end IS NULL OR end>?) LIMIT 1""", (seq, seq)).fetchone() is None:
+                    return dict(files=0, bytes=0)
         _require(selected, "No nonempty file fits the test restore limit.")
         total = 0
         for row in selected:

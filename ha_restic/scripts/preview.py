@@ -31,7 +31,7 @@ shell = shell.replace("</head>", "<!--\n" + ofl + "\n-->\n</head>")
 shell = re.sub(r'<script defer src="[\w.]+"></script>', '', shell)
 shell = shell.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
 mock = r"""
-((setup,replacing,live,legacy,review,checks,rescue) => {
+((setup,replacing,live,legacy,review,checks,rescue,manage,progress) => {
  const source='/media/Data_4TB', target='/share/Backup_6TB';
  const entries=[18,17,16,15,14,13,12,6].map((day,i)=>{
    const id='d4b8d1c26ac54013a915'+String(100+i).padStart(12,'0');
@@ -47,6 +47,7 @@ mock = r"""
     [source]:{...unassigned},[target]:{...sampleSmart,entity:'sensor.backup_smart'}};
  const model={
     format:'files',file_backup_ready:!legacy,
+    local_folders:['/media','/share'].map(path=>({path,dev:20,total:1e12,free:6.4e11,writable:false,local_folder:true,filesystem:'ext4'})),
     maintenance:{config:{integrity:true,sample:true,smart:true,notify:true},disks:{},
       suggestions:['binary_sensor.system_ssd_smart','binary_sensor.data_smart','sensor.backup_smart'],
       last:history.length?{
@@ -65,6 +66,14 @@ mock = r"""
        {action:'backup',running:false,status:'success',started:history[0].time,
         message:'Backup complete',progress:100,logs:['Preparing the Home Assistant archive','Copying data files','Backup complete']}
  };
+ const archiveFolders={};
+ if(manage){
+   model.config.jobs=[source,'/media','/share'].map(path=>({source:path,target,enabled:true}));
+   for(const row of entries){
+     row.sources=[source,'/media','/share'];
+     Object.assign(row.folders,{'/media':'HA_Media','/share':'HA_Share'});
+   }
+ }
  if(review)model.job={action:'backup',status:'error',running:false,logs:['Large changes require confirmation.'],
    target,message:'Large changes require confirmation.',review:{target,changeset:'a'.repeat(64),added:128,changed:342,deleted:2104}};
  if(rescue){
@@ -119,14 +128,27 @@ mock = r"""
          }};
      }
      model.jobs=c.jobs||(c.source?[{source:c.source,target:c.target,enabled:true}]:[]);
-     const disks=new Set(['system',...model.jobs.flatMap(j=>[j.source,j.target]).filter(Boolean)]);
+     const disks=new Set(['system',...model.jobs.flatMap(j=>[j.source,j.target]).filter(p=>p&&!['/media','/share'].includes(p))]);
      model.maintenance.disks=Object.fromEntries([...disks].map(path=>[path,smart[path]||unassigned]));
-     model.targets=Object.fromEntries(model.jobs.filter(j=>j.target).map(j=>[j.target,model.mounts.some(m=>m.path===j.source)?'ready':'offline']));
-     model.direct=Object.fromEntries(Object.keys(model.targets).map(p=>[p,{mode:'direct',transport:'usb',location:p.split('/').pop()}]));
+     model.targets=Object.fromEntries(model.jobs.filter(j=>j.target).map(j=>[j.target,[...model.mounts,...model.local_folders].some(m=>m.path===j.source)?'ready':'offline']));
+     model.direct=Object.fromEntries(Object.keys(model.targets).map(p=>[p,{mode:'direct',transport:'usb',location:p.split('/').pop(),folders:archiveFolders[p]||[]}]));
+     if(progress){
+       const seconds=Math.floor((Date.now()-start)/1000),rate=43800000,total=2800000000000;
+       const done=Math.min(total-1,1030000000000+seconds*rate),percent=Math.min(99,Math.round(done*100/total));
+       const message='Rescuing readable files: '+(176000+seconds*4)+' files, '+done+' bytes, 22 skipped';
+       model.job={running:true,action:'rescue',status:'running',target,sources:[source],elapsed_seconds:25275+seconds,
+         message,logs:[message],progress:percent,phases:{archive:{status:'success',progress:100,message:'Home Assistant archive verified'},
+           data:{sources:[source],status:'running',message,progress:percent,metrics:{basis:'copy',bytes_done:done,total_bytes:total,
+             bytes_per_second:rate,eta_seconds:Math.ceil((total-done)/rate),eta_reason:null}}}};
+     }
      return Response.json(model);
    }
    if(!options.body)return Response.json({error:'Demo'},{status:404});
    const payload=JSON.parse(options.body);
+   if(action==='direct'&&payload.action==='folders'&&!payload.folders.includes('share')){
+     archiveFolders[payload.target]=payload.folders;
+     return Response.json({ok:true});
+   }
    if(action==='file-mode'&&payload.accepted===true){
      model.file_backup_ready=true;model.ready=true;model.config.enabled=false;
      model.job={running:false,action:'idle',status:'idle',logs:[]};
@@ -183,7 +205,11 @@ mock = r"""
        model.job.message=script[current];model.job.logs.push(script[current]);
        if(current===script.length-1){
          clearInterval(interval);
-         if(action==='setup'){model.config=payload.config;model.setup='ready';model.ready=true}
+         if(action==='setup'){
+           model.config=payload.config;model.setup='ready';model.ready=true;
+           if(payload.local_sources)model.config.jobs=[model.config.source,...Object.keys(payload.local_sources)]
+             .map(path=>({source:path,target:model.config.target,enabled:true}));
+         }
          const last=model.maintenance.last;
          if(action==='check')last.integrity={time:model.now,status:'ok',files:1453267,bytes:2.86e12};
          if(action==='test-restore')last.sample={time:model.now,status:'ok',files:3,bytes:14000000};
@@ -217,13 +243,13 @@ mock = r"""
    }else return Response.json({error:'Demo'},{status:400});
    return Response.json({ok:true});
  };
- if(replacing)window.addEventListener('load',async()=>{await refresh(true);navigate('drives')});
+ if(replacing||manage)window.addEventListener('load',async()=>{await refresh(true);navigate('plan')});
  if(checks)window.addEventListener('load',async()=>{await refresh(true);navigate('maintenance')});
-})(SETUP_HERE,REPLACING_HERE,LIVE_HERE,LEGACY_HERE,REVIEW_HERE,CHECKS_HERE,RESCUE_HERE);
+})(SETUP_HERE,REPLACING_HERE,LIVE_HERE,LEGACY_HERE,REVIEW_HERE,CHECKS_HERE,RESCUE_HERE,MANAGE_HERE,PROGRESS_HERE);
 """.replace("VERSION_HERE", version)
-for name in ('setup', 'demo', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue'):
+for name in ('setup', 'demo', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue', 'manage', 'progress'):
     example = mock
-    for mode in ('setup', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue'):
+    for mode in ('setup', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue', 'manage', 'progress'):
         marker = 'REPLACING_HERE' if mode == 'replacement' else mode.upper() + '_HERE'
         example = example.replace(marker, str(name == mode).lower())
     content = shell.replace('</body>', banner + '<script>\n' + example

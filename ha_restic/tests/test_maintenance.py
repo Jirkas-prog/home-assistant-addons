@@ -175,5 +175,7 @@ class MaintenanceTests(unittest.TestCase):
             thread.assert_not_called()
             c.start("rescue", {"target": "/share/backup", "accepted": True})
             thread.return_value.start.assert_called_once_with()
+            self.assertEqual(c.job["target"], "/share/backup")
+            self.assertEqual(c.job["sources"], ["/media/test"])
             with self.assertRaises(RuntimeError):
                 c.start("test-restore", {})

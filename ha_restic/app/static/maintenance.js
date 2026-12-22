@@ -84,14 +84,14 @@ function maintenancePage(){
         t('Ověří uložené soubory i archivy Home Assistantu. U velkých záloh může čtení celého obsahu trvat několik hodin.','Checks the backed-up files and Home Assistant archives. Reading a large backup can take several hours.'),
         btn('check','verify',t('Ověřit teď','Verify now'),'soft','',!canCheck()))}
       ${maintenanceCard('sample','restore',t('Zkušební obnova','Restore test'),t('První den v měsíci po 03:00','First day of the month after 03:00'),
-        t('Pro každou aktivní dvojici disků obnoví do dočasné složky až tři náhodné soubory do 64 MiB a ověří jejich obsah. Záchranné kopie testuje zvlášť.','For each active drive pair, restores up to three random files of up to 64 MiB each into a temporary folder and verifies their contents. Rescue copies are tested separately.'),
+        t('Pro každou aktivní dvojici disků obnoví do dočasné složky až tři náhodné soubory do 64 MiB a ověří jejich obsah. Neúplné zálohy testuje zvlášť.','For each active drive pair, restores up to three random files of up to 64 MiB each into a temporary folder and verifies their contents. Incomplete backups are tested separately.'),
         btn('test-restore','restore',t('Vyzkoušet obnovu','Test restore'),'soft','',!canTestRestore()))}
       ${maintenanceCard('smart','activity',t('Sledování SMART','SMART monitoring'),t('Každý den','Daily'),
         t('Načte stav z přiřazených entit v Home Assistantu. Pro každý disk vyberte jeho vlastní entitu níže.','Reads the assigned Home Assistant entities. Choose the matching entity for each drive below.'))}
       ${maintenanceCard('notify','bell',t('Upozornění','Alerts'),t('V Home Assistantu','In Home Assistant'),
         t('Při potížích se zálohováním, kontrolou nebo stavem disku zobrazí upozornění v Home Assistantu.','Shows an alert in Home Assistant if a backup or check fails or a drive reports a problem.'))}
     </div>
-    ${!state.history.length&&!storedRescueTargets().length?report(t('Kontroly budou dostupné po první úplné záloze nebo dokončené záchraně souborů.','Checks become available after the first complete backup or finished file rescue.')):''}
+    ${!state.history.length&&!storedRescueTargets().length?report(t('Kontroly budou dostupné po dokončení první zálohy, i když některé položky vynechá.','Checks become available after the first backup finishes, even if some items were skipped.')):''}
     ${smartDrives()}
   </div>`;
 }

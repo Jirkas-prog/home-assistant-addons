@@ -120,10 +120,19 @@ async function dashboard(page, lang, mobile) {
 async function setup(page) {
   await page.goto(preview('setup'));
   await current(page, 'wizard');
+  await page.locator('.wizard-manager').click();
+  await current(page, 'plan');
+  await page.locator('#workspace [data-go=wizard]').click();
+  await current(page, 'wizard');
   const next = page.locator('#workspace [data-go=next]');
   await next.click();
   assert.equal(await page.inputValue('#source'), '/media/Data_4TB');
   assert.equal(await page.inputValue('#target'), '/share/Backup_6TB');
+  assert(await page.isChecked('#wizard-media'));
+  assert(await page.isChecked('#wizard-share'));
+  await page.uncheck('#wizard-share');
+  await page.evaluate(()=>refresh(true));
+  assert(!await page.isChecked('#wizard-share'));
   await fits(page, 'drive selection');
   await next.click();
   assert.equal(await page.inputValue('#schedule'), '01:00');
@@ -138,8 +147,28 @@ async function setup(page) {
 }
 
 async function plans(page, lang) {
-  await page.goto(preview('live'));
   const cs=lang==='cs';
+  await page.goto(preview('progress'));
+  const liveBand=page.locator('.backup-live');
+  await liveBand.locator('.job-metrics').waitFor();
+  assert.match(await liveBand.locator('[data-metric=speed]').innerText(),cs?/43,8 MB\/s/:/43.8 MB\/s/);
+  assert.match(await liveBand.locator('[data-metric=elapsed]').innerText(),/7 h/);
+  assert.match(await liveBand.locator('[data-metric=remaining]').innerText(),/11 h/);
+  assert.match(await liveBand.innerText(),/22/);
+  await fits(page,'partial backup metrics');
+  await page.goto(preview('manage'));
+  await current(page,'plan');
+  assert.deepEqual(await page.locator('.rule-state .status').allTextContents(),Array(4).fill(cs?'Aktivní':'Active'));
+  await page.locator('[data-go=archive-open-0]').click();
+  assert(!await page.isChecked('#archive-media'));
+  assert(!await page.isChecked('#archive-share'));
+  assert(await page.isDisabled('#archive-share'));
+  await page.check('#archive-media');
+  await page.locator('[data-go=archive-folders]').click();
+  await page.waitForFunction(()=>state.direct['/share/Backup_6TB'].folders.includes('media'));
+  assert.equal(await page.evaluate(()=>state.jobs.filter(j=>j.enabled).length),3);
+  await fits(page,'archive contents');
+  await page.goto(preview('live'));
   await page.locator('.phase-metrics').first().waitFor();
   const stats=page.locator('[data-phase=data]');
   assert.match(await stats.innerText(),cs?/34,5 MB\/s/:/34.5 MB\/s/);
@@ -151,9 +180,30 @@ async function plans(page, lang) {
   await page.locator('.demo .soft').click();
   await page.locator('[data-go=plan-edit]:enabled').waitFor();
   assert.match(await page.locator('.plan-target').innerText(),/Zalohy\/Home_Assistant\//);
-  assert.match(await page.locator('.plan-target').innerText(),cs?/Souborová kopie/:/File copy/);
+  assert.equal(await page.locator('h1').first().textContent(),cs?'Správa záloh':'Manage backups');
+  const group=page.locator('.plan-target');
+  assert.equal(await group.locator('.rule-row').count(),4);
+  for(const kind of ['archive','drive','media','share']){
+    const row=group.locator('.rule-row[data-kind='+kind+']');
+    assert.equal(await row.count(),1);
+    assert.ok(await row.locator('.rule-source').innerText());
+    assert.match(await row.locator('.rule-dest').innerText(),/Backup_6TB/);
+    assert.equal(await row.locator('.rule-state').count(),1);
+  }
+  await fits(page,'manage backups');
   assert.doesNotMatch(await page.locator('.plan-target').innerText(),/ResticBackup\/repository\//);
   const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
+  for(const kind of ['media','share']){
+    await go('folder-'+kind+'-0');
+    assert.equal(await page.inputValue('#pair-source'),'/'+kind);
+    assert.equal(await page.inputValue('#pair-target'),'/share/Backup_6TB');
+    assert.ok(await page.locator('#folder-scope').isVisible());
+    assert.ok(await page.isDisabled('[data-go=pair-save]'));
+    await page.check('#pair-accept');
+    assert.ok(await page.isEnabled('[data-go=pair-save]'));
+    await fits(page,'optional folder '+kind);
+    await page.locator('dialog .modal-head [data-go=close]').click();
+  }
   await go('plan-edit');
   await fits(page,'edit rules');
   for(const item of await page.locator('#rule-days input').all())await item.uncheck();
@@ -171,7 +221,7 @@ async function plans(page, lang) {
   await current(page,'plan');
   assert.match(await page.locator('.plan-summary').innerText(),/06:15/);
   await go('pair-toggle-0');
-  await page.locator('.rule-state').getByText(cs?'Pozastaveno':'Paused',{exact:true}).waitFor();
+  await page.locator('[data-kind=drive] .rule-state').getByText(cs?'Neaktivní':'Inactive',{exact:true}).waitFor();
   const data=await page.evaluate(()=>fetch('api/state').then(r=>r.json()));
   assert.equal(data.config.enabled,false);
   assert.equal(data.jobs[0].enabled,false);
@@ -183,6 +233,21 @@ async function plans(page, lang) {
   assert.equal(await page.inputValue('#pair-source'),'/media/Data_4TB');
   await page.locator('dialog .modal-head [data-go=close]').click();
   await fits(page,'destination rules');
+  await go('folder-media-0');
+  await page.check('#pair-accept');
+  await go('pair-save');
+  await page.locator('dialog').waitFor({state:'hidden'});
+  await current(page,'plan');
+  assert.equal(await group.locator('[data-kind=media]').count(),1);
+  assert.equal(await group.locator('[data-kind=media] [data-go^=pair-replace-]').count(),0);
+  assert.equal(await group.locator('[data-kind=media] [data-go^=pair-edit-]').count(),1);
+  const updated=await page.evaluate(()=>fetch('api/state').then(r=>r.json()));
+  assert.deepEqual(updated.jobs.at(-1),{source:'/media',target:'/share/Backup_6TB',enabled:true});
+  assert.equal(updated.config.enabled,false);
+  await page.evaluate(()=>navigate('drives'));
+  assert.equal(await page.locator('.drive-pair,.rule-row,[data-go^=archive-open-]').count(),0);
+  assert.equal(await page.locator('.volume-row').count(),updated.mounts.length);
+  await fits(page,'physical drives only');
 }
 
 // Inspect the offline demo's requests without giving the page access to a network.
@@ -198,6 +263,11 @@ async function observe(page) {
       if(window.swapDrive)result.mounts.find(d=>d.path===result.config.target).dev++;
       if(window.pausePlan)result.config.enabled=false;
       if(window.clearBackup)result.history=[];
+      if(window.liveRoute&&result.job.action==='rescue'){
+        result.job={action:'rescue',running:true,status:'running',logs:[],
+          message:'Rescuing readable files: 37 files, 4096 bytes, 2 skipped',...window.liveRoute.job};
+        if(window.liveRoute.jobs)result.jobs=window.liveRoute.jobs;
+      }
       if(window.mockRescueTargets){
         result.rescue_targets=window.mockRescueTargets;
         result.last_rescue=null;
@@ -300,12 +370,33 @@ async function rescue(page,lang) {
   await page.evaluate(()=>{window.swapDrive=false;return refresh(true)});
   await start.click();
   await page.check('#rescue-consent');
+  // Keep the live banner visible while checking both old and new job records.
+  await page.evaluate(()=>{window.liveRoute={}});
   await confirm.click();
+  const route=page.locator('.success-band.running .partial-route');
+  await route.waitFor();
+  assert.equal(await page.locator('.success-band.running h2').innerText(),
+    cs?'Zálohování s vynecháním chyb':'Backup with unreadable items skipped');
+  assert.match(await page.locator('.success-band.running .job-progress').innerText(),
+    cs?/Zkopírováno souborů · 37/:/Files copied · 37/);
+  assert.deepEqual(await route.locator('bdi').allTextContents(),['/media/Data_4TB','/share/Backup_6TB']);
+  assert.match(await route.innerText(),cs?/Zdroj · [\s\S]+→[\s\S]+Cíl · /:/Source · [\s\S]+→[\s\S]+Destination · /);
+  const jobs=await page.evaluate(()=>[...state.jobs,{source:'/media/Other',target:'/share/Second',enabled:true}]);
+  await page.evaluate(jobs=>{window.liveRoute={jobs};return refresh(true)},jobs);
+  assert.equal(await route.locator('bdi').count(),0);
+  assert.match(await route.innerText(),cs?/Zdrojové disky[\s\S]+→[\s\S]+Zálohovací disk/:/Source drives[\s\S]+→[\s\S]+Backup drive/);
+  const job={sources:['/media/'+'W'.repeat(110),'/media/<img src=x>'],target:'/share/Backup_&_'+'Y'.repeat(90)};
+  await page.evaluate(data=>{window.liveRoute=data;return refresh(true)},{jobs,job});
+  assert.deepEqual(await route.locator('bdi').allTextContents(),[...job.sources,job.target]);
+  assert.equal(await route.locator('img').count(),0);
+  await fits(page,'live backup route');
+  await page.evaluate(()=>{window.liveRoute=null;return refresh(true)});
   const result=page.locator('#rescue-summary');
   await result.waitFor();
+  assert.equal(await route.count(),0);
   assert.deepEqual(await page.evaluate(()=>window.writes),[{url:'api/rescue',ui:'1',body:{target:'/share/Backup_6TB',accepted:true}}]);
   assert.equal(await page.evaluate(()=>state.job.status),'error');
-  assert.match(await result.innerText(),cs?/Neúplná záchranná kopie/:/Incomplete rescue copy/);
+  assert.match(await result.innerText(),cs?/Neúplná záloha/:/Incomplete backup/);
   assert.match(await result.innerText(),/Chyby\.jsonl.*Soubory\.jsonl.*Vysledek\.json/);
   assert.match(await result.innerText(),/Home_Assistant\/ha-example\.tar/);
   assert.deepEqual(await page.evaluate(()=>state.history),history);
@@ -324,7 +415,7 @@ async function rescue(page,lang) {
   await current(page,'maintenance');
   const panel=page.locator('.maintenance');
   assert.ok((await panel.innerText()).includes(log));
-  assert.match(await panel.innerText(),cs?/zůstává neúplná/:/remains incomplete/);
+  assert.match(await panel.innerText(),cs?/Záloha zůstává neúplná\./:/The backup remains incomplete\./);
   assert.ok(await panel.locator('[data-go=test-restore]').isEnabled());
   await page.evaluate(()=>{window.mockRescueTargets=[state.config.target];return refresh()});
   assert.match(await panel.innerText(),/Zalohy\/Obnova\/Zachrana-…\/Chyby\.jsonl/);

@@ -234,7 +234,7 @@ class DirectTests(unittest.TestCase):
     def run_pair(self, backup):
         state = SimpleNamespace(config={"target": str(self.final)}, _sources=("disk",),
                                 log=lambda msg, *_: self.logs.append(msg), phase=None,
-                                _guard=lambda mounts: self.guard())
+                                _guard=lambda mounts: self.guard(), _archive_options=lambda: {})
         with patch.object(direct, "check_capacity", return_value=12345):
             return Engine._parallel(state, self.final, 0, self.needed.append, self.route, {},
                                     {"disk": SimpleNamespace(apply=backup)})

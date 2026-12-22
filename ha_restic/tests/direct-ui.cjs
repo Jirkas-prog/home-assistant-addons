@@ -14,12 +14,12 @@ function fixture() {
     format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.13.1',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.14.0',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
 async function fits(page) {
-  const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog[open], #workspace, .archive-row, .backup-phases, .backup-phase')]
+  const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog[open], #workspace, .rule-row[data-kind=archive], .backup-phases, .backup-phase')]
     .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => [el.tagName,el.scrollWidth,el.clientWidth]));
   assert.deepEqual(overflow, []);
 }
@@ -80,11 +80,14 @@ async function run(browser, locale, width) {
   }
   async function checkScope(locator) {
     const text=await locator.innerText();
-    for (const piece of ['Home Assistant Core','SSL','/share','/media',cs?'kopírují samostatně':'copied separately',cs?'výchozí databází':'default database',cs?'vždy vynechané':'always excluded'])
+    for (const piece of ['Home Assistant Core','SSL','/share','/media',cs?'výchozí databázi':'default database',cs?'mimo archiv':'outside the archive'])
       assert.ok(text.includes(piece),piece);
     assert.doesNotMatch(text,/plný archiv|full (?:Home Assistant |HA )?archive/i);
   }
   await p.goto('http://drive.invalid/');
+  await p.locator('#rail [data-go=plan]').waitFor({state:'attached'});
+  assert.equal(await go('open-0').count(),0);
+  await p.evaluate(()=>navigate('plan'));
   await go('open-0').waitFor();
   const warnings=await p.evaluate(()=>[
     'Previous unencrypted Drive Backup archive demo is still on the system disk. In Settings > System > Backups, save it elsewhere and remove its local copy before retrying.',
@@ -94,7 +97,7 @@ async function run(browser, locale, width) {
   assert.match(warnings[0],cs?/nešifrovaný archiv Drive Backup demo.*uložte jinam/:/unencrypted Drive Backup archive demo.*save it elsewhere/);
   assert.match(warnings[1],cs?/Klíč k obnově v archivu neodpovídá/:/recovery key does not match/);
   assert.match(warnings[2],cs?/Původní úložiště se změnilo/:/repository has changed/);
-  assert.match(await p.locator('.archive-row').innerText(), cs ? /Dočasně na SSD/ : /Temporary copy on SSD/);
+  assert.match(await p.locator('.rule-row[data-kind=archive]').innerText(), cs ? /Aktivní/ : /Active/);
   await fits(p);
   await go('open-0').click();
   await dialog('local').waitFor();
@@ -106,11 +109,12 @@ async function run(browser, locale, width) {
   await go('prepare').evaluate(b => {b.click(); b.click();});
   await dialog('pending').waitFor();
   assert.equal(requests.length, 1);
-  assert.equal(await p.locator('[data-go=backup]').first().isDisabled(), true);
+  assert.ok(await p.evaluate(()=>!canBackUp()));
   assert.deepEqual(await p.locator('.archive-steps dd code').allTextContents(),
     [values.location, cs ? 'Zálohy' : 'Backup', 'CIFS', values.server, values.share]);
   assert.equal(await p.locator('.archive-steps a').getAttribute('href'), '/config/storage');
-  assert.equal(await p.locator('#archive-setup input').count(), 0);
+  assert.equal(await p.locator('#archive-setup input[data-archive-folder]').count(), 2);
+  assert.equal(await p.locator('#archive-setup input:checked').count(), 0);
   await fits(p);
   await reviewUSB();
   await go('back').click();
@@ -127,8 +131,9 @@ async function run(browser, locale, width) {
   assert.match(await dialog('direct').innerText(),cs?/obě zálohy souběžně/:/both backups in parallel/);
   await p.locator('dialog .modal-head [data-go=close]').click();
   await p.evaluate(()=>navigate('settings'));
-  await p.locator('#archive-options>summary').click();
-  await p.locator('#language-options>summary').click();
+  assert.equal(await p.locator('#archive-options').count(),0);
+  await p.locator('#backup-options>summary').click();
+  await p.locator('#backup-options [data-go=plan]').click();
   await go('open-0').click();
   await go('revert').click();
   assert.equal(requests.length, 3);
@@ -138,7 +143,7 @@ async function run(browser, locale, width) {
   await go('local').click();
   await dialog('local').waitFor();
   assert.deepEqual(requests,['prepare','verify','verify','local'].map(action=>({payload:{action,target},method:'POST',header:'1'})));
-  assert.equal(await p.locator('#language-options[open],#archive-options[open]').count(), 2);
+  assert.equal(await p.locator('.plan-target').count(), 1);
   await reviewUSB();
   state.mounts[1].dev++;
   await refresh();
@@ -162,9 +167,17 @@ async function run(browser, locale, width) {
   usbPresent=true;
   await go('usb').evaluate(b=>{b.click(); b.click();});
   await p.locator('#archive-setup[data-view=main] details').waitFor();
-  assert.match(await p.locator('.archive-row').innerText(),/USB/);
+  assert.match(await dialog('direct').innerText(),/USB/);
+  assert(await p.isDisabled('#archive-share'));
+  assert.equal(await p.isChecked('#archive-share'),false);
   assert.match(await dialog('direct').innerText(),cs?/záloha se zastaví/:/backup stops/);
-  assert.doesNotMatch(await dialog('direct').textContent(),/CIFS|Samb|síťové úložiště|network storage/i);
+  // Samba labels in the independent archive contents are not storage instructions.
+  const usbInstructions = await dialog('direct').evaluate(el=>{
+    const copy=el.cloneNode(true);
+    copy.querySelector('.archive-content').remove();
+    return copy.textContent;
+  });
+  assert.doesNotMatch(usbInstructions,/CIFS|Samb|síťové úložiště|network storage/i);
   assert.equal(await go('usb-setup').count(),0);
   assert.equal(await go('local').count(),0);
   await dialog('direct').locator('summary').click();
@@ -185,7 +198,7 @@ async function run(browser, locale, width) {
   state.targets[target]='offline';
   await refresh();
   assert.ok(await go('open-0').isDisabled());
-  assert.match(await p.locator('.archive-row').innerText(),cs?/SSD se nepoužije/:/No SSD fallback/);
+  assert.match(await p.locator('.rule-row[data-kind=archive]').innerText(),cs?/SSD se nepoužije/:/No SSD fallback/);
   state.jobs.push({source,target:other,enabled:true});
   state.targets[other]='ready';
   state.mounts.push({...state.mounts[1],path:other,dev:4});
@@ -325,7 +338,9 @@ async function run(browser, locale, width) {
   await refresh();
   assert.equal(await panel.locator('.job-progress').count(),1);
   await p.evaluate(()=>navigate('drives'));
-  await checkScope(p.locator('.managed-system'));
+  await p.locator('.managed-system [data-go=disk0]').click();
+  await checkScope(p.locator('dialog[open]'));
+  await p.locator('dialog .modal-head [data-go=close]').click();
   await fits(p);
   await p.evaluate(()=>navigate('guide'));
   await checkScope(p.locator('.pane.guide'));

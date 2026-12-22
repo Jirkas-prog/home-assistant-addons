@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from engine import DEFAULTS, DISK, DISK_ERRORS, Engine, job_list, validate_settings
+import localfolders
 from storage import list_mounts, mounted_paths, read_json, save, validate_pair
 from telemetry import Telemetry
 from metrics import PhaseMetrics
@@ -85,7 +86,7 @@ class Controller:
             if self.job["action"] in ("backup", "setup", "manage") and self.engine.config["enabled"]:
                 config = self.engine.config
                 self.engine.set_schedule(False, config["schedule"], config["reserve_gb"])
-                self.job["message"] = "Backup schedule paused after recovery. Review the drives and re-enable it in Settings."
+                self.job["message"] = "Backup schedule paused after recovery. Review the drives and re-enable it under Manage backups → Edit schedule."
             save(self.last_job, self.job)
             self._record(self.job["action"], "error")
         self.scheduled = read_json(self.last_run)["day"] if self.last_run.exists() else ""
@@ -150,6 +151,8 @@ class Controller:
             if status == "running":
                 percent = meter.percent()
             value = dict(status=status, message=message, progress=percent)
+            if status == "waiting":
+                self._phase_metrics.pop(key, None)
             if status in ("success", "error"):
                 value["metrics"] = meter.snapshot(now, status=status)
                 del self._phase_metrics[key]
@@ -158,8 +161,9 @@ class Controller:
             self.job.update(phases=phases, target=target)
             if message != old[key]["message"]:
                 self.log(message)
-            # Both parts must finish before the pair can be published.
-            self.job["progress"] = None
+            # A partial backup copies files only after the system archive is verified.
+            self.job["progress"] = (percent if self.job["action"] == "rescue"
+                                    and key == "data" and status == "running" else None)
 
     def telemetry_state(self):
         with self.lock:
@@ -170,6 +174,8 @@ class Controller:
             success = self.last_success
         paths = mounted_paths()
         sources = {j["source"] for j in jobs if j["source"]}
+        if sources & localfolders.ROOTS:
+            paths = paths.union(localfolders.local_mounts())
         targets = {j["target"] for j in jobs if j["target"]}
         missing = any(j["enabled"] and (j["source"] not in paths or j["target"] not in paths)
                       for j in jobs)
@@ -222,6 +228,10 @@ class Controller:
         history.sort(key=lambda r: (datetime.fromisoformat(r["time"]).timestamp(), r["id"]), reverse=True)
         replacement = engine.replacement_status(mounts)
         public_mounts = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in mounts.values()]
+        # A local folder is an optional backup source. Never offer it as a
+        # physical drive, restore destination, or SMART device.
+        local = localfolders.local_mounts()
+        folders = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in local.values()]
         paths = {j[k] for j in jobs for k in ("source", "target") if j[k]}
         maintenance = self.maintenance.snapshot()
         maintenance["disks"] = {path: item for path, item in self.health.snapshot(mounts).items()
@@ -232,7 +242,7 @@ class Controller:
                     config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
                     format="files", file_backup_ready=engine.file_backup_ready(),
                     ready=ready and engine.file_backup_ready() and not replacement, replacement=replacement,
-                    changed_sources=engine.changed_sources(mounts),
+                    local_folders=folders, changed_sources=engine.changed_sources({**mounts, **local}),
                     setup=setup, system=dict(total=volume.total, free=volume.free),
                     now=datetime.now().astimezone().isoformat(), scheduled=scheduled,
                     job=job, warning=warning, version=VERSION,
@@ -276,7 +286,7 @@ class Controller:
         plan = result = smart = None
         try:
             if action in ("setup", "manage"):
-                prepare = self.engine.setup if action == "setup" else self.engine.manage
+                prepare = self.engine.setup if action == "setup" and "jobs" not in payload["config"] else self.engine.manage
                 prepare(payload["config"], devices=payload["devices"])
                 with self.lock:
                     self._claim_elapsed_slot(self.engine.config, datetime.now().astimezone())
@@ -286,7 +296,7 @@ class Controller:
                 self.engine.check(**payload)
             elif action == "test-restore":
                 result = self.engine.test_restore()
-                self.log("Restore test complete", 100)
+                self.log("Restore test complete" if result["files"] else "No files to test in the selected Home Assistant folder.", 100)
             elif action == "check-smart":
                 smart = self._smart()
                 if smart == "problem":
@@ -361,7 +371,7 @@ class Controller:
                 mounts = list_mounts()
                 known = {"system", *(j[k] for j in job_list(self.engine.config)
                                      for k in ("source", "target") if j[k])}
-                if payload.get("entity") and payload.get("path") not in known:
+                if payload.get("entity") and payload.get("path") not in known - localfolders.ROOTS:
                     raise ValueError("Choose a configured disk.")
                 self.health.configure(payload, mounts)
                 return
@@ -391,7 +401,7 @@ class Controller:
             targets = {j["target"] for j in jobs if j["target"]}
             active = {j["target"] for j in jobs if j["target"] and j["enabled"]}
             if action == "setup":
-                if (set(payload) != {"config", "devices"} or type(payload["devices"]) is not list
+                if (set(payload) - {"local_sources"} != {"config", "devices"} or type(payload["devices"]) is not list
                         or len(payload["devices"]) != 2 or not all(type(d) is int for d in payload["devices"])):
                     raise ValueError("Invalid disk selection")
                 config = payload["config"]
@@ -403,6 +413,18 @@ class Controller:
                 validate_pair(mounts, config["source"], config["target"])
                 if payload["devices"] != [mounts[config[k]]["dev"] for k in ("source", "target")]:
                     raise ValueError("A disk changed during setup. Check both drives.")
+                local = payload.get("local_sources", {})
+                if not isinstance(local, dict) or local.keys() - localfolders.ROOTS:
+                    raise ValueError("Invalid local folder selection.")
+                if local:
+                    if targets:
+                        raise ValueError("Use drive management to change configured jobs.")
+                    managed = {k: v for k, v in config.items() if k not in ("source", "target")}
+                    managed["jobs"] = [dict(source=p, target=config["target"], enabled=True)
+                                       for p in (config["source"], *sorted(local))]
+                    devices = {config["source"]: payload["devices"][0], config["target"]: payload["devices"][1], **local}
+                    self.engine.plan_management(managed, devices)
+                    payload = dict(config=managed, devices=devices)
             elif action == "manage":
                 if set(payload) != {"config", "devices"}:
                     raise ValueError("Invalid drive management request")
@@ -452,7 +474,8 @@ class Controller:
                         or not all(isinstance(payload[k], str) for k in ("id", "destination"))
                         or not DISK.fullmatch(payload["destination"])
                         or ("source" in payload and (not isinstance(payload["source"], str)
-                                                     or not DISK.fullmatch(payload["source"])))
+                                                     or not (DISK.fullmatch(payload["source"]) or
+                                                             action == "restore" and payload["source"] in localfolders.ROOTS)))
                         or not re.fullmatch("[a-f0-9]{32}", payload["id"])):
                     raise ValueError("Invalid restore request")
             elif set(payload) - ({"target", "changeset"} if action == "backup" else {"target"}):
@@ -469,6 +492,10 @@ class Controller:
                     raise ValueError("Finish setup first.")
             job = dict(idle(), action=action, status="running", running=True,
                        started=datetime.now().astimezone().isoformat())
+            if action == "rescue":
+                # Keep the direction visible through inventory, HA export and file copying.
+                destination = payload["target"]
+                job.update(target=destination, sources=self.engine._groups(destination, active=True)[destination])
             if scheduled_at:
                 self.maintenance.claim(action, scheduled_at)
             save(self.last_job, job)
