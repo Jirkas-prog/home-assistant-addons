@@ -53,7 +53,7 @@ class FileJobs(unittest.TestCase):
             (Path(A) / f"{index}.txt").write_bytes(b"aaa")
         (Path(B) / "druhý.txt").write_bytes(b"bbb")
         engine.backup()
-        self.assertIn(("copy", 78, 78, None), samples)
+        self.assertIn(("copy", 78, 78, None, 26, 26), samples)
         first, = engine.history()
         root = Path(T) / "Zalohy" / first["folders"][A]
         current = root / "Aktualni"

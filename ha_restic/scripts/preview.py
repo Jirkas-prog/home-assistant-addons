@@ -124,6 +124,7 @@ mock = r"""
              metrics:{basis:'verify',elapsed_seconds:1682,bytes_done:21800000000,total_bytes:21800000000}},
            data:{status:'running',message:'Copying data files',sources:[source],progress:elapsed*rate/total*100,
              metrics:{basis:'copy',elapsed_seconds:elapsed,bytes_done:rate*elapsed,total_bytes:total,
+             files_done:52400+Math.floor((elapsed-7650)*2),total_files:209500,
              bytes_per_second:rate,eta_seconds:Math.ceil(total/rate-elapsed)}}
          }};
      }
@@ -134,12 +135,13 @@ mock = r"""
      model.direct=Object.fromEntries(Object.keys(model.targets).map(p=>[p,{mode:'direct',transport:'usb',location:p.split('/').pop(),folders:archiveFolders[p]||[]}]));
      if(progress){
        const seconds=Math.floor((Date.now()-start)/1000),rate=43800000,total=2800000000000;
-       const done=Math.min(total-1,1030000000000+seconds*rate),percent=Math.min(99,Math.round(done*100/total));
-       const message='Rescuing readable files: '+(176000+seconds*4)+' files, '+done+' bytes, 22 skipped';
-       model.job={running:true,action:'rescue',status:'running',target,sources:[source],elapsed_seconds:25275+seconds,
+       const done=Math.min(total-1,1624000000000+seconds*rate),percent=Math.min(99,Math.floor(done*100/total));
+       const copied=Math.min(374999,217500+seconds*4);
+       const message='Rescuing readable files: '+copied+' files, '+done+' bytes, 22 skipped';
+       model.job={running:true,action:'rescue',status:'running',target,sources:[source],elapsed_seconds:37211+seconds,
          message,logs:[message],progress:percent,phases:{archive:{status:'success',progress:100,message:'Home Assistant archive verified'},
            data:{sources:[source],status:'running',message,progress:percent,metrics:{basis:'copy',bytes_done:done,total_bytes:total,
-             bytes_per_second:rate,eta_seconds:Math.ceil((total-done)/rate),eta_reason:null}}}};
+             files_done:copied,total_files:375000,bytes_per_second:rate,eta_seconds:Math.ceil((total-done)/rate),eta_reason:null}}}};
      }
      return Response.json(model);
    }

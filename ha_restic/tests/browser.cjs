@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-0140-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0141-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -114,6 +114,8 @@ const assert=require('node:assert/strict');
     assert.equal(metrics.basis,'copy');
     assert.equal(metrics.bytes_done,completed.history[0].bytes);
     assert.equal(metrics.total_bytes,completed.history[0].bytes);
+    assert.equal(metrics.files_done,1);
+    assert.equal(metrics.total_files,1);
     await go('logs');
     assert.equal(await p.locator('#job-log .backup-phase[data-status=success]').count(),2);
     assert.match(await p.locator('#job-log [data-phase=data]').innerText(),/Přeneseno · 20 B \/ 20 B/);
@@ -300,6 +302,8 @@ const assert=require('node:assert/strict');
     const rescue=await p.evaluate(()=>({job:state.job,last:state.last_rescue,id:state.history[0].id}));
     assert.equal(rescue.job.status,'error');
     assert.equal(rescue.job.rescue.files,1);
+    assert.equal(rescue.job.phases.data.metrics.files_done,1);
+    assert.equal(rescue.job.phases.data.metrics.total_files,1);
     assert.equal(rescue.last.folder,rescue.job.rescue.folder);
     assert.equal(rescue.id,latest.id);
     await p.setViewportSize({width:360,height:800});

@@ -1,4 +1,4 @@
-# Drive Backup 0.14.0 · Experimental
+# Drive Backup 0.14.1 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 
@@ -204,7 +204,7 @@ Protect external databases, nested mounts, network storage and excluded app data
 
 ## Backup plan and progress
 
-The green panel tracks total elapsed time, the estimated time left for the current phase and recent speed. It reports skipped items even while copying continues. During a scan or an additional verification pass the app may have no reliable time estimate. An incomplete backup stays marked incomplete after the transfer finishes.
+The green panel tracks total elapsed time, the estimated time left for the current phase and recent speed. The heading shows the transfer percentage and the bottom edge fills as files are copied. The elapsed and remaining sections show bytes and file counts. Only files that need copying count toward this transfer. A file counts as complete after verification. If a file is skipped, it leaves the remaining work and appears in **Job log**. During a scan or an additional verification pass the app may have no reliable time estimate. An incomplete backup stays marked incomplete after the transfer finishes.
 
 Open **Manage backups** in the sidebar. Each destination shows the system archive under `Zalohy/Home_Assistant/` and its assigned sources. Enabled sources for the same destination share a single entry in history. Use **Add source** at the top to choose a source and destination. The same button on a destination preselects that drive. Each assignment has its own pause, edit and remove controls. With no enabled source, that destination also stops receiving system archives. Removing an assignment leaves existing files intact.
 

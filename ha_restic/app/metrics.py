@@ -1,9 +1,13 @@
-"""Short-lived, per-operation byte counters for the Ingress job view."""
+"""Short-lived, per-operation byte and file counters for the Ingress job view."""
 from __future__ import annotations
 
 from collections import deque
 from math import ceil
 import time
+
+
+def _file_counts(done, total):
+    return type(done) is int and type(total) is int and 0 <= done <= total
 
 
 class PhaseProgress:
@@ -17,14 +21,22 @@ class PhaseProgress:
     def __call__(self, message, percent=None, status="running"):
         self.report(message, percent, status, None)
 
-    def measure(self, basis, done, total=None, remaining=None, *, force=False):
+    def measure(self, basis, done, total=None, remaining=None, *, force=False,
+                files_done=None, total_files=None):
         # A gzip read or local transfer can report thousands of blocks per second.
         now = time.monotonic()
-        if not force and basis != "processed" and basis == self._basis and now < self._next and done != total:
+        counted = _file_counts(files_done, total_files)
+        finished = done == total and (not counted or files_done == total_files)
+        # A run of empty files reaches the byte total before the first file.
+        if (not force and not finished and (basis != "processed" or counted)
+                and basis == self._basis and now < self._next):
             return
         self._basis = basis
         self._next = now + 1
-        self.report(None, None, "running", (basis, done, total, remaining))
+        sample = (basis, done, total, remaining)
+        if counted:
+            sample += (files_done, total_files)
+        self.report(None, None, "running", sample)
 
 
 class PhaseMetrics:
@@ -35,12 +47,13 @@ class PhaseMetrics:
         self.basis = "processed" if key == "data" else "archive"
         self.points = deque(maxlen=64)
         self.done = self.total = self.remaining = None
+        self.files_done = self.total_files = None
         self.verification = None
         if key == "data":
             self.record(("processed", 0, None, None), now)
 
     def record(self, sample, now):
-        basis, done, total, remaining = sample
+        basis, done, total, remaining = sample[:4]
         if basis == "rescue_verify":
             # Read-back speed is useful for large files, but these bytes were
             # already counted when written. Keep the transfer counters intact.
@@ -48,6 +61,9 @@ class PhaseMetrics:
                 self.verification = PhaseMetrics("archive", now)
             self.verification.record(("verify", done, None, None), now)
             return
+        files_done, total_files = sample[4:] if len(sample) == 6 else (None, None)
+        if not _file_counts(files_done, total_files):
+            files_done = total_files = None
         if self.verification is not None:
             # Time spent checking the file was not a stalled write.
             self.changed = now
@@ -56,13 +72,14 @@ class PhaseMetrics:
             self.points.clear()
             self.total = None
             self.changed = now
-        if self.done != done:
+        if self.done != done or self.files_done != files_done:
             self.changed = now
-        if basis == "processed":
+        if basis == "processed" and total_files is None:
             # Discovery totals may change until the scan is complete.
             if remaining is None and total != self.total:
                 total = None
         self.basis, self.done = basis, done
+        self.files_done, self.total_files = files_done, total_files
         self.total = total if total is not None and total >= done else None
         self.remaining = remaining if self.total else None
         self.points.append((now, done))
@@ -70,7 +87,11 @@ class PhaseMetrics:
             self.points.popleft()
 
     def percent(self):
-        return min(99, 100 * self.done / self.total) if self.total else None
+        if self.total:
+            return min(99, 100 * self.done / self.total)
+        if self.total == 0 and self.total_files:
+            return min(99, 100 * self.files_done / self.total_files)
+        return None
 
     def snapshot(self, now, *, status="running"):
         if self.verification is not None and status == "running":
@@ -78,6 +99,7 @@ class PhaseMetrics:
             reason = "stalled" if reading["eta_reason"] == "stalled" else "verifying"
             return dict(basis="verify", elapsed_seconds=int(now - self.started),
                         bytes_done=self.done, total_bytes=self.total,
+                        files_done=self.files_done, total_files=self.total_files,
                         bytes_per_second=reading["bytes_per_second"], eta_seconds=None, eta_reason=reason)
         rate = eta = None
         stalled = False
@@ -104,4 +126,5 @@ class PhaseMetrics:
             eta = self.remaining or ceil((self.total - self.done) / rate)
         return dict(basis=self.basis, elapsed_seconds=int(now - self.started),
                     bytes_done=self.done, total_bytes=self.total,
+                    files_done=self.files_done, total_files=self.total_files,
                     bytes_per_second=rate, eta_seconds=eta, eta_reason=reason)

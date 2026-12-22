@@ -61,6 +61,7 @@ class Rescue:
         self.block = os.statvfs(folder).f_frsize or 4096
         self.files = self.total = self.skipped = self.errors = 0
         self.scanned = self.planned = self.required = self.in_flight = 0
+        self.planned_files = 0
         self.next_guard = 0
         self.next_log = time.monotonic() + 15
         self.copying = self.exporting = False
@@ -74,7 +75,8 @@ class Rescue:
                 f"{self.skipped} skipped")
 
     def _measure(self, *, force=False):
-        self.data_progress.measure("copy", self.total + self.in_flight, self.to_copy, force=force)
+        self.data_progress.measure("copy", self.total + self.in_flight, self.to_copy, force=force,
+                                   files_done=self.files, total_files=self.planned_files)
 
     def _tick(self, force=False):
         now = time.monotonic()
@@ -173,6 +175,7 @@ class Rescue:
                 if self.filesystem == "vfat" and size >= 2**32:
                     raise RescueError("The selected drive cannot store files this large.")
                 self.scanned += 1
+                self.planned_files += meta[0]  # Regular files only, including zero-byte files.
                 self.planned += size
                 self.required += ((size + self.block - 1) // self.block if meta[0] else 1) * self.block
                 data = [name, path, meta]
@@ -336,11 +339,13 @@ class Rescue:
                 name, path, fields = json.loads(line)
                 dest = f"Data{name}/{path}"
                 if fields[0]:
-                    if not self._copy(name, path, tuple(fields), dest, slot):
+                    saved = self._copy(name, path, tuple(fields), dest, slot)
+                    if not saved:
                         # A partially written but unverified file is not rescued.
                         self.in_flight = 0
                         self.to_copy -= fields[1]
-                        self._measure(force=True)
+                        self.planned_files -= 1
+                    self._measure(force=not saved)
                 else:
                     self.tree.mkdir(dest)
             self._measure(force=True)

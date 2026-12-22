@@ -38,6 +38,7 @@ class RescueMetricsTests(unittest.TestCase):
     def test_long_readback_has_its_own_rate_without_advancing_copy(self):
         job = rescue.Rescue.__new__(rescue.Rescue)
         job.total, job.in_flight, job.to_copy = 6, 12, 30
+        job.files, job.planned_files = 1, 3
         job.data_progress = PhaseProgress(lambda msg, pct, status, sample:
                                           self.phase("data", status, msg, pct, sample))
         job._tick = lambda: setattr(self, "now", self.now + 2)
@@ -48,18 +49,20 @@ class RescueMetricsTests(unittest.TestCase):
         self.assertEqual(readings[-1]["bytes_per_second"], 2)
         self.assertTrue(all(m["eta_seconds"] is None and m["eta_reason"] == "verifying" for m in readings))
         self.assertTrue(all((m["bytes_done"], m["total_bytes"]) == (18, 30) for *_, m in self.events))
+        self.assertTrue(all((m["files_done"], m["total_files"]) == (1, 3) for *_, m in self.events))
         self.assertEqual(self.events[-1][-1]["basis"], "copy")
 
     def test_partial_file_retraction_bypasses_throttle_and_resets_speed(self):
         progress = PhaseProgress(lambda msg, pct, status, sample:
                                  self.phase("data", status, msg, pct, sample))
-        progress.measure("copy", 0, 120)
+        progress.measure("copy", 0, 120, files_done=0, total_files=3)
         self.now = 3
-        progress.measure("copy", 60, 120)
+        progress.measure("copy", 60, 120, files_done=1, total_files=3)
         self.assertEqual(self.events[-1][-1]["eta_seconds"], 3)
-        progress.measure("copy", 30, 50, force=True)
+        progress.measure("copy", 30, 50, files_done=1, total_files=2, force=True)
         last = self.events[-1][-1]
         self.assertEqual((last["bytes_done"], last["total_bytes"]), (30, 50))
+        self.assertEqual((last["files_done"], last["total_files"]), (1, 2))
         self.assertIsNone(last["bytes_per_second"])
         self.assertIsNone(last["eta_seconds"])
 
@@ -115,20 +118,27 @@ class RescueMetricsTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "HA OS file operations require Linux")
     def test_scan_export_live_blocks_and_completion_have_separate_counters(self):
         self.make_job()
+        (self.source / "empty-folder").mkdir()
         (self.source / "private-good").write_bytes(b"0123456789ab")
         result = self.job.run(self.excluded, self.export)
         self.assertEqual(result["bytes"], 12)
         first = self.events[0][-1]
         self.assertEqual(first["eta_reason"], "scanning")
+        self.assertIsNone(first["total_files"])
         self.assertIsNone(first["eta_seconds"])
         archive = next(m for key, _, _, m in self.events
                        if key == "archive" and m["basis"] == "archive" and m["bytes_done"] == 40)
         self.assertEqual(archive["bytes_per_second"], 4)
         self.assertEqual(archive["eta_reason"], "unknown_total")
+        self.assertIsNone(archive["files_done"])
         self.assertIsNone(archive["eta_seconds"])
         first_block = next(m for key, _, _, m in self.events if key == "data" and m["bytes_done"] == 4)
         self.assertEqual((first_block["total_bytes"], first_block["bytes_per_second"],
                           first_block["eta_seconds"]), (12, 2, 4))
+        self.assertEqual((first_block["files_done"], first_block["total_files"]), (0, 1))
+        completed_bytes = next(m for key, _, _, m in self.events if key == "data" and m["bytes_done"] == 12)
+        self.assertEqual(completed_bytes["files_done"], 0)
+        self.assertEqual(self.events[-1][-1]["files_done"], 1)
         self.assertEqual([k for k, s, *_ in self.events if s == "success"], ["archive", "data"])
         self.assertIsNone(self.events[-1][-1]["eta_seconds"])
         self.assertFalse(self.meters)
@@ -143,7 +153,35 @@ class RescueMetricsTests(unittest.TestCase):
         self.assertEqual((result["bytes"], result["skipped"]), (4, 1))
         final = self.events[-1][-1]
         self.assertEqual((final["bytes_done"], final["total_bytes"]), (4, 4))
+        self.assertEqual((final["files_done"], final["total_files"]), (1, 1))
+        self.assertTrue(any(m["total_files"] == 2 for *_, m in self.events))
         self.assertNotIn("private-bad", str(self.events))
+
+    @unittest.skipUnless(sys.platform == "linux", "HA OS file operations require Linux")
+    def test_only_empty_files_are_counted_and_directories_never_are(self):
+        self.make_job()
+        (self.source / "folder").mkdir()
+        (self.source / "folder/first").touch()
+        (self.source / "second").touch()
+        (self.source / "link").symlink_to("second")
+        result = self.job.run(self.excluded, self.export)
+        self.assertEqual((result["files"], result["bytes"], result["skipped"]), (2, 0, 1))
+        first = next(m for *_, m in self.events if m["total_files"] is not None)
+        self.assertEqual((first["files_done"], first["total_files"]), (0, 2))
+        final = self.events[-1][-1]
+        self.assertEqual((final["files_done"], final["total_files"]), (2, 2))
+        self.assertEqual((final["bytes_done"], final["total_bytes"]), (0, 0))
+
+    @unittest.skipUnless(sys.platform == "linux", "HA OS file operations require Linux")
+    def test_every_file_skipped_reports_a_known_zero_even_on_failure(self):
+        self.make_job()
+        (self.source / "private-bad").write_bytes(b"abcdefgh")
+        with self.assertRaisesRegex(rescue.RescueError, "No readable files"):
+            self.job.run(self.excluded, self.export)
+        self.assertEqual(self.events[-1][:2], ("data", "error"))
+        final = self.events[-1][-1]
+        self.assertEqual((final["files_done"], final["total_files"]), (0, 0))
+        self.assertEqual((final["bytes_done"], final["total_bytes"]), (0, 0))
 
     @unittest.skipUnless(sys.platform == "linux", "HA OS file operations require Linux")
     def test_failed_export_closes_active_phase_without_exposing_a_path(self):

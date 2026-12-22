@@ -567,7 +567,8 @@ class FileCopy:
         prior = sum(Path(file).stat().st_size for _, name, file in db.execute("PRAGMA database_list")
                     if name == "old")
         margin = 1024**2 + items * 1024 + (items - files) * block + pages * size * 2 + prior
-        return dict(bytes=total, transfer=transfer, files=files, items=items, largest=largest, required=allocated + margin,
+        return dict(bytes=total, transfer=transfer, transfer_files=counts["added"] + counts["changed"],
+                    files=files, items=items, largest=largest, required=allocated + margin,
                     previous_files=previous_files, changeset=changes.hexdigest(), **counts)
 
     def _copy(self, source, src, dest, dst, meta, expected=None, progress=None):
@@ -672,26 +673,42 @@ class FileCopy:
             db.execute(f"""INSERT INTO versions(path,first,{_COLUMNS},slot)
                 SELECT path,?,{_COLUMNS},slot FROM plan.scan WHERE dirty=1""", (seq,))
             self.tree.mkdir(f"Katalog/{token}.stage")
-            need = db.execute("SELECT IFNULL(sum(size),0) FROM scan WHERE dirty=1 AND kind=1").fetchone()[0]
-            done = 0
+            need = self._stats["transfer"]
+            total_files = self._stats["transfer_files"]
+            done = files_done = 0
             last = 0.0
+            measure = getattr(self.log, "measure", None)
+
+            def sample():
+                nonlocal measure
+                if measure is not None:
+                    try:
+                        measure("processed", done, need, files_done=files_done, total_files=total_files,
+                                force=files_done == total_files)
+                    except Exception:
+                        # A failed progress observer must not abort a verified backup.
+                        measure = None
 
             def progress(amount):
                 nonlocal done, last
                 done += amount
+                sample()
                 now = time.monotonic()
                 if now >= last or done == need:
-                    if hasattr(self.log, "measure"):
-                        self.log.measure("processed", done, need)
                     self.log(f"Copying files: {done} / {need} bytes", int(85 * done / max(1, need)))
                     last = now + 2
 
+            sample()
             for row in db.execute("SELECT * FROM scan WHERE dirty=1 AND kind=1 ORDER BY slot"):
                 self._tick()
                 digest, payload = self._copy(source, row["path"], self.tree, self._stage(w, row["slot"]),
                                              tuple(row[k] for k in _COLUMNS.split(",")), progress=progress)
                 db.execute("UPDATE versions SET digest=?,payload=? WHERE path=? AND first=?",
                            (digest, payload, row["path"], seq))
+                # Count a file only after independent read-back, even when it
+                # was empty and there were no byte progress callbacks at all.
+                files_done += 1
+                sample()
             # Rewalk before moving a single old file. A missing, changed, or
             # unreadable subtree is not evidence that the user deleted it.
             self._rescan(db, source)

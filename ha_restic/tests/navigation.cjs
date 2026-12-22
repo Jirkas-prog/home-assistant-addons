@@ -150,11 +150,24 @@ async function plans(page, lang) {
   const cs=lang==='cs';
   await page.goto(preview('progress'));
   const liveBand=page.locator('.backup-live');
-  await liveBand.locator('.job-metrics').waitFor();
+  await liveBand.locator('.rv-stats').waitFor();
   assert.match(await liveBand.locator('[data-metric=speed]').innerText(),cs?/43,8 MB\/s/:/43.8 MB\/s/);
-  assert.match(await liveBand.locator('[data-metric=elapsed]').innerText(),/7 h/);
-  assert.match(await liveBand.locator('[data-metric=remaining]').innerText(),/11 h/);
-  assert.match(await liveBand.innerText(),/22/);
+  assert.match(await liveBand.locator('[data-metric=elapsed]').innerText(),/10 h/);
+  assert.match(await liveBand.locator('[data-metric=remaining]').innerText(),/7 h/);
+  assert.equal(await liveBand.locator('h2 strong').innerText(),'58 %');
+  assert.equal((await liveBand.innerText()).split('%').length,2);
+  assert.equal(await liveBand.locator('progress').getAttribute('value'),'58');
+  assert.equal(await liveBand.locator('.rv-amount').count(),2);
+  const amounts=await liveBand.locator('.rv-amount strong').allTextContents();
+  assert.match(amounts[0],/1[.,]62 TB/);
+  assert.match(amounts[1],/1[.,]18 TB/);
+  const counts=await liveBand.locator('.rv-amount span').allTextContents();
+  assert.equal(counts.reduce((sum,text)=>sum+Number(text.replace(/\D/g,'')),0),375000);
+  assert.equal(await liveBand.locator('.backup-phases,.job-progress,.job-estimate').count(),0);
+  assert(await liveBand.evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-el.querySelector('progress').getBoundingClientRect().bottom)<=1));
+  await liveBand.locator('[data-go=logs]:visible').click();
+  assert.match(await page.locator('#job-log').innerText(),/22/);
+  await page.locator('dialog .modal-head [data-go=close]').click();
   await fits(page,'partial backup metrics');
   await page.goto(preview('manage'));
   await current(page,'plan');
@@ -169,10 +182,11 @@ async function plans(page, lang) {
   assert.equal(await page.evaluate(()=>state.jobs.filter(j=>j.enabled).length),3);
   await fits(page,'archive contents');
   await page.goto(preview('live'));
-  await page.locator('.phase-metrics').first().waitFor();
-  const stats=page.locator('[data-phase=data]');
-  assert.match(await stats.innerText(),cs?/34,5 MB\/s/:/34.5 MB\/s/);
-  assert.match(await stats.innerText(),cs?/Zbývá asi/:/Time left/);
+  await liveBand.locator('.rv-stats').waitFor();
+  assert.match(await liveBand.innerText(),cs?/34,5 MB\/s/:/34.5 MB\/s/);
+  assert.match(await liveBand.innerText(),cs?/Zbývá přibližně/:/Estimated time left/);
+  assert.equal((await liveBand.innerText()).split('%').length,2);
+  assert.equal(await liveBand.locator('.rv-amount span').count(),2);
   await fits(page,'live metrics');
   await page.evaluate(()=>navigate('plan'));
   assert(await page.isDisabled('[data-go=plan-edit]'));
@@ -375,10 +389,8 @@ async function rescue(page,lang) {
   await confirm.click();
   const route=page.locator('.success-band.running .partial-route');
   await route.waitFor();
-  assert.equal(await page.locator('.success-band.running h2').innerText(),
-    cs?'Zálohování s vynecháním chyb':'Backup with unreadable items skipped');
-  assert.match(await page.locator('.success-band.running .job-progress').innerText(),
-    cs?/Zkopírováno souborů · 37/:/Files copied · 37/);
+  assert.match(await page.locator('.success-band.running h2').innerText(),cs?/Zálohování/:/Backing up/);
+  assert.equal(await page.locator('.success-band.running [data-metric=remaining] .rv-amount span').count(),0);
   assert.deepEqual(await route.locator('bdi').allTextContents(),['/media/Data_4TB','/share/Backup_6TB']);
   assert.match(await route.innerText(),cs?/Zdroj · [\s\S]+→[\s\S]+Cíl · /:/Source · [\s\S]+→[\s\S]+Destination · /);
   const jobs=await page.evaluate(()=>[...state.jobs,{source:'/media/Other',target:'/share/Second',enabled:true}]);

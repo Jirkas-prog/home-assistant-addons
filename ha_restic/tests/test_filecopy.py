@@ -419,7 +419,7 @@ class FileCopyTests(unittest.TestCase):
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in self.root.rglob("*")})
         self.backup.log = Mock()
         self.backup.apply()
-        self.backup.log.measure.assert_called_with("processed", 2, 2)
+        self.backup.log.measure.assert_called_with("processed", 2, 2, files_done=1, total_files=1, force=True)
         self.commit(2)
         self.put("doc", b"v3")
         self.backup.prepare(run_id(3), stamp(3))

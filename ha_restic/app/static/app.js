@@ -1018,10 +1018,12 @@ function partialBackupRoute(){
   const j=state.job;
   const path=value=>typeof value==='string'&&value.startsWith('/');
   let target=path(j.target)?j.target:'';
-  let sources=Array.isArray(j.sources)?distinct(j.sources.filter(path)):[];
+  const phaseSources=j.phases?.data?.sources;
+  const listed=Array.isArray(phaseSources)&&phaseSources.length?phaseSources:j.sources;
+  let sources=Array.isArray(listed)?distinct(listed.filter(path)):[];
   // Older jobs lack a route. Never choose between multiple active destinations.
   if(!target||!sources.length){
-    const active=state.jobs.filter(row=>row.enabled&&path(row.target)&&path(row.source));
+    const active=state.jobs.filter(row=>row.enabled&&path(row.target)&&path(row.source)&&(!target||target===row.target));
     const only=active[0]?.target;
     if(only&&active.every(row=>row.target===only)&&(!target||target===only)&&
        sources.every(source=>active.some(row=>row.source===source))){

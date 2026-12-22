@@ -14,7 +14,7 @@ function fixture() {
     format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.14.0',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.14.1',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -216,7 +216,12 @@ async function run(browser, locale, width) {
     data:{status:'running',message:'Copying data files',sources:[source,'/media/'+'LongDrive'.repeat(10)],progress:37.8}
   }};
   await refresh();
-  const panel=p.locator('.success-band'), phases=panel.locator('.backup-phases');
+  const panel=p.locator('.success-band'), log=p.locator('#job-log');
+  const phases=p.locator('#job-log .backup-phases, .success-band.danger .backup-phases');
+  await panel.locator('.rv-stats').waitFor();
+  assert.equal(await panel.locator('progress').count(),1);
+  assert.equal(await panel.locator('.backup-phases').count(),0);
+  await panel.locator('[data-go=logs]:visible').first().click();
   await phases.waitFor();
   assert.equal(await phases.locator('progress').count(),2);
   assert.equal(await phases.locator('progress:not([value])').count(),1);
@@ -230,7 +235,7 @@ async function run(browser, locale, width) {
   assert.match(await phases.innerText(),cs?/1,75 MB\/s/:/1.75 MB\/s/);
   assert.match(await phases.innerText(),cs?/celkovou velikost/:/total size/);
   assert.equal(await phases.locator('progress[value]').count(),0);
-  Object.assign(metrics,{total_bytes:111e9,eta_reason:null,eta_seconds:80});
+  Object.assign(metrics,{total_bytes:111e9,eta_reason:null,eta_seconds:80,files_done:4,total_files:10});
   dataPhase.progress=37.8;
   await refresh();
   assert.match(await phases.innerText(),cs?/Odhad dokončení/:/Estimated finish/);
@@ -242,8 +247,6 @@ async function run(browser, locale, width) {
   for(const s of [target,source,'37 %',cs?'Vytvářím zálohu Home Assistantu':'Creating Home Assistant backup',cs?'Kopíruji datové soubory':'Copying data files'])
     assert.ok((await phases.innerText()).includes(s),s);
   await fits(p);
-  await panel.locator('[data-go=logs]:visible').first().click();
-  const log=p.locator('#job-log');
   await log.waitFor();
   assert.match(await log.innerText(),cs?/Vytvářím systémovou zálohu Home Assistantu/:/Creating Home Assistant system backup/);
   assert.match(await log.innerText(),cs?/Procházím zdrojové soubory/:/Scanning source files/);
@@ -286,7 +289,7 @@ async function run(browser, locale, width) {
     examples:[{reason:'io',path:file,during:'copy'},{reason:'missing',path:file,during:'scan'}]
   }];
   await refresh();
-  const dataFailure=phases.locator('[data-phase=data]');
+  const dataFailure=panel.locator('[data-phase=data]');
   assert.match(await dataFailure.innerText(),cs?/Chyby čtení · 4.*Protokol úlohy/:/Read errors · 4.*Job log/);
   assert.doesNotMatch(await p.locator('#workspace').innerText(),/private-|ab12cd34ef56/);
   await panel.locator('[data-go=logs]:visible').first().click();
@@ -336,7 +339,10 @@ async function run(browser, locale, width) {
   state.job.status='running';
   state.job.message='Preparing the Home Assistant archive';
   await refresh();
-  assert.equal(await panel.locator('.job-progress').count(),1);
+  assert.equal(await panel.locator('.rv-stats').count(),1);
+  assert.equal(await panel.locator('progress[value]').count(),0);
+  assert.equal(await panel.locator('.rv-amount span').count(),0);
+  assert.doesNotMatch(await panel.innerText(),/NaN|undefined|%/);
   await p.evaluate(()=>navigate('drives'));
   await p.locator('.managed-system [data-go=disk0]').click();
   await checkScope(p.locator('dialog[open]'));

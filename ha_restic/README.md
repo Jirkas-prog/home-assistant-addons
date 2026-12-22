@@ -1,7 +1,7 @@
 # Drive Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.14.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.14.1
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -20,7 +20,7 @@ Add the repository once, then open Drive Backup and confirm installation in Home
 
 **Home Assistant → Configure** controls the archive contents and storage method. Both optional folders are off in the `.tar` by default. Keep them off for separate file copies only. Adding one to the archive can duplicate data and restoring it through Home Assistant replaces its local contents. Direct USB writing blocks `/share` in the archive to protect the backup drive. An unverified mount also blocks the affected archive selection.
 
-The green progress panel shows elapsed time, estimated time left and recent speed. Estimates depend on available measurements. Use version 0.14.0 or later to open catalogs containing shared folders.
+The heading displays a single transfer percentage. The progress bar fills the bottom edge. Copied and remaining bytes and file counts appear beside elapsed and estimated time. Open the job log to see skipped items. Use version 0.14.0 or later to open catalogs containing shared folders.
 
 ## Checks and incomplete backups
 

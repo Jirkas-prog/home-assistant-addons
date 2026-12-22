@@ -863,9 +863,13 @@ class Engine:
                 self._guard(mounts)
                 data_progress("Backing up the data disk" if len(copies) == 1 else f"Backing up {len(copies)} data disks")
                 total = sum(p.get("transfer", 0) for p in (plans or {}).values())
-                offset = 0
+                total_files = sum(p.get("transfer_files", 0) for p in (plans or {}).values())
+                offset = file_offset = 0
                 def report_copy(message, percent, status, sample):
-                    if sample and total:
+                    if sample and plans and len(sample) == 6:
+                        sample = ("copy", offset + sample[1], total, None,
+                                  file_offset + sample[4], total_files)
+                    elif sample and total:
                         sample = ("copy", offset + sample[1], total, None)
                     report("data", message, percent, status, sample)
                 for path, writer in copies.items():
@@ -874,6 +878,7 @@ class Engine:
                         writer.apply()
                         if plans:
                             offset += plans[path].get("transfer", 0)
+                            file_offset += plans[path].get("transfer_files", 0)
                     except OSError as error:
                         self._copy_error(Path(path), error, False)
                 data_progress("File copy verified", 100, "success")

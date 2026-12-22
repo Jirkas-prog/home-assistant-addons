@@ -9,12 +9,77 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+project = Path(__file__).resolve().parents[1]
+addon = project if (project / "app/server.py").is_file() else project / "ha_restic"
+sys.path.insert(0, str(addon / "app"))
 import server
 import supervisor
 import test_direct
 import test_supervisor
 from metrics import PhaseMetrics, PhaseProgress
+
+
+class FileCounterTests(unittest.TestCase):
+    def test_completed_empty_files_are_throttled_until_the_last_confirmation(self):
+        samples = []
+        progress = PhaseProgress(lambda *args: samples.append(args[-1]))
+        with patch("metrics.time.monotonic", return_value=0):
+            for count in range(101):
+                progress.measure("processed", 0, 0, files_done=count, total_files=100)
+            progress.measure("verify", 0, 10)
+        self.assertEqual(samples, [("processed", 0, 0, None, 0, 100),
+                                   ("processed", 0, 0, None, 100, 100),
+                                   ("verify", 0, 10, None)])
+
+    def test_valid_zero_totals_are_distinct_from_unknown_or_invalid_counts(self):
+        meter = PhaseMetrics("data", 0)
+        self.assertIsNone(meter.snapshot(0)["total_files"])
+        meter.record(("copy", 0, 0, None, 0, 0), 1)
+        snapshot = meter.snapshot(1)
+        self.assertEqual((snapshot["files_done"], snapshot["total_files"]), (0, 0))
+        meter.record(("processed", 0, 0, None, 3, 4), 2)
+        self.assertEqual(meter.percent(), 75)
+        self.assertIsNone(meter.snapshot(2)["eta_seconds"])
+        for invalid in [(0, None), (True, 1), (-1, 0), (3, 2), (1.0, 2), ()]:
+            with self.subTest(invalid=invalid):
+                meter.record(("copy", 10, 12, None, *invalid), 3)
+                state = meter.snapshot(3)
+                self.assertIsNone(state["files_done"])
+                self.assertIsNone(state["total_files"])
+                self.assertEqual(state["bytes_done"], 10)
+
+    def test_counts_are_aggregated_across_sources_including_zero_byte_plans(self):
+        for first_bytes, second_bytes in ((100, 20), (0, 0)):
+            with self.subTest(first_bytes=first_bytes):
+                samples = []
+
+                def phase(target, sources, key, status, message, percent, sample):
+                    if key == "data" and sample:
+                        samples.append(sample)
+
+                class Writer:
+                    def __init__(self, size, count):
+                        self.size, self.count = size, count
+
+                    def apply(self):
+                        self.log.measure("processed", self.size, self.size, files_done=0,
+                                         total_files=self.count, force=True)
+                        self.log.measure("processed", self.size, self.size, files_done=self.count,
+                                         total_files=self.count, force=True)
+
+                state = SimpleNamespace(phase=phase, config={"target": "/share/target"},
+                                        _sources=("one", "two"), _guard=lambda _: None,
+                                        _archive_options=lambda: {}, log=lambda *_: None)
+                plans = {"one": dict(transfer=first_bytes, transfer_files=3, files=1000),
+                         "two": dict(transfer=second_bytes, transfer_files=1, files=100)}
+                writers = {"one": Writer(first_bytes, 3), "two": Writer(second_bytes, 1)}
+                with patch("engine.create_archive", return_value=Path("test.tar")):
+                    server.Engine._parallel(state, Path("archives"), 0, None, None, {}, writers, plans)
+                size = first_bytes + second_bytes
+                self.assertEqual(samples, [("copy", first_bytes, size, None, 0, 4),
+                                           ("copy", first_bytes, size, None, 3, 4),
+                                           ("copy", size, size, None, 3, 4),
+                                           ("copy", size, size, None, 4, 4)])
 
 
 class MetricsTests(unittest.TestCase):

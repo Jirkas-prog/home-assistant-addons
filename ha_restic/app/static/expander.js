@@ -568,17 +568,18 @@ function estimateNotice(m){
     finalizing:t('Dokončuji zpracování…','Finalizing…')
   })[m.eta_reason];
 }
-function phaseMetrics(item,status){
+function phaseMetrics(item,status,key){
   const m=item.metrics;
   if(!m||status==='waiting')return '';
   const live=status==='running'&&online;
+  const readback=key==='data'&&state.job.action==='rescue';
   const volume=({
     processed:t('Zpracováno','Processed'),archive:t('Zapsáno','Written'),
-    verify:t('Ověřeno','Verified'),copy:t('Přeneseno','Copied')
+    verify:readback?t('Přeneseno','Copied'):t('Ověřeno','Verified'),copy:t('Přeneseno','Copied')
   })[m.basis]||t('Zpracováno','Processed');
   const rate=({
     processed:t('Rychlost zpracování','Processing rate'),archive:t('Rychlost zápisu','Write speed'),
-    verify:t('Rychlost kontroly','Verification rate'),copy:t('Rychlost přenosu','Transfer rate')
+    verify:readback?t('Rychlost čtení','Read speed'):t('Rychlost kontroly','Verification rate'),copy:t('Rychlost přenosu','Transfer rate')
   })[m.basis]||t('Rychlost','Speed');
   const wait=estimateNotice(m);
   const fact=(name,value)=>`<div><dt>${name}</dt><dd>${esc(value)}</dd></div>`;
@@ -608,7 +609,7 @@ function readErrorNotice(failures,inLog=false){
 }
 function backupPhases(inLog=false){
   const {action,phases,running,target}=state.job;
-  if(action!=='backup'||!phases?.archive||!phases.data)return '';
+  if((action!=='backup'&&!(inLog&&action==='rescue'))||!phases?.archive||!phases.data)return '';
   const sourceNames=Array.isArray(phases.data.sources)?phases.data.sources.join(' · '):'';
   const failures=readFailures().filter(r=>r.target===target);
   function phase(key,title,detail){
@@ -624,11 +625,11 @@ function backupPhases(inLog=false){
         <b role="status">${label}${pct===null?'':' · '+pct+' %'}</b></div>
       ${detail?`<small>${esc(detail)}</small>`:''}
       ${status==='running'?`<progress aria-label="${title}" max="100" ${pct===null?'':`value="${pct}"`}></progress>`:''}
-      ${phaseMetrics(item,status)}
+      ${phaseMetrics(item,status,key)}
       ${text?`<span>${esc(text)}</span>`:''}
     </section>`;
   }
-  const finishing=running&&phases.archive.status==='success'&&phases.data.status==='success';
+  const finishing=action==='backup'&&running&&phases.archive.status==='success'&&phases.data.status==='success';
   return `<div class="backup-phases">
     <div class="phase-context">${target?`<span>${t('Cíl','Destination')} · ${esc(target)}</span>`:''}
       ${state.job.started?`<span>${t('Začátek','Started')} · ${date(state.job.started)}</span>`:''}
@@ -637,52 +638,60 @@ function backupPhases(inLog=false){
     ${finishing?`<span role="status">${t('Dokončuji kontrolu a zápis do historie.','Finishing verification and saving backup history.')}</span>`:''}
   </div>`;
 }
-function activeBackupPhase(j){
-  const {archive,data}=j.phases||{};
-  // A concurrent archive and file transfer have different rates and finish times.
-  if(data?.status==='running')return data;
-  if(archive?.status==='running')return archive;
-}
-function liveBackupMetrics(j){
-  const phase=activeBackupPhase(j),m=phase?.metrics||{};
-  const data=phase&&phase===j.phases.data;
-  const elapsed=Number.isFinite(j.elapsed_seconds)?j.elapsed_seconds:(Date.parse(state.now)-Date.parse(j.started))/1000;
-  const rate=online&&Number.isFinite(m.bytes_per_second)&&m.bytes_per_second>=0?m.bytes_per_second:null;
-  const timed=online&&!m.eta_reason&&rate>0&&Number.isFinite(m.eta_seconds)&&m.eta_seconds>=0;
-  const fact=(key,label,value)=>`<div data-metric="${key}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-  const finished=j.phases?.archive?.status==='success'&&j.phases?.data?.status==='success';
-  let note;
-  if(!online)note=t('Spojení přerušeno. Údaje odpovídají poslednímu měření.','Disconnected. Showing the last recorded time.');
-  else if(finished)note=t('Dokončuji zálohování…','Finishing the backup…');
-  else if(m.eta_reason==='verifying')note=estimateNotice(m)+' '+t('Zobrazená rychlost je rychlost čtení.','The speed shown is the read speed.');
-  else if(!phase?.metrics)note=t('Čekám na první měření…','Waiting for the first reading…');
+function liveBackupPanel(j){
+  const {data,archive}=j.phases||{};
+  const active=data?.status==='running'?data:archive?.status==='running'?archive:null;
+  const m=active?.metrics||{},reading=m.basis==='verify'||m.eta_reason==='verifying';
+  const measured=n=>Number.isFinite(n)&&n>=0;
+  const left=(total,done)=>measured(total)&&measured(done)?Math.max(0,total-done):null;
+  // During read-back the transfer counters stay fixed, only the read rate changes.
+  const copying=active===data&&m.eta_reason!=='scanning'&&(
+    m.basis==='copy'||measured(m.files_done)||measured(m.total_files)||measured(m.total_bytes));
+  const size=copying?m.bytes_done:null,files=copying?m.files_done:null;
+  const progress=copying?data.progress:null;
+  const percent=measured(progress)?progress:
+    measured(size)&&measured(m.total_bytes)&&m.total_bytes>0?size*100/m.total_bytes:null;
+  const pct=measured(percent)?Math.min(99,Math.floor(percent)):null;
+  const elapsed=measured(j.elapsed_seconds)?j.elapsed_seconds:(Date.parse(state.now)-Date.parse(j.started))/1000;
+  const eta=online&&copying&&!reading&&!m.eta_reason?m.eta_seconds:null;
+  const speed=online&&measured(m.bytes_per_second)?bytes(m.bytes_per_second)+'/s':'—';
+  const heading=t('Zálohování…','Backing up…'),log=t('Protokol úlohy','Job log');
+  const rate=reading?t('Rychlost čtení','Read speed'):t('Rychlost','Speed');
+  const failures=readFailures(),failed=[data,archive].find(item=>item?.status==='error');
+  let note='';
+  if(failed||failures.length)note=failures.length?readErrorNotice(failures):localized(failed.message)||t('Chyba při zálohování. Otevřete protokol úlohy.','Backup error. See the job log.');
+  else if(!online)note=t('Spojení přerušeno. Údaje odpovídají poslednímu měření.','Disconnected. Showing the last reading.');
+  else if(data?.status==='success'&&archive?.status==='success')note=t('Dokončuji zálohování…','Finishing the backup…');
+  else if(active&&active===archive)note=reading?t('Ověřuji archiv Home Assistantu.','Verifying the Home Assistant archive.'):t('Připravuji archiv Home Assistantu.','Preparing the Home Assistant archive.');
+  else if(reading&&m.eta_reason!=='stalled')note=t('Ověřuji soubor.','Verifying file.');
   else if(m.eta_reason)note=estimateNotice(m);
-  else if(data)note=t('Odhad a rychlost platí pro zpracování souborů na tomto cíli.','The estimate and speed apply to file processing on this destination.');
-  else note=t('Odhad a rychlost platí pro aktuální fázi archivace Home Assistantu.','The estimate and speed apply to the current Home Assistant archive step.');
-  return `<div class="job-summary">
-    <dl class="job-metrics">
-      ${fact('elapsed',t('Uplynulo','Elapsed'),duration(elapsed))}
-      ${fact('remaining',t('Zbývá přibližně','Estimated time left'),timed?duration(m.eta_seconds,true):'—')}
-      ${fact('speed',t('Rychlost','Speed'),rate===null?'—':bytes(rate)+'/s')}
-    </dl>
-    ${note?`<small class="job-estimate">${esc(note)}</small>`:''}
-  </div>`;
+  else if(!copying)note=t('Připravuji zálohu a čekám na první měření…','Preparing the backup and waiting for the first reading…');
+
+  function quantities(volume,count){
+    if(!measured(volume)&&!measured(count))return '';
+    const unit=lang==='cs'?(count===1?'soubor':count>1&&count<5?'soubory':'souborů'):(count===1?'file':'files');
+    return `<div class="rv-amount">${measured(volume)?`<strong>${bytes(volume)}</strong>`:''}${measured(count)?`<span>${amount(count)} ${unit}</span>`:''}</div>`;
+  }
+  const time=(key,label,value,volume,count)=>`<div class="rv-stat" data-metric="${key}"><div class="rv-time"><small>${label}</small><b>${esc(value)}</b></div>${quantities(volume,count)}</div>`;
+  return `<section class="success-band running backup-live rv" aria-label="${heading}">
+    <div class="rv-head"><div class="rv-title"><span class="rv-glyph">${icon('clock',24)}</span><h2>${heading}${pct===null?'':` <strong>${pct} %</strong>`}</h2></div>
+      ${btn('logs',null,log,'soft')}${btn('logs','right','','narrow',log)}</div>
+    ${partialBackupRoute()}
+    ${note?`<small class="rv-note${failed||failures.length?' danger':''}">${esc(note)}</small>`:''}
+    <div class="rv-stats">
+      ${time('elapsed',t('Uplynulo','Elapsed'),duration(elapsed),size,files)}
+      ${time('remaining',t('Zbývá přibližně','Estimated time left'),duration(eta,true),left(m.total_bytes,size),left(m.total_files,files))}
+      <div class="rv-stat rv-rate" data-metric="speed"><div class="rv-time"><small>${rate}</small><b>${speed}</b></div></div>
+    </div>
+    <progress aria-label="${t('Průběh zálohy','Backup progress')}" max="100"${pct===null?'':` value="${pct}"`}></progress>
+  </section>`;
 }
 function jobProgress(){
   const j=state.job;
-  const phases=backupPhases();
-  if(phases)return phases;
-  const partial=j.action==='rescue',phase=partial?activeBackupPhase(j):null;
-  const progress=phase&&phase.progress!==undefined?phase.progress:j.progress;
-  const backup=partial||j.action==='backup';
-  const pct=Number.isFinite(progress)?Math.max(0,backup?Math.min(99,Math.floor(progress)):Math.min(100,Math.round(progress))):null;
-  const summary=partial&&(partialCounts.test(j.message)?j.message:j.phases?.data?.message);
-  const message=phase&&phase===j.phases.data&&partialCounts.test(summary)?summary:phase?.message||j.message;
-  const showSummary=partialCounts.test(summary)&&!partialCounts.test(message);
+  const pct=Number.isFinite(j.progress)?Math.max(0,Math.min(100,Math.round(j.progress))):null;
   return `<div class="job-progress">
-    <div class="row"><span>${esc(localized(message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div>
+    <div class="row"><span>${esc(localized(j.message)||t('Příprava…','Preparing…'))}</span><b class="push">${pct===null?'':pct+' %'}</b></div>
     <progress aria-label="${t('Průběh úlohy','Job progress')}" max="100" ${pct===null?'':`value="${pct}"`}></progress>
-    ${showSummary?`<small>${esc(localized(summary))}</small>`:''}
   </div>`;
 }
 function jobBand(){
@@ -691,6 +700,7 @@ function jobBand(){
   const live=j.running&&!error&&['backup','rescue'].includes(j.action);
   if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
+  if(live)return liveBackupPanel(j);
   const actions={rescue:rescueName(),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
   const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení záloh uloženo','Backup settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
@@ -704,8 +714,8 @@ function jobBand(){
     subtitle+=`<br>${esc(readErrorNotice(failures))}`;
   if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
   if(j.status==='success'&&['restore','test-restore','check-smart'].includes(j.action))subtitle=esc(localized(j.message));
-  return `<div class="success-band ${error?'danger':live?'running backup-live':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
-    <div class="grow"><h2>${heading}</h2>${live&&j.action==='rescue'?partialBackupRoute():''}${live?liveBackupMetrics(j):''}${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
+  return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
+    <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
     ${btn('logs',null,t('Protokol úlohy','Job log'),'soft')}${btn('logs','right','','narrow',t('Protokol úlohy','Job log'))}</div>`;
 }
 function driveSection(){

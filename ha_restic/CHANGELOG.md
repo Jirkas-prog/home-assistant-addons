@@ -1,3 +1,9 @@
+# 0.14.1 · Live backup progress
+
+- Read progress once in the heading, with the progress bar along the bottom of the panel.
+- See copied and remaining bytes and file counts beside elapsed and estimated time. Speed uses recent measurements.
+- Count a file after verification. Exclude unchanged files from incremental transfer totals and skipped files from the remaining work. Keep skipped items in the job log and mark incomplete backups explicitly.
+
 # 0.14.0 · Manage backups by destination
 
 - Use **Manage backups** for data sources, the Home Assistant archive, schedule and retention. Use **Drive manager** to connect and inspect physical drives.
