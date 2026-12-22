@@ -76,6 +76,14 @@ function rescueControls(){
   $('[data-go=rescue-confirm]').disabled=!consent.checked;
   return consent.checked;
 }
+function rescueCheckNotice(){
+  const targets=storedRescueTargets(),last=state.last_rescue;
+  if(!targets.length)return '';
+  const folder=last?.folder&&targets.includes(last.target)?last.folder:null;
+  const label=folder?t('Vynechané položky z poslední záchrany','Skipped items from the latest rescue'):t('Vynechané položky','Skipped items');
+  return report(t('Kontroly ověřují jen uložená data. Záchranná kopie zůstává neúplná.',
+    'Checks cover saved data only. The rescue copy remains incomplete.')+' '+label+' · '+(folder||'Zalohy/Obnova/Zachrana-…')+'/Chyby.jsonl','warn');
+}
 function rescueResult(){
   const current=state.job.action==='rescue'&&!state.job.running&&state.job.rescue;
   const r=current||state.last_rescue;
@@ -727,7 +735,7 @@ function reconcile(previous,force){
     if(page==='wizard'||page==='plan')page='home';
   }
   const discoveryChanged=JSON.stringify(previous?.discovery)!==JSON.stringify(state.discovery);
-  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','last_rescue','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','last_rescue','rescue_targets','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
     if(state.job.action==='setup'&&state.job.running)step=4;
     if(step===4&&!state.job.running){

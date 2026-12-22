@@ -9,7 +9,7 @@ const base='https://drive-health.invalid/ingress/demo/';
 const assets=path.join(root,'app','static');
 const output=path.resolve(root,'..','artifacts');
 const fixture=()=>({
-  version:'0.1.0',interval:60,running:false,mqtt:true,
+  version:'0.1.1',interval:60,running:false,mqtt:true,
   drives:[
     {label:'System SSD',model:'Samsung 970 EVO Plus',device:'/dev/nvme0n1',transport:'NVMe',capacity:1e12,status:'ok',
       temperature:37,hours:6240,cycles:182,attributes:{wear_percent:6,spare_percent:100,spare_threshold_percent:10,unsafe_shutdowns:2,

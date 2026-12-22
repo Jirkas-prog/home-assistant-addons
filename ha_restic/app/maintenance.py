@@ -51,18 +51,32 @@ class Maintenance:
         self.path = data / "maintenance.json"
         self.lock = RLock()
         self.sending = False
-        stored = read_json(self.path) if self.path.exists() else {}
+        stored = read_json(self.path, limit=None) if self.path.exists() else {}
         self.config = _settings(stored.get("config", DEFAULTS))
         self.last = stored.get("last", {})
         self.claims = stored.get("claims", {})
         self.outbox = stored.get("outbox", {})
         self.rescue = stored.get("rescue")
+        # Keep an inventory on the system disk so loss of a completed rescue
+        # can't look like an empty folder. Import the last 0.13.0 record too.
+        self.rescues = stored.get("rescues", {})
+        if not isinstance(self.rescues, dict) or any(
+                not isinstance(folders, list) or not all(isinstance(p, str) for p in folders)
+                for folders in self.rescues.values()):
+            raise ValueError("Invalid rescue records.")
+        if self.rescue:
+            self._remember_rescue()
         if not all(isinstance(d, dict) for d in (self.last, self.claims, self.outbox)):
             raise ValueError("Invalid maintenance records.")
 
+    def _remember_rescue(self):
+        folders = self.rescues.setdefault(self.rescue["target"], [])
+        if self.rescue["folder"] not in folders:
+            folders.append(self.rescue["folder"])
+
     def _save(self):
         save(self.path, dict(config=self.config, last=self.last, claims=self.claims,
-                             outbox=self.outbox, rescue=self.rescue))
+                             outbox=self.outbox, rescue=self.rescue, rescues=self.rescues))
 
     def configure(self, config):
         with self.lock:
@@ -111,6 +125,7 @@ class Maintenance:
                 self.last[key] = dict(time=now.isoformat(), status=status, **(result or {}))
             if action == "rescue" and result:
                 self.rescue = dict(result, target=target, time=now.isoformat())
+                self._remember_rescue()
             if (self.config["notify"] and action in ALERTS and status in ("error", "problem")
                     and (action != "check-smart" or status == "problem")):
                 self.outbox[action] = dict(at=now.timestamp(), attempt=0)

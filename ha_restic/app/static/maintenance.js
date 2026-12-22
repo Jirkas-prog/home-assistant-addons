@@ -6,8 +6,8 @@ const smartId=value=>typeof value==='string'&&value.length<=255&&/^(binary_senso
 const smartRows=()=>Object.entries(state.maintenance?.disks||{}).filter(([,row])=>row&&typeof row.entity==='string');
 const smartIdentity=path=>path==='system'?state.system?.total:driveIdentity(mount(path));
 const smartConnected=path=>path==='system'||!!mount(path)&&state.jobs.some(j=>j.source===path||j.target===path);
-const canTestRestore=()=>!needsFileConsent()&&canCheck()&&state.jobs.some(j=>
-  j.enabled&&j.target&&mount(j.target)&&versionsFor(j.source,j.target).length);
+const canTestRestore=()=>!settingsLocked()&&state.jobs.some(j=>
+  j.enabled&&j.target&&mount(j.target)&&(versionsFor(j.source,j.target).length||storedRescueTargets().includes(j.target)));
 let smartEditor;
 
 function maintenanceResult(key){
@@ -77,20 +77,21 @@ function maintenancePage(){
   const job=state.job;
   return title+`<div class="maintenance">
     ${job.running||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action)?jobBand():''}
-    <p class="checks-intro">${t('Měsíční kontroly vyžadují úspěšnou zálohu. Mohou proběhnout i při vypnutém plánu zálohování. Změny přepínačů se ukládají ihned.','Monthly checks require a successful backup and can run even when scheduled backups are off. Switch changes are saved immediately.')}</p>
+    <p class="checks-intro">${t('Měsíční kontroly mohou proběhnout i při vypnutém plánu zálohování. Změny přepínačů se ukládají ihned.','Monthly checks can run even when scheduled backups are off. Switch changes are saved immediately.')}</p>
+    ${rescueCheckNotice()}
     <div class="check-grid">
       ${maintenanceCard('integrity','shield',t('Kontrola integrity','Integrity check'),t('První neděli v měsíci po 03:00','First Sunday of the month after 03:00'),
         t('Ověří uložené soubory i archivy Home Assistantu. U velkých záloh může čtení celého obsahu trvat několik hodin.','Checks the backed-up files and Home Assistant archives. Reading a large backup can take several hours.'),
         btn('check','verify',t('Ověřit teď','Verify now'),'soft','',!canCheck()))}
       ${maintenanceCard('sample','restore',t('Zkušební obnova','Restore test'),t('První den v měsíci po 03:00','First day of the month after 03:00'),
-        t('Pro každou aktivní dvojici disků postupně obnoví do dočasné složky až tři náhodné soubory do 64 MiB a ověří jejich obsah.','For each active drive pair, restores up to three random files of up to 64 MiB each, one at a time, into a temporary folder and verifies their contents.'),
+        t('Pro každou aktivní dvojici disků obnoví do dočasné složky až tři náhodné soubory do 64 MiB a ověří jejich obsah. Záchranné kopie testuje zvlášť.','For each active drive pair, restores up to three random files of up to 64 MiB each into a temporary folder and verifies their contents. Rescue copies are tested separately.'),
         btn('test-restore','restore',t('Vyzkoušet obnovu','Test restore'),'soft','',!canTestRestore()))}
       ${maintenanceCard('smart','activity',t('Sledování SMART','SMART monitoring'),t('Každý den','Daily'),
         t('Načte stav z přiřazených entit v Home Assistantu. Pro každý disk vyberte jeho vlastní entitu níže.','Reads the assigned Home Assistant entities. Choose the matching entity for each drive below.'))}
       ${maintenanceCard('notify','bell',t('Upozornění','Alerts'),t('V Home Assistantu','In Home Assistant'),
         t('Při potížích se zálohováním, kontrolou nebo stavem disku zobrazí upozornění v Home Assistantu.','Shows an alert in Home Assistant if a backup or check fails or a drive reports a problem.'))}
     </div>
-    ${!state.history.length?report(t('Ruční ověření a zkušební obnova budou dostupné po první úspěšné záloze.','Manual verification and restore tests are available after the first successful backup.')):''}
+    ${!state.history.length&&!storedRescueTargets().length?report(t('Kontroly budou dostupné po první úplné záloze nebo dokončené záchraně souborů.','Checks become available after the first complete backup or finished file rescue.')):''}
     ${smartDrives()}
   </div>`;
 }

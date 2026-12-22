@@ -1,5 +1,5 @@
 name: Drive Health
-version: "0.1.0"
+version: "0.1.1"
 slug: drive_health
 stage: experimental
 description: Read SMART results from selected disks and publish optional Home Assistant sensors over MQTT.

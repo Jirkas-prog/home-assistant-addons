@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+import json
 from pathlib import Path
 import tempfile
 import sys
@@ -121,6 +122,34 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(c.job["rescue"], r)
         self.assertEqual(maintenance.Maintenance(self.base).rescue["skipped"], 6)
         self.assertIn("rescue", c.maintenance.outbox)
+
+    def test_existing_rescue_enables_scheduled_checks_but_never_advances_success(self):
+        source, target = "/media/test", "/share/backup"
+        r = dict(files=2, bytes=42, skipped=6, folder=target + "/Zalohy/Obnova/Zachrana-a",
+                 target=target, archive="a.tar")
+        # Version 0.13.0 kept only this single last-rescue summary.
+        self.m.path.write_text(json.dumps(dict(rescue=r)))
+        c = server.Controller(self.base)
+        c.engine.config.update(accepted=True, source=source, target=target, enabled=False)
+        self.assertIsNone(c.last_success)
+        self.assertEqual(c.engine.rescues, {target: [r["folder"]]})
+        with patch.object(c, "start") as start:
+            c.tick(self.clock)
+            start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)
+            c.maintenance.claim("test-restore", self.clock)
+            sunday = self.clock + timedelta(days=5)
+            c.tick(sunday)
+            start.assert_called_with("check", {}, scheduled_at=sunday)
+        second = dict(r, folder=r["folder"] + "2")
+        second.pop("target")
+        c._record("rescue", "error", second, target=target)
+        restarted = server.Controller(self.base)
+        self.assertEqual(restarted.engine.rescues[target], [r["folder"], second["folder"]])
+        self.assertIsNone(restarted.last_success)
+        restarted.engine.config.update(accepted=True, source=source, target=target + "2", enabled=False)
+        with patch.object(restarted, "_daily_smart"), patch.object(restarted, "start") as start:
+            restarted.tick(self.clock + timedelta(days=32))
+            start.assert_not_called()
 
     def test_smart_alerts_only_for_measured_problems(self):
         c = server.Controller(self.base)

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tarfile
@@ -28,6 +29,9 @@ class RescueTests(unittest.TestCase):
         self.dest = self.home / "target"
         self.source.mkdir()
         self.dest.mkdir()
+        # Unit tests put sources under /tmp. The USB integration below uses
+        # the production /media/... allowlist without this test substitution.
+        self.enterContext(patch("rescuecheck.SOURCE", re.compile(re.escape(str(self.source)))))
         self.messages = []
         self.engine = Engine(self.home, lambda msg, *args: self.messages.append(msg))
         self.engine.key.write_bytes(KEY)
@@ -108,6 +112,32 @@ class RescueTests(unittest.TestCase):
         self.assertEqual(filelayout.records(self.root, KEY), [])
         self.assertEqual(previous.read_bytes(), b"ordinary data")
         self.assertEqual((photos / "ok.jpg").read_bytes(), b"readable")
+
+    def test_rescue_only_checks_survive_source_loss_and_never_create_history(self):
+        (self.source / "good.txt").write_bytes(b"readable")
+        (self.source / "bad:name").write_bytes(b"bad")
+        summary = self.engine.rescue(self.target)
+        self.engine.rescues[self.target] = [summary["folder"]]
+        self.mounts.pop(str(self.source))
+        self.engine.check()
+        self.assertEqual(self.engine.test_restore(), dict(targets=1, files=1, bytes=8))
+        self.assertEqual(self.engine.history(), [])
+        archive = Path(summary["archive"])
+        archive.write_bytes(b"X" * archive.stat().st_size)
+        with self.assertRaises(RuntimeError):
+            self.engine.check()
+        self.assertEqual(self.engine.history(), [])
+
+    def test_missing_older_rescue_is_reported_even_with_newer_copy_present(self):
+        (self.source / "good.txt").write_bytes(b"readable")
+        known = [self.engine.rescue(self.target)["folder"] for _ in range(2)]
+        self.engine.rescues[self.target] = known
+        self.engine.check()
+        Path(known[0]).rename(self.home / "missing")
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            self.engine.check()
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            self.engine.test_restore()
 
     def test_stop_on_widespread_or_nonlocal_errors(self):
         files = {f"private-{i}" for i in range(105)}

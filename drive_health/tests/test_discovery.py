@@ -40,6 +40,11 @@ def states(records):
     return {topic: payload for topic, payload, _ in records if topic.endswith("/state")}
 
 
+def attributes(records):
+    return [(topic, json.loads(payload), retain) for topic, payload, retain in records
+            if topic.endswith("/attributes")]
+
+
 class DiscoveryTests(unittest.TestCase):
     def setUp(self):
         self.publisher = discovery.Discovery()
@@ -63,11 +68,17 @@ class DiscoveryTests(unittest.TestCase):
             self.assertGreater(config["expire_after"], discovery._HEARTBEAT)
             self.assertEqual(config["device"]["name"], "Systém SSD")
             self.assertIn(config["state_topic"], states(records))
+            if "/binary_sensor/" not in topic:
+                self.assertNotIn("json_attributes_topic", config)
         smart, = [v for k, v in configs.items() if "/binary_sensor/" in k]
         self.assertEqual(smart["name"], "SMART")
         self.assertEqual(smart["device_class"], "problem")
         self.assertEqual(smart["default_entity_id"], f"binary_sensor.drive_health_{DRIVE}_smart")
         self.assertEqual(discovery.smart_entity_id(DRIVE), smart["default_entity_id"])
+        self.assertEqual(smart["json_attributes_topic"], f"drive_health/{DRIVE}/smart/attributes")
+        self.assertFalse(smart.get("force_update"))
+        self.assertEqual(attributes(records), [
+            (smart["json_attributes_topic"], {"checked": drive["checked"]}, False)])
         self.assertEqual(states(records)[smart["state_topic"]], "OFF")
         self.assertEqual(states(records)[f"drive_health/{DRIVE}/hours/state"], "365")
         self.assertEqual(states(records)[f"drive_health/{DRIVE}/cycles/state"], "42")
@@ -77,6 +88,27 @@ class DiscoveryTests(unittest.TestCase):
         for forbidden in ("private", "/dev/", "secret", "serial", "model", "reason", "transport"):
             self.assertNotIn(forbidden, json.dumps(records).lower())
 
+    def test_new_measurement_refreshes_unchanged_status_but_heartbeat_does_not(self):
+        now = datetime.now(timezone.utc)
+        first = now - timedelta(minutes=5)
+        for status, expected in (("ok", "OFF"), ("problem", "ON")):
+            with self.subTest(status=status):
+                local_time = first.astimezone(timezone(timedelta(hours=2))).isoformat()
+                self.publisher.update([sample(status=status, checked=local_time)])
+                events, previous = announce(self.publisher)
+                self.assertEqual(attributes(events), [
+                    (f"drive_health/{DRIVE}/smart/attributes", {"checked": first.isoformat()}, False)])
+                for labels in (previous, {}):  # heartbeat, then discovery after a reconnect
+                    repeat, _ = announce(self.publisher, labels)
+                    self.assertEqual(attributes(repeat), attributes(events))
+                    self.assertEqual(states(repeat), states(events))
+                self.publisher.update([sample(status=status, checked=now.isoformat().replace("+00:00", "Z"))])
+                fresh, _ = announce(self.publisher, previous)
+                self.assertEqual(states(fresh), states(events))
+                self.assertEqual(states(fresh)[f"drive_health/{DRIVE}/smart/state"], expected)
+                self.assertEqual(attributes(fresh), [
+                    (f"drive_health/{DRIVE}/smart/attributes", {"checked": now.isoformat()}, False)])
+
     def test_drive_removed_or_unreadable_does_not_keep_stale_ok(self):
         self.publisher.update([sample(), sample(id=SECOND, status="problem")])
         events, previous = announce(self.publisher)
@@ -85,25 +117,35 @@ class DiscoveryTests(unittest.TestCase):
             self.publisher.update([sample(status=state)])
             events, _ = announce(self.publisher, previous)
             self.assertFalse(states(events))
+            self.assertFalse(attributes(events))
             self.assertEqual(events[-1], ("drive_health/availability", "offline", False))
         self.publisher.update([sample(id=SECOND, status="problem", temperature=float("nan"),
                                       cycles=True, hours=-1, capacity=0)])
         events, _ = announce(self.publisher, previous)
         self.assertEqual(states(events), {f"drive_health/{SECOND}/smart/state": "ON"})
+        self.assertEqual([topic for topic, _, _ in attributes(events)],
+                         [f"drive_health/{SECOND}/smart/attributes"])
         self.assertEqual(json.loads(events[-1][1]), {SECOND: ["smart"]})
         self.publisher.update([])
         self.assertEqual(announce(self.publisher)[0], [("drive_health/availability", "offline", False)])
 
     def test_no_current_value_from_invalid_or_expired_measurement(self):
         now = datetime.now(timezone.utc)
-        for checked in [None, "invalid", "2026-01-01", (now + timedelta(days=1)).isoformat(),
+        for checked in [None, "invalid", "2026-01-01", now.replace(tzinfo=None).isoformat(),
+                        now.isoformat() + "PrivateSerial", now.isoformat().replace("T", "\n"),
+                        (now + timedelta(hours=1)).isoformat().replace("+00:00", "+00:60"),
+                        (now + timedelta(days=1)).isoformat(),
                         (now - timedelta(minutes=25)).isoformat()]:
             self.publisher.update([sample(checked=checked)], interval=15)
-            self.assertFalse(states(announce(self.publisher)[0]))
+            events, _ = announce(self.publisher)
+            self.assertFalse(states(events))
+            self.assertFalse(attributes(events))
         self.publisher.update([sample(checked=(now - timedelta(hours=12)).isoformat())], interval=1440)
         self.assertTrue(states(announce(self.publisher)[0]))
         with patch("discovery.time.monotonic", return_value=time.monotonic() + 13 * 3600):
-            self.assertFalse(states(announce(self.publisher)[0]))
+            events, _ = announce(self.publisher)
+            self.assertFalse(states(events))
+            self.assertFalse(attributes(events))
         self.publisher.update([sample(checked=now.isoformat().replace("+00:00", "Z"))])
         self.assertTrue(states(announce(self.publisher)[0]))
 
@@ -115,7 +157,9 @@ class DiscoveryTests(unittest.TestCase):
             records, _ = announce(self.publisher)
             self.assertEqual(len(records), 1)
         self.publisher.update([sample(), sample(status="problem")])
-        self.assertFalse(states(announce(self.publisher)[0]))
+        events, _ = announce(self.publisher)
+        self.assertFalse(states(events))
+        self.assertFalse(attributes(events))
         for label in ("/dev/sda", "My PrivateSerial disk", "sda", "bad\nname", None):
             self.publisher.update([sample(label=label)])
             self.assertEqual(announce(self.publisher)[1][DRIVE], "Drive")
@@ -182,7 +226,8 @@ class DiscoveryTests(unittest.TestCase):
         self.addCleanup(peer.close)
         self.addCleanup(local.close)
         peer.settimeout(5)
-        self.publisher.update([sample()])
+        drive = sample()
+        self.publisher.update([drive])
 
         def read_exact(n):
             data = bytearray()
@@ -231,10 +276,12 @@ class DiscoveryTests(unittest.TestCase):
                         topic = b"homeassistant/status"
                         body = len(topic).to_bytes(2, "big") + topic + b"online"
                         peer.sendall(bytes([0x30, len(body)]) + body)
-                    messages = [receive() for _ in range(11)]
+                    messages = [receive() for _ in range(12)]
                     self.assertTrue(self.publisher.connected())
                     self.assertEqual(sum(t.endswith("/config") and kept for t, _, kept in messages), 5)
                     self.assertIn((f"drive_health/{DRIVE}/smart/state", b"OFF", False), messages)
+                    self.assertEqual(attributes(messages), [
+                        (f"drive_health/{DRIVE}/smart/attributes", {"checked": drive["checked"]}, False)])
                     self.assertIn(DRIVE, json.loads(messages[-1][1]))
                 self.publisher.update([])
                 self.assertEqual(receive(), ("drive_health/availability", b"offline", False))

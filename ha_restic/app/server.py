@@ -69,6 +69,7 @@ class Controller:
         self.native = Native(data, self.telemetry_state, VERSION)
         self.discovery = DriveDiscovery()
         self.maintenance = Maintenance(data)
+        self.engine.rescues = self.maintenance.rescues
         self.health = Health(data)
         self._checking_smart = False
         self.mounting = False
@@ -226,7 +227,9 @@ class Controller:
         maintenance["disks"] = {path: item for path, item in self.health.snapshot(mounts).items()
                                 if path == "system" or path in paths or item["entity"]}
         maintenance["suggestions"] = self.health.suggestions()
-        return dict(maintenance=maintenance, last_rescue=self.maintenance.rescue, config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
+        rescue_targets = sorted(self.engine.rescues.keys() & self.engine._groups(active=True).keys())
+        return dict(maintenance=maintenance, last_rescue=self.maintenance.rescue, rescue_targets=rescue_targets,
+                    config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
                     format="files", file_backup_ready=engine.file_backup_ready(),
                     ready=ready and engine.file_backup_ready() and not replacement, replacement=replacement,
                     changed_sources=engine.changed_sources(mounts),
@@ -487,8 +490,9 @@ class Controller:
                     or not self.engine.file_backup_ready()):
                 return
             # A daily sensor refresh must not replace the visible backup job or its log.
-            active = any(j["enabled"] and j["target"] for j in job_list(self.engine.config))
-            action = self.maintenance.due(now, bool(self.last_success and active))
+            active = self.engine._groups(active=True)
+            has_copy = bool(active and (self.last_success or self.engine.rescues.keys() & active.keys()))
+            action = self.maintenance.due(now, has_copy)
             if action == "check-smart" and not self._checking_smart:
                 self.maintenance.claim(action, now)
                 self._checking_smart = True

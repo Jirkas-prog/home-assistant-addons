@@ -1,5 +1,5 @@
 """Optional, outbound-only Home Assistant MQTT discovery for Drive Health."""
-from datetime import datetime
+from datetime import datetime, timezone
 import http.client
 import json
 import math
@@ -10,6 +10,7 @@ import threading
 import time
 
 _ID = re.compile(r"[0-9a-f]{20}")
+_CHECKED = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:[0-5]\d)", re.ASCII)
 _BASE = "drive_health"
 _AVAILABILITY = _BASE + "/availability"
 _BIRTH = "homeassistant/status"
@@ -73,12 +74,18 @@ def _label(drive):
     return label[:48] or "Drive"
 
 
+def _attributes_topic(drive_id):
+    return f"{_BASE}/{drive_id}/smart/attributes"
+
+
 def definitions(drive_id, label):
     identity = f"drive_health_{drive_id}"
     smart = smart_entity_id(drive_id)
     for key, (name, settings) in _SENSORS.items():
         domain = "binary_sensor" if key == "smart" else "sensor"
         unique = f"{identity}_{key}"
+        if key == "smart":
+            settings = {**settings, "json_attributes_topic": _attributes_topic(drive_id)}
         # A single availability snapshot covers all entities, including
         # disconnected drives remembered only by HA after an app restart.
         template = ("{{ 'online' if value_json is defined and value_json is mapping and '"
@@ -111,19 +118,23 @@ def _values(drive):
     return values
 
 
-def _deadline(checked, interval):
+def _observation(checked, interval):
+    """Keep the original sampling time stable across heartbeats and reconnects."""
+    if not isinstance(checked, str) or not _CHECKED.fullmatch(checked):
+        return 0, None
     try:
         observed = datetime.fromisoformat(checked.replace("Z", "+00:00"))
-        if observed.tzinfo is None:
-            return 0
+        observed = observed.astimezone(timezone.utc)
         age = time.time() - observed.timestamp()
-        if age < -60:
-            return 0
-        # Repeated updates, an MQTT reconnect or a wall-clock adjustment
-        # must not turn a past measurement into a new one.
-        return time.monotonic() + interval * 60 + _GRACE - max(0, age)
-    except (AttributeError, OSError, TypeError, ValueError, OverflowError):
-        return 0
+        lifetime = interval * 60 + _GRACE
+        if age < -60 or age >= lifetime:
+            return 0, None
+        deadline = time.monotonic() + lifetime - max(0, age)
+        # A new sample must refresh HA even when the binary result is unchanged.
+        # Never serialize the raw drive record or the original timestamp string.
+        return deadline, json.dumps({"checked": observed.isoformat()})
+    except (OSError, ValueError, OverflowError):
+        return 0, None
 
 
 def _client(config):
@@ -166,9 +177,10 @@ class Discovery:
                 continue
             if key in snapshot:
                 # Duplicate identifiers cannot support a reliable health state.
-                snapshot[key] = (snapshot[key][0], 0, {})
+                snapshot[key] = (snapshot[key][0], 0, None, {})
                 continue
-            snapshot[key] = (_label(drive), _deadline(drive.get("checked"), interval), _values(drive))
+            deadline, attributes = _observation(drive.get("checked"), interval)
+            snapshot[key] = (_label(drive), deadline, attributes, _values(drive))
         with self._lock:
             self._drives = snapshot
             self._refresh.set()
@@ -206,15 +218,16 @@ class Discovery:
         labels = {}
         available = {}
         now = time.monotonic()
-        for key, (label, deadline, values) in snapshot.items():
+        for key, (label, deadline, attributes, values) in snapshot.items():
             labels[key] = label
             if previous.get(key) != label:
                 for topic, config in definitions(key, label):
                     publish(topic, json.dumps(config, allow_nan=False), True)
-            if deadline <= now or not values:
+            if attributes is None or deadline <= now or not values:
                 continue
             for field, value in values.items():
                 publish(f"{_BASE}/{key}/{field}/state", value, False)
+            publish(_attributes_topic(key), attributes, False)
             available[key] = list(values)
         # Leave a retained offline sentinel in the broker. Live readings and
         # availability are never retained, so HA cannot replay yesterday's OK.

@@ -1,3 +1,9 @@
+# 0.13.1 · Checks for rescue copies
+
+- Verify finished rescue copies, their Home Assistant archives and completed supplemental file maps during integrity checks.
+- Restore random samples even when a rescue is the only copy. A successful check leaves the rescue marked incomplete and outside normal backup history and retention.
+- Keep the skipped-file report visible after other checks. Detect missing rescue folders recorded on the system disk.
+
 # 0.13.0 · Checks, alerts and rescue copies
 
 - Added monthly integrity checks, verified test restores of random files and daily SMART readings from assigned Home Assistant sensors.

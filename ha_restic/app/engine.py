@@ -26,6 +26,7 @@ from supervisor import create_archive, configure_archive
 import direct
 import filelayout
 import rescue
+from rescuecheck import check_rescues
 from filecopy import FileCopy
 
 DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False, accepted=False, reserve_gb=50,
@@ -164,6 +165,7 @@ class Engine:
         self.phase = None
         self.on_read_error = None
         self.on_review = None
+        self.rescues = {}
         self.settings = data / "settings.json"
         self.key = data / "recovery.key"
         self.config = read_json(self.settings, limit=None) if self.settings.exists() else deepcopy(DEFAULTS)
@@ -986,10 +988,19 @@ class Engine:
         self.log("Backup complete", 100)
 
     def check(self, target=None):
+        self._require_idle_drives()
         self._run_targets("check", target)
 
+    def _check_rescues(self, base, guard, *, sample):
+        expected = self.rescues.get(self.config["target"], [])
+        report = check_rescues(base, guard, self.log, sample=sample,
+                               expected=expected[-1] if expected else None)
+        if not set(expected).issubset(report["folders"]):
+            raise RuntimeError("A completed rescue copy is missing.")
+        return report
+
     def test_restore(self):
-        """Exercise the latest signed pair of each active source and target."""
+        """Exercise complete pairs and separately sample finished rescue copies."""
         self._require_idle_drives()
         groups = self._groups(active=True)
         if not groups:
@@ -1007,8 +1018,13 @@ class Engine:
                 # Check the selected paired archives below. A missing older
                 # archive must not hide a healthy current generation.
                 rows = filelayout.records(base, key, verify_archives=False)
+                rescued = view._check_rescues(base, guard, sample=True)
+                result["files"] += rescued["files"]
+                result["bytes"] += rescued["bytes"]
                 for source in sources:
                     row = next((r for r in rows if source in r["sources"]), None)
+                    if not row and source in rescued["sources"]:
+                        continue
                     if not row:
                         raise RuntimeError(f"No complete backup to test for {source}.")
                     guard()
@@ -1043,9 +1059,13 @@ class Engine:
 
     def _check(self):
         rows = self._history()
-        if not rows:
+        if not self._files or not self._fingerprint or self.config["target"] in self._pending_files:
             raise RuntimeError("No complete backup to check.")
-        base = self._base()
+        guard = partial(self._file_guard, self._mounts(), self._read_key(self.key))
+        base = guard()
+        rescued = self._check_rescues(base, guard, sample=False)
+        if not rows and not rescued["copies"]:
+            raise RuntimeError("No complete backup to check.")
         readers = set()
         for i, row in enumerate(rows):
             self.log("Checking Home Assistant archives", 100 * i / len(rows))
@@ -1057,6 +1077,7 @@ class Engine:
                     readers.add(source)
             if digest(regular(base / row["archive"])) != row["sha256"]:
                 raise RuntimeError(f"Archive verification failed: {row['archive']}")
+        guard()
         self.log("Verification complete", 100)
 
     def _restore_record(self, id, source, target, direct):

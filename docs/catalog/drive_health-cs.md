@@ -1,7 +1,7 @@
 # Drive Health
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/drive_health/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.1.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/drive_health/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.1.1
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/drive_health/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/drive_health/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/drive_health/config.yaml)
 

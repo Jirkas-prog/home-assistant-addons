@@ -16,7 +16,12 @@ const busy=()=>working()||!!state.replacement;
 const needsFileConsent=()=>state.file_backup_ready!==true;
 const settingsLocked=()=>busy()||needsFileConsent();
 const canBackUp=()=>!settingsLocked()&&state.ready&&state.config.accepted;
-const canCheck=()=>!busy()&&state.history.some(r=>mount(jobTarget(r)));
+function storedRescueTargets(){
+  if(Array.isArray(state.rescue_targets))return state.rescue_targets;
+  const r=state.last_rescue;
+  return r?.folder&&r.files>0&&r.target&&state.jobs.some(j=>j.target===r.target)?[r.target]:[];
+}
+const canCheck=()=>!busy()&&(state.history.some(r=>mount(jobTarget(r)))||storedRescueTargets().some(mount));
 const archiveRisk=()=>t('Datové soubory i archiv Home Assistantu se ukládají bez šifrování. Kdo má přístup k záložnímu disku, třeba přes Sambu, může číst i soukromé soubory, hesla a přístupové údaje. Přístup omezte na důvěryhodné osoby.','Data files and the Home Assistant archive are stored without encryption. Anyone with access to the backup drive, including over Samba, can read private files, passwords and access tokens. Restrict access to trusted people.');
 const fileConsent=()=>t('Souhlasím s uložením souborů a archivu Home Assistantu bez šifrování.','I agree to store files and the Home Assistant archive without encryption.');
 const fileScope=()=>t('Kopírují se běžné soubory a složky. Vynechává se vlastní složka obnovených dat, $RECYCLE.BIN, lost+found a System Volume Information. Vnořené disky, symbolické odkazy nebo nekompatibilní názvy mohou zálohu zastavit.','The app copies regular files and folders. It skips its own restore folder, $RECYCLE.BIN, lost+found and System Volume Information. Nested mounts, symbolic links or incompatible names may stop the backup.');
@@ -61,6 +66,7 @@ const messages = {
   "Unsafe test restore workspace.": "Dočasný prostor pro zkušební obnovu není bezpečný.",
   "Test restore complete": "Zkušební obnova je dokončená.",
   "The rescue source is unavailable.": "Zdroj pro záchrannou kopii není dostupný.",
+  "A completed rescue copy is missing.": "Dokončená záchranná kopie chybí.",
   "Rescue destination verification failed.": "Ověření cíle záchranné kopie se nezdařilo.",
   "Rescue copy is incomplete. See the report on the backup drive.": "Záchranná kopie je neúplná. Prohlédněte si protokol na zálohovacím disku.",
   "Saving readable files outside backup history": "Ukládám čitelné soubory mimo historii záloh.",
@@ -69,6 +75,11 @@ const messages = {
   "Rescue copy complete": "Záchrana čitelných souborů skončila.",
   "Too many source errors. Rescue stopped.": "Záchrana se zastavila kvůli příliš mnoha chybám zdroje.",
   "Insufficient space for a rescue copy.": "Na záchrannou kopii není dost místa.",
+  "Checking rescue copies": "Ověřuji záchranné kopie",
+  "Testing rescue copies": "Zkouším obnovu ze záchranných kopií",
+  "Invalid rescue report.": "Protokol záchranné kopie není platný.",
+  "Rescue file verification failed.": "Ověření souboru v záchranné kopii se nezdařilo.",
+  "Expected rescue copy is missing or incomplete.": "Uložená záchranná kopie chybí nebo nemá platný záznam o dokončení.",
   "No readable files were rescued.": "Nepodařilo se zachránit žádný čitelný soubor.",
   "Rescue copy failed. Check the rescue folder on the backup disk.": "Záchranná kopie selhala. Zkontrolujte složku pro záchranu na zálohovacím disku.",
   "Invalid SMART sensor mapping.": "Neplatné přiřazení senzoru SMART.",
@@ -647,6 +658,7 @@ function recent(){
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
     ${changeReviewPanel()}
     ${rescueOffer()}${rescueResult()}
+    ${!state.job.running&&['check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}
     ${full?'':driveSection()}
     ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
     <div class="section-head"><h2>${full?t('Uložené verze','Saved versions'):t('Poslední zálohy','Recent backups')}</h2>
@@ -656,6 +668,8 @@ function recent(){
 }
 function offlineNotice(){
   if(state.changed_sources?.length)return report(localized('Source drive changed. Check the drive assignments.')+' '+state.changed_sources.join(', '),'warn');
+  if(!state.history.length&&storedRescueTargets().some(mount)&&pathsBy('source').some(path=>!mount(path)))
+    return report(t('Zdrojový disk chybí. Zachráněné soubory můžete ověřit na zálohovacím disku.','A source drive is missing. You can still check rescued files on the backup drive.'),'warn');
   if(state.history.length&&pathsBy('source').some(path=>!mount(path)))
     return report(t('Zdrojový disk chybí. Uložené verze jsou dostupné pro obnovu.','A source drive is missing. Saved versions are available for recovery.'),'warn');
   return report(t('Úložiště není dostupné. Zkontrolujte připojení disků a jejich obsah.','Storage is unavailable. Check the drives and their contents.'),'danger');
@@ -663,7 +677,7 @@ function offlineNotice(){
 function historyRows(full){
   const q=normalized(query);
   const matches=q?state.history.filter(r=>matchesBackup(r,q)):state.history;
-  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):t('Zatím zde nejsou žádné zálohy','No backups yet')}</h2></div>`;
+  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):t('Zatím zde nejsou žádné úplné zálohy','No complete backups yet')}</h2></div>`;
   return `<div class="list-rows">${(full?matches:matches.slice(0,3)).map(r=>`
     <div class="history-line">
     <button class="row-detail" data-go="open-${esc(r.id)}">

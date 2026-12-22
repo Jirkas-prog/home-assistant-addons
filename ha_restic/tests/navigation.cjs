@@ -198,6 +198,10 @@ async function observe(page) {
       if(window.swapDrive)result.mounts.find(d=>d.path===result.config.target).dev++;
       if(window.pausePlan)result.config.enabled=false;
       if(window.clearBackup)result.history=[];
+      if(window.mockRescueTargets){
+        result.rescue_targets=window.mockRescueTargets;
+        result.last_rescue=null;
+      }
       if(window.restarted)result.job={action:'idle',status:'idle',logs:[],running:false};
       if(window.staleSensor){
         result.maintenance.disks.system={entity:'<img src=x onerror=alert(1)>',status:'ok',reason:'stale',checked:null};
@@ -309,6 +313,24 @@ async function rescue(page,lang) {
   await page.evaluate(()=>{window.restarted=true;return refresh(true)});
   assert.match(await result.textContent(),/Chyby\.jsonl/);
   assert.equal(await start.count(),0);
+  // A finished rescue can be the only copy, even with no complete history.
+  await page.evaluate(()=>{window.clearBackup=true;window.restarted=false;return refresh(true)});
+  const log=await page.evaluate(()=>state.last_rescue.folder+'/Chyby.jsonl');
+  await page.locator('#workspace [data-go=check]').click();
+  await page.waitForFunction(()=>state.job.action==='check'&&!state.job.running);
+  assert.ok((await page.locator('#workspace').innerText()).includes(log));
+  assert.deepEqual(await page.evaluate(()=>state.history),[]);
+  await page.evaluate(()=>navigate('maintenance'));
+  await current(page,'maintenance');
+  const panel=page.locator('.maintenance');
+  assert.ok((await panel.innerText()).includes(log));
+  assert.match(await panel.innerText(),cs?/zůstává neúplná/:/remains incomplete/);
+  assert.ok(await panel.locator('[data-go=test-restore]').isEnabled());
+  await page.evaluate(()=>{window.mockRescueTargets=[state.config.target];return refresh()});
+  assert.match(await panel.innerText(),/Zalohy\/Obnova\/Zachrana-…\/Chyby\.jsonl/);
+  for(const action of ['check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isEnabled());
+  await page.evaluate(()=>{window.mockRescueTargets=[];return refresh()});
+  for(const action of ['check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isDisabled());
 }
 
 async function fileCopies(page,lang) {

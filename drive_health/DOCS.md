@@ -16,13 +16,13 @@ Drive Health reads overall SMART results from selected devices and displays them
 - **Standby** indicates a sleeping drive. The app requests a power check where supported. Some USB bridges can wake a disk even during a read.
 - **Unknown** includes missing permissions, incomplete replies, missing devices, unsupported USB bridges and devices without a reliable identity. A reading can be unavailable even when ordinary files are accessible.
 
-Drive Health uses [smartctl](https://www.smartmontools.org/) with fixed read-only command arguments and a time limit. It does not repair filesystems, launch SMART self-tests, enable SMART on a disk, mount volumes or copy files. Some USB firmware blocks SAT commands. A controller may also restrict NVMe log reads. In these cases use an independent compatible monitoring tool. Keep protection enabled.
+Drive Health uses [smartctl](https://www.smartmontools.org/) with fixed read-only command arguments and a time limit. It does not repair filesystems, launch SMART self-tests, enable SMART on a disk, mount volumes or copy files. Supervisor can block access to the Home Assistant system disk even if the device appears in the selector. Keep protection enabled. Some USB firmware blocks SAT commands. A controller may also restrict NVMe log reads. In these cases use an independent compatible monitoring tool. Keep protection enabled.
 
 ## Home Assistant sensors
 
 For optional sensor discovery, configure the MQTT integration in Home Assistant with a Supervisor-provided broker such as Mosquitto. The app retrieves the local MQTT service settings through Supervisor. No credentials are entered in the dashboard. Without a broker, the local dashboard still works.
 
-Each drive has a problem-class binary sensor and separate temperature, operating hours, power cycle and capacity sensors. The binary sensor is on for a detected problem and off for a passing assessment. Standby and unknown readings do not count as passing assessments. When necessary, use **Settings → Devices & services → MQTT** to find the actual entity ID. Home Assistant can rename an entity or add a suffix to avoid a collision.
+Each drive has a problem-class binary sensor and separate temperature, operating hours, power cycle and capacity sensors. The binary sensor has a `checked` attribute for the time of its latest measurement. The timestamp changes on a fresh reading even when the health result stays the same. The binary sensor is on for a detected problem and off for a passing assessment. Standby and unknown readings do not count as passing assessments. When necessary, use **Settings → Devices & services → MQTT** to find the actual entity ID. Home Assistant can rename an entity or add a suffix to avoid a collision.
 
 In **Drive Backup → Checks & alerts**, choose the matching drive. Assign its SMART problem sensor and refresh the results. Recheck the assignment after a physical replacement. Compare the label, model and capacity. The backup schedule remains independent of disk-health monitoring.
 
