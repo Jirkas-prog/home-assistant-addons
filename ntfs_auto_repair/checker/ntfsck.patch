@@ -1,0 +1,53 @@
+--- a/src/ntfsck.c
++++ b/src/ntfsck.c
+@@ -1,0 +2,1 @@
++/* Modified 2026-12-21 for Automatic NTFS Repair, read-only report mode. */
+@@ -118,0 +120,2 @@
++#include "report.h"
++
+@@ -953,1 +956,1 @@
+-	if (ni_seq != idx_seq) {
++	if (ni_seq != idx_seq && !matching_link(parent_ni, ni, ie)) {
+@@ -3065,0 +3069,6 @@
++		/* Also inspect secondary links when the MFT bit was already visited. */
++		if (MSEQNO_LE(ie->indexed_file) != le16_to_cpu(ni->mrec->sequence_number)) {
++			sequences++;
++			issue(ictx->ni, ni, ie);
++		}
++
+@@ -3136,0 +3146,1 @@
++		issue(ictx->ni, NULL, ie);
+@@ -3157,0 +3168,2 @@
++		/* No entry was removed in -n mode. Continue with the next sibling. */
++		ret = STATUS_OK;
+@@ -3724,0 +3737,1 @@
++		directories++;
+@@ -3848,2 +3861,2 @@
+-			if (!next)
+-				goto next_dir;
++			if (!next)
++				goto err_continue;
+@@ -3856,0 +3870,1 @@
++			progress();
+@@ -3882,1 +3896,4 @@
+-err_continue:
++		goto cleanup_dir;
++err_continue:
++		skipped = 1;
++cleanup_dir:
+@@ -4583,1 +4600,1 @@
+-int main(int argc, char **argv)
++static int check_only(int argc, char **argv)
+@@ -4774,0 +4792,1 @@
++	complete = 1;
+@@ -4792,3 +4809,0 @@
+-	if (!errors && vol)
+-		ntfsck_reset_dirty(vol);
+-
+--- a/libntfs/volume.c
++++ b/libntfs/volume.c
+@@ -0,0 +1,1 @@
++/* Modified 2026-12-21 for Automatic NTFS Repair, expose the logfile check. */
+@@ -1025,1 +1026,1 @@
+-static int ntfs_volume_check_logfile(ntfs_volume *vol)
++int ntfs_volume_check_logfile(ntfs_volume *vol)

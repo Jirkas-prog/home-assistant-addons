@@ -57,7 +57,7 @@ const expanded = new Set();
 let tab = hash(), language = browserLanguage(), packs = {}, state, diskDraft, prefsDraft;
 let choice, historyFilter = "", historyQuery = "", historyMode = "each", pageSize = 25;
 let working = false, recovering = false, disconnected = false, revision = 0, pending = false;
-let message = "", settingsQuery = "";
+let message = "", settingsQuery = "", linkApproval = null;
 let startupDraft = null, startupChoice = "";
 function button(label, fn, cls = "", symbol) {
   const b = create("button", cls, symbol ? icon(symbol) : null, label ? text(label) : null);
@@ -84,14 +84,16 @@ function picker(id, key, values, value, fn) {
   return select;
 }
 function resultType(key) {
-  if (["clean","repaired","mirror_repaired"].includes(key)) return "ok";
+  if (["clean","repaired","mirror_repaired","deep_clean","links_repaired"].includes(key)) return "ok";
+  if (key==="deep_running" || key==="links_running") return "running";
   if (["in_use","offline","never"].includes(key)) return "muted";
-  if (["dirty","hibernated","mirror_difference","busy"].includes(key)) return "warn";
+  if (["dirty","hibernated","mirror_difference","busy","deep_incomplete","deep_interrupted","links_changed"].includes(key)) return "warn";
   return "bad";
 }
 function result(key) {
   const tone = resultType(key);
-  return span("result " + tone,icon(tone==="ok" ? "clean" : tone==="muted" ? "in_use" : "error"),text(key));
+  const symbol = {ok:"clean",muted:"in_use",running:"search"}[tone] || "error";
+  return span("result " + tone,icon(symbol),text(key));
 }
 function stamp(evt) {
   const date = new Date(evt.ts * 1000);
@@ -112,7 +114,7 @@ function syncStatus() {
   const key = disconnected ? recovering ? "restart" : "connection" : message;
   notice.hidden = !key;
   if (!key) return;
-  const wait = working || disconnected || key === "sync";
+  const wait = working || disconnected || ["sync","deep_started","links_started"].includes(key);
   const actionResult = ["clean","in_use","offline","dirty","repaired","mirror_repaired","mirror_difference","identity","check_error","repair_error","access","hibernated"].includes(key);
   const tone = key==="saved"?"ok":["busy","conflict","stale"].includes(key)||disconnected?"warn":key==="error"?"bad":"";
   notice.className = "notice " + tone;
@@ -163,7 +165,7 @@ function overview() {
     box("grow",create("strong","",text(auto?"autoOn":"autoOff")),small(text(auto?"activeInfo":"inactiveInfo"))),
     icon("next"));
   return [heading("overview","overviewInfo",button("manage",()=>choose("disks"),"primary","disks")),
-    strip, ...startupSummary(), section("managed",span("count",text("onlineCount")+" "+usable().length+" / "+disks.length)),
+    strip, ...deepSummary(), ...startupSummary(), section("managed",span("count",text("onlineCount")+" "+usable().length+" / "+disks.length)),
     disks.length ? box("cards",...disks.map(diskCard)) : empty("none","noDiskHelp"),
     section("recent",button("all",()=>choose("history"),"link","history")),historyTable(state.events.slice(0,5))];
 }
@@ -248,14 +250,12 @@ function diskPage() {
     ...(required.size?[create("p","note",text("requiredDisk"))]:[]),create("p","note",text("changed")),bar];
 }
 function confirmRepair(disk) {
-  const identity = keyOf(disk), generation = disk.generation;
+  linkApproval=null;
   const cancel = button("cancel",()=>dialog.close(),"secondary");
   cancel.id = "cancel";
   const yes = button("repair",()=>{
     dialog.close();
-    if (choice!==identity || !usable().some(d=>keyOf(d)===identity && d.generation===generation))
-      return status("stale");
-    runAction("repair",identity);
+    runAction("repair",disk);
   },"danger","actions");
   yes.id = "confirm";
   const title=create("h2","",text("confirm")), warning = create("p","",text("warning"));
@@ -266,17 +266,120 @@ function confirmRepair(disk) {
   dialog.showModal();
   cancel.focus();
 }
-function runAction(action,key) {
-  if (state.busy || state.restarting || working || disconnected) return status("busy");
-  const [device,uuid] = JSON.parse(key);
-  transact("action",{device,uuid,action});
+function currentDisk() {
+  const matches=usable().filter(d=>keyOf(d)===choice);
+  return matches.length===1 ? matches[0] : null;
+}
+function sameConnection(disk) {
+  const current=currentDisk();
+  return current && disk && keyOf(disk)===choice && current.generation===disk.generation;
+}
+function canRepairLinks(disk,report) {
+  const current=state.deep;
+  return Boolean(sameConnection(disk) && disk.generation && report?.can_repair===true &&
+    current?.can_repair===true && typeof report.token==="string" && report.token.trim() &&
+    current.token===report.token && report.generation===disk.generation && current.generation===disk.generation &&
+    keyOf(report)===choice && keyOf(current)===choice &&
+    !state.busy && !current.running && !state.restarting && !working && !disconnected);
+}
+function confirmLinks(disk,report) {
+  if (!canRepairLinks(disk,report)) return status("stale");
+  linkApproval={disk,report};
+  const title=create("h2","",text("linksConfirm")), warning=create("p","",text("linksWarning"));
+  title.id="dialog-title"; warning.id="warning";
+  const backup=create("input"), confirmation=create("input");
+  backup.type="checkbox"; backup.id="links-backup";
+  confirmation.type="text"; confirmation.id="links-uuid"; confirmation.autocomplete="off";
+  confirmation.spellcheck=false;
+  const cancel=button("cancel",()=>dialog.close(),"secondary");
+  cancel.id="cancel";
+  const write=button("repairLinks",()=>{
+    if (!dialog.open || linkApproval?.report!==report || !backup.checked || confirmation.value!==disk.uuid) return;
+    dialog.close();
+    if (!canRepairLinks(disk,report)) return status("stale");
+    runAction("repair_links",disk,{backup:true,confirmation:confirmation.value,token:report.token});
+  },"danger","actions");
+  write.id="confirm-links";
+  write.disabled=true;
+  backup.onchange=confirmation.oninput=()=>{
+    write.disabled=!backup.checked || confirmation.value!==disk.uuid || !canRepairLinks(disk,report);
+  };
+  dialog.replaceChildren(icon("error"),title,box("confirm-volume",create("strong","",nameOf(disk)),
+    small(disk.uuid),small(disk.by_id||disk.device)),warning,
+    create("label","line links-backup",backup,text("linksBackup")),field("linksUuid",confirmation),
+    box("buttons end",cancel,write));
+  dialog.showModal();
+  cancel.focus();
+}
+function runAction(action,disk,extra={}) {
+  if (state.busy || state.deep?.running || state.restarting || working || disconnected) return status("busy");
+  if (!sameConnection(disk) || (action!=="check" && !disk.generation)) return status("stale");
+  const [device,uuid] = JSON.parse(choice);
+  transact("action",{device,uuid,action,...extra},disk.generation);
+}
+function deepSummary() {
+  const report=state.deep;
+  if (!report) return [];
+  const card=button(null,()=>choose("actions"),"guard deep-summary","search");
+  card.append(box("grow",create("strong","",text("deepReport")),
+    small([report.label,report.uuid].filter(Boolean).join(" · ")),result(report.result)),icon("next"));
+  return [card];
+}
+function deepReport(disk) {
+  const report=state.deep;
+  if (!report) return [];
+  const summary=box("between wrap",create("h2","",text("deepReport")),stamp(report));
+  const identity=box("deep-identity",create("strong","",nameOf(report)),small("UUID · "+report.uuid),small(report.device));
+  const outcome=box("line wrap",result(report.result));
+  outcome.setAttribute("role","status");
+  const panel=box("panel deep-report",summary,identity,outcome);
+  if (!disk || keyOf(report)!==choice || (report.generation && disk.generation!==report.generation))
+    panel.append(small(text("deepOther")));
+  if (report.running) {
+    const progress=create("progress");
+    progress.setAttribute("aria-label",text(report.result));
+    if (report.result==="links_running") panel.append(small(text("linksProgress")));
+    panel.append(progress);
+  }
+  const counts=create("dl","deep-counts");
+  for (const [field,key] of [["directories","deepDirs"],["entries","deepEntries"],["errors","deepErrors"]])
+    counts.append(box("",create("dt","",text(key)),create("dd",field==="errors" && report.errors?"bad":"",
+      report[field].toLocaleString(language))));
+  panel.append(counts);
+  if (!report.running) {
+    const guidance={deep_clean:"deepScope",deep_errors:"deepAdvice",deep_incomplete:"deepPartial",
+      deep_interrupted:"deepPartial",identity:"accessBody",access:"accessBody",offline:"accessBody",
+      in_use:"busyBody",hibernated:"repairBody",links_repaired:"deepScope",links_changed:"linksRetry",
+      links_failed:"linksStop",links_interrupted:"linksStop"}[report.result] || "deepBlocked";
+    panel.append(create("p","note",text(guidance)));
+    if (report.errors && guidance!=="deepAdvice") panel.append(create("p","warn",text("deepAdvice")));
+    if (report.examples.length) {
+      const list=create("ul","deep-examples");
+      for (const example of report.examples) {
+        const detail=[text("deepRecord")+" "+example.record];
+        if (example.expected!=null) detail.push(text("deepExpected")+" "+example.expected);
+        if (example.actual!=null) detail.push(text("deepActual")+" "+example.actual);
+        list.append(create("li","",create("strong","",text("deep_"+example.kind)),
+          create("code","",create("bdi","",example.path)),small(detail.join(" · "))));
+      }
+      panel.append(create("strong","",text("deepExamples")),list);
+    } else if (report.errors) panel.append(small(text("deepNoExamples")));
+    if (report.result==="deep_errors" && !report.can_repair)
+      panel.append(create("p","note",text("linksUnavailable")));
+    if (canRepairLinks(disk,report)) {
+      const repair=button("repairLinks",()=>confirmLinks(disk,report),"danger","actions");
+      repair.id="repair-links";
+      panel.append(box("links-action",small(text("linksInfo")),repair));
+    }
+  }
+  return [panel];
 }
 function manual() {
   const disks = usable(), headingRow = heading("actions","manualIntro",tool("refresh",()=>refresh(true)));
-  if (!disks.length) return [headingRow,box("empty",icon("disks"),text("noVolume"),
+  if (!disks.length) return [headingRow,...deepReport(),box("empty",icon("disks"),text("noVolume"),
     button("manage",()=>choose("disks"),"primary"))];
-  if (!choice) choice = keyOf(disks[0]);
-  const disk = disks.find(d=>keyOf(d)===choice);
+  if (choice===undefined) choice = keyOf(state.deep?.running ? state.deep : disks[0]);
+  const disk = currentDisk();
   const items = disks.map(d=>[keyOf(d),nameOf(d)+" · "+d.uuid]);
   if (!disk) items.unshift(["",text("chooseTarget")]);
   const select = picker("target","select",items,disk?choice:"",key=>{
@@ -287,13 +390,16 @@ function manual() {
   });
   const panel = box("panel",field("select",select));
   if (disk) panel.append(diskInfo(disk));
-  const check = button("check",()=>runAction("check",choice),"primary","check");
+  const check = button("check",()=>runAction("check",disk),"primary","check");
+  const deep = button("deep",()=>runAction("deep",disk),"secondary","search");
   const repair = button("repair",()=>confirmRepair(disk),"secondary","actions");
-  check.id="check"; repair.id="repair";
-  check.disabled = repair.disabled = !disk || state.busy || working || disconnected;
+  check.id="check"; deep.id="deep"; repair.id="repair";
+  select.disabled=Boolean(state.deep?.running);
+  check.disabled = !disk || state.busy || state.deep?.running || working || disconnected;
+  deep.disabled = repair.disabled = check.disabled || !disk?.generation;
   const operation = (key,info,btn)=>box("operation",box("grow",create("strong","",text(key)),small(text(info))),btn);
-  return [headingRow,panel,box("advice",icon("error"),span("",text(!disk?"stale":state.busy?"busyInfo":"manualHelp"))),
-    operation("readOnly","readInfo",check),operation("repair","writeInfo",repair),
+  return [headingRow,...deepReport(disk),panel,box("advice",icon("error"),span("",text(!disk?"stale":state.busy?"busyInfo":"manualHelp"))),
+    operation("readOnly","readInfo",check),operation("deepRead","deepInfo",deep),operation("repair","writeInfo",repair),
     section("recent",button("all",()=>choose("history"),"link","history")),
     historyTable(diskEvents(disk).slice(0,3))];
 }
@@ -515,6 +621,8 @@ function help() {
     fold("startup-help","startup",text("startup"),text("startupInfo"),paragraph("startupSteps"),
       paragraph("startupSafety"),paragraph("startupUndo"),button("startup",()=>choose("startup"),"secondary")),
     fold("busy","in_use",text("in_use"),text("busyLead"),paragraph("busyBody")),
+    fold("deep-help","search",text("deep"),text("deepInfo"),paragraph("deepScope"),paragraph("deepAdvice"),
+      paragraph("deepRetention"),button("openActions",()=>choose("actions"),"secondary","actions")),
     fold("limits","auto",text("recovery"),text("repairLead"),paragraph("repairBody"),paragraph("warning")),
     fold("access","offline",text("access"),text("accessLead"),paragraph("accessBody")),
     fold("results","history",text("result"),text("checkHelp"),...[
@@ -557,6 +665,7 @@ function search() {
   const query=normalized(find.value), matches=$("#matches");
   const links = tabs.map(k=>[k,text(k),"",()=>choose(k)]);
   links.push(["auto",text("auto"),text("settings"),()=>openSection("settings","auto")],
+    ["search",text("deep"),text("actions"),()=>choose("actions")],
     ["language",text("language"),text("settings"),()=>openSection("settings","language")]);
   for (const disk of state.disks)
     links.push(["disks",nameOf(disk),disk.uuid,()=>showDisk(disk),disk.model]);
@@ -570,6 +679,7 @@ function search() {
   matches.hidden=false;
 }
 function shell() {
+  dialog.onclose=()=>{if (!dialog.open) linkApproval=null;};
   $("#menu").replaceChildren(icon("menu"));
   $("#menu").onclick=()=>menu($("#shade").hidden);
   $("#shade").onclick=()=>menu(false);
@@ -619,7 +729,7 @@ function draw() {
   view.replaceChildren(...pages[tab]());
   view.setAttribute("aria-busy", String(working));
   if (working || disconnected || state.restarting) {
-    for (const el of view.querySelectorAll("input.switch,#target,#language,#repair,#check,#settings-save,#disks-save,#startup-save,.startup-editor :is(input,button,select)"))
+    for (const el of view.querySelectorAll("input.switch,#target,#language,#repair,#check,#deep,#settings-save,#disks-save,#startup-save,.startup-editor :is(input,button,select)"))
       el.disabled=true;
   }
   syncStatus();
@@ -630,13 +740,13 @@ function draw() {
     if (cursor && next) next.setSelectionRange(...cursor);
   }
 }
-async function request(path, data) {
+async function request(path, data, generation) {
   const options = {cache:"no-store"};
   if (data!==undefined) {
     const headers={"Content-Type":"application/json","X-NTFS-UI":"1"};
     if (path!=="action" && state.revision) headers["X-NTFS-Revision"]=state.revision;
-    if (path==="action" && data.action==="repair")
-      headers["X-NTFS-Generation"]=usable().find(d=>keyOf(d)===choice).generation;
+    if (path==="action" && ["repair","deep","repair_links"].includes(data.action))
+      headers["X-NTFS-Generation"]=generation;
     Object.assign(options,{method:"POST",headers,body:JSON.stringify(data)});
   }
   const res = await fetch("api/"+path,options);
@@ -654,7 +764,7 @@ async function refresh(force=false) {
     const changed = !state || JSON.stringify(state)!==JSON.stringify(next);
     const reconnected=disconnected;
     disconnected=false;
-    const oldTarget=state && usable().find(d=>keyOf(d)===choice);
+    const oldTarget=state && currentDisk();
     if (state && hasChanges() && !recovering &&
         (state.revision!==next.revision ||
          JSON.stringify(state.settings)!==JSON.stringify(next.settings) ||
@@ -663,8 +773,8 @@ async function refresh(force=false) {
       status("conflict");
     }
     state=next;
-    if (dialog.open && (state.busy || state.restarting || !usable().some(d=>
-      keyOf(d)===choice && d.generation===oldTarget?.generation))) {
+    if (dialog.open && (state.busy || state.restarting || !sameConnection(oldTarget) ||
+      (linkApproval && !canRepairLinks(linkApproval.disk,linkApproval.report)))) {
       dialog.close(); status("stale");
     }
     if (recovering && !next.restarting) {
@@ -674,8 +784,10 @@ async function refresh(force=false) {
       const known=new Set(next.disks.map(keyOf));
       for (const key of diskDraft) if (!known.has(key)) diskDraft.delete(key);
     }
-    if (message==="sync") status("");
+    const started=["deep_started","links_started"].includes(message) && state.deep;
+    if (message==="sync" || started) status("");
     if (changed || force || reconnected) draw();
+    if (started && tab==="actions") $(".deep-report")?.scrollIntoView?.({block:"start"});
   } catch {
     if (id!==revision) return;
     disconnected=true;
@@ -684,14 +796,14 @@ async function refresh(force=false) {
     else { syncStatus(); view.replaceChildren(button("retry",()=>refresh(true),"primary","refresh")); }
   } finally { if (id===revision) pending=false; }
 }
-async function transact(path,data) {
+async function transact(path,data,generation) {
   if (working || disconnected || state.restarting) return;
   revision++; pending=false;
   working=true;
-  status(path==="action"?(data.action==="repair"?"runRepair":"running"):"saving");
+  status(path==="action"?({repair:"runRepair",repair_links:"links_running",deep:"deep_running"}[data.action]||"running"):"saving");
   draw();
   try {
-    const response=await request(path,data);
+    const response=await request(path,data,generation);
     if (response.restarting) {recovering=true; status("restart"); return;}
     discardDrafts();
     status(response.result||"saved");

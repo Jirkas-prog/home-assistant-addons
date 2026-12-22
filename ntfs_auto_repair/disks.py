@@ -43,14 +43,14 @@ def command(*args):
     return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=180)
 
 
-def device_access_error(item):
+def device_access_error(item, *, write=True):
     path = item["device"]
     try:
         # Check the kernel device number before opening. Recheck identity before repair.
         st = os.stat(path)
         if not stat.S_ISBLK(st.st_mode) or f"{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}" != item["number"]:
             return "identity"
-        fd = os.open(path, os.O_RDWR | os.O_EXCL | os.O_NONBLOCK)
+        fd = os.open(path, (os.O_RDWR if write else os.O_RDONLY) | os.O_EXCL | os.O_NONBLOCK)
         os.close(fd)
     except OSError as exc:
         if exc.errno == errno.EBUSY:
@@ -93,7 +93,7 @@ def volume_flags(path):
 def inspect_volume(item, allow_repair):
     """The NTFS library also takes an exclusive block-device open during repair."""
     path = item["device"]
-    error = device_access_error(item)
+    error = device_access_error(item, write=allow_repair)
     if error:
         return error
     info = command("blkid", "-p", "-o", "export", path)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Add a manual deep NTFS check using ntfsprogs-plus 1.0.0. Review directory and MFT sequence mismatches, affected paths and progress in English or Czech.
+- Offer an explicit, backup-confirmed repair only for verified reciprocal references. Check the same device, rescan before writing and verify again afterwards. Leave ambiguous entries alone.
+- Keep deep operations separate from automatic startup. Retain the outcome of an interrupted check across app restarts while the same device remains connected.
+- Preserve existing selections, automatic maintenance, startup rules and history. No additional device permissions are required.
+
 ## 1.3.0
 
 - Add **After checks**. Choose installed Home Assistant apps and the NTFS partitions each one requires. Existing installations have no rules until you add them.

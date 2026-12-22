@@ -110,8 +110,10 @@ h2 {font-size:1.07rem;font-weight:600}
 .guard strong,.disk-card strong,.operation strong,.fold strong {font-weight:600}
 .guard small,.disk-card small,.operation small {margin-top:3px}
 .guard>svg,.disk-card>.line>svg {width:16px;color:var(--muted)}
-.startup-summary {margin-top:12px}
-.startup-summary>svg:first-child {width:26px;height:26px;color:var(--blue)}
+.startup-summary,.deep-summary {margin-top:12px}
+.startup-summary>svg:first-child,.deep-summary>svg:first-child {width:26px;height:26px;color:var(--blue)}
+.deep-summary .result {margin-top:5px}
+.result.running {color:var(--blue)}
 .startup-picker {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .startup-picker select {flex:1 1 270px;min-width:0;text-overflow:ellipsis}
 .rule-lead {display:grid;gap:3px}
@@ -190,6 +192,23 @@ dd {min-width:0}
 select {width:100%;background:#1c2330;border:1px solid #354052;border-radius:12px;padding:10px 12px;min-height:46px;font-weight:400}
 .operation {margin-bottom:14px}
 .operation button {flex:none}
+.deep-report {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;background:var(--panel);margin-bottom:16px}
+.deep-report h2 {font-size:1.04rem;font-weight:600}
+.deep-report .note {margin:0}
+.deep-report progress {width:100%;height:7px;accent-color:var(--blue)}
+.deep-counts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-block:1px solid var(--edge);padding-block:12px}
+.deep-counts dt {font-size:.87rem}
+.deep-counts dd {font-size:1.16rem;font-weight:600;font-variant-numeric:tabular-nums}
+.deep-examples {list-style:none;padding:0;margin:0;max-height:18rem;overflow:auto}
+.deep-examples li {border-top:1px solid var(--line);padding:10px 0}
+.deep-examples strong {color:var(--yellow);font-weight:550;font-size:.94rem}
+.deep-examples code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding-block:4px}
+.links-action {display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid var(--edge);padding-top:14px}
+.links-action small {flex:1 1 270px}
+.links-backup {cursor:pointer;margin-block:16px}
+#links-backup {flex:none;width:19px;height:19px;accent-color:var(--blue)}
+#links-uuid {width:100%;background:#1c2330;border:1px solid #53677d;border-radius:10px;padding:10px 12px;font-family:monospace}
+dialog .field {margin-bottom:20px}
 .advice,.notice {display:flex;align-items:center;gap:12px;background:#211b11;color:var(--yellow);padding:14px 18px;border:1px solid #49371d;border-radius:14px;margin:16px 0}
 .notice {background:#121923;border-color:var(--edge);margin:0 0 16px;justify-content:space-between;padding:11px 16px;position:sticky;top:calc(var(--bar) + 6px);z-index:2;box-shadow:0 3px 12px #0006}
 .notice .round {height:30px;width:30px}

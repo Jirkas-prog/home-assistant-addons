@@ -7,14 +7,15 @@ import sqlite3
 import subprocess
 import threading
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request as incoming, send_from_directory
 from waitress import serve
 
+from deep import DeepChecks
 from disks import inspect_volume, inventory
-from startup import API_ERRORS, Startup, api, connection, identity
+from startup import API_ERRORS, SUCCESS, Startup, api, connection, identity
 
 DATA = Path("/data")
 WEB = Path(__file__).parent / "web"
@@ -26,6 +27,11 @@ poll_requested = threading.Event()
 selection_lock = threading.RLock()
 selection = []
 restarting = False
+INTERRUPTED = {"deep": "deep_interrupted", "repair_links": "links_interrupted"}
+STARTED = {"deep": "deep_started", "repair_links": "links_started"}
+# No metadata verdict or write in these cases. Preserve any earlier failure.
+NO_VERDICT = {"in_use", "identity", "offline", "access", "dirty", "hibernated",
+              "mirror_difference", "check_error"}
 
 
 @contextmanager
@@ -36,11 +42,20 @@ def database():
 
 
 def setup():
-    global selection, startup
+    global selection, startup, deep
+    selection = json.loads((DATA / "options.json").read_text()).get("partitions", [])
+    deep = DeepChecks()
     with database() as db:
         db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER, label TEXT, device TEXT, action TEXT, result TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    selection = json.loads((DATA / "options.json").read_text()).get("partitions", [])
+        # Persist only a negative gate. A NULL result marks unfinished work.
+        db.execute("CREATE TABLE IF NOT EXISTS deep_guard (disk TEXT PRIMARY KEY, "
+                   "generation TEXT NOT NULL, action TEXT NOT NULL, result TEXT)")
+        selected = {disk_key(row): row for row in selection}
+        for disk, action in db.execute("SELECT disk,action FROM deep_guard WHERE result IS NULL").fetchall():
+            result = INTERRUPTED[action]
+            event(selected.get(disk, {"device": "", "uuid": ""}), action, result, db=db)
+            db.execute("UPDATE deep_guard SET result=? WHERE disk=?", (result, disk))
     startup = Startup(database)
 
 
@@ -61,12 +76,60 @@ def check_revision():
         abort(412)
 
 
-def event(item, action, result):
-    with database() as db:
+def event(item, action, result, *, db=None):
+    with database() if db is None else nullcontext(db) as db:
         db.execute("INSERT INTO events(ts,label,device,action,result) VALUES(?,?,?,?,?)",
                    (int(time.time()), item.get("label") or item["uuid"], identity(item)[0], action, result))
         db.execute("DELETE FROM events WHERE id <= (SELECT MAX(id)-250 FROM events)")
     logging.info("%s: %s (%s)", item.get("label", ""), result, action)
+
+
+def disk_key(row):
+    return hashlib.sha256(json.dumps(identity(row)).encode()).hexdigest()
+
+
+def blocked_result(row):
+    """A basic check cannot clear a failed or interrupted metadata check."""
+    with database() as db:
+        saved = db.execute("SELECT result,action FROM deep_guard WHERE disk=? AND generation=?",
+                           (disk_key(row), row["generation"])).fetchone()
+    return (saved["result"] or INTERRUPTED[saved["action"]]) if saved else None
+
+
+def finish_deep(row, action, result, previous):
+    clean = result in ("deep_clean", "links_repaired")
+    blocked = previous if result in NO_VERDICT else result
+    try:
+        with database() as db:
+            event(row, action, result, db=db)
+            if clean or not blocked:
+                db.execute("DELETE FROM deep_guard WHERE disk=?", (disk_key(row),))
+            else:
+                db.execute("INSERT OR REPLACE INTO deep_guard VALUES(?,?,?,?)",
+                           (disk_key(row), row["generation"], action, blocked))
+    except sqlite3.Error:
+        # A failed commit leaves the original marker for recovery after restart.
+        logging.error("Could not save disk metadata result")
+        clean = False
+        result = deep.interrupt(action)
+    startup.checks[connection(row)] = "clean" if clean else result
+    startup.poll_at = 0
+    poll_requested.set()
+
+
+def run_deep(row, action, previous):
+    try:
+        try:
+            result = deep.run(row, action)
+            if not isinstance(result, str) or not result or result in SUCCESS:
+                raise ValueError("Invalid metadata result")
+        except Exception:
+            # Exceptions from a checker may contain private filenames.
+            logging.error("Disk metadata operation interrupted")
+            result = deep.interrupt(action)
+        finish_deep(row, action, result, previous)
+    finally:
+        operation.release()
 
 
 def perform(row, action):
@@ -78,7 +141,7 @@ def perform(row, action):
         logging.exception("Disk operation failed")
         result = "check_error"
     event(row, action, result)
-    startup.checks[key] = result
+    startup.checks[key] = blocked_result(row) or result
     return result
 
 
@@ -95,7 +158,11 @@ def scan():
         for row in rows:
             key = connection(row)
             if key in current and key not in startup.checks and settings()["auto"]:
-                perform(row, "auto")
+                blocked = blocked_result(row)
+                if blocked:
+                    startup.checks[key] = blocked
+                else:
+                    perform(row, "auto")
 
 
 def watch():
@@ -161,6 +228,8 @@ def state():
         token = revision(prefs)
         refresh_apps = startup.ui_until < time.monotonic()
         handoff = startup.snapshot()
+        report = deep.snapshot()
+        busy = operation.locked() or bool(report and report["running"])
         if refresh_apps:
             poll_requested.set()
     present = {identity(row) for row in rows}
@@ -169,7 +238,7 @@ def state():
     with database() as db:
         history = [dict(result) for result in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 250")]
     return jsonify(disks=disks, events=history, settings=prefs, revision=token, startup=handoff,
-                   restarting=restarting, busy=operation.locked())
+                   deep=report, restarting=restarting, busy=busy)
 
 
 @app.post("/api/settings")
@@ -246,23 +315,52 @@ def update_selection():
 @app.post("/api/action")
 def action():
     data = incoming.get_json()
-    if not isinstance(data, dict) or data.get("action") not in ("check", "repair"):
+    if (not isinstance(data, dict) or data.get("action") not in ("check", "repair", *STARTED)
+            or not all(isinstance(data.get(k), str) for k in ("device", "uuid"))):
         abort(400)
+    name = data["action"]
+    if name in STARTED:
+        fields = {"device", "uuid", "action"}
+        if name == "repair_links":
+            fields.update(("token", "confirmation", "backup"))
+        if data.keys() - fields:
+            abort(400)
     if not operation.acquire(blocking=False):
         abort(409)
+    handed_off = False
     try:
         with selection_lock:
             key = data.get("device"), data.get("uuid")
             if restarting or key not in {identity(row) for row in selection}:
                 abort(409)
-            row = next((row for row in inventory() if identity(row) == key), None)
-            if not row:
+            matches = [row for row in inventory() if identity(row) == key]
+            if len(matches) != 1:
                 abort(409)
-            if data["action"] == "repair" and incoming.headers.get("X-NTFS-Generation") != row["generation"]:
+            row = matches[0]
+            generation = incoming.headers.get("X-NTFS-Generation")
+            if name != "check" and (not generation or generation != row.get("generation")):
                 abort(409)
-        return jsonify(result=perform(row, data["action"]))
+            if name in STARTED:
+                blocked = blocked_result(row)
+                if not deep.begin(row, name, data):
+                    abort(409)
+                for previous in list(startup.checks):
+                    if previous[0] == key:
+                        startup.checks.pop(previous)
+                try:
+                    with database() as db:
+                        db.execute("INSERT OR REPLACE INTO deep_guard VALUES(?,?,?,NULL)",
+                                   (disk_key(row), row["generation"], name))
+                    threading.Thread(target=run_deep, args=(row, name, blocked), daemon=True).start()
+                except (RuntimeError, OSError, sqlite3.Error):
+                    finish_deep(row, name, deep.interrupt(name), blocked)
+                    abort(503)
+                handed_off = True
+                return jsonify(result=STARTED[name]), 202
+        return jsonify(result=perform(row, name))
     finally:
-        operation.release()
+        if not handed_off:
+            operation.release()
 
 
 if __name__ == "__main__":
