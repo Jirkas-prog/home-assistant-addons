@@ -1,3 +1,10 @@
+# 0.15.0 · Backup management, history and drive status
+
+- See the destination once and expand a source to inspect its full path or change its settings. The Home Assistant archive and the separate Media and Share copies have independent controls.
+- Inspect skipped items by cause in backup history. Incomplete copies remain separate from restorable versions. The app reads the report only on request through Ingress.
+- Show available space, disk roles and reported SMART health on the drive cards. Unknown measurements stay unknown.
+- Follow restores in blue and integrity checks in teal. The panels show measured progress for the current destination, elapsed time, speed, remaining data and an estimate when available. Only verified files count as complete. Integrity totals include system archives and count shared file revisions once.
+
 # 0.14.1 · Live backup progress
 
 - Read progress once in the heading, with the progress bar along the bottom of the panel.

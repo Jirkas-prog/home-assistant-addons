@@ -643,7 +643,6 @@ function liveBackupPanel(j){
   const active=data?.status==='running'?data:archive?.status==='running'?archive:null;
   const m=active?.metrics||{},reading=m.basis==='verify'||m.eta_reason==='verifying';
   const measured=n=>Number.isFinite(n)&&n>=0;
-  const left=(total,done)=>measured(total)&&measured(done)?Math.max(0,total-done):null;
   // During read-back the transfer counters stay fixed, only the read rate changes.
   const copying=active===data&&m.eta_reason!=='scanning'&&(
     m.basis==='copy'||measured(m.files_done)||measured(m.total_files)||measured(m.total_bytes));
@@ -667,23 +666,30 @@ function liveBackupPanel(j){
   else if(m.eta_reason)note=estimateNotice(m);
   else if(!copying)note=t('Připravuji zálohu a čekám na první měření…','Preparing the backup and waiting for the first reading…');
 
+  return transferPanel({m,heading,log,rate,elapsed,eta,size,files,speed,note,pct,
+    warning:failed||failures.length,route:partialBackupRoute(),glyph:'clock',style:'',
+    label:t('Průběh zálohy','Backup progress')});
+}
+function transferPanel({m,heading,log,rate,elapsed,eta,size,files,speed,note,pct,warning,route,glyph,style,label}){
+  const measured=n=>Number.isFinite(n)&&n>=0;
+  const left=(total,done)=>measured(total)&&measured(done)?Math.max(0,total-done):null;
   function quantities(volume,count){
     if(!measured(volume)&&!measured(count))return '';
     const unit=lang==='cs'?(count===1?'soubor':count>1&&count<5?'soubory':'souborů'):(count===1?'file':'files');
     return `<div class="rv-amount">${measured(volume)?`<strong>${bytes(volume)}</strong>`:''}${measured(count)?`<span>${amount(count)} ${unit}</span>`:''}</div>`;
   }
   const time=(key,label,value,volume,count)=>`<div class="rv-stat" data-metric="${key}"><div class="rv-time"><small>${label}</small><b>${esc(value)}</b></div>${quantities(volume,count)}</div>`;
-  return `<section class="success-band running backup-live rv" aria-label="${heading}">
-    <div class="rv-head"><div class="rv-title"><span class="rv-glyph">${icon('clock',24)}</span><h2>${heading}${pct===null?'':` <strong>${pct} %</strong>`}</h2></div>
+  return `<section class="success-band running backup-live rv${style}" aria-label="${heading}">
+    <div class="rv-head"><div class="rv-title"><span class="rv-glyph">${icon(glyph,24)}</span><h2>${heading}${pct===null?'':` <strong>${pct} %</strong>`}</h2></div>
       ${btn('logs',null,log,'soft')}${btn('logs','right','','narrow',log)}</div>
-    ${partialBackupRoute()}
-    ${note?`<small class="rv-note${failed||failures.length?' danger':''}">${esc(note)}</small>`:''}
+    ${route}
+    ${note?`<small class="rv-note${warning?' danger':''}">${esc(note)}</small>`:''}
     <div class="rv-stats">
       ${time('elapsed',t('Uplynulo','Elapsed'),duration(elapsed),size,files)}
       ${time('remaining',t('Zbývá přibližně','Estimated time left'),duration(eta,true),left(m.total_bytes,size),left(m.total_files,files))}
       <div class="rv-stat rv-rate" data-metric="speed"><div class="rv-time"><small>${rate}</small><b>${speed}</b></div></div>
     </div>
-    <progress aria-label="${t('Průběh zálohy','Backup progress')}" max="100"${pct===null?'':` value="${pct}"`}></progress>
+    <progress aria-label="${label}" max="100"${pct===null?'':` value="${pct}"`}></progress>
   </section>`;
 }
 function jobProgress(){
@@ -701,6 +707,7 @@ function jobBand(){
   if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
   if(live)return liveBackupPanel(j);
+  if(j.running&&['restore','check'].includes(j.action))return operationPanel(j);
   const actions={rescue:rescueName(),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
   const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení záloh uloženo','Backup settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
@@ -725,6 +732,7 @@ function driveSection(){
 }
 function recent(){
   const full=page!=='home';
+  if(!full&&state.job.running&&['restore','check'].includes(state.job.action))return operationPage(state.job.action==='restore');
   if(!full&&!needsFileConsent()&&(!state.config.accepted||state.setup==='pending'))return intro();
   return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',!canBackUp())}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}

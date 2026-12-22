@@ -183,7 +183,12 @@ class EngineIntegrationTests(unittest.TestCase):
             self.assertFalse(self.archives[0].exists())
             self.assertEqual(current.read_bytes(), payload)
             self.assertEqual(unrelated.read_bytes(), b"not tracked by this app")
+            samples = []
+            self.engine.operation = lambda context, sample: samples.append((context, sample))
             self.engine.check()
+            checked = len(payload) + self.archives[-1].stat().st_size
+            self.assertEqual(samples[-1], (dict(target=str(TARGET), errors=0),
+                                           ("operation", checked, checked, None, 2, 2)))
 
             # Empty input must never replace a good generation.
             sample.unlink()
@@ -212,6 +217,12 @@ class EngineIntegrationTests(unittest.TestCase):
         del mounts[str(SOURCE)]
         with patch("engine.list_mounts", return_value=mounts):
             restored = self.engine.restore(latest["id"], destination=str(RESTORE))
+        route, final = samples[-1]
+        self.assertEqual((route["source"], route["target"], route["destination"]),
+                         (str(SOURCE), str(TARGET), str(RESTORE)))
+        self.assertGreaterEqual(route["required"], len(payload))
+        self.assertEqual(final, ("operation", len(payload), len(payload), None, 1, 1))
+        self.assertFalse(any(event[1][0] == "rescue_verify" for event in samples))
         self.assertEqual(restored.parent, RESTORE / "restored")
         self.assertEqual((restored / sample.name).read_bytes(), payload)
         self.assertEqual(sample.read_bytes(), b"uncommitted source change")

@@ -95,6 +95,19 @@ class Maintenance:
         with self.lock:
             return dict(config=self.config.copy(), last=self.last.copy())
 
+    def next_integrity(self, now):
+        """Return the next scheduled HA local time, independent of browser timezone."""
+        with self.lock:
+            if not self.config["integrity"]:
+                return None
+            first = now.replace(day=1, hour=3, minute=0, second=0, microsecond=0, tzinfo=None)
+            for _ in range(2):
+                slot = first + timedelta(days=(6 - first.weekday()) % 7)
+                if self.claims.get("integrity", "") < self._slot("integrity", slot):
+                    return slot.isoformat()
+                first = (first + timedelta(days=32)).replace(day=1)
+            return None
+
     @staticmethod
     def _slot(kind, now):
         return now.date().isoformat()[:10 if kind == "smart" else 7]

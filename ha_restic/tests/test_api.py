@@ -140,6 +140,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(request("/")[0], 403)
         with patch("server.INGRESS", "127.0.0.1"):
             for path in ("/", "/app.js", "/styles.css", "/wizard.js", "/expander.js", "/drives.js",
+                         "/plans.js", "/plan-view.css", "/disk-view.css", "/disk-view.js",
+                         "/history-view.css", "/history-view.js", "/operation-view.css", "/operation-view.js",
                          "/dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2"):
                 self.assertEqual(request(path)[0], 200)
             self.assertEqual(request("/restic-license")[0], 404)

@@ -23,6 +23,7 @@ class MaintenanceTests(unittest.TestCase):
 
     def test_calendar_claims_independent_and_persistent(self):
         d = self.clock
+        self.assertEqual(self.m.next_integrity(d), "2026-12-06T03:00:00")
         self.assertEqual(self.m.due(d, False), "check-smart")
         self.m.claim("check-smart", d)
         self.assertIsNone(self.m.due(d, False))
@@ -34,9 +35,11 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(self.m.due(sunday - timedelta(minutes=1), True), "check-smart")
         self.assertEqual(self.m.due(sunday, True), "check")
         self.m.claim("check", sunday)
+        self.assertEqual(self.m.next_integrity(sunday), "2027-01-03T03:00:00")
         self.assertEqual(self.m.due(sunday, True), "check-smart")
         self.assertEqual(self.m.due(datetime(2027, 1, 12, 1), True), "test-restore")
         self.m.configure({k: False for k in maintenance.DEFAULTS})
+        self.assertIsNone(self.m.next_integrity(d))
         self.assertIsNone(maintenance.Maintenance(self.base).due(d + timedelta(days=40), True))
 
     def test_sunday_month_start_runs_both(self):

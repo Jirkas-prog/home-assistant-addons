@@ -14,7 +14,7 @@ function fixture() {
     format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.14.1',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.15.0',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -88,6 +88,7 @@ async function run(browser, locale, width) {
   await p.locator('#rail [data-go=plan]').waitFor({state:'attached'});
   assert.equal(await go('open-0').count(),0);
   await p.evaluate(()=>navigate('plan'));
+  await p.locator('.rule-row[data-kind=archive] > summary').click();
   await go('open-0').waitFor();
   const warnings=await p.evaluate(()=>[
     'Previous unencrypted Drive Backup archive demo is still on the system disk. In Settings > System > Backups, save it elsewhere and remove its local copy before retrying.',
@@ -134,6 +135,7 @@ async function run(browser, locale, width) {
   assert.equal(await p.locator('#archive-options').count(),0);
   await p.locator('#backup-options>summary').click();
   await p.locator('#backup-options [data-go=plan]').click();
+  await p.locator('.rule-row[data-kind=archive] > summary').click();
   await go('open-0').click();
   await go('revert').click();
   assert.equal(requests.length, 3);
@@ -204,6 +206,7 @@ async function run(browser, locale, width) {
   state.mounts.push({...state.mounts[1],path:other,dev:4});
   state.direct[other]={...values,mode:'error',error:'<img src=x onerror=alert(1)>'};
   await refresh();
+  await p.locator('.rule-row[data-kind=archive] > summary').nth(1).click();
   await go('open-1').click();
   await dialog('error').waitFor();
   assert.equal(await p.locator('dialog img').count(), 0);
@@ -344,7 +347,7 @@ async function run(browser, locale, width) {
   assert.equal(await panel.locator('.rv-amount span').count(),0);
   assert.doesNotMatch(await panel.innerText(),/NaN|undefined|%/);
   await p.evaluate(()=>navigate('drives'));
-  await p.locator('.managed-system [data-go=disk0]').click();
+  await p.locator('.dbx-card[data-go=disk0]').click();
   await checkScope(p.locator('dialog[open]'));
   await p.locator('dialog .modal-head [data-go=close]').click();
   await fits(p);

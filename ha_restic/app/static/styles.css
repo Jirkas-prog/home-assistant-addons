@@ -577,13 +577,8 @@ progress::-webkit-progress-value{background:var(--acc)}
 }
 
 /* Drive manager */
-.managed-system,.drive-table{background:var(--panel);border:1px solid var(--line);border-radius:16px}
-.managed-system,.endpoint,.no-drives,.pair-tools{display:flex;align-items:center}
-.managed-system{gap:20px;padding:12px 19px;margin-top:16px}
-.managed-system .diskpic{width:93px;flex-shrink:0}
-.managed-system h2{color:var(--drive);margin-bottom:5px}
-.managed-system p{font-size:14px;max-width:49ch}
-.managed-system .volume-meter{flex:0 0 25%}
+.drive-table{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.endpoint,.no-drives,.pair-tools{display:flex;align-items:center}
 .drive-pair,.volume-row{display:grid;align-items:center;gap:14px;padding:15px 20px}
 .drive-pair+.drive-pair,.volume-row+.volume-row{border-top:1px solid var(--line2)}
 .drive-pair{grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) auto minmax(120px,auto)}
@@ -593,7 +588,7 @@ progress::-webkit-progress-value{background:var(--acc)}
 .endpoint small{display:block;margin-top:4px}
 .endpoint b{font-size:15px}
 .pair-tools{gap:1px;justify-content:flex-end}
-.pair-tools button,.managed-system button{color:var(--acc)}
+.pair-tools button{color:var(--acc)}
 .pair-tools .ib{width:38px;height:38px}
 .pair-tools button:last-child{color:var(--dim)}
 .pair-tools button:last-child:hover{color:#e88087}
@@ -666,12 +661,7 @@ progress::-webkit-progress-value{background:var(--acc)}
   .volume-row>span{display:none}
 }
 @media(max-width:700px){
-  .managed-system{gap:10px;padding:14px;flex-wrap:wrap}
-  .managed-system .diskpic{width:60px}
-  .managed-system .grow{flex:1 1 50%}
-  .managed-system .volume-meter{flex:1 1 75%}
-  .managed-system h2{font-size:16px}
-  .managed-system p,.endpoint small{font-size:12px}
+  .endpoint small{font-size:12px}
   .volume-row,.drive-pair{padding:14px;gap:9px}
   .endpoint{gap:8px}
   .volume-row{grid-template-columns:minmax(0,1fr) auto}

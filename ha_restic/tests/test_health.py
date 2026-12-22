@@ -18,6 +18,8 @@ DISK = "/media/data"
 BACKUP = "/share/backup"
 SENSOR = "sensor.data_smart_status"
 BINARY = "binary_sensor.backup_smart_problem"
+SMART = "binary_sensor.drive_health_1234567890abcdef1234_smart"
+TEMPERATURE = "sensor.drive_health_1234567890abcdef1234_temperature"
 
 
 def report(entity=SENSOR, state="PASSED", **attributes):
@@ -36,6 +38,7 @@ class HealthTests(unittest.TestCase):
         }
         self.rows = {SENSOR: report(), BINARY: report(BINARY, "on", device_class="problem")}
         self.candidates = [SENSOR, BINARY]
+        self.temperature_pairs = []
         self.api = self.enterContext(patch("supervisor._request", side_effect=self.request))
         self.health = Health(self.data)
 
@@ -43,7 +46,10 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(timeout, 5)
         if method == "POST":
             self.assertEqual(path, "/core/api/template")
-            self.assertEqual(body, {"template": health._SUGGEST})
+            query = {"template": health._SUGGEST}
+            if self.temperature_pairs:
+                query["variables"] = {"drive_temperatures": self.temperature_pairs}
+            self.assertEqual(body, query)
             value = self.candidates
         else:
             self.assertEqual(method, "GET")
@@ -113,6 +119,56 @@ class HealthTests(unittest.TestCase):
         for attrs in ({}, {"device_class": "connectivity"}, {"device_class": "battery"}):
             self.rows[BINARY] = report(BINARY, "off", **attrs)
             self.assertEqual(self.health.check(self.mounts)[DISK]["reason"], "unsupported")
+
+    def test_drive_health_temperature_uses_existing_query_and_cache(self):
+        self.configure(DISK, SMART)
+        self.configure("system", SMART)
+        self.rows[SMART] = report(SMART, "off", device_class="problem")
+        self.temperature_pairs = [(SMART, TEMPERATURE)]
+        stamp = self.rows[SMART]["last_reported"]
+        row = [SMART, TEMPERATURE, "95", "°F", stamp]
+        self.candidates = dict(ids=[SMART], temperatures=[row])
+        result = self.health.check(self.mounts)
+        self.assertEqual(self.health.suggestions(), [SMART])
+        self.assertEqual(result[DISK]["temperature"], 35)
+        self.assertEqual(result["system"]["temperature"], 35)
+        self.assertNotIn("temperature", result[BACKUP])
+        self.assertNotIn("temperature", self.health.path.read_text())
+        self.assertIn("device_id(sibling) == device", health._SUGGEST)
+        self.assertIn("get('device_class') == 'temperature'", health._SUGGEST)
+        result[DISK]["temperature"] = 100
+        self.assertEqual(self.health.snapshot(self.mounts)[DISK]["temperature"], 35)
+        self.assertNotIn("temperature", self.health.snapshot({})[DISK])
+        self.assertEqual(self.api.call_count, 2)
+        self.rows[SMART]["state"] = "on"
+        row[2:4] = ["42.5", "°C"]
+        result = self.health.check(self.mounts)[DISK]
+        self.assertEqual((result["status"], result["temperature"]), ("problem", 42.5))
+        self.assertEqual(self.api.call_count, 4)
+        self.rows[SMART]["state"] = "unavailable"
+        self.temperature_pairs = []
+        self.assertNotIn("temperature", self.health.check(self.mounts)[DISK])
+
+    def test_missing_stale_or_mismatched_temperature_never_overrides_smart(self):
+        self.configure(DISK, SMART)
+        self.rows[SMART] = report(SMART, "off", device_class="problem")
+        self.temperature_pairs = [(SMART, TEMPERATURE)]
+        now = datetime.now(timezone.utc)
+        valid = [SMART, TEMPERATURE, "29", "°C", now.isoformat()]
+        for index, value in [(0, BINARY), (1, "sensor.other_temperature"), (2, "NaN"),
+                             (2, "Infinity"), (2, "-300"), (2, "unavailable"), (2, True),
+                             (3, "GB"), (4, "2024-01-01"), (4, ""), (4, None),
+                             (4, (now - timedelta(hours=37)).isoformat()),
+                             (4, (now + timedelta(minutes=10)).isoformat())]:
+            with self.subTest(index=index, value=value):
+                row = valid.copy()
+                row[index] = value
+                self.candidates = dict(ids=[SMART], temperatures=[None, [], row])
+                result = self.health.check(self.mounts)[DISK]
+                self.assertEqual(result["status"], "ok")
+                self.assertNotIn("temperature", result)
+        self.candidates = TimeoutError()
+        self.assertEqual(self.health.check(self.mounts)[DISK]["status"], "ok")
 
     def test_report_time_and_cached_results_expire(self):
         self.configure()

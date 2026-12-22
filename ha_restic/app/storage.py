@@ -37,8 +37,14 @@ def save(path: Path, record: dict):
     atomic(path, (json.dumps(record, sort_keys=True) + "\n").encode())
 
 
-def digest(path: Path):
+def digest(path: Path, *, progress=None):
     with path.open('rb') as src:
+        if progress is not None:
+            checksum = hashlib.sha256()
+            while block := src.read(1024 * 1024):
+                checksum.update(block)
+                progress.advance(len(block))
+            return checksum.hexdigest()
         return hashlib.file_digest(src, 'sha256').hexdigest()
 
 

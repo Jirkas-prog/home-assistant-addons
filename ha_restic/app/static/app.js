@@ -472,11 +472,12 @@ function settings(){
       `<p>${t('Zálohy Home Assistantu a soubory z datových disků najdete na cílovém disku ve složce Zalohy.','Find your Home Assistant archives and data drive files in the Zalohy folder on the backup drive.')}</p>`)}
   </div>`;
 }
-function recovery(){
+function recovery(options=false){
+  if(!options&&state.job.running&&state.job.action==='restore')return operationPage(true);
   const link=(to,ic,title,detail)=>`<button class="recovery-link" data-go="${to}">
     ${icon(ic,24)}<span>${title}<small>${detail}</small></span>${icon('right',18)}</button>`;
   const canReplace=state.jobs.some(j=>j.target&&!isLocalFolder(j.source)&&versionsFor(j.source,j.target).length);
-  return heading(restorePageName())+`<div class="recovery-links">
+  return (options?'':heading(restorePageName()))+`<div class="recovery-links">
     ${link('history','folder',t('Obnovit soubory','Restore files'),t('Vyberte verzi v historii. Kopie se uloží do nové složky.','Select a version in history to restore a copy into a new folder.'))}
     ${link('plan','replace',replaceName(),canReplace?
       t('Ve Správě záloh u původního zdroje zvolte Vyměnit disk.','In Manage backups, choose Replace drive for the original source.'):
@@ -589,6 +590,7 @@ function modal(title,content,foot=''){
   if(!dlg.open)dlg.showModal();
 }
 function showDisk(i){
+  if(page==='drives')return diskViewDetail(i);
   const d=driveData()[i];if(!d)return;i=d.kind;
   const info=[
     t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Obraz SSD se nevytváří.','Capacity is for the Home Assistant data partition. No SSD image is created.')+' '+archiveScope()+' '+t('Samostatně ověřte zálohy externích databází a vynechaných souborů.','Check backups of external databases and excluded files separately.'),
@@ -672,9 +674,11 @@ function restoreControls(){
 function showPage(){
   if(!state)return;
   workspace.setAttribute('aria-busy','false');
-  const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery,maintenance:maintenancePage};
+  const pages={wizard,settings,guide,plan:planPage,drives:diskViewPage,history:historyView,recover:recovery,maintenance:maintenancePage};
   const checkFocus=workspace.querySelector('.maintenance :focus')?.id;
-  const expanded=[...workspace.querySelectorAll('.settings details[id][open],.plan-scope[open],#rescue-summary[open]')].map(el=>el.id);
+  const routeFocus=workspace.querySelector('.rule-row > summary:focus')?.parentElement.id;
+  const optionsFocus=workspace.querySelector('#operation-options > summary:focus');
+  const expanded=[...workspace.querySelectorAll('.settings details[id][open],.plan-scope[open],#rescue-summary[open],.rule-row[id][open],#operation-options[open]')].map(el=>el.id);
   const guideOpen=workspace.querySelector('.mount-guide')?.open;
   const editor=workspace.querySelector('.mount-editor');
   const focused=editor?.contains(document.activeElement)?document.activeElement:null;
@@ -688,6 +692,8 @@ function showPage(){
   }
   updateMount();
   for(const id of expanded)if(document.getElementById(id))document.getElementById(id).open=true;
+  if(routeFocus)document.getElementById(routeFocus)?.querySelector('summary')?.focus({preventScroll:true});
+  if(optionsFocus)workspace.querySelector('#operation-options > summary')?.focus({preventScroll:true});
   if(page==='wizard')wizardControls();
   renderRail();
 }
@@ -777,7 +783,8 @@ function reconcile(previous,force){
   }else if(page==='settings'){
     const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','replacement'];
     if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
-  }else if(changed||page==='maintenance'&&JSON.stringify(state.maintenance)!==JSON.stringify(previous?.maintenance))showPage();
+  }else if(changed||page==='maintenance'&&JSON.stringify(state.maintenance)!==JSON.stringify(previous?.maintenance)||
+    page==='drives'&&JSON.stringify(state.maintenance?.disks)!==JSON.stringify(previous?.maintenance?.disks))showPage();
   if(requestedPlan&&!state.job.running){
     const p=restorePlan();
     if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();

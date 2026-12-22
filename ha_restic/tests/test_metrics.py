@@ -16,10 +16,28 @@ import server
 import supervisor
 import test_direct
 import test_supervisor
-from metrics import PhaseMetrics, PhaseProgress
+from metrics import OperationProgress, PhaseMetrics, PhaseProgress
 
 
 class FileCounterTests(unittest.TestCase):
+    def test_readback_of_short_files_keeps_the_speed_window(self):
+        samples = []
+        with patch("metrics.time.monotonic", return_value=0) as clock:
+            progress = OperationProgress(lambda ctx, sample: samples.append(sample))
+            progress.start(1000, 101)
+            for _ in range(100):
+                progress.advance(5)
+                progress.readback(5)
+                progress.complete()
+            self.assertEqual(len(samples), 2)
+            progress.advance(500)
+            progress.readback(100)
+            clock.return_value = 2
+            progress.readback(500)
+            self.assertEqual(samples[-1], ("rescue_verify", 500, None, None))
+            progress.complete()
+            self.assertEqual(samples[-1], ("operation", 1000, 1000, None, 101, 101))
+
     def test_completed_empty_files_are_throttled_until_the_last_confirmation(self):
         samples = []
         progress = PhaseProgress(lambda *args: samples.append(args[-1]))

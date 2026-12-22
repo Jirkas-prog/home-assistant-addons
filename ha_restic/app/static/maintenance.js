@@ -70,13 +70,14 @@ function smartDrives(){
     <p class="smart-help">${t('Použijte entitu z Home Assistantu, která hlásí celkový stav SMART daného disku. Bez této informace nelze zdraví disku určit.','Use a Home Assistant entity that reports the drive’s overall SMART health. Without that reading, drive health is unknown.')}</p>`;
 }
 
-function maintenancePage(){
-  const title=heading(maintenanceName());
+function maintenancePage(options=false){
+  if(!options&&state.job.running&&state.job.action==='check')return operationPage(false);
+  const title=options?'':heading(maintenanceName());
   if(!maintenanceReady())return title+report(t('Nastavení kontrol není dostupné. Zkuste obnovit stav.','Check settings are unavailable. Try refreshing the status.'),'warn')+
     btn('rescan','history',t('Načíst znovu','Retry'),'soft');
   const job=state.job;
   return title+`<div class="maintenance">
-    ${job.running||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action)?jobBand():''}
+    ${!options&&(job.running||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action))?jobBand():''}
     <p class="checks-intro">${t('Měsíční kontroly mohou proběhnout i při vypnutém plánu zálohování. Změny přepínačů se ukládají ihned.','Monthly checks can run even when scheduled backups are off. Switch changes are saved immediately.')}</p>
     ${rescueCheckNotice()}
     <div class="check-grid">

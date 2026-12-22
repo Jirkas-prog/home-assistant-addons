@@ -25,12 +25,17 @@ from native import Native, integration_archive
 from discovery import DriveDiscovery
 from health import Health
 from maintenance import Maintenance, ACTIONS
+from rescueissues import last_issues
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
 VERSION = re.search(r'^version:\s*"([^"]+)"', MANIFEST.read_text(), re.M)[1]
 FILES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
          "/plans.js": "plans.js", "/maintenance.js": "maintenance.js",
+         "/plan-view.css": "plan-view.css", "/disk-view.css": "disk-view.css",
+         "/history-view.css": "history-view.css", "/operation-view.css": "operation-view.css",
+         "/disk-view.js": "disk-view.js", "/history-view.js": "history-view.js",
+         "/operation-view.js": "operation-view.js",
          "/expander.js": "expander.js", "/wizard.js": "wizard.js", "/drives.js": "drives.js",
          "/dm-sans-latin.woff2": "dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2": "dm-sans-latin-ext.woff2"}
 INGRESS = "172.30.32.2"
@@ -49,6 +54,8 @@ class Controller:
         self._initial_source()
         self.engine.log = self.log
         self.engine.phase = self.phase
+        self.engine.operation = self.operation
+        self._operation_meter = None
         self.engine.on_read_error = self.record_read_errors
         self.engine.on_review = self.record_review
         self._job_started = None
@@ -165,6 +172,16 @@ class Controller:
             self.job["progress"] = (percent if self.job["action"] == "rescue"
                                     and key == "data" and status == "running" else None)
 
+    def operation(self, context, sample):
+        with self.lock:
+            now = time.monotonic()
+            if self.job.get("operation") is not context:
+                self.job["operation"] = context
+                self.job["target"] = context["target"]
+                self._operation_meter = PhaseMetrics("operation", now)
+            self._operation_meter.record(sample, now)
+            self.job["progress"] = self._operation_meter.percent()
+
     def telemetry_state(self):
         with self.lock:
             job = self.job.copy()
@@ -202,6 +219,9 @@ class Controller:
             now = time.monotonic()
             if self._job_started is not None:
                 job["elapsed_seconds"] = int(now - self._job_started)
+            if self._operation_meter is not None:
+                job["metrics"] = self._operation_meter.snapshot(now)
+                job["progress"] = self._operation_meter.percent()
             if self._phase_metrics and "phases" in job:
                 job["phases"] = job["phases"].copy()
                 for key, meter in self._phase_metrics.items():
@@ -234,6 +254,7 @@ class Controller:
         folders = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in local.values()]
         paths = {j[k] for j in jobs for k in ("source", "target") if j[k]}
         maintenance = self.maintenance.snapshot()
+        maintenance["next_integrity"] = self.maintenance.next_integrity(datetime.now().astimezone())
         maintenance["disks"] = {path: item for path, item in self.health.snapshot(mounts).items()
                                 if path == "system" or path in paths or item["entity"]}
         maintenance["suggestions"] = self.health.suggestions()
@@ -320,6 +341,9 @@ class Controller:
             self.log(str(error)[:512] or type(error).__name__)
         with self.lock:
             if action == "rescue" and result:
+                # Preserve the route as it was at launch, even if assignments change later.
+                if self.job.get("sources"):
+                    result = dict(result, sources=list(self.job["sources"]))
                 self.job["rescue"] = result
             if action == "test-restore" and result:
                 self.job["sample"] = result
@@ -332,6 +356,9 @@ class Controller:
                 self.job["elapsed_seconds"] = int(time.monotonic() - self._job_started)
                 self._job_started = None
             self._phase_metrics.clear()
+            if self._operation_meter is not None:
+                self.job["metrics"] = self._operation_meter.snapshot(time.monotonic(), status=status)
+                self._operation_meter = None
             self.job.update(running=False, status=status, finished=datetime.now().astimezone().isoformat())
             save(self.last_job, {k: v for k, v in self.job.items() if k not in ("read_errors", "review")})
             if action == "backup" and status == "success":
@@ -501,7 +528,7 @@ class Controller:
             save(self.last_job, job)
             self.restore_plan = None
             self.job = job
-            self._job_started = time.monotonic() if action in ("backup", "rescue", "check", "test-restore") else None
+            self._job_started = time.monotonic() if action in ("backup", "rescue", "check", "test-restore", "restore") else None
             self._phase_metrics.clear()
             self.telemetry.notify()
             threading.Thread(target=self._work, args=(action, payload), daemon=True).start()
@@ -603,6 +630,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= limit:
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
+            if self.path == "/api/rescue-issues":
+                if payload != {}:
+                    raise ValueError("Invalid request")
+                return self.reply(200, last_issues(self.server.control))
             if not isinstance(payload, dict) or not re.fullmatch(
                     r"/api/(file-mode|setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct|maintenance|test-restore|smart|check-smart|rescue)",
                     self.path):

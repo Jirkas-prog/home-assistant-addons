@@ -85,6 +85,26 @@ class RescueCheckTests(unittest.TestCase):
         write(output / "Vysledek.json", dict(files=1, bytes=5, skipped=0, mapping_sha256=sha(mapping)))
         return output
 
+    def test_verification_progress_counts_archive_and_extra_only_once(self):
+        from metrics import OperationProgress
+        samples = []
+        progress = OperationProgress(lambda ctx, value: samples.append(value), target="backup")
+        original = "name:with:colon.jpg"
+        root = self.primary(count=2, skipped=[dict(source=A, path=original, errno=None, reason="unsupported-name")])
+        self.extra(root, original)
+        check_rescues(self.base, self.guard, self.logs.append, sample=False, progress=progress)
+        total = len(b"synthetic system archive") + 15
+        self.assertEqual(samples[-1], ("operation", total, total, None, 4, 4))
+
+    def test_progress_does_not_count_a_corrupt_file_as_verified(self):
+        from metrics import OperationProgress
+        progress = OperationProgress(lambda *_: None)
+        root = self.primary()
+        next(root.rglob("*.jpg")).write_bytes(b"other")
+        with self.assertRaises(RuntimeError):
+            check_rescues(self.base, self.guard, self.logs.append, sample=False, progress=progress)
+        self.assertEqual((progress.files, progress.count), (1, 2))
+
     def test_only_completed_folders_with_expected_marker(self):
         empty = dict(copies=0, files=0, bytes=0, sources=set(), folders=set())
         pending = self.recovery / "Zachrana-2026-12-22_152021-1234adde"

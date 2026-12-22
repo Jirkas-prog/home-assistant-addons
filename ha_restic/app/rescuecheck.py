@@ -69,9 +69,10 @@ def _owner(roots, path):
 
 
 class _Check:
-    def __init__(self, base, guard, log, sample):
+    def __init__(self, base, guard, log, sample, progress=None):
         self.tree = fc._Tree(base)
         self.guard, self.log, self.sample = guard, log, sample
+        self.progress = progress
         self.result = dict(files=0, bytes=0, copies=0, sources=set(), folders=set())
         self.choices = {}
         self.seen = {}
@@ -112,7 +113,7 @@ class _Check:
         if digest:
             _require(digest.hexdigest() == checksum)
 
-    def report(self, folder, extra=False):
+    def report(self, folder, extra=False, *, planning=False):
         row, = self.rows(folder + "/Vysledek.json")
         keys = {"files", "bytes", "skipped"}
         _require(all(_uint(row[k]) for k in keys))
@@ -129,6 +130,10 @@ class _Check:
             info = self.tree.info(archive)
             fc._regular(info, archive)
             _require(info.st_size > 0, _FAILED)
+            if planning:
+                # Count the archive itself as one file. This is only an estimate,
+                # the regular pass still checks all metadata and hashes.
+                return dict(bytes=row["bytes"] + info.st_size, files=row["files"] + 1)
             if not self.sample:
                 self.read(archive, info.st_size, row["archive_sha256"])
         return row
@@ -138,7 +143,7 @@ class _Check:
             before = fc._meta(os.fstat(stream.fileno()))
             _require(before[1] == size, _FAILED)
             if scratch is None:
-                actual = fc._digest(stream, self.tick)
+                actual = fc._digest(stream, self.tick, progress=self.progress)
             else:
                 while data := stream.read(fc._BLOCK):
                     self.tick()
@@ -150,6 +155,8 @@ class _Check:
                 _require(scratch.tell() == size, _FAILED)
             _require(actual == expected and stream.tell() == size, _FAILED)
             _require(fc._meta(os.fstat(stream.fileno())) == before, _FAILED)
+        if self.progress:
+            self.progress.complete()
 
     def payload(self, source, rel, row):
         size, expected = row["bytes"], row["sha256"]
@@ -243,11 +250,22 @@ class _Check:
         self.result["folders"].add(report["folder"])
         self.result["copies"] += 1
 
-    def run(self, expected):
+    def run(self, expected, other):
         self.tick(True)
         folders = list(self.directories("Obnova", _RESCUE))
         if expected is not None:
             _require(any(expected == str(self.tree.path / f) for f in folders), _MISSING)
+        if self.progress:
+            size, count = other
+            for folder in folders:
+                main = self.report(folder, planning=True)
+                size += main["bytes"]
+                count += main["files"]
+                for sub in self.directories(folder, _EXTRA):
+                    extra = self.report(sub, extra=True)
+                    size += extra["bytes"]
+                    count += extra["files"]
+            self.progress.start(size, count)
         if folders:
             self.log("Testing rescue copies" if self.sample else "Checking rescue copies")
             if self.sample:
@@ -262,10 +280,11 @@ class _Check:
         return self.result
 
 
-def check_rescues(base: Path, guard, log, *, sample: bool, expected: str | None = None) -> dict:
+def check_rescues(base: Path, guard, log, *, sample: bool, expected: str | None = None,
+                  progress=None, other=(0, 0)) -> dict:
     """Check only completed, explicitly marked rescue folders on an already verified target."""
     try:
-        return _Check(base, guard, log, sample).run(expected)
+        return _Check(base, guard, log, sample, progress if not sample else None).run(expected, other)
     except _Invalid:
         raise
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):

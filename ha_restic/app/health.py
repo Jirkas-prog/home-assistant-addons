@@ -17,6 +17,7 @@ from storage import read_json, save
 
 _PATH = re.compile(r"/(?:media|share)/[A-Za-z0-9_-]{1,255}")
 _ENTITY = re.compile(r"(?:binary_sensor|sensor)\.[a-z0-9]+(?:_[a-z0-9]+)*")
+_DRIVE_SMART = re.compile(r"binary_sensor\.(drive_health_[a-f0-9]{20})_smart")
 _MAX_AGE = timedelta(hours=36)
 _LIMIT = 64 * 1024
 _GOOD = {"passed", "pass", "ok", "good", "healthy", "normal"}
@@ -28,7 +29,7 @@ _ERRORS = (OSError, ValueError, TypeError, RuntimeError, http.client.HTTPExcepti
 # No part of a request from Ingress is interpolated into this template.
 _SUGGEST = """\
 {% set pattern = '(?i)(^|[^a-z0-9])s[._ -]?m[._ -]?a[._ -]?r[._ -]?t($|[^a-z0-9])' %}
-{% set ns = namespace(ids=[]) %}
+{% set ns = namespace(ids=[], temperatures=[]) %}
 {% for s in (states.sensor | list) + (states.binary_sensor | list) %}
   {% if ns.ids | count < 64 and
         (s.entity_id is search(pattern) or s.name is search(pattern)) and
@@ -38,7 +39,19 @@ _SUGGEST = """\
     {% set ns.ids = ns.ids + [s.entity_id] %}
   {% endif %}
 {% endfor %}
-{{ ns.ids | to_json }}"""
+{% for entity, sibling in drive_temperatures | default([]) %}
+  {% set device = device_id(entity) %}
+  {% if device and device_id(sibling) == device %}
+    {% set temp = states[sibling] %}
+    {% if temp and temp.attributes.get('device_class') == 'temperature' and
+          not temp.attributes.get('restored') and temp.state not in ['unknown', 'unavailable'] %}
+      {% set reported = temp.last_reported | default(temp.last_updated, true) %}
+      {% set ns.temperatures = ns.temperatures + [[entity, sibling, temp.state,
+          temp.attributes.get('unit_of_measurement'), reported.isoformat()]] %}
+    {% endif %}
+  {% endif %}
+{% endfor %}
+{{ {'ids': ns.ids, 'temperatures': ns.temperatures} | to_json }}"""
 
 
 def _entity(value):
@@ -59,14 +72,48 @@ def _core(method, endpoint, payload=None):
     return json.loads(body)
 
 
-def _candidates():
+def _temperatures(rows, pairs):
+    readings = {}
+    if not isinstance(rows, list):
+        return readings
+    for row in rows[:64]:
+        if not isinstance(row, list) or len(row) != 5 or not all(isinstance(s, str) for s in row):
+            continue
+        entity, sibling, raw, unit, reported = row
+        if pairs.get(entity) != sibling or unit not in ("°C", "°F"):
+            continue
+        try:
+            stamp = datetime.fromisoformat(reported)
+            value = float(raw)
+            if unit == "°F":
+                value = (value - 32) * 5 / 9
+            if stamp.tzinfo and -273.15 <= value <= 500:
+                readings[entity] = value, stamp
+        except (ValueError, OverflowError):
+            continue
+    return readings
+
+
+def _candidates(readings):
+    # Fetch optional sibling readings in the existing suggestions query. Only
+    # explicitly assigned, current Drive Health sensors have a known pairing.
+    pairs = {}
+    for entity, (_, reported) in readings.items():
+        match = _DRIVE_SMART.fullmatch(entity)
+        if reported and match and len(pairs) < 64:
+            pairs[entity] = f"sensor.{match[1]}_temperature"
+    payload = {"template": _SUGGEST}
+    if pairs:
+        payload["variables"] = {"drive_temperatures": list(pairs.items())}
     try:
-        ids = _core("POST", "template", {"template": _SUGGEST})
+        response = _core("POST", "template", payload)
+        ids = response.get("ids") if isinstance(response, dict) else response
+        rows = response.get("temperatures") if isinstance(response, dict) else None
         if isinstance(ids, list):
-            return sorted({entity for entity in ids if _entity(entity)})[:64]
+            return sorted({entity for entity in ids if _entity(entity)})[:64], _temperatures(rows, pairs)
     except _ERRORS:
         pass  # Discovery is optional. Direct entity reads work independently.
-    return []
+    return [], {}
 
 
 def _result(entity, reason, checked=None, status="unknown"):
@@ -176,7 +223,6 @@ class Health:
     def check(self, mounts):
         with self._lock:
             bindings = self._bindings
-        suggestions = _candidates()
         readings = {}
         results = {}
         for path, binding in bindings.items():
@@ -187,12 +233,14 @@ class Health:
             entity = binding["entity"]
             if entity not in readings:
                 readings[entity] = _read(entity, datetime.now(timezone.utc))
-            results[path] = readings[entity]
+            results[path] = entity
+        suggestions, temperatures = _candidates(readings)
         with self._lock:
             self._suggestions = suggestions
             # A mapping may have changed while Home Assistant was answering.
             if bindings is self._bindings:
-                self._results = results
+                self._results = {path: (*readings[entity], temperatures.get(entity))
+                                 for path, entity in results.items()}
         return self.snapshot(mounts)
 
     def suggestions(self):
@@ -216,9 +264,11 @@ class Health:
                 elif path not in self._results:
                     output[path] = _result(entity, "pending")
                 else:
-                    row, reported = self._results[path]
+                    row, reported, temperature = self._results[path]
                     if reported is not None and not -timedelta(minutes=5) <= now - reported <= _MAX_AGE:
                         output[path] = _result(entity, "stale", row["checked"])
                     else:
                         output[path] = row.copy()
+                        if temperature and -timedelta(minutes=5) <= now - temperature[1] <= _MAX_AGE:
+                            output[path]["temperature"] = temperature[0]
         return output

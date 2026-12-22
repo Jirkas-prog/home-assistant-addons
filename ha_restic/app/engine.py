@@ -16,7 +16,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from metrics import PhaseProgress
+from metrics import OperationProgress, PhaseProgress
 from retention import (DEFAULT_DAILY, DEFAULT_WEEKLY, Generation, make_room, normal_removals,
                        validate_retention)
 from storage import (atomic, digest, list_mounts, mark_replacement, matches_volume, read_json,
@@ -182,6 +182,7 @@ class Engine:
         self.data = data
         self.log = log
         self.phase = None
+        self.operation = None
         self.on_read_error = None
         self.on_review = None
         self.rescues = {}
@@ -750,7 +751,7 @@ class Engine:
                         view = self._view(dst, sources)
                     view._backup(changeset)
                 else:
-                    view._check()
+                    view._check(previous_errors=len(errors))
             except DISK_ERRORS as error:
                 if len(groups) == 1:
                     raise
@@ -1080,10 +1081,10 @@ class Engine:
         self._require_idle_drives()
         self._run_targets("check", target)
 
-    def _check_rescues(self, base, guard, *, sample):
+    def _check_rescues(self, base, guard, *, sample, progress=None, other=(0, 0)):
         expected = self.rescues.get(self.config["target"], [])
         report = check_rescues(base, guard, self.log, sample=sample,
-                               expected=expected[-1] if expected else None)
+                               expected=expected[-1] if expected else None, progress=progress, other=other)
         if not set(expected).issubset(report["folders"]):
             raise RuntimeError("A completed rescue copy is missing.")
         return report
@@ -1149,26 +1150,40 @@ class Engine:
             writer.recover(self._runs(filelayout.records(base, key, verify_archives=False), source))
         return writer
 
-    def _check(self):
+    def _check(self, *, previous_errors=0):
+        progress = (OperationProgress(self.operation, target=self.config["target"], errors=previous_errors)
+                    if self.operation else None)
         rows = self._history()
         if not self._files or not self._fingerprint or self.config["target"] in self._pending_files:
             raise RuntimeError("No complete backup to check.")
         guard = partial(self._file_guard, self._mounts(), self._read_key(self.key))
         base = guard()
-        rescued = self._check_rescues(base, guard, sample=False)
+        # Count only distinct stored payloads across the retained versions.
+        readers = {}
+        size, count = sum(row["size"] for row in rows), len(rows)
+        for row in rows:
+            for source in row["sources"]:
+                if source in readers:
+                    continue
+                reader = self._reader(row, source, recover=True)
+                ids = self._runs(rows, source)
+                readers[source] = (reader, ids)
+                if progress:
+                    nbytes, nfiles = reader.kept_size(ids)
+                    size += nbytes
+                    count += nfiles
+        rescued = self._check_rescues(base, guard, sample=False, progress=progress, other=(size, count))
         if not rows and not rescued["copies"]:
             raise RuntimeError("No complete backup to check.")
-        readers = set()
-        for i, row in enumerate(rows):
-            self.log("Checking Home Assistant archives", 100 * i / len(rows))
-            for source in row["sources"]:
-                if source not in readers:
-                    reader = self._reader(row, source, recover=True)
-                    # Verify shared payloads once per physical revision.
-                    reader.validate_kept(self._runs(rows, source), read_data=True)
-                    readers.add(source)
-            if digest(regular(base / row["archive"])) != row["sha256"]:
+        for reader, ids in readers.values():
+            reader.validate_kept(ids, read_data=True, progress=progress)
+        for row in rows:
+            self.log("Checking Home Assistant archives")
+            guard()
+            if digest(regular(base / row["archive"]), progress=progress) != row["sha256"]:
                 raise RuntimeError(f"Archive verification failed: {row['archive']}")
+            if progress:
+                progress.complete()
         guard()
         self.log("Verification complete", 100)
 
@@ -1228,7 +1243,7 @@ class Engine:
         target = row["target"]
         disk = self._restore_disk(target, destination, expected_device, empty_root)
         self.log("Checking restore size")
-        estimate = reader.estimate(selected, disk["_block"])
+        estimate = reader.estimate(selected, disk["_block"], include_files=True)
         if disk["_filesystem"] == "vfat" and estimate["largest"] >= 2**32:
             raise RuntimeError("The selected drive cannot store files this large.")
         if disk != self._restore_disk(target, destination, expected_device, empty_root):
@@ -1262,6 +1277,11 @@ class Engine:
             raise RuntimeError("Review the replacement drive again.")
         self._recheck_plan(plan)
         disk = Path(plan["destination"])
+        progress = None
+        if self.operation:
+            context = {key: plan[key] for key in ("target", "source", "destination", "time", "required", "free")}
+            progress = OperationProgress(self.operation, **context)
+            progress.start(plan["bytes"], plan["_estimate"]["files"])
         if direct:
             # One atomic write pauses the timer and locks manual backups and
             # rotation, even if power is lost before the first file is restored.
@@ -1291,7 +1311,7 @@ class Engine:
                     raise RuntimeError("Restore destination changed.")
             reader.guard = guard_restore
             guard_restore()
-            reader.restore(selected, out)
+            reader.restore(selected, out, progress=progress)
             guard_restore()
             current = list_mounts().get(str(disk), {})
             if (current.get("dev") != plan["expected_device"] or current.get("volume") != plan["_volume"]

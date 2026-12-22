@@ -1,4 +1,4 @@
-# Drive Backup 0.14.1 · Experimental
+# Drive Backup 0.15.0 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 
@@ -18,6 +18,10 @@ There is no in-place conversion or automatic pruning of old Restic backups. The 
 The menu at the top left opens the sidebar on smaller screens. **App settings** holds language and theme preferences for the current browser. Use **Ctrl+K** or **⌘K** to search navigation and backups by name, date, path or backup identifier. Use the arrow keys and Enter to choose a result, or Escape to dismiss the list.
 
 **Restore data** separates ordinary file recovery, replacement of a failed data drive and instructions for restoring Home Assistant on a system SSD. Opening a recovery option does not start a restore.
+
+In **Drive manager**, the system card reports the Home Assistant data partition. Other cards show each assigned drive, its role, available space and the most recent SMART result. A dash means a reading is unavailable. Temperature requires a recent Drive Health sensor for the same Home Assistant device. Select a card for details or use an unassigned volume below the cards to add another drive.
+
+In **Backup history**, select a date to inspect a complete version or choose **Restore** to review the destination. The latest incomplete copy has its own warning. Expand its exceptions to read grouped causes and file names through Ingress. The view shows up to 250 paths and refers you to the report on disk if the log exceeds 4 MiB or 20,000 entries. The counts describe the original run, even if a separate copy later saved some of those files.
 
 ## Prepare your drives
 
@@ -128,9 +132,9 @@ If the device is missing, verify that Supervisor provides the MQTT service, the 
 
 ## Manage backups
 
-**Manage backups** lists the Home Assistant archive, data drives, **Media (Samba)** (`/media`) and **Share (Samba)** (`/share`) for every destination. **Active** and **Inactive** refer to the source assignment. The timer is independent. For a new destination the setup wizard preselects the available shared folders. Review the selection before saving. For existing destinations use **Enable** or **Disable** on individual rows. Each folder has its own file copy outside the system archive. Copies skip mounted storage, configured drive paths, symbolic links and recognized backup folders. Add external drives separately.
+Expand a row in **Manage backups** to see its full path and actions. Until the first successful backup, the app may show only the base folder because duplicate source names can require a suffix. Each destination lists the Home Assistant archive, data drives, **Media (Samba)** (`/media`) and **Share (Samba)** (`/share`) for every destination. **Active** and **Inactive** refer to the source assignment. The timer is independent. For a new destination the setup wizard preselects the available shared folders. Review the selection before saving. For existing destinations use **Enable** or **Disable** on individual rows. Each folder has its own file copy outside the system archive. Copies skip mounted storage, configured drive paths, symbolic links and recognized backup folders. Add external drives separately.
 
-**Home Assistant → Configure** controls the archive contents and storage method. Both optional folders are off in the `.tar` by default. Keep them off for separate file copies only. Adding one to the archive can duplicate data and restoring it through Home Assistant replaces its local contents. Direct USB writing blocks `/share` in the archive to protect the backup drive. An unverified mount also blocks the affected archive selection.
+**Home Assistant → Configure archive** controls the archive contents and storage method. Both optional folders are off in the `.tar` by default. Keep them off for separate file copies only. Adding one to the archive can duplicate data and restoring it through Home Assistant replaces its local contents. Direct USB writing blocks `/share` in the archive to protect the backup drive. An unverified mount also blocks the affected archive selection.
 
 Look for `HA_Media/Aktualni/` and `HA_Share/Aktualni/` under `Zalohy/`. A suffix may be added to avoid a name conflict. Older versions of changed and deleted files go in `Historie/`. Restore a local folder into a new directory on a separate writable drive and review its contents before copying files back into Home Assistant. Once a local folder is recorded in a catalog, use Drive Backup 0.14.0 or later to open that catalog.
 
@@ -211,6 +215,8 @@ Open **Manage backups** in the sidebar. Each destination shows the system archiv
 **Edit schedule** sets the local start time, weekdays, reserve per destination and daily and weekly retention for all active pairs in this app. Disable automatic backups for manual use. Home Assistant's built-in automatic backups have a separate schedule. Changing rules does not run cleanup immediately. Reducing retention or increasing the reserve requires confirmation. Let the current job finish before editing.
 
 In **Overview** and **Job log**, each active phase reports progress as measurements become available. During a file copy, the transfer total covers new and changed files. The logical size of a backup can be much larger. During archive creation the final size is unknown. The direct write rate measures archive growth, then verification has its own progress. An estimate covers only the current phase. Other destinations, cleanup and final checks can add time.
+
+The blue restore panel shows the selected version, required space including the reserve, and free space at planning time. The teal integrity panel reports the last check, failed destinations and next scheduled check. Progress covers one destination at a time. Integrity totals include system archives and each distinct file revision once. During restore, reading back a large file can temporarily pause the time estimate. All file counts advance after verification.
 
 ## Retention and limited space
 

@@ -94,11 +94,15 @@ def _payload(meta):
     return f"{meta[5]}:{meta[2]}:{meta[3]}"
 
 
-def _digest(stream, tick):
+def _digest(stream, tick, *, progress=None, readback=None):
     h = hashlib.sha256()
     while chunk := stream.read(_BLOCK):
         h.update(chunk)
         tick()
+        if progress:
+            progress.advance(len(chunk))
+        if readback:
+            readback(stream.tell())
     return h.hexdigest()
 
 
@@ -367,9 +371,9 @@ class FileCopy:
         with self.tree.directory("Katalog"):
             atomic(self.catalog / "stav.json", _json(dict(state=state, hmac=self._sign(state))) + b"\n")
 
-    def _hash(self, rel):
+    def _hash(self, rel, *, progress=None):
         with self.tree.file(rel) as stream:
-            return _digest(stream, self._tick)
+            return _digest(stream, self._tick, progress=progress)
 
     def _check(self, ref):
         _require(ref and _RUN.fullmatch(ref["token"]), "Backup catalog unavailable.")
@@ -571,7 +575,7 @@ class FileCopy:
                     files=files, items=items, largest=largest, required=allocated + margin,
                     previous_files=previous_files, changeset=changes.hexdigest(), **counts)
 
-    def _copy(self, source, src, dest, dst, meta, expected=None, progress=None):
+    def _copy(self, source, src, dest, dst, meta, expected=None, progress=None, readback=None):
         """Stream once from the source and verify the bytes read back independently."""
         digest = hashlib.sha256()
         with _io_path(source.path / src):
@@ -602,7 +606,7 @@ class FileCopy:
         _require(expected is None or expected == actual, f"Backup file checksum mismatch: {src}")
         with _io_path(dest.path / dst), dest.file(dst) as stream:
             _require(_meta(os.fstat(stream.fileno())) == written, f"Copied file replaced: {src}")
-            _require(_digest(stream, self._tick) == actual, f"Copied file checksum mismatch: {src}")
+            _require(_digest(stream, self._tick, readback=readback) == actual, f"Copied file checksum mismatch: {src}")
             _require(_meta(os.fstat(stream.fileno())) == written, f"Copied file changed: {src}")
             if expected is not None:
                 # Grant exactly the saved permissions only after verifying the copy.
@@ -956,8 +960,8 @@ class FileCopy:
         with self._open(run_id):
             pass
 
-    def validate_kept(self, ids: set[str], *, read_data=False):
-        """Check each necessary payload once, even when shared by many runs."""
+    def _kept(self, ids):
+        """Yield each necessary physical revision once across all selected runs."""
         if not ids:
             return
         with self._open(next(iter(ids))) as (db, _):
@@ -968,17 +972,32 @@ class FileCopy:
                 index = bisect_left(seqs, row["first"])
                 if index == len(seqs) or (row["end"] is not None and seqs[index] >= row["end"]):
                     continue
-                location = self._location(row)
-                if row["kind"]:
-                    st = self.tree.info(location)
-                    _regular(st, location)
-                    _require(st.st_size == row["size"], f"Backup file size changed: {location}")
-                    if read_data or _payload(_meta(st)) != row["payload"]:
-                        _require(self._hash(location) == row["digest"],
-                                 f"Backup file checksum mismatch: {location}")
-                elif row["end"] is None:
-                    with self.tree.directory(location):
-                        pass
+                yield row
+
+    def kept_size(self, ids):
+        size = count = 0
+        for row in self._kept(ids):
+            if row["kind"]:
+                size += row["size"]
+                count += 1
+        return size, count
+
+    def validate_kept(self, ids: set[str], *, read_data=False, progress=None):
+        """Check each necessary payload once, even when shared by many runs."""
+        for row in self._kept(ids):
+            location = self._location(row)
+            if row["kind"]:
+                st = self.tree.info(location)
+                _regular(st, location)
+                _require(st.st_size == row["size"], f"Backup file size changed: {location}")
+                if read_data or _payload(_meta(st)) != row["payload"]:
+                    _require(self._hash(location, progress=progress) == row["digest"],
+                             f"Backup file checksum mismatch: {location}")
+                    if progress:
+                        progress.complete()
+            elif row["end"] is None:
+                with self.tree.directory(location):
+                    pass
 
     def verify(self, run_id):
         self.validate_kept({run_id}, read_data=True)
@@ -1023,20 +1042,24 @@ class FileCopy:
         self._tick(True)
         return dict(files=len(selected), bytes=total)
 
-    def estimate(self, run_id, block):
+    def estimate(self, run_id, block, *, include_files=False):
         _require(type(block) is int and block > 0, "Invalid destination block size.")
         with self._open(run_id) as (db, seq):
-            total = allocated = items = largest = 0
+            total = allocated = items = largest = files = 0
             for row in self._rows(db, seq):
                 self._tick()
                 size = row["size"]
                 total += size
                 allocated += ((size + block - 1) // block * block) if row["kind"] else block
                 items += 1
+                files += int(bool(row["kind"]))
                 largest = max(size, largest)
-            return dict(bytes=total, allocated=allocated, items=items, largest=largest)
+            estimate = dict(bytes=total, allocated=allocated, items=items, largest=largest)
+            if include_files:
+                estimate["files"] = files
+            return estimate
 
-    def restore(self, run_id, out: Path):
+    def restore(self, run_id, out: Path, *, progress=None):
         """Materialize one generation from the target alone, without replacing files."""
         target = _Tree(out)
         _require(not (target.path.is_relative_to(self.root) or self.root.is_relative_to(target.path)),
@@ -1053,7 +1076,11 @@ class FileCopy:
                 path = row["path"]
                 if row["kind"]:
                     self._copy(self.tree, self._location(row), target, path,
-                               tuple(row[k] for k in _COLUMNS.split(",")), expected=row["digest"])
+                               tuple(row[k] for k in _COLUMNS.split(",")), expected=row["digest"],
+                               progress=progress.advance if progress else None,
+                               readback=progress.readback if progress else None)
+                    if progress:
+                        progress.complete()
                 elif path not in existing:
                     target.mkdir(path)
             # Apply directory times and permissions after writing their children.

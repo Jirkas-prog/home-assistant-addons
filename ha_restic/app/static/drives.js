@@ -228,20 +228,6 @@ function volumeRow(d,i){
     <span>${bytes(d.free)} ${t('volno','free')}</span>
     ${btn('pair-volume-'+i,'plus',volumeAction(d.path),'plain','',settingsLocked())}</div>`;
 }
-function drivesPage(){
-  const s=state.system;
-  return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('plan','layers',planName(),'soft')}</div>
-    ${state.job.running?jobBand():''}
-    ${state.warning?report(localized(state.warning),'danger'):''}
-    <section class="managed-system disk0">
-      ${diskPicture(0)}<div class="grow"><h2>Home Assistant <small> · HAOS</small></h2>
-      <p>${t('Systémový disk · Nastavení archivu a místních složek najdete ve Správě záloh.','System drive · Set up the archive and local folders in Manage backups.')}</p></div>
-      <div class="volume-meter">${meter(s,36)}</div>${btn('disk0','info','','',t('Co archiv obsahuje','Archive contents'))}</section>
-    <div class="section-head"><h2>${t('Dostupné disky','Available drives')} <small> · ${state.mounts.length}</small></h2>${btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',busy())}</div>
-    <section class="drive-table">${state.mounts.map(volumeRow).join('')||`<div class="no-drives"><p>${t('Žádný další místní disk není připojený.','No additional local drive is mounted.')}</p></div>`}</section>
-    ${discoveryPanel(state.mounts.some(d=>d.writable&&!pathsBy('source').includes(d.path)))}
-    ${btn('drive-help','help',t('Jak připojit disk','How to connect a drive'),'plain')}`;
-}
 function driveHelp(){
   modal(t('Připojení disků','Connecting drives'),`${storageGuide()}
     <p>${t('Pro další záložní disk přidejte stejný zdroj s jiným cílem. Každý zdroj má vlastní složku. Zdroje se společným cílem sdílejí jeden systémový archiv. Odebráním dvojice data nesmažete.','For a second backup drive, add the same source with a different destination. Each source gets its own folder. Sources sharing a destination use one system archive. Removing a pair leaves the data in place.')}</p>
@@ -465,6 +451,7 @@ function replacementPanel(){
   const r=state.replacement;
   if(!r)return '';
   const verified=r.status==='verified',running=r.status==='restoring';
+  if(running&&state.job.running&&state.job.action==='restore')return ['recover','home'].includes(page)?'':operationPanel(state.job);
   const title=verified?t('Data jsou obnovena a ověřena','Data restored and verified'):
     running?t('Obnovuji data na náhradní disk','Restoring to the replacement drive'):
     t('Výměna disku byla přerušena','Drive replacement interrupted');

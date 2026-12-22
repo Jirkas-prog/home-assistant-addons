@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-0141-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0150-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -127,6 +127,11 @@ const assert=require('node:assert/strict');
     await p.locator('dialog .modal-head [data-go=close]').click();
     await go('check');
     await p.getByText('Kontrola dokončena',{exact:true}).waitFor();
+    const checked=await p.evaluate(()=>state.job);
+    assert.equal(checked.metrics.files_done,2); // one data file and the matching HA archive
+    assert.equal(checked.metrics.total_files,2);
+    assert.equal(checked.metrics.bytes_done,checked.metrics.total_bytes);
+    assert.equal(checked.operation.target,'/share/dest');
     await go('maintenance');
     assert.equal(await p.locator('.maintenance [role=switch]').count(),4);
     await p.locator('[data-check=integrity] .status.on').waitFor();
@@ -174,7 +179,8 @@ const assert=require('node:assert/strict');
     await p.locator('dialog [data-go=close]').first().click();
     await go('plan');
     await p.locator('.rule-row[data-kind=drive] .rule-note.bad').waitFor();
-    assert.match(await p.locator('.pair-recovery').innerText(),/Poslední záloha/);
+    await p.locator('.rule-row[data-kind=drive] > summary').click();
+    assert.match(await p.locator('.rule-row[data-kind=drive] [data-field=latest]').innerText(),/Poslední záloha/);
     await capture('replacement-drives-cs');
     await go('pair-replace-0');
     assert.equal(await p.inputValue('#restore-source'),'/media/source');
@@ -245,13 +251,14 @@ const assert=require('node:assert/strict');
     await p.getByText('Restore complete',{exact:true}).waitFor();
     assert.deepEqual(requests.at(-1),['restore',{...selection,empty_root:false}]);
     await go('plan');
-    await go('pair-add');
+    await go('plan-add-0');
     await p.selectOption('#pair-source','/share/replaced');
     await p.selectOption('#pair-target','/share/dest');
     assert(await p.locator('[data-go=pair-save]').isDisabled());
     await p.check('#pair-accept');
     await go('pair-save');
     await p.locator('.rule-row[data-kind=drive] .status.on').nth(1).waitFor();
+    await p.locator('.rule-row[data-kind=drive] > summary').nth(1).click();
     await go('pair-toggle-1');
     await p.locator('.rule-row[data-kind=drive]').nth(1).getByText('Inactive',{exact:true}).waitFor();
     await go('pair-remove-1');

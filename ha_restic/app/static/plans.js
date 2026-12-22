@@ -43,69 +43,85 @@ Object.assign(messages,{
   'Weekly retention must be between 0 and 104.':'Počet týdenních verzí musí být 0 až 104.',
   'Use schedule settings to change the backup policy.':'Pravidla změňte v nastavení plánu zálohování.'
 });
-function planSummary(){
+function planSummary(canAdd){
   const c=state.config,p=policyFor(c);
-  const item=(iconName,label,value)=>`<div>${icon(iconName,19)}<span>${label}</span><strong>${value}</strong></div>`;
-  return `<section class="plan-summary" aria-label="${scheduleName()}">
-    <header><h2>${scheduleName()}</h2>
-      ${btn('plan-edit','tune',t('Upravit plán','Edit schedule'),'plain','',!c.accepted||!pathsBy('target').length||settingsLocked())}</header>
-    ${item('calendar',t('Automatické zálohy','Automatic backups'),frequency(c))}
-    ${item('clock',t('Další záloha','Next backup'),c.enabled?nextRun():t('Nenaplánováno','Not scheduled'))}
-    ${item('history',t('Denní / týdenní verze','Daily / weekly copies'),`${p.keep_daily} / ${p.keep_weekly}`)}
-    ${item('shield',t('Rezerva na každém cíli','Reserve per destination'),amount(c.reserve_gb)+' GB')}
+  const title=t('Obsah záloh a výjimky','Included and excluded files');
+  return `<section class="qb-schedule plan-summary" aria-label="${scheduleName()}">
+    <details class="plan-scope" id="plan-scope">
+      <summary title="${title}">
+        <i>${icon('calendar',22)}</i>
+        <span class="qb-copy"><span role="heading" aria-level="2">${t('Plán zálohování','Backup schedule')}</span>
+          <small>${frequency(c)}<span class="qb-split"> · </span>${t('Denní verze','Daily copies')} ${p.keep_daily} · ${t('Týdenní verze','Weekly copies')} ${p.keep_weekly}</small>
+        </span>
+      </summary>
+      <div class="qb-scope">
+        <p>${t('Další záloha','Next backup')} · ${c.enabled?nextRun():t('Nenaplánováno','Not scheduled')}<br>
+          ${t('Rezerva na každém cíli','Reserve per destination')} · ${amount(c.reserve_gb)} GB</p>
+        <h3>${title}</h3>
+        <p>${archiveScope()}</p><p>${sharedFolderScope()}</p><p>${esc(fileLayout())}</p>
+        <p>${fileScope()} ${t('Tento plán nemění samostatný plán zálohování Home Assistantu.','This schedule leaves Home Assistant’s own backup schedule unchanged.')}</p>
+        <p>${archiveRisk()}</p>
+        ${canAdd?btn('pair-add','plus',addDriveName(),'soft','',settingsLocked()):''}
+      </div>
+    </details>
+    ${btn('plan-edit','tune',t('Upravit plán','Edit schedule'),'plain','',!c.accepted||!pathsBy('target').length||settingsLocked())}
   </section>`;
 }
 
-// Keep the route visible even before the first copy. Folder names are assigned
-// on the destination and may differ from the source name after a collision.
-function planRow({kind,source,target,name,detail,destination,active,tools,recovery='',notice=[]}){
-  const archive=kind==='archive',drive=kind==='drive';
+function planRow({kind,source,target,active,latest,tools,notice=[],help=''}){
+  const archive=kind==='archive',glyph={archive:'server',drive:'hdd',media:'album',share:'folder'}[kind];
   const [note,tone]=notice;
+  const name=archive?'Home Assistant':sourceLabel(source);
+  const detail=archive?t('Systémový archiv Home Assistantu (.tar)','Home Assistant system archive (.tar)'):source;
+  // Only the catalog knows the final folder name when source names collide.
+  const sub=archive?'Home_Assistant':latest?.folders?.[source];
+  const dest=!target?t('Bez cíle','No destination'):sub||'Zalohy';
+  const suffix=!archive&&sub?'<span class="qb-end"> / Aktualni</span>':'';
+  const path=target+'/Zalohy/'+(sub?sub+'/'+(archive?'':'Aktualni/'):'');
   const label=active?t('Aktivní','Active'):t('Neaktivní','Inactive');
-  return `<div class="rule-row" data-kind="${kind}" data-source="${esc(source)}" data-target="${esc(target)}">
-    <div class="rule-source disk${drive?1:0}">
-      ${icon(archive?'server':drive?'hdd':'folder',21)}
-      <div><strong><bdi>${esc(name)}</bdi></strong><small>${detail}</small></div>
-    </div>
-    ${icon('arrow',18)}
-    <div class="rule-dest"><strong><bdi>${target?esc(shortPath(target)):t('Bez cíle','No destination')}</bdi></strong>
-      <small><bdi dir="ltr">${esc(destination)}</bdi></small></div>
-    <div class="rule-state"><small class="status ${active&&!note?'on':''}">${label}</small>
-      ${note?`<small class="rule-note ${tone}">${esc(note)}</small>`:''}</div>
-    <div class="rule-tools">${tools}</div>
-    ${recovery}
-  </div>`;
+  // A poll can reorder targets. Restore the same route, never its old index.
+  const id='qb-route-'+encodeURIComponent(source)+':'+encodeURIComponent(target);
+  return `<details class="qb-line rule-row" id="${id}" name="backup-routes" data-kind="${kind}" data-source="${esc(source)}" data-target="${esc(target)}">
+    <summary class="qb-route qb-cols" title="${esc(target?source+' → '+path:source)}">
+      <span class="qb-from rule-source"><i class="qb-${glyph}">${icon(glyph,19)}</i><b>${esc(name)}</b></span>
+      <span class="qb-arrow">${icon('arrow',18)}</span>
+      <span class="qb-dest rule-dest">${icon('folder',17)}<span>${esc(dest)}${suffix}</span></span>
+      <span class="qb-state rule-state${active&&!note?' is-on':''}"><span class="status${active&&!note?' on':''}">${label}</span></span>
+      <span class="qb-arrowhead">${icon('right',18)}</span>
+      ${note?`<small class="rule-note ${tone}">${esc(note)}</small>`:''}
+    </summary>
+    <section class="qb-detail">
+      <div data-field="source"><span>${t('Zdroj','Source')}</span><bdi>${esc(detail)}</bdi></div>
+      ${target?`<div data-field="path"><span>${sub?t('Úplná cesta','Full path'):t('Základní složka','Base folder')}</span><bdi dir="ltr">${esc(path)}</bdi></div>`:''}
+      ${latest?`<div data-field="latest"><span>${t('Poslední záloha','Latest backup')}</span>${date(latest.time)}</div>`:''}
+      ${target&&!sub?`<p>${t('Přesná cesta se zobrazí po první záloze tohoto zdroje.','The full path will appear after the first backup of this source.')}</p>`:''}
+      ${help?`<p>${esc(help)}</p>`:''}
+      <div class="qb-actions">${tools}</div>
+    </section>
+  </details>`;
 }
 
 function planSource(job,targetIndex){
   const {source,target}=job,i=state.jobs.indexOf(job);
   const kind=source==='/media'?'media':source==='/share'?'share':'drive';
-  const folder=kind!=='drive',included=i>=0;
-  const name=sourceLabel(source);
-  const unavailable=folder&&!folderAvailable(source);
+  const folder=kind!=='drive',unavailable=folder&&!folderAvailable(source);
   const latest=target&&versionsFor(source,target)[0];
-  const root=rootFolder(latest,source);
-  const destination=!target?t('Vyberte zálohovací disk','Choose a backup drive'):root?root+'Aktualni/':target+'/Zalohy/';
   const route=source+(target?' → '+target:'');
   let tools;
-  if(included){
+  if(i>=0){
     const toggle=job.enabled?t('Vypnout','Disable'):t('Zapnout','Enable');
     const edit=target?t('Upravit','Edit'):chooseDestination();
-    tools=(target?btn('pair-toggle-'+i,job.enabled?'pause':'play',toggle,'plain',toggle+' · '+route,settingsLocked()||unavailable&&!job.enabled):'')+
-      btn('pair-edit-'+i,target?'edit':'plus',edit,'plain',edit+' · '+route,settingsLocked())+
-      btn('pair-remove-'+i,'remove',t('Odebrat','Remove'),'plain',t('Odebrat ze zálohování','Remove from backups')+' · '+route,settingsLocked());
+    tools=btn('pair-edit-'+i,target?'tune':'plus',edit,'soft',edit+' · '+route,settingsLocked());
+    if(target)tools+=btn('pair-toggle-'+i,job.enabled?'pause':'play',toggle,'plain',toggle+' · '+route,settingsLocked()||unavailable&&!job.enabled);
+    if(latest&&!folder)tools+=btn('pair-replace-'+i,'replace',replaceName(),'plain',replaceName()+' · '+route,busy()||!mount(target));
+    tools+=btn('pair-remove-'+i,'remove',t('Odebrat','Remove'),'plain',t('Odebrat ze zálohování','Remove from backups')+' · '+route,settingsLocked());
   }else{
     const add=t('Zapnout','Enable');
-    tools=btn('folder-'+kind+'-'+targetIndex,'play',add,'plain',add+' · '+route,
+    tools=btn('folder-'+kind+'-'+targetIndex,'play',add,'soft',add+' · '+route,
       settingsLocked()||unavailable||!mount(target)?.writable||state.targets[target]!=='ready');
   }
-  const recovery=latest&&!folder?`<div class="pair-recovery">
-    <small>${icon('history',16)}${t('Poslední záloha','Latest backup')} · ${date(latest.time)}</small>
-    ${btn('pair-replace-'+i,'replace',replaceName(),'plain',replaceName()+' · '+route,busy()||!mount(target))}
-  </div>`:'';
-  const detail=`${folder?'Home Assistant':t('Datový disk','Data drive')} · <bdi dir="ltr">${esc(source)}</bdi>`;
-  return planRow({kind,source,target,name,detail,destination,active:!!target&&job.enabled,
-    notice:driveNotice(job),tools,recovery});
+  return planRow({kind,source,target,active:!!target&&job.enabled,latest,tools,notice:driveNotice(job),
+    help:folder?t('Soubory se ukládají samostatně mimo archiv .tar. Připojené disky, cíl zálohy a symbolické odkazy se vynechají.','Files are copied separately outside the .tar archive. Mounted drives, the backup destination and symbolic links are skipped.'):''});
 }
 
 function planTarget(target,i){
@@ -116,61 +132,51 @@ function planTarget(target,i){
   const pending=state.targets[target]==='pending';
   const blocked=!disk?.writable||state.targets[target]!=='ready'||archiveBlocked(entry);
   const usbBlocked=entry?.transport==='usb'&&blocked;
-  const status=phase?t('Zálohuje se','Backing up'):!disk?disconnected():
-    pending?t('Čeká na ověření','Awaiting verification'):!active?t('Neaktivní','Inactive'):
-    blocked?t('Záloha není připravená','Backup not ready'):t('Připraveno','Ready');
-  const configure=t('Nastavit','Configure');
   const notice=usbBlocked?[t('Zápis na USB není dostupný. SSD se nepoužije.','USB writing unavailable. No SSD fallback.'),'bad']:
     !disk?[disconnected(),'bad']:pending||entry?.mode==='pending'?[t('Čeká na ověření','Awaiting verification'),'wait']:
     blocked?[t('Zkontrolujte připojení a nastavení archivu.','Check the connection and archive settings.'),'bad']:[];
+  const configure=t('Nastavit archiv','Configure archive');
   const archive=planRow({
-    kind:'archive',source:'Home Assistant',target,name:'Home Assistant',
-    detail:t('Systémová záloha · archiv .tar','System backup · .tar archive'),
-    destination:target+'/Zalohy/Home_Assistant/',
-    active,notice,
-    tools:btn('archive-open-'+i,'tune',configure,'plain',configure+' · Home Assistant → '+target+(lock?' · '+lock:''),!!lock||sending)
+    kind:'archive',source:'Home Assistant',target,active,notice,
+    latest:state.history.find(r=>jobTarget(r)===target),
+    help:active?t('Na tento disk se při každé záloze uloží jeden společný archiv Home Assistantu.','Each backup saves one shared Home Assistant archive on this drive.'):
+      t('Bez zapnutého zdroje se na tento disk neukládá ani systémový archiv.','Enable a source to include the system archive on this drive.'),
+    tools:btn('archive-open-'+i,'tune',configure,'soft',configure+' · Home Assistant → '+target+(lock?' · '+lock:''),!!lock||sending)
   });
-  return `<article class="plan-target" data-target="${esc(target)}">
-    <header>
-      <div class="rule-source disk2">${icon('shield',24)}<div>
-        <h2><bdi>${esc(shortPath(target))}</bdi></h2>
-        <small><bdi dir="ltr">${esc(target)}</bdi>${disk?' · '+bytes(disk.free)+' '+t('volno','free'):''}</small>
-      </div></div>
-      <span class="status ${pending?'wait':!disk||blocked&&active?'bad':active?'on':''}">${status}</span>
-      ${btn('plan-add-'+i,'plus',t('Přidat zdroj','Add source'),'plain',t('Přidat zdroj pro','Add source to')+' '+target,settingsLocked()||!disk?.writable)}
+  return `<article class="qb-card plan-target" data-target="${esc(target)}">
+    <header class="qb-header">
+      <div class="qb-disk">${icon('shield',25)}</div>
+      <div class="qb-copy"><h2 title="${esc(target)}"><bdi>${esc(shortPath(target))}</bdi></h2>
+        <small>${t('Zálohovací disk','Backup drive')}${Number.isFinite(disk?.free)?' · '+bytes(disk.free)+' '+t('volno','free'):''}${phase?' · '+t('Zálohuje se','Backing up'):''}</small>
+      </div>
+      ${btn('plan-add-'+i,'plus',addDriveName(),'soft',t('Přidat zdroj pro','Add source to')+' '+target,settingsLocked()||!disk?.writable)}
     </header>
+    <div class="qb-labels qb-cols" aria-hidden="true"><span>${t('Zdroj','Source')}</span><span></span>
+      <span>${t('Cílová složka','Destination folder')}</span><span>${t('Stav','Status')}</span></div>
     ${archive}
     ${jobs.filter(j=>!isLocalFolder(j.source)).map(job=>planSource(job,i)).join('')}
     ${sharedFolderPaths.map(source=>planSource(jobs.find(j=>j.source===source)||{source,target},i)).join('')}
-    <footer>${icon('info',16)}<span>${active?
-      t('Na tento disk se při každé záloze uloží jeden společný archiv Home Assistantu.','Each backup saves one shared Home Assistant archive on this drive.'):
-      t('Bez zapnutého zdroje se na tento disk neukládá ani systémový archiv.','Enable a source to include the system archive on this drive.')}</span></footer>
   </article>`;
 }
 
 function planPage(){
   const targets=pathsBy('target'),waiting=state.jobs.filter(j=>!j.target);
-  return `<div class="section-head primary-head"><h1>${planName()}</h1>
-    ${btn('pair-add','plus',addDriveName(),'primary','',settingsLocked())}</div>
+  const add=btn('pair-add','plus',addDriveName(),'soft','',settingsLocked());
+  return `<div class="qb-page">
+    <div class="section-head primary-head"><h1>${planName()}</h1>${btn('drives','hdd',storageName(),'plain')}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
     ${state.job.running&&!state.replacement?`<div class="plan-progress">
       <p>${t('Zálohování můžete upravit po dokončení úlohy.','You can edit backups once the current job finishes.')}</p>
       ${btn('home','clock',t('Zobrazit průběh','View progress'),'plain')}</div>`:''}
     ${state.job.action==='manage'&&state.job.status==='error'?report(localized(state.job.message),'danger'):''}
-    ${state.jobs.length?planSummary():''}
-    ${targets.length?`<div class="plan-intro"><h2>${t('Co a kam se zálohuje','Sources and destinations')}</h2>
-      <p>${sharedFolderScope()} ${t('Datové disky přidejte samostatně.','Add data drives separately.')}</p>
-    </div>`:''}
     ${targets.map(planTarget).join('')}
-    ${waiting.length?`<article class="plan-waiting"><header><h2>${t('Zdroje bez cíle','Sources without a destination')}</h2>
-      ${!targets.length?`<small>${t('Nejdřív vyberte cíl. Potom můžete nastavit plán.','Choose a destination first, then set the schedule.')}</small>`:''}</header>
+    ${waiting.length?`<article class="qb-card plan-waiting"><header class="qb-header">
+      <div class="qb-copy"><h2>${t('Zdroje bez cíle','Sources without a destination')}</h2>
+        ${!targets.length?`<small>${t('Nejdřív vyberte cíl. Potom můžete nastavit plán.','Choose a destination first, then set the schedule.')}</small>`:''}</div>${add}</header>
       ${waiting.map(job=>planSource(job)).join('')}</article>`:''}
-    ${state.jobs.length?'':`<div class="no-drives"><p>${t('Přidejte první zdroj a vyberte disk, kam chcete zálohovat. S nastavením vám pomůže průvodce.','Add your first source and choose a backup drive. The setup guide can walk you through the steps.')}</p>
-      ${btn('wizard','tune',setupName(),'soft','',settingsLocked())}</div>`}
-    <details class="plan-scope" id="plan-scope"><summary>${t('Obsah záloh a výjimky','Included and excluded files')}</summary>
-      <p>${archiveScope()}</p><p>${esc(fileLayout())}</p>
-      <p>${fileScope()} ${t('Tento plán nemění samostatný plán zálohování Home Assistantu.','This schedule leaves Home Assistant’s own backup schedule unchanged.')}</p>
-      <p>${archiveRisk()}</p></details>`;
+    ${state.jobs.length?planSummary(!waiting.length):`<div class="no-drives"><p>${t('Přidejte první zdroj a vyberte disk, kam chcete zálohovat. S nastavením vám pomůže průvodce.','Add your first source and choose a backup drive. The setup guide can walk you through the steps.')}</p>
+      ${add}${btn('wizard','tune',setupName(),'soft','',settingsLocked())}</div>`}
+  </div>`;
 }
 let planBaseline;
 function editPlan(){

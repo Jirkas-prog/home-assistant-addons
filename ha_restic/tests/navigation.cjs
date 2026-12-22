@@ -89,10 +89,10 @@ async function dashboard(page, lang, mobile) {
 
   if (lang === 'cs') await search(page, 'spravce', 'drives');
   await search(page, 'ha-20261218', 'history');
-  const rows = page.locator('#workspace .history-line');
+  const rows = page.locator('#workspace .hbx-row');
   assert.equal(await rows.count(), 1);
   assert.match(await rows.textContent(), /18/);
-  await rows.locator('.row-detail').click();
+  await rows.locator('.hbx-open').click();
   assert.match(await page.locator('dialog[open]').innerText(),/Home_Assistant\/ha-20261218/);
   await page.locator('dialog[open] .modal-head [data-go=close]').click();
   await page.locator('.filter-line [data-go=history]').click();
@@ -172,6 +172,8 @@ async function plans(page, lang) {
   await page.goto(preview('manage'));
   await current(page,'plan');
   assert.deepEqual(await page.locator('.rule-state .status').allTextContents(),Array(4).fill(cs?'Aktivní':'Active'));
+  assert.equal(await page.locator('.rule-row[open]').count(),0);
+  await page.locator('.rule-row[data-kind=archive] > summary').press('Enter');
   await page.locator('[data-go=archive-open-0]').click();
   assert(!await page.isChecked('#archive-media'));
   assert(!await page.isChecked('#archive-share'));
@@ -193,7 +195,7 @@ async function plans(page, lang) {
   assert(await page.isDisabled('[data-go=pair-toggle-0]'));
   await page.locator('.demo .soft').click();
   await page.locator('[data-go=plan-edit]:enabled').waitFor();
-  assert.match(await page.locator('.plan-target').innerText(),/Zalohy\/Home_Assistant\//);
+  assert.doesNotMatch(await page.locator('.plan-target').innerText(),/Zalohy\/Home_Assistant\//);
   assert.equal(await page.locator('h1').first().textContent(),cs?'Správa záloh':'Manage backups');
   const group=page.locator('.plan-target');
   assert.equal(await group.locator('.rule-row').count(),4);
@@ -201,12 +203,22 @@ async function plans(page, lang) {
     const row=group.locator('.rule-row[data-kind='+kind+']');
     assert.equal(await row.count(),1);
     assert.ok(await row.locator('.rule-source').innerText());
-    assert.match(await row.locator('.rule-dest').innerText(),/Backup_6TB/);
+    assert.ok(await row.locator('.rule-dest').innerText());
+    await row.locator('summary').click();
+    assert.equal(await group.locator('[open]').count(),1);
+    const destination=await row.locator('[data-field=path] bdi').innerText();
+    assert.ok(destination.startsWith('/share/Backup_6TB/Zalohy/'));
+    if(kind==='archive')assert.ok(destination.endsWith('/Home_Assistant/'));
+    await fits(page,'route '+kind);
     assert.equal(await row.locator('.rule-state').count(),1);
   }
   await fits(page,'manage backups');
   assert.doesNotMatch(await page.locator('.plan-target').innerText(),/ResticBackup\/repository\//);
-  const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
+  const go=async name=>{
+    const detail=page.locator('.rule-row:not([open])').filter({has:page.locator(`[data-go="${name}"]`)});
+    if(await detail.count())await detail.locator('summary').click();
+    await page.locator(`[data-go="${name}"]:visible`).first().click();
+  };
   for(const kind of ['media','share']){
     await go('folder-'+kind+'-0');
     assert.equal(await page.inputValue('#pair-source'),'/'+kind);
@@ -260,7 +272,12 @@ async function plans(page, lang) {
   assert.equal(updated.config.enabled,false);
   await page.evaluate(()=>navigate('drives'));
   assert.equal(await page.locator('.drive-pair,.rule-row,[data-go^=archive-open-]').count(),0);
-  assert.equal(await page.locator('.volume-row').count(),updated.mounts.length);
+  assert.equal(await page.locator('.dbx-card').count(),3);
+  assert.equal(await page.locator('.volume-row').count(),updated.mounts.length-2);
+  await page.locator('.dbx-card').nth(1).click();
+  assert.match(await page.locator('dialog[open]').innerText(),/Data_4TB/);
+  await fits(page,'drive card detail');
+  await page.locator('dialog .modal-head [data-go=close]').click();
   await fits(page,'physical drives only');
 }
 
@@ -554,8 +571,51 @@ async function fileCopies(page,lang) {
   assert.deepEqual(await writes(),[{url:'api/backup',ui:'1',body:{target:destination,changeset:'a'.repeat(64)}}]);
 }
 
+async function operationPanels(page,lang) {
+  for(const action of ['check','restore']){
+    const restore=action==='restore';
+    await page.goto(preview('manage'));
+    await current(page,'plan');
+    await page.evaluate(action=>{
+      clearTimeout(poll);
+      state.job={action,running:true,status:'running',logs:[],progress:58.3,elapsed_seconds:18876,
+        metrics:{basis:'operation',bytes_done:1.62e12,total_bytes:2.8e12,files_done:217500,total_files:375000,
+          bytes_per_second:76900000,eta_seconds:15300},
+        operation:{target:'/share/Backup_6TB',source:'/media/Photo & <img src=x>',destination:'/share/Restore_4TB',
+          free:3.92e12,required:2.84e12,time:'2026-12-18T01:00:00+01:00',errors:0}};
+      state.maintenance.next_integrity='2027-01-03T03:00:00';
+      navigate(action==='restore'?'recover':'maintenance');
+    },action);
+    const panel=page.locator(restore?'.rv.qb-restore':'.rv.qb-verify');
+    assert.equal(await panel.locator('h2 strong').innerText(),'58 %');
+    assert.equal(await panel.locator('progress').getAttribute('value'),'58');
+    assert.equal(await panel.locator('.partial-route img').count(),0);
+    assert.match(await panel.locator('.partial-route').innerText(),restore?/Restore_4TB/:/SHA-256/);
+    assert.match(await panel.locator('[data-metric=speed]').innerText(),/76[.,]9 MB\/s/);
+    assert.match(await panel.locator('[data-metric=remaining]').innerText(),/1[.,]18 TB/);
+    assert.equal(await page.locator('.op-steps>div').count(),3);
+    assert.equal(await panel.locator('.rv-amount span').count(),2);
+    await fits(page,action+' panel');
+    await panel.locator('[data-go=logs]:visible').click();
+    await page.locator('dialog .modal-head [data-go=close]').click();
+    await page.locator('#operation-options>summary').click();
+    await page.evaluate(()=>showPage());
+    assert.ok(await page.locator('#operation-options[open]').isVisible());
+    await fits(page,action+' options');
+    await page.evaluate(()=>{
+      state.job.metrics={};state.job.progress=null;
+      state.job.operation.target='/share/'+'a'.repeat(160);
+      showPage();
+    });
+    assert.equal(await panel.locator('progress[value]').count(),0);
+    assert.doesNotMatch(await panel.innerText(),/NaN|undefined|%/);
+    await fits(page,action+' collecting metrics');
+  }
+}
+
 async function replacement(page) {
   await page.goto(preview('replacement'));
+  await page.locator('.rule-row[data-kind=drive] > summary').click();
   await page.locator('#workspace [data-go=pair-replace-0]').click();
   const dialog = page.locator('dialog[open]');
   const write = dialog.locator('[data-go=write-replacement]');
@@ -594,6 +654,7 @@ async function replacement(page) {
         await setup(page);
         await replacement(page);
         await plans(page,locale.slice(0,2));
+        await operationPanels(page,locale.slice(0,2));
         await fileCopies(page,locale.slice(0,2));
         await checks(page,locale.slice(0,2));
         await rescue(page,locale.slice(0,2));

@@ -9,7 +9,8 @@ web = src / "static"
 manifest = (src.parent / "config.yaml").read_text(encoding="utf-8")
 version = re.search(r'^version:\s*"([\d.]+)"', manifest, re.M)[1]
 shell = (web / "index.html").read_text(encoding="utf-8")
-css = (web / "styles.css").read_text(encoding="utf-8") + """
+links = r'<link rel="stylesheet" href="([\w.-]+)">'
+css = "\n".join((web / name).read_text(encoding="utf-8") for name in re.findall(links, shell)) + """
 .demo{position:fixed;inset:auto 0 0;z-index:10;text-align:center;padding:6px 12px;font-size:12px;
       background:var(--tint);color:var(--acc);border-top:1px solid var(--line)}
 html[lang=cs] .demo [lang=en],html[lang=en] .demo [lang=cs]{display:none}
@@ -21,15 +22,15 @@ banner = """<aside class="demo"><span lang="cs">Náhled · Ukázková data · Ž
 <button id="demo-remount" class="primary" hidden><span lang="cs">Simulovat připojení v HA</span>
 <span lang="en">Simulate remount in HA</span></button></aside>"""
 js = ""
-for script in re.findall(r'<script defer src="([\w.]+)"></script>',shell):
+for script in re.findall(r'<script defer src="([\w.-]+)"></script>',shell):
     js += (web / script).read_text(encoding="utf-8") + "\n"
 for name in ("dm-sans-latin.woff2", "dm-sans-latin-ext.woff2"):
     encoded = base64.b64encode((web / name).read_bytes()).decode("ascii")
     css = css.replace("./" + name, "data:font/woff2;base64," + encoded)
 ofl = (src.parent / "licenses/dm-sans-LICENSE.txt").read_text(encoding="utf-8")
 shell = shell.replace("</head>", "<!--\n" + ofl + "\n-->\n</head>")
-shell = re.sub(r'<script defer src="[\w.]+"></script>', '', shell)
-shell = shell.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
+shell = re.sub(r'<script defer src="[\w.-]+"></script>', '', shell)
+shell = re.sub(links, '', shell).replace('</head>', '<style>' + css + '</style></head>')
 mock = r"""
 ((setup,replacing,live,legacy,review,checks,rescue,manage,progress) => {
  const source='/media/Data_4TB', target='/share/Backup_6TB';

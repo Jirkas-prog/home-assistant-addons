@@ -1,0 +1,151 @@
+.hbx-history {
+  container: hbx / inline-size;
+  --hbx-warn: #ffb668;
+  color: var(--fg);
+}
+.light .hbx-history { --hbx-warn: #964600; }
+.hbx-heading { gap: 8px 18px; }
+.hbx-summary, .hbx-state, .hbx-when, .hbx-route, .hbx-target, .hbx-action, .hbx-issue-header, .hbx-group li {
+  display: flex;
+  align-items: center;
+}
+.hbx-summary {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hbx-summary span + span, .hbx-incomplete .hbx-state, .hbx-issue-header h2 span {
+  color: var(--hbx-warn);
+}
+.hbx-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.hbx-row { background: color-mix(in srgb, var(--ok) 3%, var(--panel)); }
+.hbx-row + .hbx-row { border-top: 1px solid var(--line); }
+.hbx-incomplete { background: color-mix(in srgb, var(--hbx-warn) 11%, var(--panel)); }
+.hbx-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content 178px;
+  grid-template-areas: "when state amount action" "route route amount action";
+  align-items: center;
+  column-gap: clamp(16px, 2.4cqw, 34px);
+  row-gap: 5px;
+  padding: 14px 18px;
+  line-height: 1.4;
+}
+.hbx-open { padding: 0; border-radius: 0; justify-content: start; }
+.hbx-open::after { position: absolute; inset: 0; content: ""; }
+.hbx-open:hover { background: transparent; color: var(--acc); }
+.hbx-open:active { transform: none; }
+.hbx-entry:has(.hbx-open:hover) { background: var(--hover); }
+.hbx-when { grid-area: when; gap: 4px 10px; font-size: 15px; font-weight: 650; flex-wrap: wrap; }
+.hbx-when span { font-size: 14px; font-weight: 500; color: var(--dim); }
+.hbx-state { grid-area: state; gap: 6px; color: var(--ok); font-size: 13px; font-weight: 600; }
+.hbx-incomplete .hbx-state svg { transform: rotate(180deg); }
+.hbx-route { grid-area: route; gap: 3px 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--dim); }
+.hbx-route abbr { text-decoration: none; }
+.hbx-history bdi, .hbx-location, .hbx-summary { overflow-wrap: anywhere; min-width: 0; }
+.hbx-target { min-width: 0; gap: 8px; color: var(--fg); font-weight: 500; }
+.hbx-target svg { color: var(--dim); }
+.hbx-volume { grid-area: amount; display: grid; justify-items: end; gap: 3px; white-space: nowrap; }
+.hbx-volume b { font-size: 15px; font-weight: 650; }
+.hbx-volume small { font-size: 13px; color: var(--dim); }
+.hbx-entry .hbx-action {
+  position: relative;
+  grid-area: action;
+  justify-self: end;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--acc);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.hbx-entry .hbx-action:hover { background: var(--hover); }
+.hbx-entry .hbx-more { color: var(--hbx-warn); background: color-mix(in srgb, currentColor 12%, transparent); }
+.hbx-entry .hbx-more:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
+.hbx-more[aria-expanded=true] svg { transform: rotate(180deg); }
+.hbx-entry .hbx-action:focus-visible, .hbx-group summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.hbx-issues { padding: 14px 18px 8px; background: color-mix(in srgb, var(--hbx-warn) 4%, var(--panel)); }
+.hbx-issues[hidden] { display: none; }
+.hbx-issue-header { flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; padding-bottom: 12px; }
+.hbx-issue-header h2 { font-size: 15px; margin: 0; }
+.hbx-issue-header h2 span { margin-left: 5px; }
+.hbx-issue-header p { color: var(--dim); font-size: 13px; margin: 0; }
+.hbx-issues p { font-size: 13px; }
+.hbx-issues > p { padding-bottom: 12px; }
+.hbx-location { display: grid; gap: 4px; padding: 12px 0 7px; border-top: 1px solid var(--line); }
+.hbx-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.hbx-group { border-top: 1px solid var(--line); }
+.hbx-group :is(summary,.hbx-static) {
+  display: grid;
+  grid-template-columns: 16px 98px minmax(0,1fr) max-content;
+  align-items: center;
+  gap: 3px 9px;
+  list-style: none;
+  padding: 11px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.hbx-group summary { cursor: pointer; }
+.hbx-group :is(summary,.hbx-static) > bdi { font-weight: 600; grid-column: 2; }
+.hbx-group summary::-webkit-details-marker { display: none; }
+.hbx-group[open] summary > svg { transform: rotate(90deg); }
+.hbx-group :is(summary,.hbx-static) span { color: var(--dim); }
+.hbx-group :is(summary,.hbx-static) strong, .hbx-group summary:hover svg { color: var(--hbx-warn); }
+.hbx-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr));
+  padding: 0 0 12px 25px;
+  margin: 0;
+  gap: 8px 12px;
+  font-size: 13px;
+  list-style: none;
+}
+.hbx-group li { gap: 6px; min-width: 0; align-self: start; align-items: start; }
+.hbx-group li bdi { white-space: pre-wrap; }
+.hbx-group li svg { margin-top: 2px; color: var(--dim); }
+@container hbx (max-width: 640px) {
+  .hbx-entry {
+    grid-template-columns: minmax(0,1fr) minmax(0, max-content);
+    grid-template-areas: "when amount" "route route" "state action";
+    gap: 6px;
+    padding: 12px 14px 8px;
+  }
+  .hbx-entry .hbx-action { max-width: min(54cqw, 195px); }
+  .hbx-when { flex-direction: column; align-items: start; gap: 3px; }
+  .hbx-when span { font-size: 13px; }
+  .hbx-issues { padding: 12px 14px 8px; }
+  .hbx-group :is(summary,.hbx-static) { grid-template-columns: 16px 1fr max-content; }
+  .hbx-group :is(summary,.hbx-static) span { grid-row: 2; grid-column: 2 / -1; }
+  .hbx-group :is(summary,.hbx-static) strong { grid-row: 1; grid-column: 3; }
+}
+@container hbx (max-width: 375px) {
+  .hbx-entry, .hbx-issues { padding-inline: 10px; }
+  .hbx-when, .hbx-volume b { font-size: 14px; }
+  .hbx-entry .hbx-action { padding-inline: 8px; font-size: 13px; gap: 4px; }
+  .hbx-volume small, .hbx-state, .hbx-summary { font-size: 12px; }
+  .hbx-volume { white-space: normal; text-align: right; max-width: 54cqw; }
+  .hbx-issue-header { align-items: flex-start; }
+  .hbx-group ul { padding-inline-start: 0; }
+  .hbx-state { gap: 4px; }
+  .hbx-route { font-size: 13px; }
+}

@@ -39,6 +39,44 @@ class PhaseProgress:
         self.report(None, None, "running", sample)
 
 
+class OperationProgress:
+    """Track one restore or one verification target without storing file names."""
+
+    def __init__(self, report, **context):
+        self._emit = PhaseProgress(lambda _m, _p, _s, sample: report(context, sample))
+        self.size = self.count = None
+        self.done = self.files = 0
+        self._reading = None
+        self._send(force=True)
+
+    def start(self, size, count):
+        self.size, self.count = size, count
+        self._send(force=True)
+
+    def _send(self, force=False):
+        self._emit.measure("operation", self.done, self.size, force=force,
+                           files_done=self.files, total_files=self.count)
+
+    def advance(self, size):
+        self.done += size
+        self._send()
+
+    def complete(self):
+        # A file is counted only after its content and metadata have passed.
+        self.files += 1
+        self._reading = None
+        self._send()
+
+    def readback(self, offset):
+        # Switching the rate basis for each tiny file would bypass throttling
+        # and continually reset the sampling window.
+        now = time.monotonic()
+        if self._reading is None:
+            self._reading = now
+        if now - self._reading >= 1:
+            self._emit.measure("rescue_verify", offset)
+
+
 class PhaseMetrics:
     """Called under the controller lock. No paths, file lists or disk access."""
 
