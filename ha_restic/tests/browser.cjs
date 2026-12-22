@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-0120-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0130-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -32,7 +32,7 @@ const assert=require('node:assert/strict');
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true});
     const p=await browser.newPage({locale:'cs-CZ',offline:true,viewport:{width:1250,height:875}});
     const problems=[];
-    let onlySource=true,missingSource=false;
+    let onlySource=true,missingSource=false,readFailure=false;
     const requests=[];
     p.on('pageerror',e=>problems.push(e.message));
     p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
@@ -40,10 +40,15 @@ const assert=require('node:assert/strict');
       const r=route.request();
       if(!r.url().startsWith('http://drive.test/ingress/test/'))return route.abort();
       if(r.method()==='POST')requests.push([r.url().split('/').pop(),r.postDataJSON()]);
+      if(r.url().endsWith('/api/rescue'))readFailure=false;
       const rsp=await exchange({url:r.url(),method:r.method(),body:r.postData(),headers:r.headers()});
-      if((onlySource||missingSource)&&r.url().endsWith('/api/state')){
+      if((onlySource||missingSource||readFailure)&&r.url().endsWith('/api/state')){
         const data=JSON.parse(Buffer.from(rsp.body,'base64'));
         if(onlySource)data.mounts=data.mounts.filter(d=>d.path==='/media/source');
+        // Simulate only the initial read failure. Rescue itself uses the actual tmpfs drives.
+        if(readFailure)data.job={action:'backup',status:'error',running:false,logs:[],
+          message:'Incomplete backup. Could not read all source files.',
+          read_errors:[{target:'/share/dest',counts:{io:1},examples:[]}]};
         if(missingSource){
           // Simulate the missing original without unmounting any host volume.
           data.mounts=data.mounts.filter(d=>d.path!=='/media/source');
@@ -114,6 +119,21 @@ const assert=require('node:assert/strict');
     await p.locator('dialog .modal-head [data-go=close]').click();
     await go('check');
     await p.getByText('Kontrola dokončena',{exact:true}).waitFor();
+    await go('maintenance');
+    assert.equal(await p.locator('.maintenance [role=switch]').count(),4);
+    await p.locator('[data-check=integrity] .status.on').waitFor();
+    await go('auto-notify');
+    await p.locator('#auto-notify[aria-checked=false]').waitFor();
+    await go('test-restore');
+    await p.waitForFunction(()=>state.job.action==='test-restore'&&!state.job.running);
+    const sample=await p.evaluate(()=>state.maintenance.last.sample);
+    assert.equal(sample.status,'ok');
+    assert.equal(sample.files,1);
+    assert.equal(sample.bytes,completed.history[0].bytes);
+    await go('check-smart');
+    await p.waitForFunction(()=>state.job.action==='check-smart'&&!state.job.running);
+    assert.equal(await p.evaluate(()=>state.maintenance.last.smart.status),'unknown');
+    assert.equal(await p.locator('.smart-row .status.on').count(),0);
     await p.locator('#rail [data-go=plan]').click();
     await go('plan-edit');
     await p.uncheck('#rule-days input[value="7"]');
@@ -264,11 +284,22 @@ const assert=require('node:assert/strict');
     assert.equal(latest.files,1);
     await go('check');
     await p.getByText('Verification complete',{exact:true}).waitFor();
+    readFailure=true;
+    await p.evaluate(()=>refresh(true));
+    await go('rescue-open-0');
+    await p.check('#rescue-consent');
+    await go('rescue-confirm');
+    await p.locator('#rescue-summary').waitFor();
+    const rescue=await p.evaluate(()=>({job:state.job,last:state.last_rescue,id:state.history[0].id}));
+    assert.equal(rescue.job.status,'error');
+    assert.equal(rescue.job.rescue.files,1);
+    assert.equal(rescue.last.folder,rescue.job.rescue.folder);
+    assert.equal(rescue.id,latest.id);
     await p.setViewportSize({width:360,height:800});
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(problems,[]);
     assert((await exchange({verify:true})).verified);
-    console.log('Browser > Ingress > verified file copy, metrics, restore and approved retry OK');
+    console.log('Browser > Ingress > file copy, checks, sample restore, SMART, restore, approved retry and separate rescue OK');
   }finally{
     io.stdin.end();
     if(browser)await browser.close();

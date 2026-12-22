@@ -14,7 +14,7 @@ function fixture() {
     format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.12.0',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.13.0',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }

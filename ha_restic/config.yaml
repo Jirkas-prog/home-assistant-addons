@@ -1,6 +1,6 @@
 name: Drive Backup
 slug: ha_restic
-version: "0.12.0"
+version: "0.13.0"
 stage: experimental
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/ha_restic
 description: Save Home Assistant archives and ordinary files with dated change history on local drives.
@@ -15,6 +15,7 @@ panel_title: Drive Backup
 panel_icon: mdi:backup-restore
 hassio_api: true
 hassio_role: manager
+homeassistant_api: true
 discovery:
   - restic_backup
 services:

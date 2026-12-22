@@ -1,0 +1,150 @@
+"""Temporary data, simulated local dates and isolated Supervisor endpoints."""
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+import tempfile
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import maintenance
+import server
+
+
+class MaintenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("storage.sync_dir"))
+        self.clock = datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc)
+        self.m = maintenance.Maintenance(self.base)
+
+    def test_calendar_claims_independent_and_persistent(self):
+        d = self.clock
+        self.assertEqual(self.m.due(d, False), "check-smart")
+        self.m.claim("check-smart", d)
+        self.assertIsNone(self.m.due(d, False))
+        self.assertIsNone(self.m.due(d - timedelta(minutes=1), True))
+        self.assertEqual(self.m.due(d, True), "test-restore")
+        self.m.claim("test-restore", d)
+        self.assertIsNone(maintenance.Maintenance(self.base).due(d, True))
+        sunday = d + timedelta(days=5)
+        self.assertEqual(self.m.due(sunday - timedelta(minutes=1), True), "check-smart")
+        self.assertEqual(self.m.due(sunday, True), "check")
+        self.m.claim("check", sunday)
+        self.assertEqual(self.m.due(sunday, True), "check-smart")
+        self.assertEqual(self.m.due(datetime(2027, 1, 12, 1), True), "test-restore")
+        self.m.configure({k: False for k in maintenance.DEFAULTS})
+        self.assertIsNone(maintenance.Maintenance(self.base).due(d + timedelta(days=40), True))
+
+    def test_sunday_month_start_runs_both(self):
+        now = datetime(2026, 11, 1, 3)
+        self.assertEqual(self.m.due(now, True), "test-restore")
+        self.m.claim("test-restore", now)
+        self.assertEqual(self.m.due(now, True), "check")
+
+    def test_strict_settings(self):
+        for config in ({}, dict(maintenance.DEFAULTS, sample=1), dict(maintenance.DEFAULTS, path="/bad")):
+            with self.assertRaises(ValueError):
+                self.m.configure(config)
+        self.assertEqual(self.m.snapshot()["config"], maintenance.DEFAULTS)
+
+    def test_delivery_backoff_and_cancel(self):
+        d = self.clock
+        self.m.record("backup", "error", d)
+        m = maintenance.Maintenance(self.base)
+        with patch("maintenance._alert", side_effect=OSError("offline")) as send:
+            m.send(d)
+            m.send(d)
+            send.assert_called_once_with("backup")
+        self.assertEqual(m.last["notify"]["status"], "error")
+        self.assertEqual(m.pending(d + timedelta(minutes=1)), "backup")
+        m.configure(dict(maintenance.DEFAULTS, notify=False))
+        self.assertIsNone(maintenance.Maintenance(self.base).pending(d + timedelta(days=1)))
+
+    def test_no_path_or_raw_error_in_czech_notification(self):
+        calls = []
+        @contextmanager
+        def request(method, endpoint, payload=None, *, timeout):
+            calls.append((method, endpoint, payload, timeout))
+            yield BytesIO(b'{"language":"cs"}')
+        with patch("supervisor._request", request):
+            self.m.record("backup", "error", self.clock)
+            self.m.send(self.clock)
+            self.m.send(self.clock)
+        self.assertEqual(len(calls), 2)
+        method, endpoint, msg, timeout = calls[-1]
+        self.assertEqual((method, endpoint), ("POST", "/core/api/services/persistent_notification/create"))
+        self.assertEqual(msg["notification_id"], "drive_backup_backup")
+        self.assertIn("Záloha", msg["message"])
+        self.assertNotIn("/", msg["message"])
+        self.assertEqual(self.m.last["notify"]["status"], "ok")
+
+    def test_slot_checks_do_not_preempt_backups_or_review(self):
+        c = server.Controller(self.base)
+        c.engine.config.update(accepted=True, source="/media/test", target="/share/backup", enabled=False)
+        c.last_success = self.clock.isoformat()
+        with patch.object(c, "start") as start:
+            c.job["review"] = {"pending": True}
+            c.tick(self.clock)
+            start.assert_not_called()
+            c.job.pop("review")
+            c.tick(self.clock)
+            start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)
+            c.engine.config["enabled"] = True
+            c.tick(self.clock)
+            start.assert_called_with("backup", {})
+
+    def test_actual_sample_worker_and_failure_queue(self):
+        c = server.Controller(self.base)
+        with patch.object(c.engine, "test_restore", return_value={"files": 3, "bytes": 52, "targets": 1}):
+            c._work("test-restore", {})
+        self.assertEqual(c.maintenance.last["sample"]["files"], 3)
+        self.assertIsNone(c.last_success)
+        with patch.object(c.engine, "backup", side_effect=RuntimeError("test source unavailable")):
+            c._work("backup", {})
+        self.assertIn("backup", c.maintenance.outbox)
+        self.assertEqual(c.job["status"], "error")
+        self.assertIsNone(c.last_success)
+        c._record("check", "ok", target="/share/single")
+        self.assertNotIn("integrity", c.maintenance.last)
+
+    def test_rescue_cannot_be_a_success(self):
+        c = server.Controller(self.base)
+        c.job["action"] = "rescue"
+        r = dict(files=2, bytes=42, skipped=6, folder="/share/test/rescue", archive="a.tar")
+        with patch.object(c.engine, "rescue", return_value=r, create=True):
+            c._work("rescue", dict(target="/share/test", accepted=True))
+        self.assertEqual(c.job["status"], "error")
+        self.assertIsNone(c.last_success)
+        self.assertEqual(c.job["rescue"], r)
+        self.assertEqual(maintenance.Maintenance(self.base).rescue["skipped"], 6)
+        self.assertIn("rescue", c.maintenance.outbox)
+
+    def test_smart_alerts_only_for_measured_problems(self):
+        c = server.Controller(self.base)
+        with patch.object(c.health, "check", return_value={"system": dict(entity="", status="unknown")}):
+            c._work("check-smart", {})
+        self.assertEqual(c.maintenance.last["smart"]["status"], "unknown")
+        self.assertNotIn("check-smart", c.maintenance.outbox)
+        with patch.object(c.health, "check", return_value={"system": dict(entity="sensor.example", status="problem")}):
+            c._work("check-smart", {})
+        self.assertEqual(c.maintenance.last["smart"]["status"], "problem")
+        self.assertIn("check-smart", c.maintenance.outbox)
+
+    def test_request_guard(self):
+        c = server.Controller(self.base)
+        c.engine.config = dict(c.engine.config, accepted=True, source="/media/test", target="/share/backup")
+        with patch("server.threading.Thread") as thread, patch.object(c.engine, "target_status", return_value={"/share/backup": "ready"}):
+            for action, payload in (("check-smart", {"fake": True}), ("rescue", {"target": "/share/backup"}),
+                                    ("rescue", {"target": "/share/backup", "accepted": 1}),
+                                    ("rescue", {"target": "/share/foreign", "accepted": True}),
+                                    ("test-restore", {"target": "/share/backup"})):
+                with self.assertRaises(ValueError):
+                    c.start(action, payload)
+            thread.assert_not_called()
+            c.start("rescue", {"target": "/share/backup", "accepted": True})
+            thread.return_value.start.assert_called_once_with()
+            with self.assertRaises(RuntimeError):
+                c.start("test-restore", {})

@@ -1,3 +1,10 @@
+# 0.13.0 · Checks, alerts and rescue copies
+
+- Added monthly integrity checks, verified test restores of random files and daily SMART readings from assigned Home Assistant sensors.
+- Added persistent Home Assistant notifications for backup failures and warnings. The app now requests administrator-level Core API access through Supervisor.
+- Added a manual rescue copy for readable data and a system archive. Skipped paths are listed separately. A rescue stays outside complete backup history and retention.
+- Added Czech and English controls and tests for scheduling, delivery, drive identity, failure handling and recovery.
+
 # 0.12.0 · Drive Backup
 
 - Rename the app to Drive Backup. Existing app, sensor and storage identifiers stay the same.

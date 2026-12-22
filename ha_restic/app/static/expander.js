@@ -37,6 +37,7 @@ const verifyName=()=>t('Zkontrolovat zálohy','Verify backups');
 const restoreName=()=>t('Obnovit','Restore');
 const storageName=()=>t('Správce disků','Drive manager');
 const planName=()=>t('Plán a pravidla','Backup plan');
+const maintenanceName=()=>t('Kontroly a upozornění','Checks & alerts');
 const disconnected=()=>t('Disk není připojen','Drive disconnected');
 const amount=value=>Number.isFinite(value)?new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value):'—';
 function bytes(value) {
@@ -49,6 +50,38 @@ function date(value,opts={dateStyle:'medium',timeStyle:'short'}){
   return value&&!isNaN(d)?d.toLocaleString(locale(),opts):'—';
 }
 const messages = {
+  "Invalid maintenance settings.": "Nastavení kontrol není platné.",
+  "Invalid maintenance records.": "Záznamy o kontrolách nejsou platné.",
+  "Choose a configured disk.": "Vyberte některý z nastavených disků.",
+  "Confirm the rescue destination.": "Potvrďte cíl záchranné kopie.",
+  "Select active sources first.": "Nejdřív zapněte alespoň jeden zdroj zálohování.",
+  "No complete backup to test.": "Chybí úplná záloha pro zkušební obnovu.",
+  "No nonempty file fits the test restore limit.": "Pro zkušební obnovu se nenašel žádný neprázdný soubor, který se vejde do dostupného místa a limitu 64 MiB.",
+  "Not enough temporary space for a test restore.": "Pro zkušební obnovu není dost dočasného místa.",
+  "Unsafe test restore workspace.": "Dočasný prostor pro zkušební obnovu není bezpečný.",
+  "Test restore complete": "Zkušební obnova je dokončená.",
+  "The rescue source is unavailable.": "Zdroj pro záchrannou kopii není dostupný.",
+  "Rescue destination verification failed.": "Ověření cíle záchranné kopie se nezdařilo.",
+  "Rescue copy is incomplete. See the report on the backup drive.": "Záchranná kopie je neúplná. Prohlédněte si protokol na zálohovacím disku.",
+  "Saving readable files outside backup history": "Ukládám čitelné soubory mimo historii záloh.",
+  "Scanning rescue sources": "Procházím zdrojové disky pro záchranu souborů.",
+  "Rescuing readable files": "Zachraňuji čitelné soubory.",
+  "Rescue copy complete": "Záchrana čitelných souborů skončila.",
+  "Too many source errors. Rescue stopped.": "Záchrana se zastavila kvůli příliš mnoha chybám zdroje.",
+  "Insufficient space for a rescue copy.": "Na záchrannou kopii není dost místa.",
+  "No readable files were rescued.": "Nepodařilo se zachránit žádný čitelný soubor.",
+  "Rescue copy failed. Check the rescue folder on the backup disk.": "Záchranná kopie selhala. Zkontrolujte složku pro záchranu na zálohovacím disku.",
+  "Invalid SMART sensor mapping.": "Neplatné přiřazení senzoru SMART.",
+  "Choose a SMART sensor or binary sensor.": "Vyberte senzor SMART nebo binární senzor.",
+  "Select a connected drive for SMART monitoring.": "Pro sledování SMART vyberte připojený disk.",
+  "Could not save SMART settings.": "Nastavení SMART se nepodařilo uložit.",
+  "Invalid SMART settings file.": "Soubor s nastavením SMART není platný.",
+  "Testing sample restore": "Zkouším obnovu vzorku souborů.",
+  "Checking SMART sensors": "Načítám stav ze senzorů SMART.",
+  "SMART check complete": "Kontrola SMART je dokončená.",
+  "SMART reported a drive problem.": "SMART hlásí problém s diskem.",
+  "Restore test complete": "Zkušební obnova je dokončená.",
+  "A backup or maintenance job is running.": "Právě běží záloha nebo kontrola. Počkejte na její dokončení.",
   "Invalid repository identities in settings.": "V nastavení jsou neplatné identifikátory úložišť.",
   "Invalid repository identity in settings.": "V nastavení je neplatný identifikátor úložiště.",
   "Invalid pending file backup drives.": "Seznam disků čekajících na přechod na souborové zálohy není platný.",
@@ -251,6 +284,8 @@ const messages = {
   "Insufficient space for the Home Assistant archive.": "Pro archiv Home Assistantu není dost místa.",
 };
 const prefixes = {
+  "Testing restore · ": "Zkouším obnovu · ",
+  "No complete backup to test for ": "Chybí úplná záloha pro zkušební obnovu zdroje ",
   "Copied file replaced: ": "Zkopírovaný soubor byl nahrazen · ",
   "Copied file changed: ": "Zkopírovaný soubor se změnil · ",
   "Staged file changed: ": "Dočasný soubor se změnil · ",
@@ -294,6 +329,11 @@ const prefixes = {
 };
 function localized(message) {
   if (!message) return message;
+  const rescue=message.match(/^(Scanning rescue sources|Rescuing readable files): (\d+) (?:items|files), (\d+) bytes, (\d+) skipped$/);
+  if(rescue){
+    const phase=rescue[1]==='Scanning rescue sources'?t('Procházení položek','Items scanned'):t('Zachráněné soubory','Files rescued');
+    return phase+' · '+amount(Number(rescue[2]))+' · '+bytes(Number(rescue[3]))+' · '+t('Vynecháno','Skipped')+' '+amount(Number(rescue[4]));
+  }
   const copying=message.match(/^Copying files: (\d+) \/ (\d+) bytes$/);
   if(copying)return t('Kopíruji soubory','Copying files')+' · '+bytes(Number(copying[1]))+' / '+bytes(Number(copying[2]));
   const scanned=message.match(/^Scanned (\d+) items$/);
@@ -331,6 +371,8 @@ const I={
   gear:'M10 2h4l.7 2.4 2 .9 2.3-1.1 2.7 3.4-1.7 2 .4 2.2 2.2 1.4-1.1 4.1-2.7-.1-1.5 1.6.1 2.3-3.9 1.3-1.5-2-2-.2-1.7 1.7-3.6-2 .6-2.6-1.2-1.9-2.5-.5-.1-4.1 2.4-.7 1-2-1.2-2.3 3.3-2.5 2.1 1.2zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
   help:'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2M12 17v.1',
   shield:'M12 2 3.6 5v6.2c0 5 3.3 8.8 8.4 10.8 5-2 8.4-5.8 8.4-10.8V5zM8 11.6l3 3 5-5.2',
+  bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.5 2.5 0 0 0 4 0M12 2v1',
+  activity:'M2 12h5l3-9 4 18 3-9h5',
   check:'M5 12l4.4 4.4L19 6.8',
   ok:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M7.5 12l3 3 6-6',
   verify:'M3 10a7 7 0 1 1 14 0 7 7 0 1 1-14 0M15 15l6 6M7 10l2 2 4-4',
@@ -383,6 +425,7 @@ function sections(){
     ['drives','hdd',storageName()],
     ['history','history',historyName()],
     ['recover','restore',restorePageName()],
+    ['maintenance','shield',maintenanceName()],
     ['settings','tune',settingsName()],
     ['guide','help',t('Nápověda','Help')]
   ];
@@ -572,9 +615,10 @@ function jobBand(){
   const j=state.job, last=state.history[0], error=j.status==='error';
   if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
-  const actions={manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
-  const done={manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
+  const actions={rescue:t('Záchrana čitelných souborů','Rescuing readable files'),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
+  const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
+    error&&j.action==='rescue'&&j.rescue?t('Záchranná kopie je neúplná','Rescue copy is incomplete'):
     error?t('Úloha se nezdařila','Job failed'):j.status==='success'&&done[j.action]?done[j.action]:
     last?t('Uložená verze','Saved version'):t('Připraveno k první záloze','Ready for the first backup');
   let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">${fileLabel()+' · '+bytes(last.bytes)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
@@ -583,7 +627,7 @@ function jobBand(){
   if(error&&failures.length&&(!j.phases?.data||failures.some(r=>r.target!==j.target)))
     subtitle+=`<br>${esc(readErrorNotice(failures))}`;
   if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
-  if(j.status==='success'&&j.action==='restore')subtitle=esc(localized(j.message));
+  if(j.status==='success'&&['restore','test-restore','check-smart'].includes(j.action))subtitle=esc(localized(j.message));
   return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
     <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
     ${btn('logs',null,t('Protokol úlohy','Job log'),'soft')}${btn('logs','right','','narrow',t('Protokol úlohy','Job log'))}</div>`;
@@ -602,6 +646,7 @@ function recent(){
     ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
     ${changeReviewPanel()}
+    ${rescueOffer()}${rescueResult()}
     ${full?'':driveSection()}
     ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
     <div class="section-head"><h2>${full?t('Uložené verze','Saved versions'):t('Poslední zálohy','Recent backups')}</h2>

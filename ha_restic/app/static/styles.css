@@ -210,6 +210,11 @@ hr{border:0;border-bottom:1px solid var(--line2);width:calc(100% - 34px);margin:
 .file-review{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:12px;padding:clamp(15px,2.4vw,24px);background:var(--panel);border:1px solid var(--line);border-left:4px solid #e4ad55;border-radius:16px;margin:12px 0 22px;overflow-wrap:anywhere}
 .file-review p{font-size:14px;line-height:1.55;max-width:90ch}
 .file-review bdi{color:var(--fg)}
+.rescue-target{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;width:100%}
+#rescue-summary{display:block;padding-block:16px}
+#rescue-summary summary{cursor:pointer;font-weight:600}
+#rescue-summary p,#rescue-summary dl{margin-top:12px}
+dialog:has(#rescue-consent) .modal-foot button{white-space:normal;max-width:100%}
 .file-review button,dialog:has(#file-confirm) .modal-foot button{white-space:normal;max-width:100%}
 .change-counts{display:flex;flex-wrap:wrap;gap:12px 24px;margin:4px 0}
 .change-counts dt{font-size:13px;color:var(--dim)}
@@ -746,6 +751,53 @@ progress::-webkit-progress-value{background:var(--acc)}
 .plan-scope{padding:6px 0}
 .plan-scope summary{color:var(--acc)}
 .plan-scope p{margin:8px 0;font-size:14px}
+
+/* Backup checks and SMART readings */
+.maintenance{container-type:inline-size}
+.checks-intro,.smart-help{font-size:14px;line-height:1.55}
+.checks-intro{margin:0 0 18px}
+.smart-help{margin:12px 0 0}
+.check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.rail .navbutton[data-go=maintenance]{padding-right:5px}
+.check-card,.smart-drives{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere;min-width:0}
+.check-card{display:flex;flex-direction:column;padding:14px 20px 17px}
+.check-card header,.check-result,.smart-row{display:flex;align-items:center;gap:12px}
+.check-card header>.icon,.smart-row>.icon{color:var(--acc)}
+.check-card header h2{flex:1}
+.check-switch{width:46px;height:42px;padding:0;position:relative;flex:none}
+.check-switch::before,.check-switch::after{content:"";position:absolute;border-radius:20px}
+.check-switch::before{width:42px;height:24px;border:1px solid var(--dim);background:var(--lift)}
+.check-switch::after{width:16px;height:16px;left:6px;background:var(--dim);transition:transform .15s}
+.check-switch[aria-checked=true]::before{background:var(--acc);border-color:var(--acc)}
+.check-switch[aria-checked=true]::after{background:var(--on);transform:translateX(18px)}
+.check-card strong{font-size:14px;margin-top:8px;color:var(--acc);font-weight:550}
+.check-card p{font-size:14px;margin:6px 0 16px;line-height:1.55}
+.check-card footer{flex-wrap:wrap;justify-content:space-between;margin-top:auto;border-top:1px solid var(--line2);padding-top:14px;min-height:55px}
+.check-result{flex-wrap:wrap;gap:6px 10px;flex:1 1 200px}
+.check-result small{flex:1 1 126px}
+.maintenance .status{font-size:13px;font-weight:550}
+.maintenance button:not(.check-switch),dialog:has(#smart-entity) .modal-foot button{white-space:normal;max-width:100%}
+.maintenance .section-head{margin-top:24px}
+.smart-row{display:grid;grid-template-columns:24px minmax(0,1.1fr) minmax(0,1fr) auto;gap:16px;padding:17px 20px}
+.smart-row+.smart-row{border-top:1px solid var(--line2)}
+.smart-row bdi{font-weight:550}
+.smart-row small{display:block;margin-top:5px}
+.smart-row small bdi{font-weight:400}
+.smart-row .status{display:inline-block}
+.smart-row .soft{justify-self:end}
+#smart-entity{width:100%;margin:7px 0 5px;padding:11px 12px;border:1px solid var(--line);background:var(--lift);border-radius:11px}
+#smart-validation{display:block}
+@container (max-width:770px){
+  .check-grid{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:660px){
+  .smart-row{grid-template-columns:22px minmax(0,1fr);gap:10px;padding:15px;align-items:start}
+  .smart-row>div,.smart-row .soft{grid-column:2;justify-self:start}
+  .check-card{padding:10px 15px 15px}
+  .check-card header{gap:9px}
+  .check-card p,.checks-intro,.smart-help{font-size:13px}
+  .check-card footer{gap:14px}
+}
 #rule-editor .field{padding:12px 0}
 #rule-editor .field label{font-size:14px}
 #rule-editor .field small{margin-top:3px}

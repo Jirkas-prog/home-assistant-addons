@@ -36,10 +36,10 @@ class _NotFound(RuntimeError):
 
 
 @contextmanager
-def _request(method, endpoint, payload=None):
+def _request(method, endpoint, payload=None, *, timeout=90):
     """Talk only to the local Supervisor. Never follow redirects with credentials."""
     headers = {"Content-Type": "application/json"}
-    connection = http.client.HTTPConnection("supervisor", timeout=90)
+    connection = http.client.HTTPConnection("supervisor", timeout=timeout)
     try:
         if address := os.environ.get("SUPERVISOR_SOCKET"):
             connection.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

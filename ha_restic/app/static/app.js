@@ -31,6 +31,66 @@ function canRetry(r){
   const active=state.jobs.filter(j=>j.enabled&&j.target===r.target);
   return active.length&&active.every(j=>mount(j.source)&&!state.changed_sources?.includes(j.source));
 }
+const rescueName=()=>t('Zachránit čitelné soubory','Rescue readable files');
+const rescueScope=()=>t('Soubory a protokoly se uloží samostatně. Nebudou v historii úplných záloh a pravidla pro automatické mazání se na ně nevztahují.','Files and reports are saved separately. They stay outside complete backup history and are not subject to automatic cleanup.');
+let rescueReview;
+function rescueTargets(){
+  if(state.job.running||state.job.status!=='error'||needsFileConsent()||state.replacement)return [];
+  return [...new Set(readFailures().map(r=>r.target).filter(path=>pathsBy('target').includes(path)))];
+}
+function rescueKey(target){
+  if(!rescueTargets().includes(target)||!canRetry({target}))return null;
+  const sources=state.jobs.filter(j=>j.target===target&&j.enabled).map(j=>[j.source,driveIdentity(mount(j.source))]);
+  return JSON.stringify([target,driveIdentity(mount(target)),sources,state.job.started,state.job.finished,readFailures()]);
+}
+function rescueOffer(){
+  const targets=rescueTargets();
+  if(!targets.length)return '';
+  return `<section class="file-review" id="rescue-offer">
+    <h2>${rescueName()}</h2>
+    <p>${t('Když nelze přečíst celý zdroj, můžete uložit dostupné soubory do nové složky na zálohovacím disku.','If the source cannot be read in full, you can copy the readable files into a new folder on the backup drive.')} ${rescueScope()}</p>
+    ${targets.map((target,i)=>`<div class="rescue-target"><bdi>${esc(target)}</bdi>
+      ${btn('rescue-open-'+i,'folder',rescueName(),'soft','',!rescueKey(target))}</div>`).join('')}
+  </section>`;
+}
+function openRescue(index){
+  const target=rescueTargets()[index],key=rescueKey(target);
+  if(!key)return;
+  rescueReview={target,key};
+  const sources=state.jobs.filter(j=>j.target===target&&j.enabled).map(j=>esc(j.source));
+  modal(rescueName(),`<p>${t('Zdrojové disky','Source drives')} · <bdi>${sources.join(' · ')}</bdi></p>
+    <p>${t('Nová složka','New folder')} · <code>${esc(target)}/Zalohy/Obnova/Zachrana-…</code></p>
+    <p>${t('Počítejte s místem na další kopii všech čitelných souborů a archiv Home Assistantu. Vynechané položky najdete v souboru Chyby.jsonl.','Allow space for another copy of all readable files and a Home Assistant archive. See Chyby.jsonl for skipped items.')}</p>
+    <p>${rescueScope()}</p>${report(archiveRisk(),'warn')}
+    <label class="choice"><input type="checkbox" id="rescue-consent"><span>${t('Ověřil jsem cílový disk a rozumím, že záchranná kopie není úplná záloha.','I checked the destination and understand this rescue copy is not a complete backup.')}</span></label>
+    <small role="status" id="rescue-warning"></small>`,
+    cancelButton()+btn('rescue-confirm','folder',t('Spustit záchranu','Start rescue'),'primary','',true));
+}
+function rescueControls(){
+  const consent=$('#rescue-consent');
+  if(!dlg.open||!rescueReview||!consent)return false;
+  if(rescueKey(rescueReview.target)!==rescueReview.key)rescueReview.key=null;
+  consent.disabled=!rescueReview.key;
+  if(consent.disabled)consent.checked=false;
+  $('#rescue-warning').textContent=consent.disabled?t('Stav se změnil. Znovu zkontrolujte výběr disků.','The state changed. Review the drives again.'):'';
+  $('[data-go=rescue-confirm]').disabled=!consent.checked;
+  return consent.checked;
+}
+function rescueResult(){
+  const current=state.job.action==='rescue'&&!state.job.running&&state.job.rescue;
+  const r=current||state.last_rescue;
+  if(!r?.folder)return '';
+  const time=current?state.job.finished||state.last_rescue?.time:r.time;
+  return `<details class="file-review" id="rescue-summary" ${current?'open':''}>
+    <summary>${t('Neúplná záchranná kopie','Incomplete rescue copy')}${time?' · '+date(time):''}</summary>
+    <dl class="change-counts">${[[t('Uloženo souborů','Files saved'),amount(r.files)],[t('Velikost','Size'),bytes(r.bytes)],
+      [t('Vynecháno','Skipped'),amount(r.skipped)]].map(([label,n])=>`<div><dt>${label}</dt><dd>${n}</dd></div>`).join('')}</dl>
+    <p>${t('Cílová složka','Destination folder')} · <code>${esc(r.folder)}</code></p>
+    <p>${t('Čitelné soubory najdete v Data/. Protokol vynechaných položek je v Chyby.jsonl, kontrolní součty v Soubory.jsonl a souhrn ve Vysledek.json.','Find readable files in Data/. Chyby.jsonl lists skipped items, Soubory.jsonl contains checksums and Vysledek.json contains the summary.')}</p>
+    ${r.archive?`<p>Home Assistant · <code>${esc(r.archive)}</code></p>`:''}
+    <p>${rescueScope()}</p>
+  </details>`;
+}
 function changeReviewPanel(){
   const r=changeReview();
   if(!r||state.replacement||needsFileConsent())return '';
@@ -394,7 +454,7 @@ function settings(){
     ${settingCard('theme-options','moon',t('Vzhled','Appearance'),theme==='dark'?t('Tmavý','Dark'):t('Světlý','Light'),
         choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
     ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
-       (canUseWizard()&&!state.replacement&&!needsFileConsent()?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
+       (canUseWizard()&&!state.replacement&&!needsFileConsent()?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName())+nav('maintenance','shield',maintenanceName()))}
     ${archivePanel(true)}
     ${nativeSettings()}
     ${mqttSettings()}
@@ -590,12 +650,14 @@ function restoreControls(){
 function showPage(){
   if(!state)return;
   workspace.setAttribute('aria-busy','false');
-  const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery};
-  const expanded=[...workspace.querySelectorAll('.settings details[id][open],.plan-scope[open]')].map(el=>el.id);
+  const pages={wizard,settings,guide,plan:planPage,drives:drivesPage,recover:recovery,maintenance:maintenancePage};
+  const checkFocus=workspace.querySelector('.maintenance :focus')?.id;
+  const expanded=[...workspace.querySelectorAll('.settings details[id][open],.plan-scope[open],#rescue-summary[open]')].map(el=>el.id);
   const guideOpen=workspace.querySelector('.mount-guide')?.open;
   const editor=workspace.querySelector('.mount-editor');
   const focused=editor?.contains(document.activeElement)?document.activeElement:null;
   workspace.innerHTML=replacementPanel()+fileModePanel()+(pages[page]?pages[page]():recent());
+  if(checkFocus)document.getElementById(checkFocus)?.focus({preventScroll:true});
   const guideEl=workspace.querySelector('.mount-guide');
   if(guideOpen&&guideEl)guideEl.open=true;
   if(editor&&guideEl&&mountReview?.page===page){
@@ -665,7 +727,7 @@ function reconcile(previous,force){
     if(page==='wizard'||page==='plan')page='home';
   }
   const discoveryChanged=JSON.stringify(previous?.discovery)!==JSON.stringify(state.discovery);
-  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
+  const changed=force||!previous||page==='drives'&&discoveryChanged||['mounts','config','jobs','targets','direct','ready','setup','history','last_rescue','job','warning','scheduled','system','replacement','changed_sources'].some(k=>JSON.stringify(state[k])!==JSON.stringify(previous[k]));
   if(page==='wizard'){
     if(state.job.action==='setup'&&state.job.running)step=4;
     if(step===4&&!state.job.running){
@@ -693,7 +755,7 @@ function reconcile(previous,force){
   }else if(page==='settings'){
     const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','replacement'];
     if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
-  }else if(changed)showPage();
+  }else if(changed||page==='maintenance'&&JSON.stringify(state.maintenance)!==JSON.stringify(previous?.maintenance))showPage();
   if(requestedPlan&&!state.job.running){
     const p=restorePlan();
     if(p&&!dlg.open&&['id','source','target','destination','expected_device'].every(k=>p[k]===requestedPlan[k]))planReview();
@@ -701,7 +763,7 @@ function reconcile(previous,force){
   }
   const liveLog=dlg.open&&$('#job-log');
   if(liveLog&&JSON.stringify(previous?.job)!==JSON.stringify(state.job))liveLog.innerHTML=jobLog();
-  renderRail();restoreControls();pairControls();updateMount();updateArchive();approvalControls();
+  renderRail();restoreControls();pairControls();updateMount();updateArchive();approvalControls();smartControls();rescueControls();
 }
 async function refresh(force=false){
   if(sending)return;
@@ -722,7 +784,7 @@ async function refresh(force=false){
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
-      renderRail();restoreControls();pairControls();planControls();updateMount();updateArchive();approvalControls();
+      renderRail();restoreControls();pairControls();planControls();updateMount();updateArchive();approvalControls();smartControls();rescueControls();
     }else workspace.replaceChildren();
     if(error.name!=='AbortError')console.error(error.message);
   }finally{
@@ -731,12 +793,19 @@ async function refresh(force=false){
   }
 }
 async function submit(action,payload={}){
-  if(needsFileConsent()&&['backup','manage','config','setup'].includes(action))return;
+  if(needsFileConsent()&&['backup','rescue','manage','config','setup'].includes(action))return;
   if(action==='file-mode'&&!needsFileConsent())return;
   if(working()||state.replacement&&!['cancel-replacement','finish-replacement'].includes(action))return;
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   const origin=page;
+  const keepChecks=origin==='maintenance'&&['maintenance','smart','check','test-restore','check-smart'].includes(action);
+  const setting=action==='maintenance'||action==='smart';
+  const activeSwitch=action==='maintenance'&&document.activeElement?.id;
+  if(keepChecks){
+    document.querySelectorAll('.maintenance button').forEach(button=>button.disabled=true);
+    smartControls();
+  }
   $('#feedback').replaceChildren();
   document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="confirm-files"],button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
   try{
@@ -746,21 +815,25 @@ async function submit(action,payload={}){
     if(action==='setup'){
       step=4;page='wizard';setupError='';
     }else{
-      page=action==='config'||action==='manage'&&origin==='plan'?'plan':action==='manage'?'drives':'home';query='';$('.find input').value='';
+      page=keepChecks?'maintenance':action==='config'||action==='manage'&&origin==='plan'?'plan':action==='manage'?'drives':'home';query='';$('.find input').value='';
       if(action==='config')$('#feedback').innerHTML=report(t('Pravidla byla uložena.','Backup rules saved.'));
       if(action==='file-mode')$('#feedback').innerHTML=report(t('Souborové kopie jsou povolené. Záloha se nespustila a plán zůstává vypnutý.','File copies are enabled. No backup was started and the schedule remains off.'))+btn('plan','calendar',planName(),'plain');
       if(action==='cancel-replacement')$('#feedback').innerHTML=report(t('Výměna byla zrušena. Soubory zůstaly beze změny a plán je vypnutý.','Replacement cancelled. Files were left unchanged and the schedule is off.'),'warn');
       if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','calendar',planName(),'plain');
     }
-    window.scrollTo(0,0);
+    if(!setting)window.scrollTo(0,0);
   }catch(error){
     const text=error.name==='AbortError'?t('Časový limit vypršel. Zkontrolujte stav úlohy.','Request timed out. Check the job status.'):error.message;
     if(dlg.open)$('#modal-error').innerHTML=report(text,'danger');
     else if(origin==='wizard')setupError=text;
-    else $('#feedback').innerHTML=report(text,'danger');
+    else{
+      $('#feedback').innerHTML=report(text,'danger');
+      if(keepChecks)window.scrollTo(0,0);
+    }
   }finally{
     clearTimeout(timeout);sending=false;
     await refresh(true);
+    if(activeSwitch&&!dlg.open)document.getElementById(activeSwitch)?.focus({preventScroll:true});
   }
 }
 async function saveWizardSource(){
@@ -805,6 +878,7 @@ function go(a){
     step=a==='back'?step-1:Number(a.slice(4));draft.accepted=false;setupError='';showPage();return;
   }
   if(a==='plan-edit')return editPlan();
+  if(a.startsWith('auto-')||a.startsWith('smart-')||a==='check-smart'||a==='test-restore')return maintenanceAction(a);
   if(a.startsWith('plan-add-')&&!settingsLocked()){
     const target=pathsBy('target')[Number(a.slice(9))];
     if(target)return openPair(-1,null,target);
@@ -819,6 +893,11 @@ function go(a){
   if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${jobLog()}</div>`);
   if(a==='file-mode'||a==='review-changes')return openApproval(a==='file-mode');
   if(a==='confirm-files')return confirmFiles();
+  if(a.startsWith('rescue-open-'))return openRescue(Number(a.slice(12)));
+  if(a==='rescue-confirm'&&rescueControls()){
+    $('#rescue-consent').checked=false;
+    return submit('rescue',{target:rescueReview.target,accepted:true});
+  }
   if(a==='check'&&canCheck()||a==='backup'&&canBackUp())return submit(a);
   if(a==='review-replacement')return planReview();
   if(a==='change-replacement'){
@@ -848,7 +927,7 @@ function go(a){
     const r=state.history.find(row=>row.id===a.slice(a.indexOf('-')+1));
     if(r)return a.startsWith('restore-')?restoreDialog(r):detail(r);
   }
-  if(['home','history','drives','settings','recover','guide','wizard','plan'].includes(a))navigate(a);
+  if(['home','history','drives','settings','recover','guide','wizard','plan','maintenance'].includes(a))navigate(a);
 }
 document.addEventListener('click',e=>{
   if(!e.target.closest('.find'))closeSearch();
@@ -861,6 +940,10 @@ document.addEventListener('input',e=>{
     suggest();
   }else if(el.id==='file-confirm'){
     approvalControls();
+  }else if(el.id==='smart-entity'){
+    smartControls();
+  }else if(el.id==='rescue-consent'){
+    rescueControls();
   }else if(el.id==='destination'){
     restoreDest=el.value;restoreDev=mount(restoreDest)?.dev;restoreControls();
   }else if(el.id==='empty-root'){

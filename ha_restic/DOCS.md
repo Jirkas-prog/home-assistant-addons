@@ -1,4 +1,4 @@
-# Drive Backup 0.12.0 · Experimental
+# Drive Backup 0.13.0 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 
@@ -76,14 +76,31 @@ Read **Job log** before the next job or restart. Source read errors can include 
 4. Review the schedule. The suggested daily time is **01:00** in Home Assistant local time with a **50 GB** free-space reserve per destination. You can change the reserve from 1 to 1000 GB. If you saved a source without a destination, enable automatic backups in **Backup plan** after assigning a destination. Leave the schedule off for manual backups. An enabled schedule starts at the next future occurrence.
 5. Once the destination is ready, [set up direct writing](#write-the-home-assistant-archive-directly-to-a-backup-drive) before the first run if you want to avoid staging the archive on the SSD. Otherwise, leave enough room for a temporary archive there. Choose **Start first backup** in the wizard or **Back up now** on the dashboard. Check **Backup history** for a complete entry on each destination. Run **Verify backups**, then perform the recovery tests below.
 
+## Checks and alerts
+
+Open **Checks & alerts** in the app. Each switch is independent of the backup timer. A running job takes priority. Missed monthly checks catch up when the app is idle after a successful backup. Times use the local clock of the app.
+
+- **Integrity.** From 03:00 on the first Sunday of each month the app checks all configured destinations. It reads the retained payloads and paired archives, verifies SHA-256 digests and checks catalog signatures. This can take hours. Standalone archives and rescue folders are outside this check.
+- **Test restore.** From 03:00 on the first day of each month, the app selects up to three random nonempty files per active source and destination from their latest complete pair. Each file must fit within 64 MiB. The app writes and verifies one temporary file at a time and releases it after the check. No suitable file or insufficient temporary space produces an error. This test does not simulate an OS reinstall.
+- **SMART.** Assign the existing Home Assistant entity for the physical drive. Use a problem-class binary sensor or an explicit overall result such as PASSED or FAILED. Check the drive and sensor identities before saving. The system entry refers to the Home Assistant data volume. Refresh daily or manually. Unknown, unsupported, offline or stale readings are shown as unknown. Without a SMART provider in Home Assistant no measurement is possible. A new mount or app restart may require reassignment if the volume lacks a stable ID.
+- **Notifications.** A failed backup or verification, an incomplete rescue or a SMART warning can create a persistent Home Assistant notification. Repeated failures of the same type update the same notice. To protect private data the notification omits filenames and paths. Open the job log in Ingress for details. Delivery retries do not rerun the backup.
+
+Drive Backup requests [Home Assistant Core API access](https://contributors.home-assistant.io/apps/guides/communication/) through Supervisor for these sensors and alerts. This grants administrator-level API access. The app uses fixed endpoints, requires no personal token and does not request direct access to block devices.
+
+## Rescue readable files
+
+After a read error, select the affected destination and confirm a **rescue copy**. This is a separate manual operation. It first inventories the source, then exports the Home Assistant archive and copies readable files, verifying the written bytes. Keep the computer powered and limit changes on the source. Widespread source errors, a disconnected disk, insufficient space or a destination error stop the operation.
+
+Look under `Zalohy/Obnova/Zachrana-…/`. The `Data/` folder holds ordinary files. `Home_Assistant/` holds the verified system archive. `Chyby.jsonl` lists skipped paths and reasons. `Soubory.jsonl` records verified files and checksums. `Vysledek.json` is written after completion. A failed or interrupted rescue may leave working files. The app treats a rescue as incomplete, never rotates it, and keeps it outside normal history. It cannot replace a complete restore point. Secure this copy and resolve the source errors before retrying a normal backup. Allow space for both copies.
+
 ## Home Assistant integration
 
-The **Drive Backup** integration provides 12 read-only entities on one device. It checks the app’s status locally every 15 seconds. The app needs no Home Assistant Core API permissions. Backups and restores work without the integration.
+The **Drive Backup** integration provides 12 read-only entities on one device. It checks the app’s status locally every 15 seconds. The app uses the Core API for SMART readings and alerts. Backups and restores work without the integration.
 
 **Moving from MQTT?** Turn off `mqtt_enabled` in the app’s **Configuration** tab before pairing to avoid duplicate entities. Save and restart the app when it is idle. After pairing, update your automations to use the new entities. MQTT remains optional and is off on new installations.
 
 1. Open the app through Home Assistant Ingress. Go to **App settings → Drive Backup integration → Download integration (.zip)**.
-2. Extract `restic-backup-integration.zip` and copy only `custom_components/restic_backup` to `/config/custom_components/restic_backup`. Keep other integrations in place. Restart Home Assistant Core.
+2. Extract `drive-backup-integration.zip` and copy only `custom_components/restic_backup` to `/config/custom_components/restic_backup`. Keep other integrations in place. Restart Home Assistant Core.
 3. In **Settings → Devices & services**, accept the discovered **Drive Backup** integration. If it is missing, choose **Add integration → Drive Backup**. In the app, select **Show manual pairing details** to reveal the host and token. Keep the token private.
 
 The app serves the integration source archive through Ingress. The download contains the integration only. To update the integration, download a fresh copy from the updated app, replace just its `restic_backup` folder and restart Home Assistant Core. If the integration is missing from **Add integration**, check that `/config/custom_components/restic_backup/manifest.json` exists and that Core has restarted.

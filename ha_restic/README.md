@@ -1,7 +1,7 @@
 # Drive Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.12.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.13.0
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -13,6 +13,10 @@ Add the repository once, then open Drive Backup and confirm installation in Home
 
 <a href="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png"><img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/ha_restic.png" width="780" alt="Drive Backup dashboard showing data drives and backup history"></a><br><sub>App preview with sample data. Select the image to enlarge it.</sub>
 <!-- app-directory:end -->
+
+## Checks and rescue copies
+
+Monthly integrity checks and random test restores protect completed backups. Assign existing Home Assistant SMART sensors for daily readings. Failures can create persistent Home Assistant notifications. The app now requests administrator-level Core API access through Supervisor for these functions. A separate manual rescue operation saves readable files and an archive outside normal history. Rescue copies are always incomplete.
 
 ## Before upgrading
 

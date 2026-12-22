@@ -22,6 +22,7 @@ import shutil
 import sqlite3
 import stat
 import sys
+import tempfile
 import time
 import unicodedata
 
@@ -33,6 +34,10 @@ _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?", re.I)
 _DIR = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW if sys.platform == "linux" else None
 _BLOCK = 2 * 1024**2
+_SAMPLE_COUNT = 3
+_SAMPLE_LIMIT = 64 * 1024**2
+_SAMPLE_RESERVE = 16 * 1024**2
+_SAMPLE_DIR = Path("/tmp")
 _LIBC = ctypes.CDLL(None, use_errno=True) if sys.platform == "linux" else None
 _COLUMNS = "kind,size,mtime,ctime,mode,inode"
 _SCHEMA = """
@@ -114,6 +119,20 @@ def _rename(src, name, dst, target):
     if rename(src, os.fsencode(name), dst, os.fsencode(target), 1):
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), target)
+
+
+class _SampleTarget:
+    """Expose one anonymous file to the normal restore and read-back code."""
+
+    def __init__(self, stream):
+        self.path = _SAMPLE_DIR
+        self.stream = stream
+
+    def file(self, name, write=False):
+        # A separate buffered handle prevents reads from using the writer's
+        # Python buffer. The unnamed inode dies with the last open descriptor.
+        self.stream.seek(0)
+        return os.fdopen(os.dup(self.stream.fileno()), "wb" if write else "rb")
 
 
 class _Tree:
@@ -529,6 +548,7 @@ class FileCopy:
                             chunk = inp.read(_BLOCK)
                         if not chunk:
                             break
+                        _require(out.tell() + len(chunk) <= before.st_size, f"File grew during copy: {src}")
                         self._tick()
                         digest.update(chunk)
                         out.write(chunk)
@@ -908,6 +928,42 @@ class FileCopy:
 
     def verify(self, run_id):
         self.validate_kept({run_id}, read_data=True)
+
+    def sample(self, run_id):
+        """Restore a bounded random selection without writing on either drive."""
+        self._tick(True)
+        limit = min(_SAMPLE_LIMIT, shutil.disk_usage(_SAMPLE_DIR).free - _SAMPLE_RESERVE)
+        _require(limit > 0, "Not enough temporary space for a test restore.")
+        selected = []
+        with self._open(run_id) as (db, seq):
+            # Reservoir sampling is uniform, uses constant space, and avoids
+            # sorting hundreds of thousands of catalog rows by a random key.
+            rows = db.execute("""SELECT * FROM versions WHERE kind=1 AND first<=?
+                AND (end IS NULL OR end>?) AND size BETWEEN 1 AND ?""", (seq, seq, limit))
+            for seen, row in enumerate(rows, 1):
+                self._tick()
+                if seen <= _SAMPLE_COUNT:
+                    selected.append(row)
+                else:
+                    index = secrets.randbelow(seen)
+                    if index < _SAMPLE_COUNT:
+                        selected[index] = row
+        _require(selected, "No nonempty file fits the test restore limit.")
+        total = 0
+        for row in selected:
+            self._tick(True)
+            _require(shutil.disk_usage(_SAMPLE_DIR).free >= row["size"] + _SAMPLE_RESERVE,
+                     "Not enough temporary space for a test restore.")
+            _require(isinstance(row["digest"], str) and re.fullmatch("[a-f0-9]{64}", row["digest"]))
+            # TemporaryFile uses O_TMPFILE or immediately unlinks its name on
+            # Linux. Even a process exit cannot leave a named copy of user data.
+            with tempfile.TemporaryFile(dir=_SAMPLE_DIR, buffering=0) as stream:
+                _require(os.fstat(stream.fileno()).st_nlink == 0, "Unsafe test restore workspace.")
+                self._copy(self.tree, self._location(row), _SampleTarget(stream), "sample",
+                           tuple(row[k] for k in _COLUMNS.split(",")), expected=row["digest"])
+            total += row["size"]
+        self._tick(True)
+        return dict(files=len(selected), bytes=total)
 
     def estimate(self, run_id, block):
         _require(type(block) is int and block > 0, "Invalid destination block size.")

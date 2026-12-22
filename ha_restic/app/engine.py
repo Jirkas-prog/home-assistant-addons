@@ -25,6 +25,7 @@ from storage import (atomic, digest, list_mounts, mark_replacement, matches_volu
 from supervisor import create_archive, configure_archive
 import direct
 import filelayout
+import rescue
 from filecopy import FileCopy
 
 DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False, accepted=False, reserve_gb=50,
@@ -678,6 +679,86 @@ class Engine:
             self._commit(self.config, self._fingerprint, self._bindings, volumes=volumes)
         self._run_targets("backup", target, changeset)
 
+    def rescue(self, target):
+        """Manual salvage only. Never invoke retention or publish a complete pair."""
+        self._require_idle_drives()
+        if not isinstance(target, str) or not target or not self._files:
+            raise ValueError("Choose an active file backup destination.")
+        sources = self._groups(target, active=True)[target]
+        view = self._view(target, sources)
+        if not view._fingerprint or target in self._pending_files:
+            raise RuntimeError("Run setup to verify the backup drive first.")
+        route = self._routes.get(target)
+        if route and (route["mode"] != "direct" or route["repository"] != view._fingerprint):
+            raise RuntimeError(direct.PENDING)
+        mounts = view._mounts(backup=True)
+        key = self._read_key(self.key)
+        reserve = self.config["reserve_gb"] * GB
+
+        def guard():
+            # A damaged entry must not make the normal nonempty check fatal.
+            # Pin the source and destination mounts throughout instead.
+            now = view._mounts(backup=True)
+            for name in (*sources, target):
+                if any(now[name].get(k) != mounts[name].get(k) for k in ("dev", "volume", "mount_id")):
+                    raise RuntimeError("A disk changed during the operation.")
+            return filelayout.open_layout(Path(target), key, view._fingerprint)
+
+        base = guard()
+        excluded = {}
+        for name in sources:
+            path = Path(name)
+            if any(os.path.lexists(path / part) for part in (APP_FOLDER, filelayout.ROOT)):
+                raise RuntimeError("Cannot back up a disk containing a backup folder.")
+            ignored = {"lost+found", "$RECYCLE.BIN", "System Volume Information",
+                       volume_marker(self._volumes.get(name))}
+            restored = path / "restored"
+            if (not restored.is_symlink() and (restored / ".ha-restic-restore").is_file()
+                    and not (restored / ".ha-restic-restore").is_symlink()):
+                ignored.add("restored")
+            excluded[name] = ignored
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S-") + uuid.uuid4().hex[:8]
+        folder = base / filelayout.RECOVERY / ("Zachrana-" + stamp)
+        tree = rescue._Tree(base)
+
+        def export(ensure_space):
+            guard()
+            with tree.directory(filelayout.HA) as fd:
+                previous = set(os.listdir(fd))
+            with job.tree.directory(filelayout.HA) as fd:
+                expected = os.fstat(fd)
+            options = dict(route=route, guard=guard) if route else {}
+            # The direct USB transport resolves the disk from the standard
+            # archive directory. Move only this newly verified export.
+            path = create_archive(base / filelayout.HA, self.log, reserve,
+                                  ensure_space=ensure_space, **options)
+            guard()
+            if (path.parent != base / filelayout.HA
+                    or path.name in previous
+                    or not filelayout.ARCHIVE.fullmatch(f"{filelayout.HA}/{path.name}")
+                    or regular(path).stat().st_dev != mounts[target]["dev"]):
+                raise rescue.RescueError(rescue.FAILED)
+            destination = folder / filelayout.HA / path.name
+            with job.tree.directory(filelayout.HA) as fd:
+                if not os.path.samestat(expected, os.fstat(fd)):
+                    raise rescue.RescueError(rescue.FAILED)
+                tree.move(path.relative_to(base).as_posix(), destination.relative_to(base).as_posix())
+                os.fsync(fd)
+            with tree.directory(filelayout.HA) as fd:
+                os.fsync(fd)
+            return destination
+
+        try:
+            tree.mkdir(folder.relative_to(base).as_posix())
+            sync_dir(folder.parent)
+            job = rescue.Rescue(folder, sources, guard, self.log, reserve, mounts[target].get("filesystem"))
+            return job.run(excluded, export)
+        except rescue.RescueError:
+            raise
+        except DISK_ERRORS:
+            # Raw filesystem exceptions can contain private original names.
+            raise RuntimeError(rescue.FAILED) from None
+
     def _parallel(self, archives, reserve, ensure_space, route, mounts, copies, plans=None):
         """One HA export and one file writer. Join both before releasing the job."""
         target = self.config["target"]
@@ -906,6 +987,50 @@ class Engine:
 
     def check(self, target=None):
         self._run_targets("check", target)
+
+    def test_restore(self):
+        """Exercise the latest signed pair of each active source and target."""
+        self._require_idle_drives()
+        groups = self._groups(active=True)
+        if not groups:
+            raise RuntimeError("No active backup destination.")
+        result = dict(files=0, bytes=0, targets=0)
+        errors = []
+        for target, sources in groups.items():
+            view = self._view(target, sources)
+            try:
+                if not view._fingerprint or not view._files:
+                    raise RuntimeError("No complete backup to test.")
+                key = self._read_key(self.key)
+                guard = partial(view._file_guard, view._mounts(), key)
+                base = guard()
+                # Check the selected paired archives below. A missing older
+                # archive must not hide a healthy current generation.
+                rows = filelayout.records(base, key, verify_archives=False)
+                for source in sources:
+                    row = next((r for r in rows if source in r["sources"]), None)
+                    if not row:
+                        raise RuntimeError(f"No complete backup to test for {source}.")
+                    guard()
+                    if regular(base / row["archive"]).stat().st_size != row["size"]:
+                        raise RuntimeError("Missing or truncated Home Assistant archive.")
+                    self.log(f"Testing restore · {source} → {target}")
+                    # Sampling is read-only. Do not recover, retire, or commit
+                    # interrupted write transactions as a side effect of a test.
+                    reader = FileCopy(base / row["folders"][source], Path(source), guard, self.log, key)
+                    sample = reader.sample(row["id"])
+                    result["files"] += sample["files"]
+                    result["bytes"] += sample["bytes"]
+                result["targets"] += 1
+            except DISK_ERRORS as error:
+                if len(groups) == 1:
+                    raise
+                errors.append(f"{target}: {error}")
+                self.log(errors[-1])
+        if errors:
+            raise RuntimeError(" | ".join(errors))
+        self.log("Test restore complete", 100)
+        return result
 
     def _reader(self, row, source, *, recover=False):
         key = self._read_key(self.key)

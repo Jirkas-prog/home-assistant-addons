@@ -31,7 +31,7 @@ shell = shell.replace("</head>", "<!--\n" + ofl + "\n-->\n</head>")
 shell = re.sub(r'<script defer src="[\w.]+"></script>', '', shell)
 shell = shell.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
 mock = r"""
-((setup,replacing,live,legacy,review) => {
+((setup,replacing,live,legacy,review,checks,rescue) => {
  const source='/media/Data_4TB', target='/share/Backup_6TB';
  const entries=[18,17,16,15,14,13,12,6].map((day,i)=>{
    const id='d4b8d1c26ac54013a915'+String(100+i).padStart(12,'0');
@@ -41,8 +41,19 @@ mock = r"""
      size:Math.round((1.62-i*.01)*1e9),folders:{[source]:'Data_4TB'},files:1453267-i*240,bytes:2.86e12-i*2.1e9};
  });
  let history=setup||legacy?[]:entries;
+ const unassigned={entity:'',status:'unknown',reason:'not_configured',checked:null};
+ const sampleSmart={status:'ok',reason:'',checked:'2026-12-18T02:15:00Z'};
+ const smart={system:{...sampleSmart,entity:'binary_sensor.system_ssd_smart'},
+    [source]:{...unassigned},[target]:{...sampleSmart,entity:'sensor.backup_smart'}};
  const model={
     format:'files',file_backup_ready:!legacy,
+    maintenance:{config:{integrity:true,sample:true,smart:true,notify:true},disks:{},
+      suggestions:['binary_sensor.system_ssd_smart','binary_sensor.data_smart','sensor.backup_smart'],
+      last:history.length?{
+        integrity:{time:'2026-12-06T07:13:00Z',status:'ok',files:1453027,bytes:2.86e12},
+        sample:{time:'2026-12-01T02:02:00Z',status:'ok',files:3,bytes:12070000},
+        smart:{time:sampleSmart.checked,status:'unknown'}
+      }:{}},
     native:{status:setup?'offered':'connected',host:'drive-backup.example.invalid',preview:true},
     telemetry:{status:'disabled'},
     config:{source:setup?'':source,target:setup?'':target,enabled:!setup&&!legacy,schedule:'01:00',reserve_gb:50,accepted:!setup},
@@ -56,6 +67,11 @@ mock = r"""
  };
  if(review)model.job={action:'backup',status:'error',running:false,logs:['Large changes require confirmation.'],
    target,message:'Large changes require confirmation.',review:{target,changeset:'a'.repeat(64),added:128,changed:342,deleted:2104}};
+ if(rescue){
+   const message='Incomplete backup. Could not read all source files.';
+   model.job={action:'backup',status:'error',running:false,logs:[message],target,message,
+     read_errors:[{target,dry_run:true,counts:{io:2},examples:[{path:'Data_4TB/Example/video.mp4',reason:'io',during:'scan'}]}]};
+ }
  const spare={path:'/share/Restore_4TB',total:3.992e12,free:3.916e12,filesystem:'ext4',writable:true,dev:3};
  const start=Date.now();
  if(live){
@@ -103,6 +119,8 @@ mock = r"""
          }};
      }
      model.jobs=c.jobs||(c.source?[{source:c.source,target:c.target,enabled:true}]:[]);
+     const disks=new Set(['system',...model.jobs.flatMap(j=>[j.source,j.target]).filter(Boolean)]);
+     model.maintenance.disks=Object.fromEntries([...disks].map(path=>[path,smart[path]||unassigned]));
      model.targets=Object.fromEntries(model.jobs.filter(j=>j.target).map(j=>[j.target,model.mounts.some(m=>m.path===j.source)?'ready':'offline']));
      model.direct=Object.fromEntries(Object.keys(model.targets).map(p=>[p,{mode:'direct',transport:'usb',location:p.split('/').pop()}]));
      return Response.json(model);
@@ -116,7 +134,11 @@ mock = r"""
    }
    if(action==='backup'&&(!model.file_backup_ready||model.job.review&&
        (payload.target!==target||payload.changeset!==model.job.review.changeset)))return Response.json({error:'Large changes require confirmation.'},{status:409});
-   if(action==='plan-restore'){
+   if(action==='maintenance')model.maintenance.config=payload;
+   else if(action==='smart'){
+     smart[payload.path]={...unassigned,entity:payload.entity,reason:payload.entity?'pending':'not_configured'};
+   }
+   else if(action==='plan-restore'){
      const chosen=model.history.find(r=>r.id===payload.id);
      const disk=model.mounts.find(m=>m.path===payload.destination);
      const bytes=2.86e12-model.history.indexOf(chosen)*2.1e9,required=bytes+2.55e9;
@@ -139,7 +161,7 @@ mock = r"""
      model.history=history.filter(e=>c.jobs.some(j=>j.target===e.target));
      model.job={running:false,action,status:'success',logs:['Drive settings saved']};
    }
-   else if(['setup','backup','check','restore'].includes(action)){
+   else if(['setup','backup','check','restore','test-restore','check-smart','rescue'].includes(action)){
      const plan=payload.token&&model.job.plan;
      if(plan){
        model.config.enabled=false;model.ready=false;
@@ -149,6 +171,9 @@ mock = r"""
        setup:['Checking source and backup drives','Preparing file backup folders','Verifying the selected backup disk','Setup complete'],
        backup:['Preparing the Home Assistant archive','Backing up the data disk','Copying data files','Backup complete'],
        check:['Checking file backups','Checking Home Assistant archives','Verification complete'],
+       'test-restore':['Testing sample restore','Restore test complete'],
+       'check-smart':['Checking SMART sensors','SMART check complete'],
+       rescue:['Saving readable files outside backup history','Rescuing readable files','Rescue copy is incomplete. See the report on the backup drive.'],
        restore:['Restoring data files','Restored and verified: '+(plan?plan.destination:payload.destination+'/restored/example')]
      }[action];
      let current=0;
@@ -159,6 +184,16 @@ mock = r"""
        if(current===script.length-1){
          clearInterval(interval);
          if(action==='setup'){model.config=payload.config;model.setup='ready';model.ready=true}
+         const last=model.maintenance.last;
+         if(action==='check')last.integrity={time:model.now,status:'ok',files:1453267,bytes:2.86e12};
+         if(action==='test-restore')last.sample={time:model.now,status:'ok',files:3,bytes:14000000};
+         if(action==='check-smart'){
+           for(const [path,row] of Object.entries(model.maintenance.disks)){
+             if(row.entity)smart[path]={...row,status:'ok',reason:'',checked:model.now};
+           }
+           const missing=Object.values(model.maintenance.disks).some(row=>!row.entity);
+           last.smart={time:model.now,status:missing?'unknown':'ok'};
+         }
           if(plan){
             model.replacement.status='verified';
             model.mounts.find(m=>m.path===plan.destination).free-=plan.bytes;
@@ -171,17 +206,24 @@ mock = r"""
            if(model.mounts.length===2)model.mounts.push({...spare});
          }
          model.job.status='success';model.job.running=false;
+         if(action==='rescue'){
+           const folder=target+'/Zalohy/Obnova/Zachrana-2026-12-18_121500-abc12345';
+           const result={folder,files:1453265,bytes:2.85e12,skipped:2,archive:folder+'/Home_Assistant/ha-example.tar'};
+           Object.assign(model.job,{status:'error',rescue:result,target,finished:model.now});
+           model.last_rescue={...result,target,time:model.now};
+         }
        }
      },790);
    }else return Response.json({error:'Demo'},{status:400});
    return Response.json({ok:true});
  };
  if(replacing)window.addEventListener('load',async()=>{await refresh(true);navigate('drives')});
-})(SETUP_HERE,REPLACING_HERE,LIVE_HERE,LEGACY_HERE,REVIEW_HERE);
+ if(checks)window.addEventListener('load',async()=>{await refresh(true);navigate('maintenance')});
+})(SETUP_HERE,REPLACING_HERE,LIVE_HERE,LEGACY_HERE,REVIEW_HERE,CHECKS_HERE,RESCUE_HERE);
 """.replace("VERSION_HERE", version)
-for name in ('setup', 'demo', 'replacement', 'live', 'legacy', 'review'):
+for name in ('setup', 'demo', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue'):
     example = mock
-    for mode in ('setup', 'replacement', 'live', 'legacy', 'review'):
+    for mode in ('setup', 'replacement', 'live', 'legacy', 'review', 'checks', 'rescue'):
         marker = 'REPLACING_HERE' if mode == 'replacement' else mode.upper() + '_HERE'
         example = example.replace(marker, str(name == mode).lower())
     content = shell.replace('</body>', banner + '<script>\n' + example

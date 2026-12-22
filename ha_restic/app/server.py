@@ -22,12 +22,14 @@ from telemetry import Telemetry
 from metrics import PhaseMetrics
 from native import Native, integration_archive
 from discovery import DriveDiscovery
+from health import Health
+from maintenance import Maintenance, ACTIONS
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "config.yaml" if (HERE / "config.yaml").exists() else HERE.parent / "config.yaml"
 VERSION = re.search(r'^version:\s*"([^"]+)"', MANIFEST.read_text(), re.M)[1]
 FILES = {"/": "index.html", "/app.js": "app.js", "/styles.css": "styles.css",
-         "/plans.js": "plans.js",
+         "/plans.js": "plans.js", "/maintenance.js": "maintenance.js",
          "/expander.js": "expander.js", "/wizard.js": "wizard.js", "/drives.js": "drives.js",
          "/dm-sans-latin.woff2": "dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2": "dm-sans-latin-ext.woff2"}
 INGRESS = "172.30.32.2"
@@ -66,6 +68,9 @@ class Controller:
         self.telemetry = Telemetry(data, self.telemetry_state, VERSION)
         self.native = Native(data, self.telemetry_state, VERSION)
         self.discovery = DriveDiscovery()
+        self.maintenance = Maintenance(data)
+        self.health = Health(data)
+        self._checking_smart = False
         self.mounting = False
         # Confirmation is valid only for the current process and the last plan.
         self.restore_plan = None
@@ -81,6 +86,7 @@ class Controller:
                 self.engine.set_schedule(False, config["schedule"], config["reserve_gb"])
                 self.job["message"] = "Backup schedule paused after recovery. Review the drives and re-enable it in Settings."
             save(self.last_job, self.job)
+            self._record(self.job["action"], "error")
         self.scheduled = read_json(self.last_run)["day"] if self.last_run.exists() else ""
 
     def _initial_source(self):
@@ -215,7 +221,12 @@ class Controller:
         history.sort(key=lambda r: (datetime.fromisoformat(r["time"]).timestamp(), r["id"]), reverse=True)
         replacement = engine.replacement_status(mounts)
         public_mounts = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in mounts.values()]
-        return dict(config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
+        paths = {j[k] for j in jobs for k in ("source", "target") if j[k]}
+        maintenance = self.maintenance.snapshot()
+        maintenance["disks"] = {path: item for path, item in self.health.snapshot(mounts).items()
+                                if path == "system" or path in paths or item["entity"]}
+        maintenance["suggestions"] = self.health.suggestions()
+        return dict(maintenance=maintenance, last_rescue=self.maintenance.rescue, config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
                     format="files", file_backup_ready=engine.file_backup_ready(),
                     ready=ready and engine.file_backup_ready() and not replacement, replacement=replacement,
                     changed_sources=engine.changed_sources(mounts),
@@ -236,8 +247,30 @@ class Controller:
         self.scheduled = day
         return True
 
+    def _record(self, action, status, result=None, target=None):
+        try:
+            self.maintenance.record(action, status, datetime.now().astimezone(), result, target=target)
+        except DISK_ERRORS:
+            print("Could not save maintenance status.", flush=True)
+
+    def _smart(self):
+        disks = self.health.check(list_mounts())
+        states = [v["status"] for v in disks.values() if v["entity"]]
+        if "problem" in states:
+            return "problem"
+        return "ok" if states and all(s == "ok" for s in states) else "unknown"
+
+    def _daily_smart(self):
+        try:
+            status = self._smart()
+        except Exception:
+            status = "error"
+        with self.lock:
+            self._checking_smart = False
+            self._record("check-smart", status)
+
     def _work(self, action, payload):
-        plan = None
+        plan = result = smart = None
         try:
             if action in ("setup", "manage"):
                 prepare = self.engine.setup if action == "setup" else self.engine.manage
@@ -248,6 +281,19 @@ class Controller:
                 self.engine.backup(**payload)
             elif action == "check":
                 self.engine.check(**payload)
+            elif action == "test-restore":
+                result = self.engine.test_restore()
+                self.log("Restore test complete", 100)
+            elif action == "check-smart":
+                smart = self._smart()
+                if smart == "problem":
+                    raise RuntimeError("SMART reported a drive problem.")
+                self.log("SMART check complete", 100)
+            elif action == "rescue":
+                self.log("Saving readable files outside backup history")
+                result = self.engine.rescue(payload["target"])
+                # A rescue never creates a complete pair or changes the success time.
+                raise RuntimeError("Rescue copy is incomplete. See the report on the backup drive.")
             elif action == "plan-restore":
                 plan = self.engine.plan_restore(**payload)
                 plan["token"] = secrets.token_hex(16)
@@ -260,6 +306,12 @@ class Controller:
             status = "error"
             self.log(str(error)[:512] or type(error).__name__)
         with self.lock:
+            if action == "rescue" and result:
+                self.job["rescue"] = result
+            if action == "test-restore" and result:
+                self.job["sample"] = result
+            self._record(action, smart or ("ok" if status == "success" else "error"),
+                         result, payload.get("target"))
             if plan is not None and status == "success":
                 self.restore_plan = plan
                 self.job["plan"] = {k: v for k, v in plan.items() if not k.startswith("_")}
@@ -291,12 +343,25 @@ class Controller:
             with self.lock:
                 self.mounting = False
 
-    def start(self, action, payload):
+    def start(self, action, payload, *, scheduled_at=None):
         with self.lock:
             if self.job["running"] or self.mounting:
                 raise RuntimeError("Wait for the current job to finish.")
             if not isinstance(payload, dict):
                 raise ValueError("Invalid request")
+            if action == "maintenance":
+                self.maintenance.configure(payload)
+                return
+            if action in ("smart", "check-smart") and self._checking_smart:
+                raise RuntimeError("A backup or maintenance job is running.")
+            if action == "smart":
+                mounts = list_mounts()
+                known = {"system", *(j[k] for j in job_list(self.engine.config)
+                                     for k in ("source", "target") if j[k])}
+                if payload.get("entity") and payload.get("path") not in known:
+                    raise ValueError("Choose a configured disk.")
+                self.health.configure(payload, mounts)
+                return
             if action == "file-mode":
                 if set(payload) != {"accepted"} or payload["accepted"] is not True:
                     raise ValueError("Confirm file backup mode first.")
@@ -352,12 +417,23 @@ class Controller:
                 self.engine.set_schedule(payload["enabled"], payload["schedule"], payload["reserve_gb"],
                                          policy=payload["policy"])
                 return
-            elif action not in ("backup", "check", "restore", "plan-restore"):
+            elif action == "check-smart":
+                if payload:
+                    raise ValueError("Unexpected parameters")
+            elif action not in ("backup", "check", "restore", "plan-restore", "test-restore", "rescue"):
                 raise ValueError("Invalid action")
             elif not current["accepted"] or not targets:
                 raise ValueError("Finish setup first.")
             elif "target" in payload and (not isinstance(payload["target"], str) or payload["target"] not in targets):
                 raise ValueError("Unknown backup destination.")
+            elif action == "rescue":
+                if (set(payload) != {"target", "accepted"} or payload["accepted"] is not True
+                        or payload["target"] not in active or not self.engine.file_backup_ready()
+                        or self.engine.target_status()[payload["target"]] != "ready"):
+                    raise ValueError("Confirm the rescue destination.")
+            elif action == "test-restore":
+                if payload or not self.engine.file_backup_ready() or not active:
+                    raise ValueError("Select active sources first.")
             elif action == "restore" and set(payload) == {"token"}:
                 plan = self.restore_plan
                 if not plan or payload["token"] != plan["token"] or not plan["fits"]:
@@ -390,10 +466,12 @@ class Controller:
                     raise ValueError("Finish setup first.")
             job = dict(idle(), action=action, status="running", running=True,
                        started=datetime.now().astimezone().isoformat())
+            if scheduled_at:
+                self.maintenance.claim(action, scheduled_at)
             save(self.last_job, job)
             self.restore_plan = None
             self.job = job
-            self._job_started = time.monotonic() if action == "backup" else None
+            self._job_started = time.monotonic() if action in ("backup", "rescue", "check", "test-restore") else None
             self._phase_metrics.clear()
             self.telemetry.notify()
             threading.Thread(target=self._work, args=(action, payload), daemon=True).start()
@@ -404,12 +482,32 @@ class Controller:
                 return
             if self._claim_elapsed_slot(self.engine.config, now):
                 self.start("backup", {})
+                return
+            if (self.engine.replacement or self.job.get("review") or self.restore_plan
+                    or not self.engine.file_backup_ready()):
+                return
+            # A daily sensor refresh must not replace the visible backup job or its log.
+            active = any(j["enabled"] and j["target"] for j in job_list(self.engine.config))
+            action = self.maintenance.due(now, bool(self.last_success and active))
+            if action == "check-smart" and not self._checking_smart:
+                self.maintenance.claim(action, now)
+                self._checking_smart = True
+            elif action in ("test-restore", "check"):
+                self.start(action, {}, scheduled_at=now)
+                return
+            else:
+                return
+        # The scheduler already runs in its own thread. Never hold the UI lock over HTTP.
+        self._daily_smart()
 
     def scheduler(self):
         while True:
             time.sleep(20)
             try:
-                self.tick(datetime.now().astimezone())
+                now = datetime.now().astimezone()
+                self.tick(now)
+                if self.maintenance.pending(now):
+                    threading.Thread(target=self.maintenance.send, args=(now,), daemon=True).start()
             except Exception as error:
                 print(f"Scheduler error: {error}", flush=True)
 
@@ -475,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not re.fullmatch(
-                    r"/api/(file-mode|setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct)",
+                    r"/api/(file-mode|setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct|maintenance|test-restore|smart|check-smart|rescue)",
                     self.path):
                 raise ValueError("Invalid request")
             if self.path == "/api/direct":
@@ -486,7 +584,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.control.start(self.path[5:], payload)
         except DISK_ERRORS as error:
             return self.reply(400, {"error": str(error)})
-        self.reply(200, {"ok": True, "saved": True} if self.path == "/api/file-mode" else {"ok": True})
+        self.reply(200, {"ok": True, "saved": True} if self.path in ("/api/file-mode", "/api/maintenance", "/api/smart") else {"ok": True})
 
 
 if __name__ == "__main__":

@@ -159,15 +159,15 @@
       "id": "restic-backup-ha",
       "name": "Drive Backup",
       "category": "homeassistant",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "kind": "ha-addon",
-      "description": "Zálohujte Home Assistant a běžné soubory na místní disk. Otevřete předchozí verze změněných a smazaných souborů nebo obnovte celý zdroj ke zvolenému dni. Data a archiv jsou bez šifrování. Původní snímky vyžadují samostatný Restic. Experimentální verze pro Home Assistant OS.",
+      "description": "Uchovávejte archiv Home Assistantu a běžné soubory s historií změn. Ověřujte integritu, obnovujte vzorky a při potížích zachraňte čitelná data. Pro upozornění a existující senzory SMART vyžaduje oprávnění správce Core API. Nešifrované zálohy. Experimentální verze pro Home Assistant OS.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ha_restic&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/restic-backup-ha/preview.jpg",
       "nameEn": "Drive Backup",
-      "descriptionEn": "Save Home Assistant and ordinary files on a local drive. Browse previous versions of changed and deleted files or restore a drive to a selected date. Files and archives are unencrypted. Older snapshots require Restic separately. Experimental app for Home Assistant OS."
+      "descriptionEn": "Save Home Assistant archives and ordinary files with history. Verify integrity, test restores and rescue readable data. Alerts and existing SMART sensors use administrator-level Core API access. Unencrypted backups. Experimental app for Home Assistant OS."
     },
     {
       "id": "ntfs-auto-repair-ha",

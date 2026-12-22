@@ -58,7 +58,7 @@ async function dashboard(page, lang, mobile) {
     await page.keyboard.press('Escape');
     await expanded(page, false);
   }
-  for (const section of ['drives', 'plan', 'history', 'recover', 'guide', 'home', 'settings']) {
+  for (const section of ['drives', 'plan', 'history', 'recover', 'maintenance', 'guide', 'home', 'settings']) {
     if (mobile) await openMenu(page);
     await page.locator(`#rail button[data-go="${section}"]`).click();
     if (mobile) await expanded(page, false);
@@ -196,12 +196,121 @@ async function observe(page) {
       if(url!=='api/state')return response;
       const result=await response.json();
       if(window.swapDrive)result.mounts.find(d=>d.path===result.config.target).dev++;
+      if(window.pausePlan)result.config.enabled=false;
+      if(window.clearBackup)result.history=[];
+      if(window.restarted)result.job={action:'idle',status:'idle',logs:[],running:false};
+      if(window.staleSensor){
+        result.maintenance.disks.system={entity:'<img src=x onerror=alert(1)>',status:'ok',reason:'stale',checked:null};
+        result.maintenance.suggestions.push('sensor.x"><script>fail</script>');
+      }
       if(window.newChanges&&result.job.review)result.job.review.changeset='b'.repeat(64);
       if(window.unsupportedRow)result.history.unshift({id:'ignored',format:'restic',source:result.config.source,target:result.config.target,archive:'HA/example.tar'});
       return Response.json(result);
     };
   });
 }
+async function checks(page,lang) {
+  const cs=lang==='cs', source='/media/Data_4TB';
+  const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
+  const writes=()=>page.evaluate(()=>window.writes);
+  const editor=page.locator('#smart-entity'), save=page.locator('[data-go=smart-save]');
+  await page.goto(preview('checks'));
+  await page.waitForSelector('#auto-integrity');
+  await current(page,'maintenance');
+  await observe(page);
+  const panel=page.locator('.maintenance');
+  assert.equal(await panel.locator('[role=switch]').count(),4);
+  assert.match(await panel.innerText(),cs?/První neděli v měsíci po 03:00/:/First Sunday of the month after 03:00/);
+  assert.match(await panel.innerText(),cs?/První den v měsíci po 03:00/:/First day of the month after 03:00/);
+  assert.match(await panel.innerText(),/64 MiB/);
+  const config={integrity:true,sample:true,smart:true,notify:true};
+  for(const key of Object.keys(config)){
+    await go('auto-'+key);
+    await page.waitForSelector('#auto-'+key+'[aria-checked=false]');
+    config[key]=false;
+    assert.deepEqual((await writes()).at(-1),{url:'api/maintenance',ui:'1',body:config});
+  }
+  await page.evaluate(()=>{window.pausePlan=true;return refresh(true)});
+  assert.equal(await panel.locator('[aria-checked=false]').count(),4);
+  const drives=panel.locator('.smart-row');
+  assert.equal(await drives.count(),3);
+  assert.match(await drives.nth(1).innerText(),cs?/Neznámý stav/:/Unknown/);
+  await go('smart-edit-1');
+  assert.equal(await page.locator('#smart-suggestions option').count(),3);
+  await editor.fill('switch.not_allowed');
+  assert.ok(await save.isDisabled());
+  await editor.fill('binary_sensor.data_smart');
+  await page.evaluate(()=>refresh(true));
+  assert.equal(await editor.inputValue(),'binary_sensor.data_smart');
+  await fits(page,'SMART assignment');
+  await save.click();
+  await editor.waitFor({state:'hidden'});
+  assert.deepEqual((await writes()).at(-1),{url:'api/smart',ui:'1',body:{path:source,entity:'binary_sensor.data_smart'}});
+  await go('smart-edit-2');
+  await editor.fill('sensor.alternative');
+  await page.evaluate(()=>{window.swapDrive=true;return refresh(true)});
+  assert.ok(await save.isDisabled());
+  assert.ok(await page.locator('[data-go=smart-unlink]').isDisabled());
+  await page.locator('dialog[open] .modal-head [data-go=close]').click();
+  await page.evaluate(()=>{window.swapDrive=false;window.staleSensor=true;return refresh(true)});
+  assert.equal(await drives.locator('img,script').count(),0);
+  assert.match(await drives.first().innerText(),cs?/zastaralý/:/out of date/);
+  assert.equal(await drives.first().locator('.status.on').count(),0);
+  await go('smart-edit-1');
+  assert.equal(await page.locator('#smart-suggestions option').count(),3);
+  await go('smart-unlink');
+  await editor.waitFor({state:'hidden'});
+  assert.deepEqual((await writes()).at(-1),{url:'api/smart',ui:'1',body:{path:source,entity:''}});
+  await page.evaluate(()=>{window.staleSensor=false;return refresh(true)});
+  for(const action of ['check','test-restore','check-smart']){
+    await go(action);
+    await page.waitForFunction(a=>state.job.action===a&&state.job.running,action);
+    assert.ok(await page.locator('#auto-smart').isDisabled());
+    await page.waitForFunction(a=>state.job.action===a&&!state.job.running,action);
+    await current(page,'maintenance');
+    assert.deepEqual((await writes()).at(-1),{url:'api/'+action,ui:'1',body:{}});
+  }
+  assert.match(await panel.locator('[data-check=sample]').innerText(),/14 MB/);
+  await page.evaluate(()=>{window.clearBackup=true;return refresh(true)});
+  assert.ok(await panel.locator('[data-go=test-restore]').isDisabled());
+  assert.ok(await panel.locator('[data-go=check]').isDisabled());
+}
+
+async function rescue(page,lang) {
+  const cs=lang==='cs';
+  const start=page.locator('#rescue-offer [data-go=rescue-open-0]');
+  const confirm=page.locator('[data-go=rescue-confirm]');
+  await page.goto(preview('rescue'));
+  await current(page,'home');
+  await observe(page);
+  const history=await page.evaluate(()=>state.history);
+  await start.click();
+  assert.ok(await confirm.isDisabled());
+  assert.match(await page.locator('dialog[open]').innerText(),/Zalohy\/Obnova\/Zachrana-/);
+  await page.check('#rescue-consent');
+  assert.ok(await confirm.isEnabled());
+  await page.evaluate(()=>{window.swapDrive=true;return refresh(true)});
+  assert.ok(await confirm.isDisabled());
+  await page.locator('dialog[open] .modal-head [data-go=close]').click();
+  assert.deepEqual(await page.evaluate(()=>window.writes),[]);
+  await page.evaluate(()=>{window.swapDrive=false;return refresh(true)});
+  await start.click();
+  await page.check('#rescue-consent');
+  await confirm.click();
+  const result=page.locator('#rescue-summary');
+  await result.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.writes),[{url:'api/rescue',ui:'1',body:{target:'/share/Backup_6TB',accepted:true}}]);
+  assert.equal(await page.evaluate(()=>state.job.status),'error');
+  assert.match(await result.innerText(),cs?/Neúplná záchranná kopie/:/Incomplete rescue copy/);
+  assert.match(await result.innerText(),/Chyby\.jsonl.*Soubory\.jsonl.*Vysledek\.json/);
+  assert.match(await result.innerText(),/Home_Assistant\/ha-example\.tar/);
+  assert.deepEqual(await page.evaluate(()=>state.history),history);
+  await fits(page,'rescue report');
+  await page.evaluate(()=>{window.restarted=true;return refresh(true)});
+  assert.match(await result.textContent(),/Chyby\.jsonl/);
+  assert.equal(await start.count(),0);
+}
+
 async function fileCopies(page,lang) {
   const cs=lang==='cs';
   const fileLabel=cs?'Souborová kopie':'File copy';
@@ -361,10 +470,12 @@ async function replacement(page) {
         await replacement(page);
         await plans(page,locale.slice(0,2));
         await fileCopies(page,locale.slice(0,2));
+        await checks(page,locale.slice(0,2));
+        await rescue(page,locale.slice(0,2));
         assert.deepEqual(errors, []);
-        console.log(`Offline navigation, setup, recovery, file copies and consent OK (${locale}, ${width}px)`);
+        console.log(`Offline navigation, setup, recovery, file copies, consent, checks, SMART and rescue OK (${locale}, ${width}px)`);
       } catch (error) {
-        console.error(locale, width, errors);
+        console.error(locale, width, errors, error.message);
         throw error;
       } finally {
         await context.close();
