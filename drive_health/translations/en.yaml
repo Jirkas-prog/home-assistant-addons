@@ -1,0 +1,11 @@
+configuration:
+  drives:
+    name: Physical drives
+    description: Choose only whole disks for SMART queries. Select the parent disk instead of a numbered partition. Use a short label that is safe to show in Home Assistant and MQTT. Save and restart Drive Health to apply changes.
+    fields:
+      device:
+        name: Whole disk
+        description: Select a physical USB, SATA or NVMe disk.
+      label:
+        name: Display name
+        description: Optional name shown on the dashboard and in MQTT discovery.

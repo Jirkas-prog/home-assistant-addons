@@ -1,0 +1,6 @@
+*
+!app/
+!app/**
+!config.yaml
+**/__pycache__/
+*.pyc

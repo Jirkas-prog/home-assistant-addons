@@ -1,0 +1,11 @@
+configuration:
+  drives:
+    name: Fyzické disky
+    description: Pro SMART zvolte celý disk bez čísla oddílu. Zadejte krátký název vhodný pro zobrazení v Home Assistantu a MQTT. Po uložení restartujte Drive Health.
+    fields:
+      device:
+        name: Celý disk
+        description: Vyberte fyzický disk USB, SATA nebo NVMe.
+      label:
+        name: Zobrazovaný název
+        description: Volitelný název pro přehled a automatické rozpoznání v MQTT.

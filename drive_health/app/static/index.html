@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Drive Health</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header id="mast"></header>
+  <button id="shade" data-action="close-menu" hidden tabindex="-1" aria-hidden="true"></button>
+  <aside id="rail"></aside>
+  <main id="main" tabindex="-1">
+    <div id="connection" role="alert"></div>
+    <div id="feedback" role="status"></div>
+    <div id="view" aria-busy="true"><div class="loader"></div></div>
+  </main>
+  <dialog id="confirm" aria-labelledby="confirm-title"></dialog>
+</body>
+</html>

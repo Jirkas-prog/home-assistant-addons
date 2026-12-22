@@ -1,0 +1,53 @@
+name: Drive Health
+
+on:
+  push:
+    branches: [main]
+    paths: ['drive_health/**', '.github/workflows/drive-health.yml']
+  pull_request:
+    paths: ['drive_health/**', '.github/workflows/drive-health.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate app metadata and translations
+        if: matrix.arch == 'amd64'
+        run: |
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m --mount type=bind,source="$PWD/drive_health",target=/source,readonly \
+            --entrypoint python ghcr.io/home-assistant/amd64-hassio-supervisor:2026.12.4@sha256:9f7f53e4ff9bf219ce86785328ffb301f27370cf93e7b65bebcb36f9cf31c081 -B /source/tests/validate_supervisor.py
+      - name: Test the built image with synthetic devices and local sockets
+        run: |
+          docker build -t drive-health:test drive_health
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m --tmpfs /data:rw,noexec,nosuid,size=8m \
+            --mount type=bind,source="$PWD/drive_health/tests",target=/tests,readonly \
+            --env PYTHONPATH=/app drive-health:test python -B -m unittest discover -s /tests -v
+      - uses: actions/setup-node@v4
+        if: matrix.arch == 'amd64'
+        with:
+          node-version: '22'
+      - name: Test English and Czech interfaces
+        if: matrix.arch == 'amd64'
+        run: |
+          node --check drive_health/app/static/app.js
+          npm install --prefix "$RUNNER_TEMP/drive-health-browser" --no-fund --no-audit playwright@1.62.1
+          "$RUNNER_TEMP/drive-health-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/drive-health-browser/node_modules" node drive_health/tests/browser.cjs

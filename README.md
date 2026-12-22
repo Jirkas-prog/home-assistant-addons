@@ -4,7 +4,7 @@
 
 [Jirkas-prog](https://github.com/Jirkas-prog)
 
-Browse 15 apps for home automation, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
+Browse 16 apps for home automation, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
 
 [![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
@@ -138,6 +138,16 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <p>Check selected NTFS drives at startup or inspect directory indexes and MFT references on an unmounted volume. Review verified repair candidates before writing.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatic NTFS Repair in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>
 </td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="drive_health/README.md"><img src="docs/catalog/images/drive_health.png" width="470" alt="Drive Health SMART readings for selected drives"></a><br>
+<img src="drive_health/icon.png" width="21" alt="" align="middle"> <strong><a href="drive_health/README.md">Drive Health</a></strong> <code>v0.1.0</code><br>
+<sub>Experimental · App preview with sample data</sub>
+<p>Check SMART health, temperature and operating hours for selected disks. Publish sensors through MQTT for Home Assistant and Drive Backup.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_drive_health&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Drive Health in My Home Assistant"></a> &nbsp; <a href="drive_health/README.md">Details</a>
+</td>
+<td width="50%" valign="top"></td>
 </tr>
 </table>
 

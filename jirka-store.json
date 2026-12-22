@@ -170,6 +170,20 @@
       "descriptionEn": "Save Home Assistant archives and ordinary files with history. Verify integrity, test restores and rescue readable data. Alerts and existing SMART sensors use administrator-level Core API access. Unencrypted backups. Experimental app for Home Assistant OS."
     },
     {
+      "id": "drive-health-ha",
+      "name": "Drive Health",
+      "category": "homeassistant",
+      "version": "0.1.0",
+      "kind": "ha-addon",
+      "description": "Sledujte stav SMART, teplotu a dobu provozu vybraných disků. Volitelné senzory MQTT pro Home Assistant a Drive Backup. Potřebuje oprávnění SYS_RAWIO. Podpora závisí na řadiči a USB adaptéru. Experimentální verze pro Home Assistant OS.",
+      "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
+      "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_drive_health&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
+      "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/drive-health-ha/icon.png",
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/drive-health-ha/preview.jpg",
+      "nameEn": "Drive Health",
+      "descriptionEn": "Read SMART results, temperature and operating hours for selected disks. Optional MQTT sensors for Home Assistant and Drive Backup. Requires SYS_RAWIO. Availability depends on the controller and USB bridge. Experimental app for Home Assistant OS."
+    },
+    {
       "id": "ntfs-auto-repair-ha",
       "name": "Automatická oprava NTFS",
       "category": "homeassistant",
