@@ -1,143 +1,139 @@
-"""Exercise the streaming Restic client without running a binary or accessing a repository."""
-import json
+"""Estimate one file generation from its signed catalog on an isolated Linux filesystem."""
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from restic import Restic, validate_restore
+from filecopy import FileCopy
+from storage import restore_capacity
 
 
-SNAPSHOT = "a" * 64
-SELECTED = SNAPSHOT + ":/media/data"
-
-
-def item(size, path="/test"):
-    return dict(message_type="verbose_status", action="restored", item=path, size=size)
-
-
-def summary(count, size):
-    return dict(message_type="summary", total_files=count, files_restored=count,
-                total_bytes=size, bytes_restored=size)
-
-
+@unittest.skipUnless(sys.platform == "linux", "HA OS file operations require Linux")
 class RestoreSizeTests(unittest.TestCase):
     def setUp(self):
-        self.log = Mock()
-        self.repo = Restic(Path("synthetic"), Path("unused"), self.log)
-        self.process = MagicMock()
-        self.process.__enter__.return_value = self.process
-        self.process.wait.return_value = 0
-        mocked = patch("restic.subprocess.Popen", side_effect=self.launch)
-        self.addCleanup(mocked.stop)
-        self.start = mocked.start()
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.source = self.base / "source"
+        self.root = self.base / "backup"
+        self.out = self.base / "restore"
+        for path in (self.source, self.root, self.out):
+            path.mkdir()
+        self.writer = FileCopy(self.root, self.source, lambda: None, lambda *_: None, b"a" * 64 + b"\n")
+        self.runs = set()
 
-    def launch(self, cmd, **kwargs):
-        self.command = cmd
-        if "--dry-run" in cmd:
-            self.scratch = Path(cmd[cmd.index("--target") + 1])
-            self.assertTrue(self.scratch.is_dir())
-            self.assertFalse(any(self.scratch.iterdir()))
-        return self.process
+    def commit(self, number):
+        run = f"{number:032x}"
+        self.writer.prepare(run, f"2026-01-01_120000-{number:08x}")
+        self.writer.apply()
+        self.runs.add(run)
+        self.writer.recover(self.runs)
+        return run
 
-    def events(self, *records):
-        self.process.stdout = (json.dumps(event).encode() + b"\n" for event in records)
+    def test_rounding_directories_and_independent_copies_of_links(self):
+        folder = self.source / "nested"
+        folder.mkdir()
+        (folder / "empty").mkdir()
+        (folder / "zero").touch()
+        (folder / "first").write_bytes(b"x" * 4097)
+        os.link(folder / "first", self.source / "second")
+        (self.source / "exact").write_bytes(b"x" * 4096)
+        (self.source / "one").write_bytes(b"x")
+        run = self.commit(1)
+        for block, blocks in ((512, 29), (4096, 8), (8192, 6)):
+            with self.subTest(block=block):
+                self.assertEqual(self.writer.estimate(run, block),
+                                 dict(bytes=12291, allocated=blocks * block, items=7, largest=4097))
+        self.writer.restore(run, self.out)
+        self.assertFalse((self.out / "second").samefile(self.out / "nested/first"))
+        self.assertTrue((self.out / "nested/empty").is_dir())
+        self.assertEqual((self.out / "nested/zero").stat().st_size, 0)
+        self.assertEqual(sum(p.stat().st_size for p in self.out.rglob("*") if p.is_file()), 12291)
 
-    def test_selected_tree_individual_rounding_and_zero_size_links(self):
-        self.events(item(4096, "/hardlink"), item(0, "/another-name"), item(0, "/dir"),
-                    dict(message_type="status", percent_done=0.25), item(1), item(4097),
-                    summary(5, 8194))
-        result = self.repo.estimate_restore(SELECTED, 4096)
-        self.assertEqual(result, dict(bytes=8194, allocated=16384, items=5, largest=4097))
-        self.assertEqual(self.command, ["restic", "-r", "synthetic", "--json", "restore", SELECTED,
-                                      "--dry-run", "--target", str(self.scratch),
-                                      "--overwrite", "never", "--verbose=2"])
-        self.assertFalse(self.scratch.exists())
-        self.log.assert_called_once_with("Restic restore", 25)
+    def test_sparse_file_and_small_files_need_full_portable_allocation(self):
+        with (self.source / "sparse").open("xb") as file:
+            file.truncate(1024 * 1024 + 1)
+        for i in range(128):
+            (self.source / f"tiny-{i}").write_bytes(b"x")
+        run = self.commit(1)
+        estimate = self.writer.estimate(run, 4096)
+        self.assertEqual(estimate, dict(bytes=1048705, allocated=(257 + 128) * 4096,
+                                       items=129, largest=1048577))
+        with patch("storage.shutil.disk_usage") as usage:
+            usage.return_value.free = estimate["bytes"]
+            capacity = restore_capacity(self.out, estimate)
+            self.assertEqual(capacity["reason"], "space")
+            self.assertGreater(capacity["required"], estimate["allocated"])
+            usage.return_value.free = capacity["required"]
+            self.assertTrue(restore_capacity(self.out, estimate)["fits"])
 
-    def test_many_small_files_and_one_large_file(self):
-        self.events(item(8388608), *(item(1) for _ in range(1000)),
-                    item(0), item(0), item(0), summary(1004, 8389608))
-        result = self.repo.estimate_restore(SNAPSHOT, 4096)
-        self.assertEqual(result, dict(bytes=8389608, allocated=8388608 + 1000 * 4096,
-                                      items=1004, largest=8388608))
-        self.assertIn(SNAPSHOT, self.command)
-        self.log.assert_not_called()
-
-    def test_invalid_allocation_unit_never_invokes_restic(self):
-        for value in (0, -1, True, 1.5, "4096", None):
-            with self.subTest(block=value), self.assertRaises(RuntimeError):
-                self.repo.estimate_restore(SNAPSHOT, value)
-        self.start.assert_not_called()
-
-    def test_invalid_size_or_unexpected_item_aborts_stream(self):
-        incomplete = item(0)
-        del incomplete["size"]
-        for record in (incomplete, item(None), item(True), item(-1), item(1.0), item("1"),
-                       item(2**64), dict(item(1), action="unchanged"), [], {"message_type": "error"}):
-            self.events(record, summary(1, 1))
-            with self.subTest(record=record), self.assertRaisesRegex(RuntimeError, "estimate"):
-                self.repo.estimate_restore(SELECTED, 4096)
-            self.assertFalse(self.scratch.exists())
-        self.process.kill.assert_called()
-
-    def test_missing_inconsistent_or_empty_dry_run(self):
-        good = summary(1, 1)
-        for records in ((), (summary(0, 0),), (item(1),), (item(1), summary(2, 1)),
-                        (item(1), summary(1, 2)), (item(1), dict(good, files_skipped=1)),
-                        (item(1), good, good), (good, item(1))):
-            self.events(*records)
-            with self.subTest(records=records), self.assertRaisesRegex(RuntimeError, "estimate"):
-                self.repo.estimate_restore(SELECTED, 4096)
-
-    def test_omitted_zero_totals_require_explicitly_zero_sized_items(self):
-        data = dict(message_type="summary", total_files=2, files_restored=2)
-        self.events(item(0), item(0), data)
-        estimate = self.repo.estimate_restore(SELECTED, 4096)
-        self.assertEqual(estimate["bytes"], 0)
-        validate_restore(data, estimate)
-        self.events(item(0), item(1), data)
+    def test_old_size_survives_change_and_removal_without_source(self):
+        changed = self.source / "changed"
+        deleted = self.source / "deleted"
+        changed.write_bytes(b"old")
+        deleted.write_bytes(b"d" * 8193)
+        first = self.commit(1)
+        changed.write_bytes(b"new contents")
+        deleted.unlink()
+        (self.source / "new").touch()
+        second = self.commit(2)
+        self.source.rename(self.base / "unmounted")
+        self.assertEqual(self.writer.estimate(first, 4096),
+                         dict(bytes=8196, allocated=16384, items=2, largest=8193))
+        self.assertEqual(self.writer.estimate(second, 4096),
+                         dict(bytes=12, allocated=4096, items=2, largest=12))
+        self.writer.restore(first, self.out)
+        self.assertEqual((self.out / "changed").read_bytes(), b"old")
+        self.assertEqual((self.out / "deleted").read_bytes(), b"d" * 8193)
+        self.assertFalse((self.out / "new").exists())
+        self.writer.retire(first, {second})
         with self.assertRaises(RuntimeError):
-            self.repo.estimate_restore(SELECTED, 4096)
+            self.writer.estimate(first, 4096)
+        self.assertEqual(self.writer.estimate(second, 4096)["bytes"], 12)
 
-    def test_malformed_json_and_failed_verification_after_summary(self):
-        self.process.stdout = iter([b'{"message_type":'])
-        with self.assertRaisesRegex(RuntimeError, "estimate"):
-            self.repo.estimate_restore(SELECTED, 4096)
-        self.assertFalse(self.scratch.exists())
-        self.events(summary(1, 1))
-        self.process.wait.return_value = 1
-        with self.assertRaisesRegex(RuntimeError, "restore failed"):
-            self.repo.run("restore", SELECTED, "--target", "unused", "--verify")
+    def test_empty_files_still_require_inodes_and_metadata(self):
+        for name in ("a", "b"):
+            (self.source / name).touch()
+        run = self.commit(1)
+        estimate = self.writer.estimate(run, 4096)
+        self.assertEqual(estimate, dict(bytes=0, allocated=0, items=2, largest=0))
+        with patch("storage.os.statvfs") as stats, patch("storage.shutil.disk_usage") as usage:
+            usage.return_value.free = 1024
+            stats.return_value.f_files = 100
+            stats.return_value.f_favail = 1
+            self.assertEqual(restore_capacity(self.out, estimate)["reason"], "inodes")
+            stats.return_value.f_favail = 2
+            self.assertTrue(restore_capacity(self.out, estimate)["fits"])
 
+    def test_invalid_block_size_never_opens_catalog(self):
+        with patch.object(self.writer, "_open") as opened:
+            for value in (0, -1, True, 1.5, "4096", None):
+                with self.subTest(block=value), self.assertRaises(RuntimeError):
+                    self.writer.estimate("a" * 32, value)
+            opened.assert_not_called()
 
-class RestoreValidationTests(unittest.TestCase):
-    def test_complete_match_including_empty_files(self):
-        for size in (0, 1, 2**40):
-            actual = summary(1, size)
-            validate_restore(actual, dict(items=1, bytes=size))
-            validate_restore(dict(actual, files_skipped=0, bytes_skipped=0, files_deleted=0),
-                             dict(items=1, bytes=size))
+    def test_unknown_generation_and_corrupt_catalog_fail_before_restore(self):
+        (self.source / "data").write_bytes(b"important")
+        run = self.commit(1)
+        for invalid in ("", "b" * 32, None, "../other"):
+            with self.subTest(run=invalid), self.assertRaises(RuntimeError):
+                self.writer.estimate(invalid, 4096)
+        db, = (self.root / "Katalog").glob("*.sqlite")
+        with db.open("ab") as stream:
+            stream.write(b"altered")
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            self.writer.estimate(run, 4096)
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            self.writer.restore(run, self.out)
+        self.assertFalse(any(self.out.iterdir()))
 
-    def test_invalid_summary_and_estimate(self):
-        good = summary(1, 1)
-        estimate = dict(items=1, bytes=1)
-        for field in good:
-            missing = good.copy()
-            del missing[field]
-            with self.subTest(missing=field), self.assertRaisesRegex(RuntimeError, "incomplete"):
-                validate_restore(missing, estimate)
-        for field in ("total_bytes", "total_files", "bytes_restored", "files_restored",
-                      "files_skipped", "files_deleted", "bytes_skipped"):
-            for value in (None, -1, 2, True, 1.0, "1"):
-                with self.subTest(field=field, value=value), self.assertRaises(RuntimeError):
-                    validate_restore(dict(good, **{field: value}), estimate)
-        for invalid in (None, [], {}, dict(good, message_type="status"), dict(good, dry_run=True)):
-            with self.subTest(summary=invalid), self.assertRaises(RuntimeError):
-                validate_restore(invalid, estimate)
-        for invalid in (None, [], {}, dict(items=True, bytes=1), dict(items=1, bytes=2)):
-            with self.subTest(estimate=invalid), self.assertRaises(RuntimeError):
-                validate_restore(good, invalid)
-        with self.assertRaises(RuntimeError):
-            validate_restore(summary(0, 0), dict(items=0, bytes=0))
+    def test_size_alone_does_not_authorize_silent_corruption(self):
+        (self.source / "payload").write_bytes(b"good")
+        run = self.commit(1)
+        (self.root / "Aktualni/payload").write_bytes(b"evil")
+        self.assertEqual(self.writer.estimate(run, 4096)["bytes"], 4)
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            self.writer.restore(run, self.out)
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            self.writer.verify(run)

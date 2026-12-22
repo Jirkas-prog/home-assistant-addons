@@ -1,16 +1,17 @@
-"""Real Restic round trip. Run only in a disposable, offline Docker container.
+"""Real file-copy round trip. Run only in a disposable, offline Docker container.
 
 Mount the project read-only at /project and use it as the working directory.
-Set PYTHONPATH=/project/app and HA_RESTIC_INTEGRATION=1. Each of the
+Set PYTHONPATH=/project/ha_restic/app and HA_RESTIC_INTEGRATION=1. Each of the
 four paths below must be its own empty tmpfs. Allow 2 GiB for each /share disk.
 """
 
+import hashlib
+import hmac
 import json
 import os
 from datetime import datetime, timedelta, timezone
 from itertools import count
 from pathlib import Path
-import subprocess
 import tarfile
 import unittest
 from unittest.mock import patch
@@ -20,7 +21,62 @@ SOURCE = Path("/media/source")
 TARGET = Path("/share/dest")
 RESTORE = Path("/share/replaced")
 DATA = Path("/data")
-ROOT = TARGET / "ResticBackup"
+ROOT = TARGET / "Zalohy"
+LEGACY_ROOT = TARGET / "ResticBackup"
+
+
+def legacy_installation():
+    """Write a synthetic 0.9 installation on the checked integration mounts."""
+    from storage import list_mounts
+
+    key = b"ab" * 32 + b"\n"
+    repo = LEGACY_ROOT / "repository"
+    for folder in ("HA", "history", "repository/data/ab", "repository/index", "repository/keys",
+                   "repository/locks", "repository/snapshots"):
+        (LEGACY_ROOT / folder).mkdir(parents=True)
+    (LEGACY_ROOT / "recovery.key").write_bytes(key)
+    (LEGACY_ROOT / "RECOVERY.txt").write_text("Original recovery instructions.")
+    (DATA / "recovery.key").write_bytes(key)
+    # Opaque repository bytes are sufficient. Only config determines identity.
+    config = b"opaque 0.9 repository configuration"
+    (repo / "config").write_bytes(config)
+    fingerprint = hashlib.sha256(config).hexdigest()
+    for folder in ("data/ab", "keys", "index", "snapshots"):
+        (repo / folder / ("ab" * 32)).write_bytes(b"opaque payload")
+    (repo / "snapshots" / ("cd" * 32)).write_bytes(b"partial snapshot")
+    settings = dict(source=str(SOURCE), target=str(TARGET), schedule="02:15",
+                    accepted=True, enabled=True, reserve_gb=1, repository_sha256=fingerprint,
+                    repositories={str(TARGET): fingerprint})
+    volume = list_mounts()[str(SOURCE)]["volume"]
+    if volume:
+        settings["source_volumes"] = {str(SOURCE): volume}
+    (DATA / "settings.json").write_text(json.dumps(settings))
+    archive = LEGACY_ROOT / "HA/ha-20260102T031500Z-1234abcd.tar"
+    with tarfile.open(archive, "x:") as output:
+        for name in ("settings.json", "recovery.key"):
+            output.add(DATA / name, arcname=f"data/{name}")
+    (archive.parent / "ha-20260103T031500Z-5678abcd.tar").write_bytes(b"unpaired archive")
+    previous = dict(id="abcdef0123454678a123456789abcdef", time="2026-01-02T03:15:00+00:00",
+                    source=str(SOURCE), snapshot="ab" * 32, archive="HA/" + archive.name,
+                    size=archive.stat().st_size, sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
+                    added=1234)
+    signature = hmac.new(key, json.dumps(previous, sort_keys=True).encode(), hashlib.sha256).hexdigest()
+    record = LEGACY_ROOT / "history" / f"{previous['id']}.json"
+    record.write_text(json.dumps(dict(previous, signature=signature)))
+    (record.parent / ("e" * 32 + ".json")).write_bytes(b"unfinished record")
+    return previous, fingerprint
+
+
+def legacy_tree():
+    """Catch edits, temporary writes, moves and recreation of the old tree."""
+    def describe(path):
+        st = path.stat()
+        return (st.st_ino, st.st_mode, st.st_mtime_ns, st.st_ctime_ns,
+                hashlib.sha256(path.read_bytes()).digest() if path.is_file() else None)
+
+    return {p.relative_to(LEGACY_ROOT): describe(p)
+            for p in (LEGACY_ROOT, *LEGACY_ROOT.rglob("*"))}
+
 
 
 @unittest.skipUnless(
@@ -54,7 +110,7 @@ class EngineIntegrationTests(unittest.TestCase):
 
     def fake_supervisor(self, directory, progress, reserve_bytes, ensure_space=None):
         # Only the Supervisor API is simulated. Standalone archives contain the
-        # app's actual persisted files so they can be inspected without Restic.
+        # app's actual persisted files for independent inspection.
         index = len(self.archives) + 1
         archive = directory / f"ha-20261217T010000Z-{index:08x}.tar"
         if ensure_space is not None:
@@ -65,31 +121,36 @@ class EngineIntegrationTests(unittest.TestCase):
         self.archives.append(archive)
         return archive
 
-    def snapshots(self):
-        # Use the exported key independently of the app's settings and cache.
-        completed = subprocess.run(
-            [
-                "restic", "--no-cache", "--repo", str(ROOT / "repository"),
-                "--password-file", str(ROOT / "recovery.key"), "snapshots", "--json",
-            ],
-            capture_output=True, text=True, timeout=60, check=True,
-        )
-        return [snapshot["id"] for snapshot in json.loads(completed.stdout)]
+    def generations(self):
+        # Inspect the on-disk catalogs using only the exported key.
+        from filecopy import FileCopy
+        import filelayout
+
+        key = (ROOT / "Obnova/recovery.key").read_bytes()
+        rows = filelayout.records(ROOT, key)
+        for row in rows:
+            path = ROOT / row["folders"][str(SOURCE)]
+            reader = FileCopy(path, SOURCE, lambda: None, print, key)
+            reader.verify(row["id"])
+        return [row["id"] for row in rows]
 
     def assert_single_pair(self):
         history = self.engine.history()
         self.assertEqual(len(history), 1)
         pair = history[0]
         archive = self.archives[-1]
-        self.assertEqual(archive.parent, ROOT / "HA")
+        self.assertEqual(archive.parent, ROOT / "Home_Assistant")
         self.assertTrue(archive.is_file())
         self.assertEqual(Path(pair["archive"]).name, archive.name)
-        self.assertTrue((ROOT / "history" / f"{pair['id']}.json").is_file())
-        self.assertEqual(self.snapshots(), [pair["snapshot"]])
+        self.assertEqual(pair["format"], "files")
+        self.assertEqual(pair["id"], pair["snapshot"])
+        self.assertTrue((ROOT / "Obnova/Katalog" / f"{pair['id']}.json").is_file())
+        self.assertEqual(self.generations(), [pair["snapshot"]])
+        self.assertFalse(LEGACY_ROOT.exists())
         return pair
 
     def test_backup_retention_failure_and_restore(self):
-        from restic import Restic
+        from filecopy import FileCopy
         from storage import list_mounts
 
         sample = SOURCE / "soubor s mezerami č.1.bin"
@@ -103,13 +164,15 @@ class EngineIntegrationTests(unittest.TestCase):
             self.engine.backup()
             first = self.assert_single_pair()
             self.assertTrue((DATA / "recovery.key").read_bytes().strip())
-            self.assertEqual((ROOT / "recovery.key").read_bytes(), (DATA / "recovery.key").read_bytes())
+            self.assertEqual((ROOT / "Obnova/recovery.key").read_bytes(), (DATA / "recovery.key").read_bytes())
+            current = ROOT / first["folders"][str(SOURCE)] / "Aktualni" / sample.name
+            self.assertEqual(current.read_bytes(), b"first version")
             with tarfile.open(self.archives[0], "r:") as archive:
                 for name in ("settings.json", "recovery.key"):
                     self.assertEqual(archive.extractfile(f"data/{name}").read(), (DATA / name).read_bytes())
 
             # Two successful runs on one day should retain only the newer pair.
-            unrelated = ROOT / "HA" / "ha-20260101T000000Z-deadbeef.tar"
+            unrelated = ROOT / "Home_Assistant" / "ha-20260101T000000Z-deadbeef.tar"
             unrelated.write_bytes(b"not tracked by this app")
             payload = bytes(range(256)) * 1024
             sample.write_bytes(payload)
@@ -118,12 +181,13 @@ class EngineIntegrationTests(unittest.TestCase):
             self.assertNotEqual(first["id"], latest["id"])
             self.assertNotEqual(first["snapshot"], latest["snapshot"])
             self.assertFalse(self.archives[0].exists())
+            self.assertEqual(current.read_bytes(), payload)
             self.assertEqual(unrelated.read_bytes(), b"not tracked by this app")
             self.engine.check()
 
-            # Empty input must never replace a good snapshot with an empty one.
+            # Empty input must never replace a good generation.
             sample.unlink()
-            with self.assertRaises((ValueError, RuntimeError)):
+            with self.assertRaisesRegex(RuntimeError, "Source disk is empty"):
                 self.engine.backup()
             self.assertEqual(self.assert_single_pair()["id"], latest["id"])
 
@@ -154,19 +218,16 @@ class EngineIntegrationTests(unittest.TestCase):
 
         # Fail the check just before rotation. Neither of the completed pairs
         # may be removed, even though they fall on the same calendar day.
-        run = Restic.run
-
-        def fail_check(repo, command, *args, **kwargs):
-            if command == "check":
-                raise RuntimeError("Simulated repository check failure")
-            return run(repo, command, *args, **kwargs)
-
-        with patch("engine.create_archive", self.fake_supervisor), patch.object(Restic, "run", fail_check):
-            with self.assertRaisesRegex(RuntimeError, "Simulated repository check failure"):
+        with patch("engine.create_archive", self.fake_supervisor), patch.object(
+                FileCopy, "validate_kept", side_effect=RuntimeError("Simulated catalog check failure")):
+            with self.assertRaisesRegex(RuntimeError, "Simulated catalog check failure"):
                 self.engine.backup()
         history = self.engine.history()
         self.assertEqual(len(history), 2)
         self.assertEqual(history[1]["id"], latest["id"])
-        self.assertCountEqual(self.snapshots(), [row["snapshot"] for row in history])
+        self.assertCountEqual(self.generations(), [row["snapshot"] for row in history])
+        restored = self.engine.restore(latest["id"], destination=str(RESTORE))
+        self.assertEqual((restored / sample.name).read_bytes(), payload)
+        self.assertEqual(current.read_bytes(), b"uncommitted source change")
         for row in history:
             self.assertTrue((ROOT / row["archive"]).is_file())

@@ -14,7 +14,7 @@ from unittest.mock import patch
 )
 class DisasterRecoveryTests(unittest.TestCase):
     def test_recover_app_from_ha_tar_then_restore_replacement_disk(self):
-        from test_engine import DATA, RESTORE, ROOT, SOURCE, TARGET
+        from test_engine import DATA, RESTORE, SOURCE, TARGET
         from test_supervisor import APP, ENDPOINT, SLUG, Response, archive, assert_system_scope
         from engine import Engine
 
@@ -77,13 +77,17 @@ class DisasterRecoveryTests(unittest.TestCase):
         (SOURCE / relative.parent).mkdir()
         (SOURCE / relative).write_bytes(payload)
         original = Engine(DATA, print)
-        original.configure({
+        original.setup({
             "source": str(SOURCE), "target": str(TARGET), "schedule": "01:00",
             "reserve_gb": 1, "enabled": False, "accepted": True,
         })
         with patch("supervisor._request", request):
             original.backup()
         self.assertFalse(staging)
+        root = TARGET / "Zalohy"
+        self.assertTrue(original.file_backup_ready())
+        self.assertEqual((root / "Obnova" / "recovery.key").read_bytes(), (DATA / "recovery.key").read_bytes())
+        self.assertFalse((TARGET / "ResticBackup").exists())
         del original
 
         # Lose the original settings, key and source. Only synthetic files on
@@ -93,7 +97,7 @@ class DisasterRecoveryTests(unittest.TestCase):
         (SOURCE / relative).unlink()
         fresh = DATA / "replacement-ssd"
         fresh.mkdir()
-        standalone, = (ROOT / "HA").glob("*.tar")
+        standalone, = (root / "Home_Assistant").glob("*.tar")
         with tarfile.open(standalone, "r:") as outer:
             with outer.extractfile(f"{APP}.tar.gz") as stream, tarfile.open(fileobj=stream, mode="r:gz") as app:
                 for name in files:
@@ -101,8 +105,11 @@ class DisasterRecoveryTests(unittest.TestCase):
         self.assertEqual({path.name for path in fresh.iterdir()}, set(files))
 
         recovered = Engine(fresh, print)
+        self.assertTrue(recovered.file_backup_ready())
         pair, = recovered.history()
-        self.assertEqual(ROOT / pair["archive"], standalone)
+        self.assertEqual(pair["format"], "files")
+        self.assertEqual(root / pair["archive"], standalone)
+        self.assertEqual((root / pair["folders"][str(SOURCE)] / "Aktualni" / relative).read_bytes(), payload)
         recovered.check()
         restored = recovered.restore(pair["id"], destination=str(RESTORE), empty_root=True)
         self.assertEqual(restored, RESTORE)

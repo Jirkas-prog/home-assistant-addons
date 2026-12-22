@@ -46,7 +46,7 @@ def discovery(identity, version):
         yield f"homeassistant/{component}/{identity}/{key}/config", {
             "unique_id": f"{identity}_{key}",
             "default_entity_id": f"{component}.restic_backup_{key}",
-            "device": {"identifiers": [identity], "name": "Restic Backup", "sw_version": version},
+            "device": {"identifiers": [identity], "name": "Drive Backup", "sw_version": version},
             "name": name, "state_topic": base + "/state", "value_template": template,
             "availability_topic": base + "/availability", "expire_after": 150, **extra,
         }

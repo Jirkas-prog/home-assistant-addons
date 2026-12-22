@@ -1,4 +1,4 @@
-"""Retention for verified pairs of a Home Assistant archive and a Restic snapshot.
+"""Retention for verified pairs of a Home Assistant archive and a file generation.
 
 The caller supplies complete, tracked pairs only. It must gate normal cleanup on
 backup success and verify the mounted disk and pair ownership in the callbacks.
@@ -85,7 +85,7 @@ def make_room(
 
     Include any working space in required_bytes. The callbacks must raise on
     failure. The remove callback must finish reclaiming space before returning.
-    Measure again after every removal because deduplicated sizes aren't additive.
+    Measure again after every removal because several days can reference one file.
     If capacity remains insufficient, earlier removals stand and the newest
     completed pair is still protected.
     """

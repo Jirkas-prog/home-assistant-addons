@@ -13,7 +13,19 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const mount=path=>state.mounts.find(d=>d.path===path);
 const working=()=>sending||!online||state.job.running;
 const busy=()=>working()||!!state.replacement;
-const archiveRisk=()=>t('Archiv Home Assistantu není šifrovaný. Na stejném disku je klíč k datům Resticu. Kdo má k disku přístup, třeba přes Sambu, může číst i hesla a přístupové údaje.','The Home Assistant archive is unencrypted. The Restic key is stored on the same drive. Anyone with access, including over Samba, can read passwords and access tokens.');
+const needsFileConsent=()=>state.file_backup_ready!==true;
+const settingsLocked=()=>busy()||needsFileConsent();
+const canBackUp=()=>!settingsLocked()&&state.ready&&state.config.accepted;
+const canCheck=()=>!busy()&&state.history.some(r=>mount(jobTarget(r)));
+const archiveRisk=()=>t('Datové soubory i archiv Home Assistantu se ukládají bez šifrování. Kdo má přístup k záložnímu disku, třeba přes Sambu, může číst i soukromé soubory, hesla a přístupové údaje. Přístup omezte na důvěryhodné osoby.','Data files and the Home Assistant archive are stored without encryption. Anyone with access to the backup drive, including over Samba, can read private files, passwords and access tokens. Restrict access to trusted people.');
+const fileConsent=()=>t('Souhlasím s uložením souborů a archivu Home Assistantu bez šifrování.','I agree to store files and the Home Assistant archive without encryption.');
+const fileScope=()=>t('Kopírují se běžné soubory a složky. Vynechává se vlastní složka obnovených dat, $RECYCLE.BIN, lost+found a System Volume Information. Vnořené disky, symbolické odkazy nebo nekompatibilní názvy mohou zálohu zastavit.','The app copies regular files and folders. It skips its own restore folder, $RECYCLE.BIN, lost+found and System Volume Information. Nested mounts, symbolic links or incompatible names may stop the backup.');
+const fileLabel=()=>t('Souborová kopie','File copy');
+const rootFolder=(r,source)=>r?.folders?.[source]?jobTarget(r)+'/Zalohy/'+r.folders[source]+'/':'';
+const archivePath=r=>jobTarget(r)+'/Zalohy/'+r.archive;
+const fileLayout=()=>t('Ve složce Aktualni najdete poslední kopii. Starší obsah změněných souborů je v Historie/<čas>/Zmenene, odstraněné soubory v Historie/<čas>/Smazane. Každý zdroj má v Zalohy vlastní složku.','Aktualni holds the current copy. Earlier versions of changed files are in Historie/<time>/Zmenene and deleted files are in Historie/<time>/Smazane. Each source has its own folder under Zalohy.');
+const awaitingConsent=()=>t('Zálohování čeká na souhlas','Backups await consent');
+const recoveryFiles=()=>t('Návod najdete v Zalohy/Obnova/Postup.txt. Soubor Zalohy/Obnova/recovery.key uložte i na jiné bezpečné místo. Klíč slouží k ověření záloh, data nešifruje.','See Zalohy/Obnova/Postup.txt for instructions. Keep a separate, secure copy of Zalohy/Obnova/recovery.key. The key verifies backups and does not encrypt the files.');
 const retention=(config=state.config)=>retentionLabel(policyFor(config));
 const setupName=()=>t('Průvodce nastavením','Setup guide');
 const recoveryName=()=>t('Jak obnovit','Recovery guide');
@@ -37,6 +49,93 @@ function date(value,opts={dateStyle:'medium',timeStyle:'short'}){
   return value&&!isNaN(d)?d.toLocaleString(locale(),opts):'—';
 }
 const messages = {
+  "Invalid repository identities in settings.": "V nastavení jsou neplatné identifikátory úložišť.",
+  "Invalid repository identity in settings.": "V nastavení je neplatný identifikátor úložiště.",
+  "Invalid pending file backup drives.": "Seznam disků čekajících na přechod na souborové zálohy není platný.",
+  "Invalid Restic repository configuration.": "Původní úložiště má neplatnou konfiguraci.",
+  "Configured repository missing. Check the original backup drive.": "Nastavené úložiště chybí. Zkontrolujte původní zálohovací disk.",
+  "The repository on the configured drive has changed.": "Na nastaveném disku se změnilo úložiště záloh.",
+  "The configured Restic repository has changed.": "Původní úložiště se změnilo. Zkontrolujte zálohovací disk.",
+  "Do not restore onto a disk containing a backup repository.": "Na disk obsahující zálohy nelze obnovovat.",
+  "Incomplete file read": "Soubor se nepodařilo přečíst celý.",
+  "Invalid rollback journal.": "Záznam pro návrat k předchozí verzi není platný.",
+  "Initial source unavailable. Choose a drive in the setup wizard.": "Výchozí zdroj není dostupný. Vyberte disk v průvodci nastavením.",
+  "Home Assistant Supervisor credentials are missing.": "Chybí přihlašovací údaje k Supervisoru Home Assistantu.",
+  "Invalid local Home Assistant export record.": "Záznam o dočasném exportu Home Assistantu není platný.",
+  "Invalid Home Assistant backup slug.": "Identifikátor zálohy Home Assistantu není platný.",
+  "The archived backup recovery key does not match.": "Klíč k obnově v archivu neodpovídá uloženému klíči.",
+  "Invalid Home Assistant archive member.": "Archiv Home Assistantu obsahuje neplatnou položku.",
+  "Invalid Home Assistant backup metadata.": "Údaje o záloze Home Assistantu nejsou platné.",
+  "Excess Home Assistant archive data.": "Archiv Home Assistantu překračuje uvedenou velikost.",
+  "Unable to identify this app in Supervisor.": "Supervisor nedokázal rozpoznat tento doplněk.",
+  "Staging backup identity changed.": "Identifikátor dočasné zálohy se změnil.",
+  "Invalid storage paths": "Cesty k úložištím nejsou platné.",
+  "Drive settings saved": "Nastavení disků je uložené.",
+  "No safe archive rename on this platform": "Na tomto systému nelze archiv bezpečně přejmenovat.",
+  "Backup disk operation failed.": "Operace na zálohovacím disku selhala. Zkontrolujte připojení a volné místo.",
+  "Backup plan changed. Review it again.": "Od potvrzení se změnil seznam souborů. Zkontrolujte změny znovu.",
+  "Home Assistant archive changed. Rotation blocked.": "Archiv Home Assistantu se změnil. Mazání starších verzí bylo zastaveno.",
+  "Reconnect all drives for the interrupted rotation.": "Pro dokončení přerušeného úklidu historie připojte všechny disky.",
+  "Scanning source files": "Procházím zdrojové soubory.",
+  "Invalid backup format.": "Neplatný formát zálohy.",
+  "Confirm file backup mode first.": "Nejdřív potvrďte přechod na nešifrované souborové kopie.",
+  "File backup mode is already enabled.": "Souborové kopie už jsou zapnuté.",
+  "The source drive contains a backup folder.": "Zdrojový disk obsahuje složku záloh. Zkontrolujte přiřazení disků.",
+  "Cannot back up a disk containing a backup folder.": "Zdrojový disk nesmí obsahovat složku záloh.",
+  "File copy verified": "Kopie souborů je ověřená.",
+  "File backups require Linux.": "Souborové zálohy vyžadují Linux.",
+  "Unexpected file in staging folder.": "V pracovní složce je neočekávaný soubor.",
+  "Incomplete signed file backup.": "Podepsaná souborová záloha není úplná.",
+  "Protected backup generation.": "Tato verze zálohy je chráněná.",
+  "The last backup is protected.": "Poslední záloha je chráněná.",
+  "Invalid destination block size.": "Neplatná velikost bloku na cílovém disku.",
+  "Restore and backup folders overlap.": "Složky pro obnovu a zálohu se překrývají.",
+  "Restore folder must be empty.": "Složka pro obnovu musí být prázdná.",
+  "Preparing file backup folders": "Připravuji složky souborové zálohy.",
+  "Checking file backups": "Ověřuji souborové zálohy.",
+  "Restoring data files": "Obnovuji datové soubory.",
+  "Unsafe file backup destination.": "Cíl souborové zálohy není bezpečný. Zkontrolujte připojení a cestu.",
+  "Invalid backup identity.": "Identifikátor zálohy je neplatný.",
+  "File backup catalog entry is too large.": "Záznam v katalogu souborové zálohy je příliš velký.",
+  "Invalid file backup signature. Automatic removal blocked.": "Podpis souborové zálohy je neplatný. Automatické mazání bylo zastaveno.",
+  "Invalid file backup sources.": "Neplatné zdroje souborové zálohy.",
+  "The configured file backup identity has changed.": "Identita úložiště souborových záloh se změnila. Ověřte připojený disk.",
+  "Invalid file backup folder mapping.": "Složky souborové zálohy nejsou správně přiřazené ke zdrojům.",
+  "Backup drive changed during setup.": "Během nastavení se změnil zálohovací disk.",
+  "Source is missing from the file backup catalog.": "V katalogu souborových záloh chybí vybraný zdroj.",
+  "The file backup folder already exists. Nothing was replaced.": "Složka souborové zálohy už existuje. Nic se nepřepsalo.",
+  "Invalid file backup manifest.": "Neplatný popis souborové zálohy.",
+  "File backup changed before retention.": "Před úklidem historie se změnila souborová záloha.",
+  "Invalid file backup catalog.": "Katalog souborové zálohy není platný.",
+  "Safe file rename unavailable": "Soubor nelze bezpečně přejmenovat.",
+  "Storage device changed.": "Úložiště se změnilo. Ověřte připojení disků.",
+  "Unknown files in backup root.": "V hlavní složce zálohy jsou neznámé soubory.",
+  "Missing file backup state.": "Chybí záznam o stavu souborové zálohy.",
+  "Backup catalog unavailable.": "Katalog záloh není dostupný.",
+  "Backup catalog checksum mismatch.": "Nesouhlasí kontrolní součet katalogu záloh.",
+  "Backup generation unavailable.": "Vybraná verze zálohy není dostupná.",
+  "Recover the interrupted file backup first.": "Nejprve vyřešte přerušenou souborovou zálohu.",
+  "Current backup files are missing.": "V aktuální kopii chybí některé soubory.",
+  "Invalid backup ID or date.": "Neplatný identifikátor nebo datum zálohy.",
+  "Source and backup folders overlap.": "Zdrojová a zálohovací složka se překrývají.",
+  "Recover the previous backup first.": "Nejprve vyřešte stav předchozí zálohy.",
+  "History folder already exists.": "Složka pro tuto verzi historie už existuje.",
+  "Duplicate backup generation.": "Tato verze zálohy už existuje.",
+  "Source drive is empty.": "Zdrojový disk je prázdný.",
+  "Source changed during backup.": "Během zálohování se změnil zdroj.",
+  "Prepare the file backup first.": "Nejprve připravte souborovou zálohu.",
+  "Finish the previous cleanup first.": "Nejprve dokončete předchozí úklid historie.",
+  "Insufficient space for the staged backup.": "K přípravě zálohy není na cíli dost místa.",
+  "Invalid source identities in settings.": "V nastavení jsou neplatné identifikátory zdrojů.",
+  "Invalid replacement state.": "Neplatný stav výměny disku.",
+  "Use multi-drive setup for a list of jobs.": "Více zdrojů nastavte ve Správci disků.",
+  "Invalid restore request": "Neplatný požadavek na obnovu.",
+  "Invalid request": "Neplatný požadavek.",
+  "Invalid action": "Neplatná akce.",
+  "Unexpected parameters": "Neočekávané parametry požadavku.",
+  "Large changes require confirmation.": "Velký počet změn vyžaduje potvrzení.",
+  "Copying data files": "Kopíruji datové soubory.",
+  "Incomplete backup. Could not read all source files.": "Záloha je neúplná. Některé soubory se nepodařilo přečíst.",
   "Copying Home Assistant backup": "Kopíruji zálohu Home Assistantu",
   "Finish direct archive setup before backing up.": "Před zálohováním dokončete nastavení přímého zápisu archivu.",
   "The external archive location is unavailable or points to another folder.": "Externí úložiště archivu není dostupné nebo odkazuje na jinou složku.",
@@ -69,8 +168,6 @@ const messages = {
   "Invalid restore mode.": "Neplatný režim obnovy.",
   "Unknown or ambiguous backup. Select its backup disk.": "Zálohu nelze určit. Vyberte její zálohovací disk.",
   "Choose one of the source disks in this backup.": "Vyberte jeden ze zdrojových disků zálohy.",
-  "Do not restore onto a disk containing a backup repository.": "Na disk obsahující zálohy nelze obnovovat.",
-  "Restic could not estimate the restore size.": "Restic nedokázal určit potřebnou velikost pro obnovu.",
   "Creating full Home Assistant backup": "Vytvářím plnou zálohu Home Assistantu.",
   "Creating Home Assistant system backup": "Vytvářím systémovou zálohu Home Assistantu.",
   "Unexpected or encrypted Home Assistant backup.": "Záloha má neočekávaný formát nebo je šifrovaná.",
@@ -81,7 +178,6 @@ const messages = {
   "Supervisor lost the Home Assistant backup job.": "Supervisor již nemá záznam o úloze zálohování.",
   "Unexpected, partial or encrypted Home Assistant backup.": "Záloha má neočekávaný formát, je částečná nebo šifrovaná.",
   "Home Assistant backup is missing applications or folders.": "V záloze Home Assistantu chybí aplikace nebo složky.",
-  "The archived Restic recovery key does not match.": "Klíč k obnově Resticu v archivu nesouhlasí.",
   "Missing recovery key or settings in the Home Assistant backup.": "V archivu chybí klíč k obnově nebo nastavení doplňku.",
   "Home Assistant configuration or history was omitted.": "V záloze chybí konfigurace nebo historie Home Assistantu.",
   "Missing data inside the Home Assistant archive.": "V archivu Home Assistantu chybí data.",
@@ -91,26 +187,15 @@ const messages = {
   "Backup directory changed during the operation.": "Během úlohy se změnila složka záloh.",
   "Refusing to overwrite an existing Home Assistant archive.": "Existující archiv Home Assistantu nelze přepsat.",
   "Invalid disk selection": "Neplatný výběr disků.",
-  "The configured Restic repository has changed.": "Nastavený repozitář Restic se změnil. Zkontrolujte zálohovací disk.",
   "Run setup to verify the backup drive first.": "Nejdřív ověřte disk v průvodci nastavením.",
-  "Invalid Restic repository configuration.": "Chybná konfigurace repozitáře Restic.",
-  "Restic setup complete": "Restic je připravený.",
   "Checking source and backup drives": "Kontroluji datový a zálohovací disk.",
   "Opening the existing backup disk": "Otevírám existující úložiště záloh.",
-  "Checking Restic repository and backup history": "Ověřuji repozitář Restic a historii záloh.",
   "Creating the backup folders and recovery key": "Vytvářím složky a klíč k obnově.",
-  "Initializing the Restic repository": "Zakládám repozitář Restic.",
   "Verifying the selected backup disk": "Ověřuji vybraný zálohovací disk.",
   "A disk changed during setup. Check both drives.": "Během nastavení se změnil disk. Zkontrolujte oba disky.",
-  "The source drive contains a ResticBackup folder.": "Zdroj obsahuje složku ResticBackup. Ověřte, zda nejsou disky prohozené.",
-  "Unknown files in ResticBackup. No files were replaced.": "Ve složce ResticBackup jsou neznámé soubory. Nic se nepřepsalo.",
-  "The repository on the configured drive has changed.": "Na nastaveném disku se změnil repozitář.",
   "Unexpected history files. Resolve interrupted backups before setup.": "Historie obsahuje neznámé soubory. Před nastavením zkontrolujte přerušené zálohy.",
   "Untracked Home Assistant archives found. Check the HA folder.": "Nalezeny archivy mimo historii. Zkontrolujte složku HA.",
-  "The repository contains untracked snapshots.": "Repozitář obsahuje snímky mimo historii.",
   "Insufficient free space for the configured reserve.": "Na cíli není dostatek místa pro zvolenou rezervu.",
-  "The existing ResticBackup folder has no recovery key. Nothing was replaced.": "Ve stávající složce ResticBackup chybí klíč k obnově. Nic se nepřepsalo.",
-  "Configured repository missing. Check the original backup drive.": "Repozitář nebyl nalezen. Zkontrolujte původní zálohovací disk.",
   "Missing recovery key. Connect the original backup drive.": "Chybí klíč k obnově. Připojte původní zálohovací disk.",
   "Backup drive changed or has insufficient free space.": "Disk se změnil nebo na něm není dostatek místa.",
   "Use setup to change drives.": "Disky změníte v průvodci nastavením.",
@@ -130,22 +215,17 @@ const messages = {
   "Finish setup first.": "Nejprve dokončete nastavení.",
   "Wait for the current job to finish.": "Počkejte na dokončení aktuální úlohy.",
   "Reserve must be between 1 and 1000 GB.": "Rezerva musí být v rozsahu 1 až 1000 GB.",
-  "Cannot back up a disk containing a ResticBackup repository.": "Zdrojový disk nesmí obsahovat úložiště ResticBackup.",
   "Invalid recovery key file.": "Soubor s klíčem k obnově není platný.",
   "Backup complete.": "Záloha je uložená na cílovém disku.",
   "Backup complete": "Záloha byla úspěšně uložena.",
-  "Checking the repository before rotation": "Kontroluji úložiště před odstraněním starších záloh.",
   "Estimating changed data before freeing space": "Počítám velikost změněných dat před uvolněním místa.",
   "Preparing the Home Assistant archive": "Připravuji archiv Home Assistantu.",
   "Home Assistant archive verified": "Archiv Home Assistantu je ověřený.",
-  "Data snapshot created": "Datový snímek je vytvořený.",
   "Backing up the data disk": "Zálohuji datový disk.",
-  "Checking repository structure and all data blocks": "Kontroluji strukturu úložiště a všechny datové bloky.",
   "Checking Home Assistant archives": "Kontroluji archivy Home Assistantu.",
   "Verification complete": "Ověření proběhlo úspěšně.",
   "This backup would exceed the capacity of the destination.": "Záloha se na cílový disk nevejde.",
   "The last successful backup is protected.": "Poslední úspěšná záloha je chráněná.",
-  "The snapshot does not match the recorded backup.": "Snímek neodpovídá záznamu o záloze.",
   "A disk changed during the operation.": "Během úlohy došlo ke změně disku.",
   "Missing or truncated Home Assistant archive.": "Archiv Home Assistantu chybí nebo je neúplný.",
   "No complete backup to check.": "Chybí úplná záloha ke kontrole.",
@@ -167,15 +247,40 @@ const messages = {
   "Not enough space for restored files.": "Pro obnovené soubory není dost místa.",
   "The restored folder already exists and is not owned by this app.": "Složku restored už používá někdo jiný. Zvolte jiný cílový disk.",
   "Restore incomplete. Check skipped files or disk connection.": "Obnova je neúplná. Zkontrolujte přeskočené soubory a připojení disku.",
-  "Incomplete backup. Restic could not read all source files.": "Záloha je neúplná. Restic nemohl přečíst všechny zdrojové soubory.",
   "Home Assistant backup was incomplete. Check the Supervisor log.": "Záloha Home Assistantu není úplná. Zkontrolujte protokol Supervisoru.",
   "Insufficient space for the Home Assistant archive.": "Pro archiv Home Assistantu není dost místa.",
-  "Restic backup": "Zálohuji data pomocí Resticu.",
-  "Restic restore": "Obnovuji data pomocí Resticu.",
-  "Restic check": "Ověřuji zálohy pomocí Resticu.",
-  "Restic prune": "Uvolňuji místo v úložišti Restic."
 };
 const prefixes = {
+  "Copied file replaced: ": "Zkopírovaný soubor byl nahrazen · ",
+  "Copied file changed: ": "Zkopírovaný soubor se změnil · ",
+  "Staged file changed: ": "Dočasný soubor se změnil · ",
+  "Moved file changed: ": "Přesunutý soubor se změnil · ",
+  "Expected a regular file: ": "Očekáván běžný soubor · ",
+  "Unsafe folder: ": "Nebezpečná složka · ",
+  "Unexpected file size: ": "Neočekávaná velikost souboru · ",
+  "Failed to create or verify Home Assistant backup (": "Vytvoření nebo ověření zálohy Home Assistantu se nezdařilo (",
+  "File backup recovery is still pending: ": "Obnova přerušené souborové zálohy čeká na dokončení · ",
+  "Backup file size changed: ": "Velikost zálohovaného souboru se změnila · ",
+  "Invalid root: ": "Neplatná kořenová složka · ",
+  "Unrecognized file during rollback: ": "Při návratu k předchozí verzi byl nalezen neznámý soubor · ",
+  "History changed: ": "Historie se změnila · ",
+  "Previous backup file missing: ": "Chybí soubor z předchozí zálohy · ",
+  "Unsupported filename for a portable backup: ": "Název souboru nelze v přenosné záloze použít · ",
+  "Unsafe file or link: ": "Nebezpečný soubor nebo odkaz · ",
+  "Unsafe root: ": "Nebezpečná kořenová složka · ",
+  "Nested mount: ": "Vnořený připojený disk · ",
+  "Unsafe path: ": "Nebezpečná cesta · ",
+  "Storage changed: ": "Úložiště se změnilo · ",
+  "File backup catalog error: ": "Chyba katalogu souborové zálohy · ",
+  "Unowned backup folder: ": "Složka nepatří k této záloze · ",
+  "Unexpected current file: ": "Neočekávaný soubor v aktuální kopii · ",
+  "Current file changed: ": "Soubor v aktuální kopii se změnil · ",
+  "Case or Unicode filename collision: ": "Kolize názvů souborů kvůli velikosti písmen nebo kódování Unicode · ",
+  "Source changed: ": "Zdroj se změnil · ",
+  "File size changed: ": "Velikost souboru se změnila · ",
+  "File changed: ": "Soubor se změnil · ",
+  "Backup file checksum mismatch: ": "Nesouhlasí kontrolní součet souboru v záloze · ",
+  "Copied file checksum mismatch: ": "Nesouhlasí kontrolní součet zkopírovaného souboru · ",
   "Backup · ": "Záloha · ",
   "Check · ": "Kontrola · ",
   "Restored and verified: ": "Data jsou obnovena a ověřena ve složce ",
@@ -184,15 +289,24 @@ const prefixes = {
   "Creating Home Assistant backup ": "Vytvářím zálohu Home Assistantu ",
   "Retiring older backup ": "Odstraňuji starší zálohu ",
   "Verified standalone archive: ": "Ověřený archiv Home Assistantu · ",
-  "Separate data snapshot: ": "Samostatný snímek dat · ",
-  "Check data snapshot tag: ": "Zkontrolujte štítek datového snímku · ",
   "Archive verification failed: ": "Ověření archivu se nezdařilo · ",
   "Rotation blocked. Damaged backup metadata: ": "Mazání starších záloh je pozastaveno kvůli poškozeným údajům zálohy · "
 };
 function localized(message) {
-  if (lang !== 'cs' || !message) return message;
+  if (!message) return message;
+  const copying=message.match(/^Copying files: (\d+) \/ (\d+) bytes$/);
+  if(copying)return t('Kopíruji soubory','Copying files')+' · '+bytes(Number(copying[1]))+' / '+bytes(Number(copying[2]));
+  const scanned=message.match(/^Scanned (\d+) items$/);
+  if(scanned)return t('Procházení souborů · počet položek','File scan · items checked')+' '+amount(Number(scanned[1]));
+  if (lang !== 'cs') return message;
   if (Object.hasOwn(messages, message)) return messages[message];
   if(message.includes(' | '))return message.split(' | ').map(localized).join(' | ');
+  const previous=message.match(/^Previous unencrypted Drive Backup archive (\S+) is still on the system disk\./);
+  if(previous)return `Na systémovém disku zůstal nešifrovaný archiv Drive Backup ${previous[1]}. V Nastavení → Systém → Zálohy ho nejdřív uložte jinam. Před dalším pokusem odstraňte jeho místní kopii.`;
+  const rejected=message.match(/^Supervisor rejected (.+)\. Check the Supervisor log\.$/);
+  if(rejected)return `Supervisor odmítl požadavek ${rejected[1]}. Zkontrolujte jeho protokol.`;
+  const blocked='Rotation blocked. Damaged backup metadata: ';
+  if(message.startsWith(blocked))return prefixes[blocked]+localized(message.slice(blocked.length));
   const pathError=message.match(/^(\/(?:share|media)\/[\w-]+): (.*)$/);
   if(pathError)return pathError[1]+' · '+localized(pathError[2]);
   const count=message.match(/^Backing up (\d+) data disks$/);
@@ -261,7 +375,7 @@ function nav(go,ic,label,active=page===go){
   return `<button type="button" class="navbutton ${active?'selected':''}" data-go="${go}" ${active?'aria-current="page"':''}>${icon(ic,21)}<span>${label}</span></button>`;
 }
 function sections(){
-  const showGuide=page==='wizard'||state&&canUseWizard()&&!state.replacement&&['new','pending','waiting'].includes(state.setup);
+  const showGuide=page==='wizard'||state&&!needsFileConsent()&&canUseWizard()&&!state.replacement&&['new','pending','waiting'].includes(state.setup);
   return [
     ...(showGuide?[['wizard','tune',setupName()]]:[]),
     ['home','grid',t('Přehled','Overview')],
@@ -281,8 +395,8 @@ function shell(){
   document.body.classList.toggle('dark',theme==='dark');
   $('#mast').innerHTML=`
     <button class="menu-button ib" data-go="menu" aria-label="Menu" aria-expanded="false" aria-controls="rail">${icon('menu')}</button>
-    <button class="brand" data-go="home" aria-label="Restic Backup">
-      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Restic <em>Backup</em></span>
+    <button class="brand" data-go="home" aria-label="Drive Backup">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Drive <em>Backup</em></span>
     </button>
     <div class="find">${icon('search')}
       <input type="search" autocomplete="off" placeholder="${search}" aria-label="${search}"
@@ -306,7 +420,7 @@ function renderRail(){
       <div class="rail-foot">${icon('server')}<div>Home Assistant
         <small class="healthy ${online?'':'offline'}"><i></i>${online?t('Doplněk online','App online'):t('Obnovuji spojení…','Reconnecting…')}</small>
       </div></div>
-      <small>Restic Backup${state?' · v'+esc(state.version):''}</small>
+      <small>Drive Backup${state?' · v'+esc(state.version):''}</small>
     </div>`;
   // Do not replace focused controls on every status poll.
   if(lastRail!==html){
@@ -317,7 +431,7 @@ function renderRail(){
 }
 const normalized=s=>s.normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
 function matchesBackup(r,q){
-  return normalized([date(r.time),r.snapshot,r.archive,...jobSources(r),jobTarget(r),date(r.time,{month:'long'})].join(' ')).includes(q);
+  return normalized([date(r.time),fileLabel(),r.archive,...Object.values(r.folders||{}),...jobSources(r),jobTarget(r),date(r.time,{month:'long'})].join(' ')).includes(q);
 }
 function suggest(){
   const value=$('.find input').value.trim(), q=normalized(value), box=$('#matches');
@@ -354,7 +468,7 @@ function driveCards(config=state.config){
     </button>`).join('')}</div>`;
 }
 function nextRun(){
-  return scheduledRun(state.config);
+  return needsFileConsent()?awaitingConsent():scheduledRun(state.config);
 }
 function report(text,level='info'){
   return `<div class="notice ${level}">${icon('info',19)}<div>${esc(text)}</div></div>`;
@@ -384,8 +498,8 @@ function phaseMetrics(item,status){
     verify:t('Rychlost kontroly','Verification rate'),copy:t('Rychlost přenosu','Transfer rate')
   })[m.basis]||t('Rychlost','Speed');
   const wait=({
-    scanning:t('Restic ještě zjišťuje celkovou velikost souborů.','Restic is still calculating the total size.'),
-    unknown_total:t('Velikost archivu zatím není známá.','Archive size is not yet known.'),
+    scanning:t('Zjišťuji celkovou velikost souborů.','Calculating the total size of the files.'),
+    unknown_total:m.basis==='copy'?t('Celková velikost souborů zatím není známá.','The total size of the files is not known yet.'):t('Velikost archivu zatím není známá.','Archive size is not yet known.'),
     sampling:t('Měřím rychlost…','Measuring speed…'),
     stalled:t('Počítadlo dat se teď nemění. Odhad je pozastavený.','Byte count unchanged. Estimate paused.'),
     finalizing:t('Dokončuji zpracování…','Finalizing…')
@@ -403,17 +517,31 @@ function phaseMetrics(item,status){
   ${timing?`<span>${t('Odhad dokončení','Estimated finish')} · ${esc(finish)}</span>`:''}</div>
   ${live&&wait?`<small class="eta-note">${wait}</small>`:''}`;
 }
-function backupPhases(){
+function readFailures(){
+  const j=state.job;
+  return j.action==='backup'&&Array.isArray(j.read_errors)?j.read_errors.filter(r=>r&&typeof r.counts==='object'&&r.counts):[];
+}
+function readErrorCount(failures){
+  return failures.reduce((total,r)=>total+Object.values(r.counts).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>0?n:0),0),0);
+}
+function readErrorNotice(failures,inLog=false){
+  const count=readErrorCount(failures);
+  const label=failures.every(r=>r.dry_run)?t('Chyby čtení při kontrole zdroje a odhadu místa','Read errors during source check and space estimate'):t('Chyby čtení','Read errors');
+  return label+(count?' · '+amount(count):'')+(inLog?'':t('. Otevřete Protokol úlohy.','. See the Job log for details.'));
+}
+function backupPhases(inLog=false){
   const {action,phases,running,target}=state.job;
   if(action!=='backup'||!phases?.archive||!phases.data)return '';
   const sourceNames=Array.isArray(phases.data.sources)?phases.data.sources.join(' · '):'';
+  const failures=readFailures().filter(r=>r.target===target);
   function phase(key,title,detail){
     const item=phases[key];
     let status=['waiting','running','success','error'].includes(item.status)?item.status:'waiting';
     if(!running&&['waiting','running'].includes(status))status='interrupted';
     const label={waiting:t('Čeká','Waiting'),running:t('Probíhá','Running'),success:t('Hotovo','Done'),error:t('Chyba','Failed'),interrupted:t('Přerušeno','Interrupted')}[status];
     const pct=status==='running'&&Number.isFinite(item.progress)?Math.max(0,Math.min(99,Math.floor(item.progress))):null;
-    const text=status==='interrupted'?'':localized(item.message);
+    const text=key==='data'&&failures.length&&['error','interrupted'].includes(status)?
+      readErrorNotice(failures,inLog):status==='interrupted'?'':localized(item.message);
     return `<section class="backup-phase ${status==='error'||status==='interrupted'?'danger':''}" data-phase="${key}" data-status="${status}" aria-label="${title}">
       <div class="phase-head">${icon(key==='archive'?'server':'hdd',17)}<strong>${title}</strong>
         <b role="status">${label}${pct===null?'':' · '+pct+' %'}</b></div>
@@ -428,7 +556,7 @@ function backupPhases(){
     <div class="phase-context">${target?`<span>${t('Cíl','Destination')} · ${esc(target)}</span>`:''}
       ${state.job.started?`<span>${t('Začátek','Started')} · ${date(state.job.started)}</span>`:''}
       ${Number.isFinite(state.job.elapsed_seconds)?`<strong>${t('Celkem','Total elapsed')} · ${duration(state.job.elapsed_seconds)}</strong>`:''}</div>
-    <div class="phase-grid">${phase('archive',archiveTitle(),'')}${phase('data',t('Datové disky','Data drives'),sourceNames)}</div>
+    <div class="phase-grid">${phase('archive',archiveTitle(),'')}${phase('data',t('Kopie souborů','File copy'),sourceNames)}</div>
     ${finishing?`<span role="status">${t('Dokončuji kontrolu a zápis do historie.','Finishing verification and saving backup history.')}</span>`:''}
   </div>`;
 }
@@ -442,12 +570,18 @@ function jobProgress(){
 }
 function jobBand(){
   const j=state.job, last=state.history[0], error=j.status==='error';
-  if(state.replacement)return '';
+  if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
-  const actions={manage:t('Ověřuji disky','Checking drives'),setup:t('Nastavení Resticu','Restic setup'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
-  const done={manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Restic je připraven','Restic is ready'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
-  const heading=j.running?actions[j.action]:error?t('Úloha se nezdařila','Job failed'):done[j.action]||(last?done.backup:t('Připraveno k první záloze','Ready for the first backup'));
-  let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">+${bytes(last.added)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
+  const actions={manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
+  const done={manage:t('Nastavení disků uloženo','Drive settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
+  const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
+    error?t('Úloha se nezdařila','Job failed'):j.status==='success'&&done[j.action]?done[j.action]:
+    last?t('Uložená verze','Saved version'):t('Připraveno k první záloze','Ready for the first backup');
+  let subtitle=error?esc(localized(j.message)):last?`${t('Poslední záloha','Last backup')} · ${date(last.time)} <span class="sep">·</span><span class="nobreak">${fileLabel()+' · '+bytes(last.bytes)}</span>`:t('Zatím není uložená žádná úplná záloha.','No complete backup has been saved yet.');
+  // Only the most recent destination has phase cards. Earlier failures still need a visible count.
+  const failures=readFailures();
+  if(error&&failures.length&&(!j.phases?.data||failures.some(r=>r.target!==j.target)))
+    subtitle+=`<br>${esc(readErrorNotice(failures))}`;
   if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
   if(j.status==='success'&&j.action==='restore')subtitle=esc(localized(j.message));
   return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
@@ -461,16 +595,17 @@ function driveSection(){
     <button class="schedule-band" data-go="plan">${icon('calendar',22)}<span><b>${t('Další záloha','Next backup')}</b> ${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>`;
 }
 function recent(){
-  if(!state.config.accepted||state.setup==='pending')return state.jobs.length||state.job.action==='manage'?drivesPage():intro();
+  if(!needsFileConsent()&&(!state.config.accepted||state.setup==='pending'))return state.jobs.length||state.job.action==='manage'?drivesPage():intro();
   const full=page!=='home';
-  return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',busy()||!state.ready)}</div>
+  return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',!canBackUp())}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
     ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
+    ${changeReviewPanel()}
     ${full?'':driveSection()}
     ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
     <div class="section-head"><h2>${full?t('Uložené verze','Saved versions'):t('Poslední zálohy','Recent backups')}</h2>
-      ${btn('check','verify',verifyName(),'plain','',busy()||!state.history.some(r=>mount(jobTarget(r))))}</div>
+      ${btn('check','verify',verifyName(),'plain','',!canCheck())}</div>
     ${historyRows(full)}
     ${full||state.history.length<=3?'':`<div class="center">${btn('history','history',t('Celá historie','View full history'),'plain')}</div>`}`;
 }
@@ -489,10 +624,10 @@ function historyRows(full){
     <button class="row-detail" data-go="open-${esc(r.id)}">
       <span class="row-calendar">${icon('layers',21)}</span>
       <span><b>${date(r.time,{day:'numeric',month:'short'})} <span class="thin">· ${date(r.time,{hour:'2-digit',minute:'2-digit'})}</span></b>
-        <small>${date(r.time,{day:'numeric',month:'long',year:'numeric'})}</small></span>
-      <span class="row-type">${pathsBy('target').length>1?esc(shortPath(jobTarget(r))):'Restic'} · ${esc(r.snapshot.slice(0,8))}</span>
+        <small>${date(r.time,{day:'numeric',month:'long',year:'numeric'})}<span class="compact-format"> · ${fileLabel()}</span></small></span>
+      <span class="row-type">${fileLabel()}${pathsBy('target').length>1?`<small>${esc(shortPath(jobTarget(r)))}</small>`:''}</span>
       <span class="row-file" title="Home Assistant (.tar)">${icon('file',16)} ${bytes(r.size)}</span>
-      <span class="row-added">+${bytes(r.added)}</span>
+      <span class="row-added" title="${t('Velikost dat','Data size')}">${bytes(r.bytes)}</span>
     </button>
     ${btn('restore-'+esc(r.id),'restore',restoreName(),'plain restore-btn',restoreName()+' '+date(r.time),busy()||!mount(jobTarget(r)))}
     </div>`).join('')}</div>`;

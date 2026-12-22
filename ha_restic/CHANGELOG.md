@@ -1,3 +1,25 @@
+# 0.12.0 · Drive Backup
+
+- Rename the app to Drive Backup. Existing app, sensor and storage identifiers stay the same.
+- Use only the built-in file copy engine. The image contains no Restic executable. Use a separate Restic installation if you need to open a previous repository.
+- Pause schedules on migration. Before the first file backup, confirm the destination, capacity and access to unencrypted data. Existing repositories are never automatically converted or pruned.
+- Verify copied bytes on disk, keep dated versions of changed and deleted files and restore an entire source at a chosen date. Recheck large changes before proceeding.
+- Recover interrupted multi-drive operations from signed journals. Keep the latest completed generation for each source under space pressure.
+
+# 0.11.0 · Experimental local build
+
+- New backups store ordinary, uncompressed and unencrypted data files under `Zalohy/`. Copy individual files out of `Aktualni/` and find displaced files in `Historie/`. Use the app to restore a whole source for a selected date.
+- Existing Restic configurations pause scheduling until you confirm **Switch to file copies**. The schedule remains off after confirmation. Allow space for a complete first copy beside the original `ResticBackup/`. Older signed pairs remain available for verification and restore.
+- Protect every destination. The recovery key and passwordless Home Assistant archives are readable on disk. Keep an independent backup and a secure copy of the key elsewhere.
+- Pair one verified system archive with all enabled source versions on a destination using signed catalogs. A verified standalone archive can still recover Home Assistant after a file-copy failure. It does not appear as a complete pair.
+- Check SHA-256 by reading back copied files. **Verify backups** checks retained file versions, paired system archives and older Restic data. Review unexpectedly large changes before retrying.
+- Apply retention to completed file pairs only. Under space pressure, eligible older pairs may be removed before the next backup succeeds. Each source’s latest complete copy stays protected. Keep catalogs and work files intact after interruption.
+
+# 0.10.1
+
+- Open **Job log** after an incomplete backup to see the reported causes, error counts, example paths and any partial snapshot ID. A failed space estimate is labelled separately. The details stay in memory until the next job or app restart.
+- Incomplete snapshots remain outside verified history. No source paths are automatically excluded.
+
 # 0.10.0
 
 - See elapsed time, recent speed, transferred or processed bytes and estimated time remaining for each operation. Restic waits for a complete scan before showing an estimate.

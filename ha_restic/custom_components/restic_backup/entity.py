@@ -1,4 +1,4 @@
-"""Shared device and registry identity for Restic Backup."""
+"""Shared device and registry identity for Drive Backup."""
 
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity

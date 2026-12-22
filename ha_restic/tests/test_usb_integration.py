@@ -1,6 +1,5 @@
 """Use real isolated filesystems with an emulated Supervisor disk inventory."""
 import os
-import threading
 from unittest.mock import patch
 
 import test_direct_integration as external
@@ -13,8 +12,7 @@ class UsbArchiveTests(external.DirectArchiveIntegrationTests):
     def test_native_disk_migration_missing_device_parallel_backup_and_restore(self):
         import direct
         from engine import Engine
-        from restic import Restic
-        from test_engine import DATA, RESTORE, ROOT, SOURCE, TARGET
+        from test_engine import DATA, RESTORE, SOURCE, TARGET
 
         target = str(TARGET)
         sample = SOURCE / "sample.bin"
@@ -23,6 +21,7 @@ class UsbArchiveTests(external.DirectArchiveIntegrationTests):
                       enabled=False, accepted=True, schedule="01:00")
         engine = Engine(DATA, lambda *_: None)
         engine.setup(config)
+        self.assertTrue(engine.file_backup_ready())
         engine.set_archive(dict(action="prepare", target=target))
         with self.assertRaisesRegex(RuntimeError, direct.USB):
             engine.set_archive(dict(action="usb", target=target))
@@ -63,22 +62,18 @@ class UsbArchiveTests(external.DirectArchiveIntegrationTests):
         self.assertEqual(interrupted.read_bytes(), b"previous")
         interrupted.unlink()
         self.assertFalse(self.exports)
-        self.data_started, self.archive_polled = threading.Event(), threading.Event()
-        original_backup = Restic.backup
-
-        def watch_start(instance, *args, **kwargs):
-            self.data_started.set()
-            self.assertTrue(self.archive_polled.wait(8))
-            return original_backup(instance, *args, **kwargs)
-
-        with patch.object(Restic, "backup", watch_start):
-            engine.backup(target)
+        self.run_parallel_backup(engine, target)
         self.assertEqual(self.exports, [self.location])
         self.assertEqual(self.reloads, 1)
         self.assertEqual(self.probes, 0)
         self.assertEqual(other.read_bytes(), b"untouched")
         row, = engine.history()
-        self.assertTrue(os.path.samestat((ROOT / row["archive"]).stat(), self.original))
+        root = TARGET / "Zalohy"
+        self.assertEqual(row["format"], "files")
+        self.assertEqual((root / row["archive"]).parent, root / "Home_Assistant")
+        self.assertTrue(os.path.samestat((root / row["archive"]).stat(), self.original))
+        self.assertEqual((root / row["folders"][str(SOURCE)] / "Aktualni" / sample.name).read_bytes(), b"usb data")
+        self.assertFalse((TARGET / "ResticBackup").exists())
         engine.check()
         restored = engine.restore(row["id"], destination=str(RESTORE))
         self.assertEqual((restored / sample.name).read_bytes(), b"usb data")

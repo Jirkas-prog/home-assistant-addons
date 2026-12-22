@@ -1,6 +1,6 @@
 'use strict';
 let draft, step=0, confirmDevices='', setupError='', plan, pickedSource;
-const steps=()=>['Restic',t('Disky','Drives'),t('Plán','Schedule'),t('Potvrzení','Review')];
+const steps=()=>[t('Obsah','Contents'),t('Disky','Drives'),t('Plán','Schedule'),t('Potvrzení','Review')];
 function suggested(tb,writable){
   const found=state.mounts.filter(m=>Math.abs(m.total/1e12-tb)<tb*.1&&(!writable||m.writable));
   return found.length===1?found[0].path:'';
@@ -36,15 +36,16 @@ function intro(){
     <div class="pane"><h2>${t('Nejdřív nastavte zálohování','Set up your backups first')}</h2><p>${t('Vyberte dva různé disky a nastavte čas zálohy.','Choose two separate drives and a backup time.')}</p>
     ${btn('wizard','tune',setupName(),'primary')}</div>`;
 }
-function stageRestic(){
+function stageFiles(){
   return `<div class="wizard-lead"><div class="grow">
-    <div class="positive">${icon('ok',19)}${esc(state.restic)} · ${t('Nainstalováno','Installed')}</div>
+    <div class="positive">${icon('folder',19)}${fileLabel()}</div>
     <h2>${t('Připravíme obě zálohy','Set up both backups')}</h2>
-    <p>${t('Restic je součástí doplňku. Při instalaci jsme ověřili jeho kontrolní součet. Nyní vyberete disky a nastavíte čas zálohování.','Restic is included with this app. Its checksum was verified during installation. Next, choose the drives and set a backup time.')}</p>
+    <p>${t('Vyberte zdroj, samostatný zálohovací disk a čas spuštění. Soubory ze zálohy půjdou otevřít přímo na počítači.','Choose a source, a separate backup drive and a backup time. You can open the backed-up files directly on your computer.')}</p>
     </div>${diskPicture(2)}</div>
     <div class="fact">${icon('house',24)}<div><b>Home Assistant</b>
       <small>${archiveScope()}</small></div></div>
-    <div class="fact">${icon('layers',24)}<div><b>${t('Datový disk','Data drive')} · Restic</b><small>${archiveOrder()} ${t('Přímý zápis nastavíte pro každý cíl zvlášť. Po první záloze se ukládají jen nové a změněné bloky.','Configure direct writing separately for each destination. After the first backup, only new and changed blocks are added.')}</small></div></div>`;
+    <div class="fact">${icon('layers',24)}<div><b>${t('Datový disk','Data drive')} · Zalohy/</b><small>${esc(fileLayout())}</small></div></div>
+    ${report(archiveRisk(),'warn')}`;
 }
 function options(choices,value){
   return `<option value="">${t('Vyberte disk','Select a drive')}</option>`+choices.map(m=>`<option value="${esc(m.path)}" ${m.path===value?'selected':''}>${esc(m.path)} · ${bytes(m.total)}</option>`).join('');
@@ -84,7 +85,7 @@ function planFields(config){
     <div class="field"><label for="reserve_gb">${t('Rezerva na cíli (GB)','Free space reserve (GB)')}<small>${t('Ponechat volné · 1 až 1 000 GB','Keep free · 1 to 1,000 GB')}</small></label>
     <input id="reserve_gb" type="number" min="1" max="1000" required value="${esc(config.reserve_gb)}"></div>
     <div class="fact"><span class="seal">${icon('history',23)}</span><div><b>${retention()}</b>
-    <small>${t('Jedna verze se může počítat do obou řad. Při nedostatku místa se mažou nejstarší zálohy. Poslední úplná záloha vždy zůstává.','A version can count towards both sets. When space runs low, the oldest backups are removed first. The last complete backup is always kept.')}</small></div></div>`;
+    <small>${t('Jedna verze může splnit obě pravidla. Poslední úplná kopie zůstává chráněná. Pokud nelze bezpečně uvolnit místo, záloha se zastaví.','One version can satisfy both rules. The latest complete copy stays protected. If space cannot be freed safely, the backup stops.')}</small></div></div>`;
 }
 function validPlan(c){
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.schedule)&&Number.isInteger(c.reserve_gb)&&c.reserve_gb>=1&&c.reserve_gb<=1000;
@@ -98,24 +99,25 @@ function capacityProblem(){
 }
 function stageReview(){
   return `<h2>${t('Zkontrolujte cíl zálohování','Confirm where backups will be stored')}</h2>
-    <p>${t('Vytvoříme repozitář a klíč k obnově. Pokud už úložiště existuje, nejdřív ověříme jeho původ, strukturu a historii.','We will create a repository and recovery key. If a repository already exists, we will verify its identity, structure and history first.')}</p>
-    <div class="summary-pair">${icon('house')}<div>Home Assistant + ${esc(draft.source)}</div>${icon('arrow')}<div>${esc(draft.target)}/ResticBackup/</div></div>
+    <p>${t('Na cíli připravíme složku Zalohy. Pro první kopii potřebujete místo na všechny soubory i archiv Home Assistantu.','The app will prepare the Zalohy folder. The first copy needs room for all files and the Home Assistant archive.')}</p>
+    <div class="summary-pair">${icon('house')}<div>Home Assistant + ${esc(draft.source)}</div>${icon('arrow')}<div>${esc(draft.target)}/Zalohy/</div></div>
     <div class="fact">${icon('clock')}<div><b>${frequency(draft)}</b><small>${retention(draft)} · ${t('Rezerva','Reserve')} ${amount(draft.reserve_gb)} GB</small></div></div>
     ${report(archiveRisk(),'warn')}
-    <label class="choice consent"><input type="checkbox" id="accepted" ${draft.accepted?'checked':''}><span>${t('Ověřil jsem oba disky a souhlasím s uložením archivu a klíče pro obnovu bez hesla.','I have checked both drives and agree to store the archive and recovery key for passwordless recovery.')}</span></label>`;
+    <label class="choice consent"><input type="checkbox" id="accepted" ${draft.accepted?'checked':''}><span>${t('Ověřil jsem oba disky.','I checked both drives.')} ${fileConsent()}</span></label>`;
 }
 function readyStep(){
   return `<div class="wizard-lead"><div class="grow">
-    <div class="positive">${icon('shield',22)}${t('Repozitář ověřen','Repository verified')}</div>
-    <h2>${t('Restic je připraven','Restic is ready')}</h2>
-    <p>${t('Klíč k obnově a nouzový návod najdete ve složce','The recovery key and emergency instructions are in')} <code>${esc(state.config.target)}/ResticBackup/</code>.</p>
+    <div class="positive">${icon('shield',22)}${t('Cílový disk ověřen','Destination verified')}</div>
+    <h2>${t('Zálohování je připravené','Ready to back up')}</h2>
+    <p>${t('Soubory a systémové archivy se budou ukládat do','Files and system archives will be stored in')} <code>${esc(state.config.target)}/Zalohy/</code>.</p>
+    <p>${recoveryFiles()}</p>
     <p>${state.config.enabled?nextRun():t('Automatické zálohy jsou vypnuté.','Automatic backups are off.')}</p></div>${diskPicture(2)}</div>
-    ${report(t('Nastavení je hotové. Po první záloze spusťte kontrolu a vyzkoušejte obnovu do nové složky.','Setup is complete. After the first backup, verify the repository and test restoring into a fresh folder.'))}`;
+    ${report(t('Nastavení je hotové. Po první záloze spusťte kontrolu a vyzkoušejte obnovu do nové složky.','Setup is complete. After the first backup, verify the copy and test restoring into a fresh folder.'))}`;
 }
 function wizard(){
   if(!draft)beginWizard();
   const heading=state.config.accepted||step===5?setupName():t('První nastavení','First-time setup');
-  const pages=[stageRestic,stageDisks,stagePlan,stageReview,()=>`<h2>${t('Nastavuji Restic','Setting up Restic')}</h2>${jobProgress()}${logList()}`,readyStep];
+  const pages=[stageFiles,stageDisks,stagePlan,stageReview,()=>`<h2>${t('Připravuji složky záloh','Preparing backup folders')}</h2>${jobProgress()}${logList()}`,readyStep];
   return `<div class="section-head primary-head"><h1>${heading}</h1>${btn('guide','book',recoveryName(),'plain')}</div>
     <section class="wizard">${navSteps()}<div class="wizard-box">
       ${pages[step]()}
@@ -124,9 +126,9 @@ function wizard(){
       ${step<2?btn('drives','hdd',step===1?t('Přidat více disků','Add multiple drives'):t('Přidat více disků nebo uložit zdroj bez cíle','Add multiple drives or save a source without a destination'),'plain wizard-manager'):''}
       <div class="wizard-bottom">
       ${step<4&&step>0?btn('back','left',t('Zpět','Back'),'plain'):btn('home','grid',t('Přehled','Overview'),'plain')}
-      ${step===5?btn('backup','cloud',state.history.length?backupName():t('Spustit první zálohu','Start first backup'),'primary','',busy()||!state.ready):
+      ${step===5?btn('backup','cloud',state.history.length?backupName():t('Spustit první zálohu','Start first backup'),'primary','',!canBackUp()):
         sourceOnly()?btn('save-source','check',t('Uložit zdroj bez cíle','Save source without a destination'),'primary','',busy()):
-        step===4?'':btn('next',step===3?'check':'arrow',step===3?t('Nastavit Restic','Set up Restic'):t('Pokračovat','Continue'),'primary','',true)}
+        step===4?'':btn('next',step===3?'check':'arrow',step===3?t('Uložit nastavení','Save setup'):t('Pokračovat','Continue'),'primary','',true)}
       </div>
     </div></section>`;
 }

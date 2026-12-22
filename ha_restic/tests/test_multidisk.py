@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from engine import Engine, _retention, signature
+from engine import Engine, _retention
 from retention import make_room
 from storage import list_mounts, read_json, save
 
@@ -47,7 +47,7 @@ class MultiDiskRetentionTests(unittest.TestCase):
         retired = "/media/retired"
         history = [self.row(7, A, retired), self.row(6, B), self.row(5, A),
                    self.row(4, B), self.row(3, A, B), self.row(2, retired), self.row(1, A)]
-        history[-1].pop("sources")  # old single-source record
+        # The newest copy of A in a mixed, detached generation is outside rotation.
         protected, normal, pressure = _retention(history, [A, B])
         self.assertEqual(protected, {"5", "6"})
         self.assertEqual(normal, [])
@@ -87,6 +87,10 @@ class JobValidationTests(unittest.TestCase):
         save(self.engine.settings, dict(source=A, target=T, accepted=True, enabled=True,
                                         schedule="01:00", reserve_gb=1))
         recovered = Engine(self.data, print)
+        self.assertFalse(recovered.file_backup_ready())
+        with self.assertRaisesRegex(RuntimeError, "Confirm file backup mode"):
+            recovered.manage(proposal(job(A)), {})
+        recovered.enable_file_mode()
         recovered.manage(proposal(job(A)), {})
         self.assertEqual(recovered.setup_status(), "waiting")
         self.assertFalse(recovered.config["enabled"])
@@ -108,7 +112,8 @@ class JobValidationTests(unittest.TestCase):
 )
 class MultiDiskIntegrationTests(unittest.TestCase):
     def test_waiting_migration_shared_generation_and_independent_targets(self):
-        from test_engine import DATA, RESTORE
+        from test_engine import DATA, RESTORE, ROOT, legacy_installation, legacy_tree
+        from filelayout import identity, key_path
 
         mounts = {}
         for line in Path("/proc/self/mountinfo").read_text().splitlines():
@@ -131,7 +136,8 @@ class MultiDiskIntegrationTests(unittest.TestCase):
         exported = []
 
         def fake_supervisor(directory, progress, reserve_bytes, ensure_space=None):
-            ensure_space(tarfile.RECORDSIZE)
+            if ensure_space is not None:
+                ensure_space(tarfile.RECORDSIZE)
             dest = directory / f"ha-20261218T021500Z-{len(exported):08x}.tar"
             with tarfile.open(dest, "x:") as output:
                 for name in ("settings.json", "recovery.key"):
@@ -143,16 +149,29 @@ class MultiDiskIntegrationTests(unittest.TestCase):
         data = {A: os.urandom(16384), B: os.urandom(32768)}
         for path, content in data.items():
             (Path(path) / "same.bin").write_bytes(content)
-        # Reproduce a 0.2.0 settings file and signed single-drive manifest.
-        engine.setup(dict(source=A, target=T, enabled=True, accepted=True, schedule="02:15", reserve_gb=1))
-        engine.backup()
-        manifest, = (Path(T) / "ResticBackup" / "history").glob("*.json")
-        row = read_json(manifest)
-        row.pop("sources", None)
-        row.pop("signature")
-        save(manifest, dict(row, signature=signature(engine.key.read_bytes(), row)))
+        prior, fingerprint = legacy_installation()
+        unchanged = legacy_tree()
+        original = read_json(engine.settings)
+        wrong = "1" * 64
+        save(engine.settings, dict(original, repository_sha256=wrong, repositories={T: wrong}))
+        mismatch = Engine(DATA, print)
+        mismatch.enable_file_mode()
+        with self.assertRaises(RuntimeError):
+            mismatch.backup()
+        self.assertFalse(ROOT.exists())
+        self.assertEqual(legacy_tree(), unchanged)
+        self.assertFalse(exported)
+        save(engine.settings, original)
         engine = Engine(DATA, print)
         config = proposal(job(A, T), job(B, T), job(A, U))
+        self.assertFalse(engine.config["enabled"])
+        self.assertFalse(engine.file_backup_ready())
+        with self.assertRaisesRegex(RuntimeError, "Confirm file backup mode"):
+            engine.backup()
+        self.assertFalse(ROOT.exists())
+        engine.enable_file_mode()
+        self.assertFalse(engine.config["enabled"])
+        self.assertFalse(ROOT.exists())
         with self.assertRaises(RuntimeError):
             engine.manage(config, {**devices, U: -1})
         self.assertFalse(any(Path(U).iterdir()))
@@ -160,19 +179,29 @@ class MultiDiskIntegrationTests(unittest.TestCase):
         engine = Engine(DATA, print)
         self.assertEqual(engine.config["jobs"], config["jobs"])
         self.assertEqual(engine.target_status(), {T: "ready", U: "ready"})
-        old, = engine.history()
-        self.assertEqual(old["sources"], [A])
-        restored = engine.restore(old["id"], str(RESTORE))
-        self.assertEqual((restored / "same.bin").read_bytes(), data[A])
+        self.assertEqual(engine.history(), [])
+        with self.assertRaises(ValueError):
+            engine.restore(prior["id"], str(RESTORE))
+        self.assertFalse(any(RESTORE.iterdir()))
 
         engine.backup()
-        self.assertEqual([str(p.parents[2]) for p in exported], [T, T, U])
+        self.assertEqual([str(p.parents[2]) for p in exported], [T, U])
+        self.assertEqual(identity(Path(T)), fingerprint)
+        self.assertNotEqual(identity(Path(U)), fingerprint)
+        for disk in (T, U):
+            self.assertEqual(key_path(Path(disk)).read_bytes(), engine.key.read_bytes())
         shared, = engine.history(target=T)
         separate, = engine.history(target=U)
+        self.assertEqual(shared["format"], "files")
+        self.assertEqual(separate["format"], "files")
         self.assertEqual(shared["sources"], [A, B])
         self.assertEqual(separate["sources"], [A])
         self.assertEqual(len(engine.history()), 2)
-        self.assertFalse(exported[0].exists())
+        self.assertTrue(all(path.is_file() for path in exported))
+        self.assertEqual(legacy_tree(), unchanged)
+        for source in (A, B):
+            current = ROOT / shared["folders"][source] / "Aktualni/same.bin"
+            self.assertEqual(current.read_bytes(), data[source])
         engine.check()
         with self.assertRaises(ValueError):
             engine.restore(shared["id"], str(RESTORE))
@@ -225,6 +254,9 @@ class MultiDiskIntegrationTests(unittest.TestCase):
         self.assertEqual(engine.setup_status(), "new")
         self.assertFalse(engine.config["enabled"])
         for record in previous:
-            base = Path(record["target"]) / "ResticBackup"
+            self.assertEqual(record["format"], "files")
+            base = Path(record["target"]) / "Zalohy"
+            catalog = base / "Obnova/Katalog"
             self.assertTrue((base / record["archive"]).is_file())
-            self.assertTrue((base / "history" / f"{record['id']}.json").is_file())
+            self.assertTrue((catalog / f"{record['id']}.json").is_file())
+        self.assertEqual(legacy_tree(), unchanged)

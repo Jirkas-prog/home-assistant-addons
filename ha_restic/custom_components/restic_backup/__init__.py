@@ -1,4 +1,4 @@
-"""Local, read-only Restic Backup integration."""
+"""Local, read-only Drive Backup integration."""
 
 from __future__ import annotations
 
@@ -39,11 +39,11 @@ class ResticCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass, data[CONF_HOST], data[CONF_TOKEN], data[CONF_INSTANCE]
             )
         except InvalidAuth:
-            raise ConfigEntryAuthFailed("Restic Backup rejected the pairing token") from None
+            raise ConfigEntryAuthFailed("Drive Backup rejected the pairing token") from None
         except WrongInstance:
-            raise UpdateFailed("The Restic Backup instance has changed") from None
+            raise UpdateFailed("The Drive Backup instance has changed") from None
         except CannotConnect:
-            raise UpdateFailed("Restic Backup telemetry is unavailable") from None
+            raise UpdateFailed("Drive Backup telemetry is unavailable") from None
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

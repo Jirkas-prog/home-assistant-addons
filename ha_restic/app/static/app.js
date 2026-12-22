@@ -2,11 +2,143 @@
 let state, page='', query='', online=false, sending=false, poll, pending, sequence=0;
 let chosen, restoreDest='', restoreDev, emptyRoot=false, requestedPlan, reviewedPlan, cancelId;
 const workspace=$('#workspace');
+const fileModeName=()=>t('Přejít na souborové kopie','Switch to file copies');
+const existingBackups=()=>t('Původní úložiště zůstává oddělené. Drive Backup z něj neumí obnovovat a jeho obsah automaticky nesmaže. Pro přístup ke starším zálohám si ponechte původní nástroj a klíč.','The original backup storage stays separate. Drive Backup cannot restore from it and will not automatically delete its contents. Keep the original tool and key to access older backups.');
+function fileModePanel(){
+  if(!needsFileConsent()||state.replacement||['recover','guide'].includes(page))return '';
+  return `<section class="file-review" id="file-mode-panel">
+    <h2>${awaitingConsent()}</h2>
+    <p>${t('Nové zálohy se budou ukládat jako běžné soubory do složky Zalohy.','New backups will be stored as ordinary files under Zalohy.')} ${existingBackups()}</p>
+    <p>${archiveRisk()}</p>
+    ${btn('file-mode','folder',fileModeName(),'soft','',busy())}
+  </section>`;
+}
+function changeReview(){
+  const {action,status,review:r}=state.job;
+  if(action!=='backup'||status!=='error'||!r||!pathsBy('target').includes(r.target)||
+     typeof r.changeset!=='string'||!/^[a-f0-9]{64}$/i.test(r.changeset)||
+     ![r.changed,r.deleted,r.added].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
+  return r;
+}
+function changeCounts(r){
+  return `<p>${t('Zálohovací disk','Backup drive')} · <bdi>${esc(r.target)}</bdi></p>
+    <dl class="change-counts">${[[t('Přidáno','Added'),r.added],[t('Změněno','Changed'),r.changed],
+      [t('Odstraněno','Deleted'),r.deleted]].map(([label,n])=>`<div><dt>${label}</dt><dd>${amount(n)}</dd></div>`).join('')}</dl>`;
+}
+function canRetry(r){
+  if(!r||settingsLocked()||state.targets?.[r.target]!=='ready'||!mount(r.target)?.writable||
+     archiveBlocked(state.direct?.[r.target]))return false;
+  const active=state.jobs.filter(j=>j.enabled&&j.target===r.target);
+  return active.length&&active.every(j=>mount(j.source)&&!state.changed_sources?.includes(j.source));
+}
+function changeReviewPanel(){
+  const r=changeReview();
+  if(!r||state.replacement||needsFileConsent())return '';
+  return `<section class="file-review" id="change-review">
+    <h2>${t('Zkontrolujte hromadné změny','Review large changes')}</h2>
+    ${changeCounts(r)}
+    <p>${t('Ověřte, že změny na zdroji očekáváte. Při podezření na chybu disku nebo napadení zálohu nepotvrzujte.','Make sure you expected these source changes. If you suspect a disk problem or malware, do not approve the backup.')}</p>
+    ${btn('review-changes','verify',t('Prověřit změny','Review changes'),'soft','',!canRetry(r))}
+  </section>`;
+}
+// Only an unchanged set of assignments, connected drives and proposed changes can be approved.
+let approval;
+function approvalKey(mode){
+  const review=mode?null:changeReview();
+  if(mode ? (!needsFileConsent()||busy()) : !canRetry(review))return null;
+  const pairs=state.jobs.filter(j=>mode||j.target===review.target)
+    .map(j=>[j.source,driveIdentity(mount(j.source)),j.target,driveIdentity(mount(j.target)),j.enabled]);
+  return JSON.stringify([pairs,review]);
+}
+function openApproval(mode){
+  const key=approvalKey(mode);
+  if(!key)return;
+  approval={mode,key};
+  const review=changeReview();
+  const copy=mode?`<p>${esc(fileLayout())}</p><p>${existingBackups()}</p>
+    <p>${t('První kopie potřebuje místo vedle původních záloh. Potvrzením se záloha nespustí a plán zůstane vypnutý.','The first copy needs space alongside existing backups. Confirming will not start a backup. The schedule will stay off.')}</p>
+    ${report(archiveRisk(),'warn')}`:
+    `${changeCounts(review)}<p>${t('Znovu spustíte zálohu pouze pro tento cíl. Původní verze změněných a odstraněných souborů se uloží do historie.','This retries the backup for this destination only. Earlier versions of changed and deleted files will be saved in the history.')}</p>`;
+  modal(mode?fileModeName():t('Potvrdit hromadné změny?','Approve large changes?'),
+    copy+`<label class="choice"><input type="checkbox" id="file-confirm"><span>${mode?fileConsent():
+      t('Zkontroloval jsem zdroj a tyto změny očekávám.','I checked the source and expected these changes.')}</span></label>
+      <div id="approval-status" role="status"></div>`,
+    cancelButton()+btn('confirm-files',mode?'check':'cloud',mode?t('Potvrdit přechod','Confirm switch'):t('Schválit a zálohovat','Approve and back up'),'primary','',true));
+}
+function approvalControls(){
+  if(!dlg.open||!$('#file-confirm')||!approval)return false;
+  const box=$('#file-confirm');
+  if(approval.key!==approvalKey(approval.mode))approval.key=null;
+  box.disabled=!approval.key;
+  if(box.disabled)box.checked=false;
+  $('#approval-status').textContent=box.disabled?t('Stav se změnil. Zavřete dialog a znovu zkontrolujte výběr.','The state changed. Close this dialog and review the selection again.'):'';
+  $('[data-go=confirm-files]').disabled=box.disabled||!box.checked;
+  return !box.disabled&&box.checked;
+}
+function confirmFiles(){
+  if(!approvalControls())return;
+  $('#file-confirm').checked=false;
+  if(approval.mode)return submit('file-mode',{accepted:true});
+  const {target,changeset}=changeReview();
+  return submit('backup',{target,changeset});
+}
 function heading(title){return `<div class="section-head primary-head"><h1>${title}</h1></div>`}
 function logList(){
   const job=state.job;
   return `<div class="logs">${job.started?`<small>${date(job.started)} ${job.finished?' → '+date(job.finished):''}</small>`:''}
     ${job.logs.map(message=>`<div>${esc(localized(message))}</div>`).join('')||`<p>${t('Zatím bez záznamů.','No activity yet.')}</p>`}</div>`;
+}
+
+// Keep example paths inside the administrator's job log, including during live updates.
+function readErrorReport(){
+  const failures=readFailures();
+  if(!failures.length)return '';
+  const reasons={
+    invalid:[t('Neplatný argument (EINVAL)','Invalid argument (EINVAL)'),
+      t('Zkontrolujte čitelnost uvedených cest a systémový protokol disku. Před opravou souborového systému zajistěte kopii čitelných dat.','Check access to these paths and review the system disk logs. Copy readable data before repairing the filesystem.')],
+    io:[t('Chyba vstupu a výstupu','Input/output error'),
+      t('Zkontrolujte připojení, napájení a stav disku. Při opakovaných chybách nejdřív zajistěte kopii dostupných dat.','Check the drive connection, power and health. If errors recur, secure a copy of the readable data first.')],
+    corrupt:[t('Poškozená data','Corrupt data'),
+      t('Zachovejte poslední ověřenou zálohu. Před opravou souborového systému zajistěte kopii čitelných dat.','Keep the last verified backup. Copy readable data before repairing the filesystem.')],
+    denied:[t('Přístup odepřen','Access denied'),
+      t('Ověřte, že doplněk může číst soubory a procházet všechny nadřazené složky.','Check that the app can read the files and access each parent directory.')],
+    missing:[t('Soubor nebo složka nenalezena','File or folder not found'),
+      t('Ověřte připojení zdroje a zjistěte, zda aplikace soubory během zálohy nepřesouvá nebo nemaže.','Check the source mount and whether an app moves or deletes files during the backup.')],
+    changed:[t('Změna během čtení','Changed while reading'),
+      t('Pozastavte zápis do dotčených souborů a spusťte zálohu znovu.','Pause writes to the affected files and run the backup again.')],
+    unsupported:[t('Nepodporovaná operace','Unsupported operation'),
+      t('Ověřte typ souborů a možnosti souborového systému na zdrojovém disku.','Check the file types and the capabilities of the source filesystem.')],
+    other:[t('Jiná chyba čtení','Other read error'),
+      t('Ověřte čitelnost uvedených souborů a zkontrolujte systémový protokol úložiště.','Check whether the listed files are readable and review the system storage logs.')]
+  };
+  function reportFor(r){
+    const status=r.dry_run?t('Zdroj se při odhadu místa nepodařilo celý přečíst. Kopírování souborů nezačalo.','The source could not be fully read during the space estimate. File copying did not start.'):
+      t('Kopii souborů se nepodařilo dokončit. Tento pokus se nepočítá jako ověřená záloha.','The file copy did not finish. This attempt does not count as a verified backup.');
+    const causes=Object.entries(reasons).filter(([key])=>Number.isSafeInteger(r.counts[key])&&r.counts[key]>0);
+    const examples=Array.isArray(r.examples)?r.examples.filter(e=>typeof e?.path==='string'&&e.path).slice(0,8):[];
+    const total=readErrorCount([r]);
+    return `<article class="read-report">
+      <h4>${t('Cíl','Destination')} · <bdi>${esc(r.target)}</bdi></h4>
+      <p class="read-result">${status}</p>
+      ${causes.length?`<dl>${causes.map(([key,[label,advice]])=>`<div>
+        <dt>${label}<b>${amount(r.counts[key])}</b></dt><dd>${advice}</dd>
+      </div>`).join('')}</dl>`:`<p>${t('Příčinu ani počet chyb se nepodařilo zjistit. Ověřte připojení zdroje a oprávnění ke čtení.','No cause or error count is available. Check the source connection and read permissions.')}</p>`}
+      ${total?`<small>${t('Počet chyb','Error count')} · ${amount(total)}. ${t('Jeden soubor může způsobit více chyb.','One file may cause multiple errors.')}</small>`:''}
+      ${examples.length?`<h5>${t('Ukázky cest','Example paths')}</h5>
+        <ul>${examples.map(e=>{
+          const label=Object.hasOwn(reasons,e.reason)?reasons[e.reason][0]:reasons.other[0];
+          const stage=e.during==='scan'?t('Procházení souborů','Scanning'):['copy','archival'].includes(e.during)?t('Kopírování','Copying'):'';
+          return `<li><small>${label}${stage?' · '+stage:''}</small><code><bdi>${esc(e.path)}</bdi></code></li>`;
+        }).join('')}</ul>`:''}
+    </article>`;
+  }
+  return `<section class="read-diagnostics"><h3>${t('Chyby čtení dat','Data read errors')}</h3>
+    ${failures.map(reportFor).join('')}
+    <p>${t('Po odstranění příčiny spusťte novou zálohu a zkontrolujte ji v historii. Předchozí ověřené zálohy ponechte na disku.','After fixing the cause, run a new backup and check it in the history. Keep previous verified backups on disk.')}</p>
+  </section>`;
+}
+function jobLog(){
+  return backupPhases(true)+readErrorReport()+logList();
 }
 function settingCard(id,ic,label,description,content){
   return `<details class="setting-card" id="${id}">
@@ -14,8 +146,8 @@ function settingCard(id,ic,label,description,content){
     <div class="setting-body">${content}</div></details>`;
 }
 const archiveTitle=()=>t('Archiv Home Assistantu','Home Assistant archive');
-const archiveScope=()=>t('Systémový archiv obsahuje Home Assistant Core s nastavením a výchozí databází, aplikace včetně místních, jejich zahrnutá data a složku SSL. Složky /media a /share jsou vždy vynechané. Vybrané datové disky zálohuje Restic samostatně.','The system archive includes Home Assistant Core, settings, the default database, apps including local apps, their included data and the SSL folder. Both /media and /share are always excluded. Restic backs up selected data drives separately.');
-const archiveOrder=()=>t('Při přímém zápisu běží obě zálohy souběžně. V místním režimu se nejprve vytvoří dočasný archiv na SSD. Restic začne zálohovat data až po přenosu a ověření archivu.','Direct writing runs both backups in parallel. Local mode first creates a temporary archive on the SSD. Restic starts the data backup after the archive has been transferred and verified.');
+const archiveScope=()=>t('Systémový archiv obsahuje Home Assistant Core s nastavením a výchozí databází, aplikace včetně místních, jejich zahrnutá data a složku SSL. Složky /media a /share jsou vždy vynechané. Vybrané datové disky se kopírují samostatně.','The system archive includes Home Assistant Core, settings, the default database, apps including local apps, their included data and the SSL folder. Both /media and /share are always excluded. Selected data drives are copied separately.');
+const archiveOrder=()=>t('Při přímém zápisu běží obě zálohy souběžně. V místním režimu se nejprve vytvoří dočasný archiv na SSD. Kopírování souborů začne až po přenosu a ověření archivu.','Direct writing runs both backups in parallel. Local mode first creates a temporary archive on the SSD. File copying starts after the archive has been transferred and verified.');
 const archiveMode=entry=>({
   __proto__:null,
   local:t('Dočasně na SSD','Temporary copy on SSD'),
@@ -25,6 +157,7 @@ const archiveMode=entry=>({
 })[entry?.mode]||t('Stav není dostupný','Status unavailable');
 const archiveBlocked=entry=>['pending','error'].includes(entry?.mode);
 function archiveLock(target){
+  if(needsFileConsent())return awaitingConsent();
   if(!online)return t('Spojení s doplňkem je přerušené.','The app is offline.');
   if(state.replacement)return t('Počkejte na dokončení výměny disku.','Wait for drive replacement to finish.');
   if(state.job.running)return localized('Wait for the current operation to finish.');
@@ -75,7 +208,7 @@ function networkStorageSteps(entry){
       <a class="open-storage" href="/config/storage" target="_blank" rel="noopener noreferrer">${icon('openStorage',17)}${t('Otevřít Úložiště','Open Storage')}</a></li>
     <li><b>${t('Zadejte přesně tyto údaje','Enter these exact values')}</b>
       <dl>${fields.map(([name,value])=>`<div><dt>${name}</dt><dd><code>${esc(value||'—')}</code></dd></div>`).join('')}</dl>
-      <p>${t('Přihlašovací údaje ke stávajícímu účtu Samby zadejte pouze v Home Assistantu. Restic Backup heslo nepotřebuje.','Enter your existing Samba credentials only in Home Assistant. Restic Backup does not need your password.')}</p></li>
+      <p>${t('Přihlašovací údaje ke stávajícímu účtu Samby zadejte pouze v Home Assistantu. Drive Backup heslo nepotřebuje.','Enter your existing Samba credentials only in Home Assistant. Drive Backup does not need your password.')}</p></li>
     <li><b>${t('Uložte úložiště a vraťte se sem','Save the storage and return here')}</b>
       <p>${t('Zvolte Ověřit připojení. Doplněk zkontroluje, že úložiště vede do připravené složky na správném disku.','Select Verify connection. The app checks that the storage points to the prepared folder on the correct drive.')}</p></li>
   </ol>`;
@@ -100,7 +233,7 @@ function openArchive(target,view='main'){
   const switchUSB=btn('archive-usb-setup','hdd',t('Nastavit USB','Set up USB'),'soft');
   const switchSSD=btn('archive-revert',null,t('Vrátit zápis na SSD','Switch back to SSD'),'plain');
   const verify=btn('archive-verify','verify',t('Ověřit připojení','Verify connection'),'primary');
-  const path=`<code class="archive-path">${esc(target)}/ResticBackup/HA/</code>`;
+  const path=`<code class="archive-path">${esc(target)}/Zalohy/Home_Assistant/</code>`;
   let content,actions;
   if(revert){
     content=report(t('Příští archiv se nejprve vytvoří na systémovém SSD. Při nedostatku místa záloha selže.','The next archive will first be created on the system SSD. The backup will fail if space runs out.'),'warn')+
@@ -222,7 +355,7 @@ function nativeSettings(){
   const label=online&&Object.hasOwn(labels,status)?labels[status]:t('Stav nelze ověřit','Cannot check status');
   const download=t('Stáhnout integraci (.zip)','Download integration (.zip)');
   const enabled=online&&!preview;
-  return settingCard('native-options','house',t('Integrace Restic Backup','Restic Backup integration'),label,`
+  return settingCard('native-options','house',t('Integrace Drive Backup','Drive Backup integration'),label,`
     <p>${t('Sledujte zálohy v Home Assistantu a využijte 12 entit jen pro čtení v automatizacích. MQTT nepotřebujete.','Monitor backups in Home Assistant and use 12 read-only entities in automations. No MQTT broker is required.')}</p>
     ${online&&status==='connected'&&state.telemetry?.status==='connected'?report(t('Připojené je i MQTT. Pokud vidíte entity dvakrát, ponechte jen jedno propojení.','MQTT is also connected. If entities appear twice, keep only one connection.'),'warn'):''}
     ${preview?`<p>${t('Stažení a párování jsou dostupné v nainstalovaném doplňku.','Download and pairing are available in the installed app.')}</p>`:''}
@@ -232,7 +365,7 @@ function nativeSettings(){
       <li><div><h3>${t('Nainstalujte integraci','Install the integration')}</h3>
         <p>${t('Obsah archivu zkopírujte do','Copy the archive contents into')} <code>/config/</code> ${t('v Home Assistantu. Zachovejte ostatní integrace. Zkontrolujte, že vznikla složka','in Home Assistant. Keep the other integrations in place. Check that the folder')} <code>/config/custom_components/restic_backup/</code>${t('. Pak restartujte Home Assistant Core.',' exists, then restart Home Assistant Core.')}</p></div></li>
       <li><div><h3>${t('Potvrďte propojení','Confirm the connection')}</h3>
-        <p>${t('V Nastavení → Zařízení a služby potvrďte nalezenou integraci Restic Backup. Pokud chybí, zvolte Přidat integraci → Restic Backup a zadejte hostitele a klíč.','In Settings → Devices & services, accept the discovered Restic Backup integration. If it is missing, choose Add integration → Restic Backup and enter the host and token.')}</p>
+        <p>${t('V Nastavení → Zařízení a služby potvrďte nalezenou integraci Drive Backup. Pokud chybí, zvolte Přidat integraci → Drive Backup a zadejte hostitele a klíč.','In Settings → Devices & services, accept the discovered Drive Backup integration. If it is missing, choose Add integration → Drive Backup and enter the host and token.')}</p>
         ${btn('native-pairing','shield',t('Zobrazit údaje pro ruční párování','Show manual pairing details'),'soft','',!enabled||!host)}
         ${enabled&&!host?`<p role="status">${t('Adresa zatím není k dispozici. Zkuste to za chvíli znovu.','The host is not available yet. Try again shortly.')}</p>`:''}</div></li>
     </ol>${entityGuide()}`);
@@ -248,7 +381,7 @@ function mqttSettings(){
   const label=online&&Object.hasOwn(labels,status)?labels[status]:t('Stav nelze ověřit','Cannot check status');
   return settingCard('mqtt-options','server',t('MQTT · volitelné','MQTT · optional'),label,`
     <p>${t('MQTT nabízí stejné entity jako přímá integrace. Zvolte jen jeden způsob, aby se entity nezobrazovaly dvakrát.','MQTT provides the same entities as the direct integration. Use one method to avoid duplicate entities.')}</p>
-    <p>${t('Pro MQTT nastavte broker a integraci MQTT. V konfiguraci doplňku Restic Backup pak zapněte','Set up a broker and the MQTT integration, then open the Restic Backup app configuration and enable')} <code>mqtt_enabled</code>.
+    <p>${t('Pro MQTT nastavte broker a integraci MQTT. V konfiguraci doplňku Drive Backup pak zapněte','Set up a broker and the MQTT integration, then open the Drive Backup app configuration and enable')} <code>mqtt_enabled</code>.
     ${t('Při nové instalaci je tato volba vypnutá.','This option is off on new installations.')}</p>
     ${online&&status==='connected'&&topic?`<p>${t('Základní téma','Base topic')} <code>${esc(topic)}</code></p>`:''}`);
 }
@@ -261,12 +394,12 @@ function settings(){
     ${settingCard('theme-options','moon',t('Vzhled','Appearance'),theme==='dark'?t('Tmavý','Dark'):t('Světlý','Light'),
         choice('theme',[['dark',t('Tmavý','Dark')],['light',t('Světlý','Light')]],theme))}
     ${settingCard('backup-options','calendar',t('Zálohování','Backups'),nextRun(),
-       (canUseWizard()&&!state.replacement?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
+       (canUseWizard()&&!state.replacement&&!needsFileConsent()?nav('wizard','tune',setupName()):'')+nav('drives','hdd',storageName())+nav('plan','calendar',planName()))}
     ${archivePanel(true)}
     ${nativeSettings()}
     ${mqttSettings()}
-    ${settingCard('about','info',t('O doplňku','About the app'),'Restic Backup · v'+esc(state.version),
-      `<p>${esc(state.restic)} · <a href="restic-license" target="_blank" rel="noopener">${t('Licence Resticu','Restic license')}</a></p>`)}
+    ${settingCard('about','info',t('O doplňku','About the app'),'Drive Backup · v'+esc(state.version),
+      `<p>${t('Zálohy Home Assistantu a soubory z datových disků najdete na cílovém disku ve složce Zalohy.','Find your Home Assistant archives and data drive files in the Zalohy folder on the backup drive.')}</p>`)}
   </div>`;
 }
 function recovery(){
@@ -294,15 +427,17 @@ function guide(){
     upload
   ]);
   const lines=[
-    [t('Co lze obnovit z archivu','What the archive restores'),archiveScope()+' '+t('Soubory z vybraných disků obnovte ze snímků Resticu. Obraz SSD se nevytváří. Externí databáze a ostatní vynechané soubory potřebují vlastní zálohu.','Restore the selected drives from Restic snapshots. No SSD image is created. External databases and other excluded files need separate backups.')],
-    [t('Připravte bezpečnou kopii','Keep a safe copy'),t('Zkopírujte nejnovější ověřený soubor .tar z ResticBackup/HA/ na jiný počítač. Před instalací odpojte všechny datové i zálohovací disky. Na cílovém SSD musí být místo pro archiv, rozbalená data a dočasné soubory.','Copy the latest verified .tar from ResticBackup/HA/ to a separate computer. Before installing, disconnect all data and backup drives. Allow space on the replacement SSD for the archive, extracted data and temporary files.')],
+    [t('Kde najdu soubory','Where to find your files'),esc(fileLayout())+' '+t('Jednotlivý soubor zkopírujte jinam. Neupravujte zálohu ani katalog na disku. Celý stav k vybranému datu obnovíte z Historie záloh.','Copy individual files elsewhere. Leave the backup and its catalogue untouched. To restore the full state for a given date, use Backup history.')],
+    [t('Přechod ze starší verze','Upgrading from a previous version'),existingBackups()],
+    [t('Co lze obnovit z archivu','What the archive restores'),archiveScope()+' '+t('Obraz SSD se nevytváří. Externí databáze a ostatní vynechané soubory potřebují vlastní zálohu.','No SSD image is created. External databases and other excluded files need separate backups.')],
+    [t('Připravte bezpečnou kopii','Keep a safe copy'),t('Zkopírujte nejnovější ověřený soubor .tar ze Zalohy/Home_Assistant/ na jiný počítač. Před instalací odpojte všechny datové i zálohovací disky. Na cílovém SSD musí být místo pro archiv, rozbalená data a dočasné soubory.','Copy the latest verified .tar from Zalohy/Home_Assistant/ to a separate computer. Before installing, disconnect all data and backup drives. Allow space on the replacement SSD for the archive, extracted data and temporary files.')],
     [t('Vyberte jeden postup podle způsobu spouštění','Choose one route based on your boot device'),'',routes],
-    [t('Dokončete obnovu','Complete the restore'),t('Otevřete nahranou zálohu, vyberte všechny součásti a potvrďte Obnovit. Obnova přepíše aktuální nastavení a vybraná data. Archiv z Restic Backup nevyžaduje heslo. Po restartu se přihlaste původním účtem.','Open the uploaded backup, select all parts and confirm Restore. This overwrites current settings and selected data. The archive created by Restic Backup requires no password. Sign in with your original account after the restart.')],
-    [t('Připojení disků','Connect the drives'),t('V Nastavení → Systém → Úložiště zkontrolujte původní názvy připojení. Zálohovací disk připojte jako Sdílení. Otevřete Restic Backup a zkontrolujte historii. Je-li datový disk v pořádku, ponechte ho beze změny.','In Settings → System → Storage check the original mount names. Connect the backup drive as Share. Open Restic Backup and check its history. Leave an intact data drive untouched.')],
+    [t('Dokončete obnovu','Complete the restore'),t('Otevřete nahranou zálohu, vyberte všechny součásti a potvrďte Obnovit. Obnova přepíše aktuální nastavení a vybraná data. Archiv z Drive Backup nevyžaduje heslo. Po restartu se přihlaste původním účtem.','Open the uploaded backup, select all parts and confirm Restore. This overwrites current settings and selected data. The archive created by Drive Backup requires no password. Sign in with your original account after the restart.')],
+    [t('Připojení disků','Connect the drives'),t('V Nastavení → Systém → Úložiště zkontrolujte původní názvy připojení. Zálohovací disk připojte jako Sdílení. Otevřete Drive Backup a zkontrolujte historii. Je-li datový disk v pořádku, ponechte ho beze změny.','In Settings → System → Storage check the original mount names. Connect the backup drive as Share. Open Drive Backup and check its history. Leave an intact data drive untouched.')],
     [t('Výměna datového disku','Replace a data drive'),t('Připojte prázdný náhradní disk jako Sdílení pod novým názvem. Zastavte aplikace zapisující na disk. Ve Správci disků vyberte Vyměnit disk, verzi zálohy a náhradní disk. Ověřte potřebné místo a potvrďte zápis. Pro běžnou kopii do složky použijte Obnovit v historii.','Mount an empty replacement as a Share with a new name. Stop apps that write to the drive. In Drive manager choose Replace drive, a backup version and the replacement drive. Review the space required and confirm the restore. For a copy in a new folder, use Restore in the backup history.')],
-    [t('Kontrola po obnově','After recovery'),t('Ověřte původní cesty, oprávnění a případné externí databáze. Znovu povolte plán. Další postup včetně obnovy bez doplňku najdete v souboru ResticBackup/RECOVERY.txt.','Verify paths, permissions and external databases. Re-enable the schedule. See ResticBackup/RECOVERY.txt for standalone recovery instructions.')],
+    [t('Kontrola po obnově','After recovery'),t('Ověřte původní cesty, oprávnění a případné externí databáze. Vyzkoušejte obnovu do nové složky a až poté znovu zapněte plán.','Verify paths, permissions and external databases. Test restoring to a new folder before enabling the schedule again.')+' '+recoveryFiles()],
   ];
-  return heading(t('Obnova bez hesla','Passwordless recovery'))+`<div class="pane guide">${lines.map(([title,desc,content],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2>${content||`<p>${desc}</p>`}</div></section>`).join('')}
+  return heading(t('Obnova souborů a systému','File and system recovery'))+`<div class="pane guide">${lines.map(([title,desc,content],i)=>`<section class="step"><b>${i+1}</b><div><h2>${title}</h2>${content||`<p>${desc}</p>`}</div></section>`).join('')}
     <div class="recovery-docs">
       <a href="https://www.home-assistant.io/common-tasks/general/backups/#restoring-a-backup" target="_blank" rel="noopener noreferrer">${t('Obnova zálohy v Home Assistantu','Restoring a Home Assistant backup')}</a>
       <a href="https://www.home-assistant.io/common-tasks/os/#using-external-data-disk" target="_blank" rel="noopener noreferrer">${t('Použití externího datového disku','Using an external data disk')}</a>
@@ -334,7 +469,7 @@ async function showPairing(){
     if(controller!==pairingRequest||!dlg.open||document.hidden)return;
     if(typeof data.token!=='string'||!data.token.trim()||data.host!==state.native.host)throw new Error();
     fields.innerHTML=`
-      <p>${t('Zadejte tyto údaje pouze do integrace Restic Backup v Home Assistantu. Klíč umožňuje čtení stavů záloh.','Enter these details only in the Restic Backup integration in Home Assistant. The token grants access to backup status.')}</p>
+      <p>${t('Zadejte tyto údaje pouze do integrace Drive Backup v Home Assistantu. Klíč umožňuje čtení stavů záloh.','Enter these details only in the Drive Backup integration in Home Assistant. The token grants access to backup status.')}</p>
       <label for="pairing-host">${t('Hostitel','Host')}</label>
       <input id="pairing-host" readonly autocomplete="off" spellcheck="false">
       <label for="pairing-token">${t('Párovací klíč','Pairing token')}</label>
@@ -363,7 +498,12 @@ async function copyPairing(){
     feedback.textContent=t('Zkopírujte vybraný klíč ručně.','Copy the selected token manually.');
   }
 }
-dlg.addEventListener('close',()=>{if(!dlg.open)hidePairing()});
+dlg.addEventListener('close',()=>{
+  if(!dlg.open){
+    hidePairing();
+    $('#job-log')?.replaceChildren();
+  }
+});
 window.addEventListener('pagehide',hidePairing);
 function modal(title,content,foot=''){
   hidePairing();
@@ -376,16 +516,23 @@ function showDisk(i){
   const d=driveData()[i];if(!d)return;i=d.kind;
   const info=[
     t('Zobrazená kapacita patří datovému oddílu Home Assistantu. Obraz SSD se nevytváří.','Capacity is for the Home Assistant data partition. No SSD image is created.')+' '+archiveScope()+' '+t('Samostatně ověřte zálohy externích databází a vynechaných souborů.','Check backups of external databases and excluded files separately.'),
-    t('Restic zálohuje soubory na tomto disku. Vynechává další připojené souborové systémy a vlastní složku pro obnovené soubory.','Restic backs up files on this drive. It skips nested mounts and its own restore output folder.'),
-    t('V adresáři ResticBackup jsou snímky Resticu, archivy HA, historie, klíč k obnově a nouzový návod.','ResticBackup contains Restic snapshots, HA archives, history, a recovery key and recovery instructions.')
+    fileScope(),
+    esc(fileLayout())+' '+recoveryFiles()
   ];
   modal(esc(d.title),`<div class="disk${i}"><h3>${esc(d.path)}</h3>${meter(d.disk)}<p>${info[i]}</p></div>`,btn('drives','hdd',storageName(),'primary','',busy()));
 }
 function detail(r){
-  modal(date(r.time),`<div class="fact">${icon('house',23)}<div><b>Home Assistant</b><small>${esc(r.archive)}</small></div><b>${bytes(r.size)}</b></div>
-    <div class="fact">${icon('hdd',23)}<div><b>${jobSources(r).map(esc).join(" · ")} → ${esc(jobTarget(r))}</b><small>Restic · ${esc(r.snapshot)}</small></div></div>
-    <div class="fact">${icon('plus',22)}<div>${t('Přidáno do repozitáře','Added to repository')}</div><b>${bytes(r.added)}</b></div>`,
-    btn('guide','book',recoveryName(),'plain')+btn('restore-'+r.id,'restore',restoreName(),'primary','',busy()));
+  const data=`<div class="fact">${icon('folder',23)}<div><b>${fileLabel()}</b>
+      <small>${t('Počet souborů','File count')} · ${amount(r.files)}</small></div><b>${bytes(r.bytes)}</b></div>
+    ${jobSources(r).map(source=>{
+      const root=rootFolder(r,source);
+      return `<div class="fact">${icon('hdd',23)}<div><b>${esc(source)}</b>
+        ${root?`<small>${esc(root)}Aktualni/</small><small>${esc(root)}Historie/</small>`:`<small>${esc(jobTarget(r))}/Zalohy/</small>`}
+        </div></div>`;
+    }).join('')}
+    <p>${t('Aktualni obsahuje nejnovější kopii. Verzi k vybranému datu sestaví doplněk podle katalogu a historie změn.','Aktualni contains the most recent copy. The app reconstructs the selected version using the catalogue and change history.')}</p>`;
+  modal(date(r.time),`<div class="fact">${icon('house',23)}<div><b>Home Assistant</b><small>${esc(archivePath(r))}</small></div><b>${bytes(r.size)}</b></div>${data}`,
+    btn('guide','book',recoveryName(),'plain')+btn('restore-'+esc(r.id),'restore',restoreName(),'primary','',busy()||!mount(jobTarget(r))));
 }
 function destinations(target,replacement){
   if(!mount(target))return [];
@@ -396,7 +543,7 @@ function destinations(target,replacement){
 function restoreDialog(r,source=''){
   chosen=r;restoreDest='';restoreDev=undefined;emptyRoot=!!source;
   modal(source?replaceName():t('Obnovit data','Restore data'),`
-    <p>${source?'':date(r.time)+' · '}${t('Zálohovací disk','Backup drive')} <b>${esc(jobTarget(r))}</b></p>
+    <p>${source?'':date(r.time)+' · '+fileLabel()+' · '}${t('Zálohovací disk','Backup drive')} <b>${esc(jobTarget(r))}</b></p>
     <label for="restore-source">${t('Zdroj ze zálohy','Backed up source')}</label>
     <select id="restore-source" ${source?'disabled':''}>${(source?[source]:jobSources(r)).map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select>
     <label class="choice" ${source?'hidden':''}><input type="checkbox" id="empty-root" ${source?'checked':''}><span>${replaceName()}<small>${t('Obnovit data přímo do kořene prázdného náhradního disku.','Restore directly to the root of an empty replacement drive.')}</small></span></label>
@@ -416,7 +563,7 @@ function restoreDialog(r,source=''){
 function restoreVersions(){
   const source=$('#restore-source').value;
   $('#restore-version').innerHTML=versionsFor(source,jobTarget(chosen)).map((r,i)=>
-    `<option value="${esc(r.id)}" ${r.id===chosen.id?'selected':''}>${date(r.time)} · ${esc(r.snapshot.slice(0,8))}${i===0?t(' · nejnovější',' · latest'):''}</option>`).join('');
+    `<option value="${esc(r.id)}" ${r.id===chosen.id?'selected':''}>${date(r.time)} · ${fileLabel()}${i===0?t(' · nejnovější',' · latest'):''}</option>`).join('');
 }
 function restoreControls(){
   reviewControls();
@@ -448,7 +595,7 @@ function showPage(){
   const guideOpen=workspace.querySelector('.mount-guide')?.open;
   const editor=workspace.querySelector('.mount-editor');
   const focused=editor?.contains(document.activeElement)?document.activeElement:null;
-  workspace.innerHTML=replacementPanel()+(pages[page]?pages[page]():recent());
+  workspace.innerHTML=replacementPanel()+fileModePanel()+(pages[page]?pages[page]():recent());
   const guideEl=workspace.querySelector('.mount-guide');
   if(guideOpen&&guideEl)guideEl.open=true;
   if(editor&&guideEl&&mountReview?.page===page){
@@ -483,7 +630,7 @@ function navigate(to,filter=''){
   $('#feedback').replaceChildren();
   if(!state)return;
   query=filter;
-  if(to==='wizard'&&(!canUseWizard()||state.replacement))to='drives';
+  if(to==='wizard'&&(needsFileConsent()||!canUseWizard()||state.replacement))to='drives';
   if(to==='wizard')beginWizard();
   page=to;showPage();window.scrollTo(0,0);
   $('.workspace').focus({preventScroll:true});
@@ -495,7 +642,7 @@ async function request(action,payload,signal){
   if(payload!==undefined)Object.assign(init,{method:'POST',body:JSON.stringify(payload),headers:{'Content-Type':'application/json','X-Restic-UI':'1'}});
   const result=await fetch('api/'+action,init);
   const data=await result.json().catch(()=>null);
-  if(!result.ok||!data||data.error||(payload!==undefined&&!data.ok))
+  if(!result.ok||!data||data.error||(payload!==undefined&&!data.ok&&!(action==='file-mode'&&data.saved===true)))
     throw new Error(localized(data?.error)||`${t('Požadavek selhal','Request failed')} (HTTP ${result.status})`);
   return data;
 }
@@ -505,10 +652,12 @@ function setConnection(){
 function reconcile(previous,force){
   if(previous?.native?.host!==state.native?.host)hidePairing();
   if(!page){
-    page=state.job.action==='setup'&&state.job.running||canUseWizard()&&['new','pending'].includes(state.setup)?'wizard':state.setup==='waiting'||state.setup==='pending'?'drives':'home';
+    page=needsFileConsent()?'home':state.job.action==='setup'&&state.job.running||canUseWizard()&&['new','pending'].includes(state.setup)?'wizard':state.setup==='waiting'||state.setup==='pending'?'drives':'home';
     if(page==='wizard')beginWizard();
     shell();
   }
+  if(page==='wizard'&&needsFileConsent()){page='home';force=true}
+  if(previous?.file_backup_ready!==state.file_backup_ready)force=true;
   const replacementChanged=state.replacement?.id!==previous?.replacement?.id;
   if(replacementChanged){
     if(dlg.open)dlg.close();
@@ -542,7 +691,7 @@ function reconcile(previous,force){
       keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
     planControls();
   }else if(page==='settings'){
-    const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','restic','replacement'];
+    const relevant=['native','telemetry','config','jobs','targets','direct','scheduled','version','replacement'];
     if(force||state.job.running!==previous?.job.running||driveListKey(previous)!==driveListKey(state)||state.now?.slice(0,16)!==previous?.now?.slice(0,16)||relevant.some(k=>JSON.stringify(state[k])!==JSON.stringify(previous?.[k])))showPage();
   }else if(changed)showPage();
   if(requestedPlan&&!state.job.running){
@@ -551,8 +700,8 @@ function reconcile(previous,force){
     requestedPlan=null;
   }
   const liveLog=dlg.open&&$('#job-log');
-  if(liveLog&&JSON.stringify(previous?.job)!==JSON.stringify(state.job))liveLog.innerHTML=backupPhases()+logList();
-  renderRail();restoreControls();pairControls();updateMount();updateArchive();
+  if(liveLog&&JSON.stringify(previous?.job)!==JSON.stringify(state.job))liveLog.innerHTML=jobLog();
+  renderRail();restoreControls();pairControls();updateMount();updateArchive();approvalControls();
 }
 async function refresh(force=false){
   if(sending)return;
@@ -565,6 +714,7 @@ async function refresh(force=false){
     const next=await request('state',undefined,controller.signal);
     if(id!==sequence)return;
     const previous=state,wasOffline=!online;
+    next.history=next.history.filter(r=>r?.format==='files');
     state=next;online=true;setConnection();reconcile(previous,force||wasOffline);
   }catch(error){
     if(id!==sequence)return;
@@ -572,7 +722,7 @@ async function refresh(force=false){
     if(state){
       if(page==='wizard')wizardControls();
       else showPage();
-      renderRail();restoreControls();pairControls();planControls();updateMount();updateArchive();
+      renderRail();restoreControls();pairControls();planControls();updateMount();updateArchive();approvalControls();
     }else workspace.replaceChildren();
     if(error.name!=='AbortError')console.error(error.message);
   }finally{
@@ -581,12 +731,14 @@ async function refresh(force=false){
   }
 }
 async function submit(action,payload={}){
+  if(needsFileConsent()&&['backup','manage','config','setup'].includes(action))return;
+  if(action==='file-mode'&&!needsFileConsent())return;
   if(working()||state.replacement&&!['cancel-replacement','finish-replacement'].includes(action))return;
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   const origin=page;
   $('#feedback').replaceChildren();
-  document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
+  document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="confirm-files"],button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
   try{
     await request(action,payload,controller.signal);
     if(dlg.open)dlg.close();
@@ -596,6 +748,7 @@ async function submit(action,payload={}){
     }else{
       page=action==='config'||action==='manage'&&origin==='plan'?'plan':action==='manage'?'drives':'home';query='';$('.find input').value='';
       if(action==='config')$('#feedback').innerHTML=report(t('Pravidla byla uložena.','Backup rules saved.'));
+      if(action==='file-mode')$('#feedback').innerHTML=report(t('Souborové kopie jsou povolené. Záloha se nespustila a plán zůstává vypnutý.','File copies are enabled. No backup was started and the schedule remains off.'))+btn('plan','calendar',planName(),'plain');
       if(action==='cancel-replacement')$('#feedback').innerHTML=report(t('Výměna byla zrušena. Soubory zůstaly beze změny a plán je vypnutý.','Replacement cancelled. Files were left unchanged and the schedule is off.'),'warn');
       if(action==='finish-replacement')$('#feedback').innerHTML=report(t('Výměna je dokončená. Zkontrolujte přístup aplikací k datům a ručně zapněte plán.','Replacement complete. Check that apps can access the data and re-enable the schedule manually.'))+btn('plan','calendar',planName(),'plain');
     }
@@ -652,7 +805,7 @@ function go(a){
     step=a==='back'?step-1:Number(a.slice(4));draft.accepted=false;setupError='';showPage();return;
   }
   if(a==='plan-edit')return editPlan();
-  if(a.startsWith('plan-add-')&&!busy()){
+  if(a.startsWith('plan-add-')&&!settingsLocked()){
     const target=pathsBy('target')[Number(a.slice(9))];
     if(target)return openPair(-1,null,target);
   }
@@ -663,8 +816,10 @@ function go(a){
   }
   if(a==='drive-help')return driveHelp();
   if(a.startsWith('pair-'))return driveAction(a);
-  if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${backupPhases()}${logList()}</div>`);
-  if(a==='backup'||a==='check')return submit(a);
+  if(a==='logs')return modal(t('Protokol úlohy','Job log'),`<div id="job-log">${jobLog()}</div>`);
+  if(a==='file-mode'||a==='review-changes')return openApproval(a==='file-mode');
+  if(a==='confirm-files')return confirmFiles();
+  if(a==='check'&&canCheck()||a==='backup'&&canBackUp())return submit(a);
   if(a==='review-replacement')return planReview();
   if(a==='change-replacement'){
     const p=reviewedPlan,r=versionsFor(p.source,p.target).find(row=>row.id===p.id);
@@ -690,7 +845,7 @@ function go(a){
   }
   if(/^disk\d+$/.test(a))return showDisk(Number(a.slice(4)));
   if(a.startsWith('restore-')||a.startsWith('open-')){
-    const r=state.history.find(row=>row.id===a.split('-')[1]);
+    const r=state.history.find(row=>row.id===a.slice(a.indexOf('-')+1));
     if(r)return a.startsWith('restore-')?restoreDialog(r):detail(r);
   }
   if(['home','history','drives','settings','recover','guide','wizard','plan'].includes(a))navigate(a);
@@ -704,6 +859,8 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.matches('.find input')){
     suggest();
+  }else if(el.id==='file-confirm'){
+    approvalControls();
   }else if(el.id==='destination'){
     restoreDest=el.value;restoreDev=mount(restoreDest)?.dev;restoreControls();
   }else if(el.id==='empty-root'){

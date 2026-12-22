@@ -1,15 +1,9 @@
-"""Exercise an existing repository across migration to a direct HA archive.
-
-Run only in the isolated Docker suite. Restic and all four filesystems are
-real. A local Supervisor fixture writes nested archives to its assigned path.
-"""
+"""Upgrade a 0.9 installation on private tmpfs mounts with a simulated Supervisor."""
 import hashlib
 import json
 import os
-import tarfile
-import threading
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -39,15 +33,8 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
         self.probes = 0
         self.reloads = 0
         self.enterContext(patch("supervisor._api", self.api))
-        self.enterContext(patch("supervisor._request", self.download))
-
-    def download(self, method, endpoint, payload=None):
-        from test_supervisor import Response
-
-        # Only the previous generation may use the SSD-backed API.
-        self.assertIsNone(self.location)
-        self.assertEqual((method, endpoint), ("GET", f"/backups/{self.slug}/download?location=.local"))
-        return Response(self.content)
+        self.enterContext(patch("supervisor._request", side_effect=AssertionError(
+            "A direct backup must never download a local archive.")))
 
     def api(self, path, method="GET", payload=None):
         from test_engine import TARGET
@@ -76,20 +63,19 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
             self.assertEqual(method, "POST")
             self.assertIsNone(payload["password"])
             assert_system_scope(self, payload, [{"slug": APP}])
-            self.assertEqual(payload["location"], self.location or ".local")
+            self.assertIsNotNone(self.location)
+            self.assertEqual(payload["location"], self.location)
             self.make_export(payload)
             return {"job_id": "test-job"}
         if path == "/jobs/info":
             if self.location:
-                self.assertTrue(self.data_started.wait(8), "Restic did not start alongside Supervisor")
+                self.assertTrue(self.data_started.wait(8), "File copy did not start alongside Supervisor")
                 self.archive_polled.set()
             return {"jobs": [dict(uuid="test-job", done=True, reference=self.slug, errors=[])]}
         if path == f"/backups/{self.slug}/info":
             return self.info
         if method == "DELETE":
-            self.assertIsNone(self.location)
-            self.assertEqual((path, payload), (f"/backups/{self.slug}", {"location": ".local"}))
-            return {}
+            self.fail("A direct backup must never delete a Supervisor backup.")
         if (method, path) == ("POST", "/backups/reload"):
             if self.location == TARGET.name:
                 self.assertFalse(list(TARGET.glob("export-*.tar")))
@@ -125,122 +111,130 @@ class DirectArchiveIntegrationTests(unittest.TestCase):
                 file.write(self.content)
             self.original = output.stat()
 
-    def seed_prior_full_archive(self):
-        """Represent an existing 0.7 backup on the isolated migration volume."""
-        from engine import signature
-        from test_engine import ROOT
-        from test_supervisor import archive
 
-        record, = (ROOT / "history").glob("*.json")
-        row = json.loads(record.read_bytes())
-        key = (ROOT / "recovery.key").read_bytes()
-        self.assertEqual(row.pop("signature"), signature(key, row))
-        path = ROOT / row["archive"]
-        with tarfile.open(path, "r:") as source:
-            parts = {item.name: source.extractfile(item).read() for item in source}
-        meta = json.loads(parts["backup.json"])
-        self.assertEqual(meta["type"], "partial")
-        meta["type"] = "full"
-        for folder in ("share", "media"):
-            meta["folders"].append(folder)
-            parts[f"{folder}.tar.gz"] = archive({"previous": b"data"})
-        parts["backup.json"] = json.dumps(meta).encode()
-        previous = archive(parts, compressed=False)
-        path.write_bytes(previous)
-        row.update(size=len(previous), sha256=hashlib.sha256(previous).hexdigest())
-        record.write_text(json.dumps(dict(row, signature=signature(key, row))), encoding="utf-8")
-        return previous
+    def run_parallel_backup(self, engine, target):
+        from filecopy import FileCopy
+
+        self.data_started, self.archive_polled = threading.Event(), threading.Event()
+        apply = FileCopy.apply
+
+        def watch_start(instance, *args, **kwargs):
+            self.data_started.set()
+            self.assertTrue(self.archive_polled.wait(8), "Supervisor did not poll alongside file copy")
+            return apply(instance, *args, **kwargs)
+
+        with patch.object(FileCopy, "apply", watch_start):
+            engine.backup(target)
+        self.assertTrue(self.data_started.is_set() and self.archive_polled.is_set())
 
     def test_existing_pair_to_verified_direct_backup_and_restore(self):
         import direct
+        import filelayout
         from engine import Engine
-        from restic import Restic
-        from test_engine import DATA, RESTORE, ROOT, SOURCE, TARGET
+        from test_engine import DATA, RESTORE, SOURCE, TARGET, legacy_installation, legacy_tree
 
         target = str(TARGET)
         sample = SOURCE / "sample.bin"
         sample.write_bytes(b"earlier version")
+        previous, fingerprint = legacy_installation()
+        unchanged = legacy_tree()
         engine = Engine(DATA, lambda *_: None)
-        engine.setup(dict(source=str(SOURCE), target=target, reserve_gb=1,
-                          enabled=False, accepted=True, schedule="01:00"))
-
-        class Yesterday(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return (datetime.now(timezone.utc) - timedelta(days=1)).astimezone(tz)
-
-        # Daily retention must preserve the previous complete generation.
-        with patch("engine.datetime", Yesterday):
+        self.assertFalse(engine.file_backup_ready())
+        self.assertFalse(engine.config["enabled"])
+        self.assertFalse((TARGET / "Zalohy").exists())
+        self.assertEqual(engine.history(), [])
+        with self.assertRaises((ValueError, RuntimeError)):
+            engine.restore(previous["id"], destination=str(RESTORE))
+        self.assertFalse(any(RESTORE.iterdir()))
+        with self.assertRaisesRegex(RuntimeError, "Confirm file backup mode"):
             engine.backup()
-        prior_full = self.seed_prior_full_archive()
-        previous, = engine.history()
-        self.assertEqual(self.exports, [".local"])
+        self.assertFalse((TARGET / "Zalohy").exists())
+        self.assertEqual(legacy_tree(), unchanged)
+        self.assertFalse(self.exports)
         self.assertNotIn("archive_routes", json.loads(engine.settings.read_bytes()))
 
+        engine.enable_file_mode()
         engine = Engine(DATA, lambda *_: None)
+        self.assertTrue(engine.file_backup_ready())
+        self.assertEqual(legacy_tree(), unchanged)
+        self.assertEqual(engine.config["schedule"], "02:15")
+        self.assertFalse(engine.config["enabled"])
         engine.set_archive(dict(action="prepare", target=target))
         route = engine.archive_state()[target]
         self.location = route["location"]
         self.assertEqual(route["mode"], "pending")
         self.assertEqual(route["server"], self.address)
         self.assertEqual(route["share"], f"share/{TARGET.name}/{self.location}")
-        self.assertEqual(self.exports, [".local"])
+        self.assertFalse(self.exports)
         with self.assertRaisesRegex(RuntimeError, direct.PENDING):
             Engine(DATA, lambda *_: None).backup()
-        self.assertEqual(engine.history(), [previous])
-        self.assertEqual(self.exports, [".local"])
+        self.assertEqual(engine.history(), [])
+        self.assertFalse(self.exports)
 
         mount = dict(name=self.location, type="cifs", usage="backup", state="active",
                      server=self.address, share=route["share"], read_only=False)
         self.registered.append(mount)
         engine.set_archive(dict(action="verify", target=target))
         self.assertEqual(self.probes, 1)
-        self.assertEqual(self.exports, [".local"])
+        self.assertFalse(self.exports)
         engine = Engine(DATA, lambda *_: None)
         self.assertEqual(engine.archive_state()[target], dict(route, mode="direct"))
+        self.assertEqual(json.loads(engine.settings.read_bytes())["archive_routes"][target]["repository"],
+                         fingerprint)
         self.assertFalse(engine.config["enabled"])
 
         self.registered.remove(mount)
         with self.assertRaisesRegex(RuntimeError, direct.UNAVAILABLE):
             engine.backup()
-        self.assertEqual(self.exports, [".local"])
-        self.assertEqual(engine.history(), [previous])
+        self.assertFalse(self.exports)
+        self.assertEqual(engine.history(), [])
         self.registered.append(mount)
         payload = bytes(range(256)) * 100
         sample.write_bytes(payload)
         before = {p.name: p.stat().st_mtime_ns for p in DATA.iterdir()}
-        self.data_started, self.archive_polled = threading.Event(), threading.Event()
         phases = []
         engine.phase = lambda target, sources, key, status, *_: phases.append((key, status))
-        original_backup = Restic.backup
-
-        def watch_start(instance, *args, **kwargs):
-            self.assertFalse(kwargs.get("estimate"))
-            self.data_started.set()
-            self.assertTrue(self.archive_polled.wait(8))
-            return original_backup(instance, *args, **kwargs)
-
-        with patch.object(Restic, "backup", watch_start):
-            engine.backup(target)
+        self.run_parallel_backup(engine, target)
         for key in ("data", "archive"):
             self.assertIn((key, "running"), phases)
             self.assertIn((key, "success"), phases)
         self.assertEqual({p.name: p.stat().st_mtime_ns for p in DATA.iterdir()}, before)
-        self.assertEqual(self.exports, [".local", self.location])
+        self.assertEqual(self.exports, [self.location])
         self.assertEqual(self.probes, 2)
         self.assertEqual(self.reloads, 1)
-        latest, earlier = engine.history()
-        self.assertEqual(earlier, previous)
-        self.assertEqual((ROOT / earlier["archive"]).read_bytes(), prior_full)
-        saved = ROOT / latest["archive"]
-        self.assertEqual(saved.parent, ROOT / "HA")
+        latest, = engine.history()
+        self.assertEqual(legacy_tree(), unchanged)
+        root = TARGET / "Zalohy"
+        self.assertEqual(engine._base(), root)
+        self.assertEqual(filelayout.identity(TARGET), fingerprint)
+        self.assertEqual(filelayout.key_path(TARGET).read_bytes(), (DATA / "recovery.key").read_bytes())
+        self.assertEqual(latest["format"], "files")
+        self.assertEqual(latest["id"], latest["snapshot"])
+        self.assertEqual((root / latest["folders"][str(SOURCE)] / "Aktualni" / sample.name).read_bytes(), payload)
+        saved = root / latest["archive"]
+        self.assertEqual(saved.parent, root / "Home_Assistant")
         self.assertTrue(os.path.samestat(saved.stat(), self.original))
         self.assertEqual(latest["sha256"], hashlib.sha256(self.content).hexdigest())
-        self.assertTrue((ROOT / "history" / (latest["id"] + ".json")).is_file())
-        repo = Restic(ROOT / "repository", ROOT / "recovery.key", lambda *_: None)
-        self.assertCountEqual(repo.snapshots(), [latest["snapshot"], earlier["snapshot"]])
+        self.assertTrue((root / "Obnova" / "Katalog" / (latest["id"] + ".json")).is_file())
+        self.assertEqual(latest["files"], 1)
+        self.assertEqual(latest["bytes"], len(payload))
         engine.check()
         restored = engine.restore(latest["id"], destination=str(RESTORE))
         self.assertEqual((restored / sample.name).read_bytes(), payload)
-        recovered = engine.restore(earlier["id"], destination=str(RESTORE))
-        self.assertEqual((recovered / sample.name).read_bytes(), b"earlier version")
+        with self.assertRaises(ValueError):
+            engine.restore(previous["id"], destination=str(RESTORE))
+        self.assertEqual(list((RESTORE / "restored").glob("*/sample.bin")), [restored / sample.name])
+        self.assertEqual(legacy_tree(), unchanged)
+
+        # Approval is consumed only once. The old sibling must not mask a
+        # detached or missing Zalohy directory after a restart.
+        detached = TARGET / "detached"
+        root.rename(detached)
+        restarted = Engine(DATA, lambda *_: None)
+        self.assertEqual(restarted.setup_status(), "offline")
+        with self.assertRaisesRegex(RuntimeError, "Configured repository missing"):
+            restarted.backup()
+        self.assertFalse(root.exists())
+        self.assertEqual(legacy_tree(), unchanged)
+        detached.rename(root)
+        self.assertEqual(restarted.setup_status(), "ready")

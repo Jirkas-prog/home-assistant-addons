@@ -1,44 +1,44 @@
 {
-  "title": "Restic Backup",
+  "title": "Drive Backup",
   "config": {
-    "flow_title": "Restic Backup · {host}",
+    "flow_title": "Drive Backup · {host}",
     "step": {
       "user": {
-        "title": "Připojení k Restic Backup",
-        "description": "Zadejte místní připojovací údaje z aplikace Restic Backup. Home Assistant bude pouze číst stav zálohování a počty disků.",
+        "title": "Připojení k Drive Backup",
+        "description": "Zadejte místní připojovací údaje z aplikace Drive Backup. Home Assistant bude pouze číst stav zálohování a počty disků.",
         "data": {
           "host": "Název hostitele aplikace",
           "token": "Párovací klíč"
         },
         "data_description": {
           "host": "Například `1234abcd-ha-restic` nebo `local-ha-restic` bez protokolu a portu.",
-          "token": "Zkopírujte 64znakový klíč z aplikace Restic Backup. Přístupový token Home Assistantu zde nelze použít."
+          "token": "Zkopírujte 64znakový klíč z aplikace Drive Backup. Přístupový token Home Assistantu zde nelze použít."
         }
       },
       "hassio_confirm": {
-        "title": "Připojit Restic Backup?",
-        "description": "Home Assistant našel aplikaci Restic Backup na hostiteli `{host}`. Chcete přidat jedno zařízení s 12 senzory pro sledování záloh a připojených disků? Senzory slouží pouze ke čtení."
+        "title": "Připojit Drive Backup?",
+        "description": "Home Assistant našel aplikaci Drive Backup na hostiteli `{host}`. Chcete přidat jedno zařízení s 12 senzory pro sledování záloh a připojených disků? Senzory slouží pouze ke čtení."
       },
       "reauth_confirm": {
         "title": "Aktualizace párovacího klíče",
-        "description": "Restic Backup na hostiteli `{host}` odmítl původní klíč. Pro obnovení spojení zadejte aktuální párovací klíč.",
+        "description": "Drive Backup na hostiteli `{host}` odmítl původní klíč. Pro obnovení spojení zadejte aktuální párovací klíč.",
         "data": {
           "token": "Párovací klíč"
         },
         "data_description": {
-          "token": "Zkopírujte 64znakový klíč z aplikace Restic Backup. Přístupový token Home Assistantu zde nelze použít."
+          "token": "Zkopírujte 64znakový klíč z aplikace Drive Backup. Přístupový token Home Assistantu zde nelze použít."
         }
       }
     },
     "error": {
       "cannot_connect": "Stav zálohování se nepodařilo načíst. Ověřte, že aplikace běží a název hostitele je správný.",
-      "invalid_auth": "Párovací klíč není platný. Zkopírujte aktuální klíč z aplikace Restic Backup.",
+      "invalid_auth": "Párovací klíč není platný. Zkopírujte aktuální klíč z aplikace Drive Backup.",
       "invalid_host": "Zadejte přesný místní název hostitele aplikace, například `1234abcd-ha-restic` nebo `local-ha-restic`."
     },
     "abort": {
-      "already_configured": "Tato instalace Restic Backup už je spárovaná.",
+      "already_configured": "Tato instalace Drive Backup už je spárovaná.",
       "already_in_progress": "Párování již probíhá.",
-      "invalid_discovery": "Aplikace poskytla neplatné údaje pro párování. Otevřete Restic Backup a spusťte párování znovu.",
+      "invalid_discovery": "Aplikace poskytla neplatné údaje pro párování. Otevřete Drive Backup a spusťte párování znovu.",
       "wrong_instance": "Odpověděla jiná instalace. Zkontrolujte aplikaci. Pokud jste původní instalaci nahradili, přidejte novou jako nové zařízení.",
       "reauth_successful": "Párovací klíč byl aktualizován."
     }

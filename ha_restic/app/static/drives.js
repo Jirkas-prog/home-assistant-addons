@@ -105,7 +105,7 @@ function openMount(button){
   cancelMount();
   const form=document.createElement('form');
   form.className='mount-editor';
-  const name=Math.abs(row.size/1e12-6)<.5?'Restic_6TB':'Restic_Backup';
+  const name=Math.abs(row.size/1e12-6)<.5?'Drive_6TB':'Drive_Backup';
   form.innerHTML=`<h3>${t('Připojit oddíl pro zápis','Mount partition for writing')}</h3>
     <b>${esc(row.title)}</b><small>${esc(row.detail)}</small>
     <label for="mount-name">${t('Název úložiště','Storage name')}</label>
@@ -197,6 +197,7 @@ dlg.addEventListener('close',()=>{if(mountReview?.inDialog)cancelMount()});
 function driveState(j){
   if(state.replacement?.source===j.source)return [t('Probíhá výměna','Replacing drive'),'wait'];
   if(state.changed_sources?.includes(j.source))return [t('Jiný zdrojový disk','Source changed'),'bad'];
+  if(needsFileConsent())return [awaitingConsent(),'wait'];
   if(!mount(j.source)||j.target&&(!mount(j.target)||state.targets[j.target]==='offline'))return [disconnected(),'bad'];
   if(!j.target)return [waitName(),'wait'];
   if(state.targets[j.target]==='pending')return [t('Ověřit cíl','Verify target'),'wait'];
@@ -212,15 +213,15 @@ function connection(j,i){
   const [label,style]=driveState(j);
   const edit=j.target?t('Upravit','Edit'):t('Vybrat cíl','Choose destination');
   const latest=j.target&&versionsFor(j.source,j.target)[0];
-  const summary=latest?t('Poslední záloha','Latest backup')+' · '+date(latest.time):
+  const summary=latest?t('Poslední záloha','Latest backup')+' · '+date(latest.time)+' · '+bytes(latest.bytes):
     mount(j.target)?t('Zatím bez dostupné zálohy','No backup available yet'):t('Pro zobrazení verzí připojte zálohovací disk.','Connect the backup drive to view versions.');
   return `<article class="drive-pair">
     ${endpoint(j.source,false)}${icon('arrow',18)}${endpoint(j.target,true)}
     <small class="status ${style}">${label}</small>
     <div class="pair-tools">
-      ${j.target?btn('pair-toggle-'+i,j.enabled?'pause':'play','','',j.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups'),busy()):''}
-      ${btn('pair-edit-'+i,j.target?'edit':'plus',j.target?'':edit,'plain',edit,busy())}
-      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups'),busy())}
+      ${j.target?btn('pair-toggle-'+i,j.enabled?'pause':'play','','',j.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups'),settingsLocked()):''}
+      ${btn('pair-edit-'+i,j.target?'edit':'plus',j.target?'':edit,'plain',edit,settingsLocked())}
+      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups'),settingsLocked())}
     </div>
     ${j.target?`<div class="pair-recovery">
       <small>${icon('history',16)}${summary}</small>
@@ -236,11 +237,11 @@ function volumeRow(d,i){
     <small>${role} · ${d.writable?t('Čtení a zápis','Read and write'):t('Pouze čtení','Read only')}</small></div></div>
     <div class="volume-meter">${meter(d,36)}</div>
     <span>${bytes(d.free)} ${t('volno','free')}</span>
-    ${btn('pair-volume-'+i,'plus',action,'plain','',busy())}</div>`;
+    ${btn('pair-volume-'+i,'plus',action,'plain','',settingsLocked())}</div>`;
 }
 function drivesPage(){
   const jobs=state.jobs, s=state.system;
-  return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('pair-add','plus',addDriveName(),'primary','',busy())}</div>
+  return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('pair-add','plus',addDriveName(),'primary','',settingsLocked())}</div>
     ${state.job.running||['manage','plan-restore'].includes(state.job.action)?jobBand():''}
     ${state.warning?report(localized(state.warning),'danger'):''}
     <section class="managed-system disk0">
@@ -249,7 +250,7 @@ function drivesPage(){
       <div class="volume-meter">${meter(s,36)}</div>${btn('disk0','info','','',t('Co archiv obsahuje','Archive contents'))}</section>
     <div class="section-head"><h2>${t('Zdroje a cíle','Sources and destinations')} <small> · ${jobs.length}</small></h2>
       ${btn('drive-help','help','','',t('Jak připojit disk','How to connect a drive'))}</div>
-    <section class="drive-table">${jobs.map(connection).join('')||`<div class="no-drives"><p>${t('Přidejte datový disk. Cíl můžete vybrat později.','Add a data drive. You can choose a destination later.')}</p>${btn('pair-add','plus',addDriveName(),'plain','',busy())}</div>`}</section>
+    <section class="drive-table">${jobs.map(connection).join('')||`<div class="no-drives"><p>${t('Přidejte datový disk. Cíl můžete vybrat později.','Add a data drive. You can choose a destination later.')}</p>${btn('pair-add','plus',addDriveName(),'plain','',settingsLocked())}</div>`}</section>
     ${archivePanel()}
     <button class="schedule-band" data-go="${state.config.accepted?'plan':'drive-help'}">${icon('calendar',22)}<span>${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>
     <div class="section-head"><h2>${t('Dostupné disky','Available drives')} <small> · ${state.mounts.length}</small></h2>${btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',busy())}</div>
@@ -258,7 +259,7 @@ function drivesPage(){
 }
 function driveHelp(){
   modal(t('Připojení disků','Connecting drives'),`${storageGuide()}
-    <p>${t('Pro další záložní disk přidejte stejný zdroj s jiným cílem. Zdroje se společným cílem se ukládají do jednoho snímku. Odebrání dvojice pouze změní plán. Data zůstanou na disku.','To keep another copy, add the same source with a different destination. Sources sharing a destination use one snapshot. Removing a pair only changes the configuration. Files stay on the drive.')}</p>
+    <p>${t('Pro další záložní disk přidejte stejný zdroj s jiným cílem. Každý zdroj má vlastní složku. Zdroje se společným cílem sdílejí jeden systémový archiv. Odebráním dvojice data nesmažete.','For a second backup drive, add the same source with a different destination. Each source gets its own folder. Sources sharing a destination use one system archive. Removing a pair leaves the data in place.')}</p>
     <p>${t('Po připojení cíle zapněte automatické zálohy v plánu. Rezerva se počítá pro každý cíl zvlášť.','After connecting a destination, enable automatic backups in Schedule. The reserve applies separately to each destination.')}</p>`,
     btn('drives','hdd',storageName(),'primary'));
 }
@@ -275,7 +276,7 @@ function openPair(index=-1,disk=null,selectedTarget=''){
     <div id="pair-options">
       <label class="choice"><input id="pair-enabled" type="checkbox" ${!job?.target||job.enabled?'checked':''}><span>${t('Zahrnout do záloh','Include in backups')}</span></label>
       <div id="pair-consent">${report(archiveRisk(),'warn')}
-      <label class="choice"><input id="pair-accept" type="checkbox"><span>${t('Souhlasím s uložením archivu a klíče na vybraný cíl.','I agree to store the archive and key on the selected destination.')}</span></label></div>
+      <label class="choice"><input id="pair-accept" type="checkbox"><span>${fileConsent()}</span></label></div>
     </div><div id="pair-hint"></div>`,
     cancelButton()+btn('pair-save','check',t('Uložit','Save'),'primary','',true));
   fillPair(source,target);
@@ -306,7 +307,7 @@ function pairControls(){
     editing.discovery=inventory;
   }
   const job=state.jobs[editing.index],dest=mount(target);
-  const consent=!!target&&(target!==job?.target||!state.config.accepted||state.targets[target]==='pending');
+  const consent=!!target&&(source!==job?.source||target!==job?.target||!state.config.accepted||state.targets[target]==='pending');
   $('#pair-options').hidden=!target;
   $('#pair-consent').hidden=!consent;
   $('#pair-capacity').innerHTML=dest?meter(dest):'';
@@ -321,9 +322,9 @@ function pairControls(){
   else if(source&&!mount(source)||target&&!dest?.writable)error=disconnected();
   else if(target&&(mount(source)?.dev===dest.dev||pathsBy('source').includes(target)))error=localized('Select physically separate source and backup drives.');
   else if(!$('#pair-source').options[1])error=t('Připojte zdrojový disk a načtěte seznam znovu.','Connect a source drive and rescan.');
-  const hint=target?`${t('Složka záloh','Backup folder')} · ${target}/ResticBackup/`:t('Uloží se pouze výběr zdroje. Na disky se zatím nebude zapisovat.','Only the source selection will be saved. No data will be written to the drives.');
+  const hint=target?`${t('Složka záloh','Backup folder')} · ${target}/Zalohy/`:t('Uloží se pouze výběr zdroje. Na disky se zatím nebude zapisovat.','Only the source selection will be saved. No data will be written to the drives.');
   $('#pair-hint').innerHTML=error?report(error,'danger'):`<p>${esc(hint)}</p>`;
-  $('[data-go=pair-save]').disabled=busy()||!!error||!source||(consent&&!$('#pair-accept').checked);
+  $('[data-go=pair-save]').disabled=settingsLocked()||!!error||!source||(consent&&!$('#pair-accept').checked);
 }
 function savePairs(jobs){
   const {enabled,schedule,reserve_gb}=state.config;
@@ -331,6 +332,7 @@ function savePairs(jobs){
   return submit('manage',{config:{jobs,schedule,reserve_gb,accepted,enabled:enabled&&jobs.some(j=>j.enabled)},devices:selectedDevices(jobs)});
 }
 function driveAction(a){
+  if(needsFileConsent()&&!a.startsWith('pair-replace-'))return;
   if(busy())return;
   const index=Number(a.split('-').pop());
   if(a.startsWith('pair-replace-')){

@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const preview = name => pathToFileURL(
-  path.join(__dirname, '..', 'artifacts', `Restic-Backup-${name}.html`)
+  path.join(__dirname, '..', 'artifacts', `Drive-Backup-${name}.html`)
 ).href;
 const menu = '[data-go=menu].menu-button';
 
@@ -88,10 +88,13 @@ async function dashboard(page, lang, mobile) {
   await current(page, 'settings');
 
   if (lang === 'cs') await search(page, 'spravce', 'drives');
-  await search(page, 'ab184e72', 'history');
+  await search(page, 'ha-20261218', 'history');
   const rows = page.locator('#workspace .history-line');
   assert.equal(await rows.count(), 1);
-  assert.match(await rows.textContent(), /ab184e72/);
+  assert.match(await rows.textContent(), /18/);
+  await rows.locator('.row-detail').click();
+  assert.match(await page.locator('dialog[open]').innerText(),/Home_Assistant\/ha-20261218/);
+  await page.locator('dialog[open] .modal-head [data-go=close]').click();
   await page.locator('.filter-line [data-go=history]').click();
   assert.equal(await rows.count(), 8);
 
@@ -127,6 +130,8 @@ async function setup(page) {
   assert.equal(await page.inputValue('#reserve_gb'), '50');
   await next.click();
   assert(await next.isDisabled());
+  assert.match(await page.locator('.wizard-box').innerText(),/Zalohy\//);
+  assert.match(await page.locator('.consent').innerText(),/bez šifrování|without encryption/);
   await page.check('#accepted');
   assert(await next.isEnabled());
   await fits(page, 'setup review');
@@ -145,8 +150,9 @@ async function plans(page, lang) {
   assert(await page.isDisabled('[data-go=pair-toggle-0]'));
   await page.locator('.demo .soft').click();
   await page.locator('[data-go=plan-edit]:enabled').waitFor();
-  assert.match(await page.locator('.plan-target').innerText(),/ResticBackup\/HA\//);
-  assert.match(await page.locator('.plan-target').innerText(),/ResticBackup\/repository\//);
+  assert.match(await page.locator('.plan-target').innerText(),/Zalohy\/Home_Assistant\//);
+  assert.match(await page.locator('.plan-target').innerText(),cs?/Souborová kopie/:/File copy/);
+  assert.doesNotMatch(await page.locator('.plan-target').innerText(),/ResticBackup\/repository\//);
   const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
   await go('plan-edit');
   await fits(page,'edit rules');
@@ -179,6 +185,141 @@ async function plans(page, lang) {
   await fits(page,'destination rules');
 }
 
+// Inspect the offline demo's requests without giving the page access to a network.
+async function observe(page) {
+  await page.evaluate(()=>{
+    const demo=window.fetch;
+    window.writes=[];
+    window.fetch=async (url,options={})=>{
+      if(options.method==='POST')window.writes.push({url,body:JSON.parse(options.body),ui:options.headers['X-Restic-UI']});
+      const response=await demo(url,options);
+      if(url!=='api/state')return response;
+      const result=await response.json();
+      if(window.swapDrive)result.mounts.find(d=>d.path===result.config.target).dev++;
+      if(window.newChanges&&result.job.review)result.job.review.changeset='b'.repeat(64);
+      if(window.unsupportedRow)result.history.unshift({id:'ignored',format:'restic',source:result.config.source,target:result.config.target,archive:'HA/example.tar'});
+      return Response.json(result);
+    };
+  });
+}
+async function fileCopies(page,lang) {
+  const cs=lang==='cs';
+  const fileLabel=cs?'Souborová kopie':'File copy';
+  const go=name=>page.locator(`[data-go="${name}"]:visible`).first().click();
+  const dialog=page.locator('dialog[open]');
+  const close=()=>dialog.locator('.modal-head [data-go=close]').click();
+  const confirm=dialog.locator('[data-go=confirm-files]');
+  const writes=()=>page.evaluate(()=>window.writes);
+  const destination='/share/Backup_6TB';
+  await page.goto(preview('demo'));
+  await current(page,'home');
+  assert.equal(await page.title(),'Drive Backup');
+  assert.equal(await page.locator('#mast .brand').getAttribute('aria-label'),'Drive Backup');
+  assert.equal(await page.evaluate(()=>'restic' in state),false);
+  await page.locator('.row-detail').first().click();
+  const details=await dialog.innerText();
+  assert.ok(details.includes(fileLabel));
+  assert.match(details,/Zalohy\/Home_Assistant\/ha-.*\.tar/);
+  assert.match(details,/Zalohy\/Data_4TB\/Aktualni\//);
+  assert.match(details,/Zalohy\/Data_4TB\/Historie\//);
+  assert.doesNotMatch(details,/d4b8d1c2|snímek|snapshot/i);
+  await fits(page,'file details');
+  await close();
+  await page.evaluate(()=>{
+    const r=state.history[0];
+    r.folders[r.source]='<img src=x onerror=alert(1)>';
+  });
+  await page.locator('.row-detail').first().click();
+  assert.equal(await dialog.locator('img').count(),0);
+  assert.match(await dialog.innerText(),/<img src=x/);
+  await close();
+  await page.locator('.restore-btn').first().click();
+  await page.check('#empty-root');
+  const versions=await page.locator('#restore-version').innerText();
+  assert.ok(versions.includes(fileLabel));
+  assert.equal(await page.locator('#restore-version option').count(),8);
+  assert.doesNotMatch(versions,/restic/i);
+  assert.doesNotMatch(versions,/d4b8d1c2/);
+  await close();
+
+  await page.goto(preview('legacy'));
+  await current(page,'home');
+  await observe(page);
+  assert.match(await page.locator('#file-mode-panel').innerText(),cs?/bez šifrování/:/without encryption/);
+  assert.ok(await page.locator('[data-go=backup]').isDisabled());
+  assert.match(await page.locator('#file-mode-panel').innerText(),cs?/neumí obnovovat.*automaticky nesmaže/:/cannot restore.*will not automatically delete/);
+  assert.equal(await page.locator('.success-band').count(),0);
+  assert.ok(await page.locator('[data-go=check]').isDisabled());
+  await page.evaluate(async()=>{window.unsupportedRow=true;await refresh(true);state.ready=true;showPage();go('backup');go('check')});
+  assert.ok(await page.locator('[data-go=backup]').isDisabled());
+  assert.equal(await page.locator('.row-detail, .restore-btn').count(),0);
+  assert.deepEqual(await page.evaluate(()=>state.history),[]);
+  assert.deepEqual(await writes(),[]);
+  await go('file-mode');
+  assert.ok(await confirm.isDisabled());
+  await page.check('#file-confirm');
+  assert.ok(await confirm.isEnabled());
+  await fits(page,'file mode consent');
+  await close();
+  assert.deepEqual(await writes(),[]);
+  await go('file-mode');
+  assert.ok(await confirm.isDisabled());
+  await page.check('#file-confirm');
+  await confirm.click();
+  await page.locator('#file-mode-panel').waitFor({state:'detached'});
+  assert.deepEqual(await writes(),[{url:'api/file-mode',ui:'1',body:{accepted:true}}]);
+  assert.equal(await page.evaluate(()=>state.config.enabled),false);
+  assert.doesNotMatch(await page.locator('.success-band h2').innerText(),/Záloha dokončena|Backup complete/);
+  assert.ok(await page.locator('[data-go=backup]').isEnabled());
+  assert.equal(await page.locator('.restore-btn').count(),0);
+  assert.equal(await page.locator('[data-go=check]').isDisabled(),true);
+
+  await page.goto(preview('demo'));
+  await current(page,'home');
+  await observe(page);
+  await go('check');
+  assert.deepEqual(await writes(),[{url:'api/check',ui:'1',body:{}}]);
+  await page.goto(preview('demo'));
+  await current(page,'home');
+  await observe(page);
+  await page.locator('.restore-btn').first().click();
+  await page.selectOption('#destination','/share/Restore_4TB');
+  await page.locator('[data-go=restore-submit]').click();
+  const [restore]=await writes();
+  assert.equal(restore.url,'api/restore');
+  assert.equal(restore.body.empty_root,false);
+  assert.equal(restore.body.target,destination);
+  assert.equal(restore.body.destination,'/share/Restore_4TB');
+  assert.equal(restore.body.source,'/media/Data_4TB');
+
+  await page.goto(preview('review'));
+  await current(page,'home');
+  await observe(page);
+  const panel=page.locator('#change-review');
+  assert.ok((await panel.innerText()).includes(destination));
+  assert.deepEqual((await panel.locator('dd').allTextContents()).map(s=>s.replace(/\D/g,'')),['128','342','2104']);
+  for(const name of ['swapDrive','newChanges']){
+    await go('review-changes');
+    await page.check('#file-confirm');
+    assert.ok(await confirm.isEnabled());
+    await page.evaluate(async name=>{window[name]=true;await refresh(true)},name);
+    assert.ok(await confirm.isDisabled());
+    assert.ok(!await page.isChecked('#file-confirm'));
+    await page.evaluate(async name=>{window[name]=false;await refresh(true)},name);
+    assert.ok(await confirm.isDisabled());
+    await close();
+  }
+  assert.deepEqual(await writes(),[]);
+  await go('review-changes');
+  assert.ok(await confirm.isDisabled());
+  assert.doesNotMatch(await dialog.innerText(),/a{64}/);
+  await fits(page,'large changes');
+  await page.check('#file-confirm');
+  await confirm.click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(await writes(),[{url:'api/backup',ui:'1',body:{target:destination,changeset:'a'.repeat(64)}}]);
+}
+
 async function replacement(page) {
   await page.goto(preview('replacement'));
   await page.locator('#workspace [data-go=pair-replace-0]').click();
@@ -208,6 +349,7 @@ async function replacement(page) {
     for (const locale of ['cs-CZ', 'en-US']) for (const width of [1366, 390, 320]) {
       const context = await browser.newContext({ locale, viewport: { width, height: 820 }, offline: true });
       context.setDefaultTimeout(6000);
+      context.setDefaultNavigationTimeout(20000);
       const errors = [];
       context.on('page', page => {
         page.on('pageerror', err => errors.push(err.message));
@@ -218,8 +360,9 @@ async function replacement(page) {
         await setup(page);
         await replacement(page);
         await plans(page,locale.slice(0,2));
+        await fileCopies(page,locale.slice(0,2));
         assert.deepEqual(errors, []);
-        console.log(`Offline navigation, setup and replacement OK (${locale}, ${width}px)`);
+        console.log(`Offline navigation, setup, recovery, file copies and consent OK (${locale}, ${width}px)`);
       } catch (error) {
         console.error(locale, width, errors);
         throw error;

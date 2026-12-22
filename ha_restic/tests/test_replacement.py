@@ -34,7 +34,7 @@ class ReplacementGuards(unittest.TestCase):
     def test_power_loss_during_write_locks_rotation_until_explicit_cancellation(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("storage.sync_dir"))
-        config = dict(source="/media/source", target="/share/dest", accepted=True,
+        config = dict(source="/media/source", target="/share/dest", accepted=True, format="files",
                       enabled=False, schedule="02:15", reserve_gb=1)
         pending = dict(id="a"*32, source=config["source"], target=config["target"],
                        status="restoring", destination="/share/small", volume="ext4:123")
@@ -45,7 +45,7 @@ class ReplacementGuards(unittest.TestCase):
             engine.set_schedule(True, "01:00", 1)
         with self.assertRaises(RuntimeError):
             engine.backup()
-        with self.assertRaises(RuntimeError):
+        with patch("engine.list_mounts", return_value={}), self.assertRaises(RuntimeError):
             engine.close_replacement(pending["id"])
         with self.assertRaises(ValueError):
             engine.close_replacement("b"*32, cancel=True)
@@ -59,7 +59,7 @@ class ReplacementIntegration(unittest.TestCase):
     def test_restore_one_missing_disk_and_rebind_only_after_verification(self):
         from test_engine import DATA, SOURCE, TARGET, RESTORE, EngineIntegrationTests
         from test_multidisk import A, B, T, job, proposal
-        from restic import Restic
+        from filecopy import FileCopy
         small = Path("/share/small")
         exposed = {line.split()[4]: line.split(" - ")[1].split()[0]
                    for line in Path("/proc/self/mountinfo").read_text().splitlines()}
@@ -83,6 +83,12 @@ class ReplacementIntegration(unittest.TestCase):
             (folder / str(i)).write_bytes(b"x")
         (Path(B) / "other.bin").write_bytes(b"b" * (9 * 1024**2))
         with patch("engine.create_archive", fixture.fake_supervisor):
+            # A portable backup refuses symlinks before publishing any source.
+            with self.assertRaisesRegex(RuntimeError, "Unsafe"):
+                controller.engine.backup()
+            self.assertEqual(controller.engine.history(), [])
+            self.assertFalse(fixture.archives)
+            (SOURCE / "link").unlink()
             controller.engine.backup()
         row, = controller.engine.history()
         request = dict(id=row["id"], source=A, target=T, destination=str(small),
@@ -118,8 +124,9 @@ class ReplacementIntegration(unittest.TestCase):
         controller.start("plan-restore", request)
         plan = finish()["job"]["plan"]
         self.assertTrue(plan["fits"])
-        self.assertEqual(plan["bytes"], len(content) + 333)
-        self.assertGreater(plan["required"], len(content) + 333 * 4096)
+        # Hard links become two independent, readable files on the new disk.
+        self.assertEqual(plan["bytes"], 2 * len(content) + 333)
+        self.assertGreater(plan["required"], 2 * len(content) + 333 * 4096)
         self.assertFalse(any(small.iterdir()))
         self.assertTrue(controller.engine.config["enabled"])
         with self.assertRaises(ValueError):
@@ -134,15 +141,16 @@ class ReplacementIntegration(unittest.TestCase):
         # A verification error must survive a restart and leave the last copy safe.
         controller.start("plan-restore", request)
         plan = finish()["job"]["plan"]
-        run = Restic.run
-        def fail_restore(repo, *args, **kwargs):
-            if args[0] == "restore" and "--verify" in args:
-                locked = Engine(DATA, Mock())
-                self.assertFalse(locked.config["enabled"])
-                self.assertEqual(locked.replacement["status"], "interrupted")
-                raise RuntimeError("Simulated verification failure")
-            return run(repo, *args, **kwargs)
-        with patch.object(Restic, "run", fail_restore):
+
+        def fail_restore(reader, run_id, out):
+            self.assertEqual(run_id, row["id"])
+            self.assertEqual(out, small)
+            locked = Engine(DATA, Mock())
+            self.assertFalse(locked.config["enabled"])
+            self.assertEqual(locked.replacement["status"], "interrupted")
+            raise RuntimeError("Simulated verification failure")
+
+        with patch.object(FileCopy, "restore", fail_restore):
             controller.start("restore", {"token": plan["token"]})
             self.assertEqual(finish("error")["replacement"]["status"], "interrupted")
         controller = Controller(DATA)
@@ -161,8 +169,10 @@ class ReplacementIntegration(unittest.TestCase):
         self.assertEqual(state["replacement"]["status"], "verified")
         self.assertFalse(state["replacement"]["can_finish"])
         self.assertFalse(state["config"]["enabled"])
-        self.assertEqual((small / "link").read_bytes(), content)
-        self.assertTrue((small / "also.bin").samefile(small / "nested/data.bin"))
+        self.assertFalse((small / "link").exists())
+        self.assertEqual((small / "nested/data.bin").read_bytes(), content)
+        self.assertEqual((small / "also.bin").read_bytes(), content)
+        self.assertFalse((small / "also.bin").samefile(small / "nested/data.bin"))
         self.assertEqual((small / "nested/332").read_bytes(), b"x")
         self.assertFalse((small / "other.bin").exists())
         self.assertEqual(controller.engine.history(), [row])
@@ -200,9 +210,13 @@ class ReplacementIntegration(unittest.TestCase):
         self.assertTrue(matches_volume(other, volume))
         self.assertFalse(matches_volume(dict(other, path=B), volume))
         self.assertEqual(marker.stat().st_size, 0)
-        repo = recovered._repository(recovered._base())
-        estimate = repo.backup([RESTORE], "f"*32, estimate=True, markers=[marker])
-        self.assertEqual(estimate["total_files_processed"], 1)
+        staging = TARGET / "marker-test"
+        staging.mkdir()
+        writer = FileCopy(staging, RESTORE, lambda: None, print, recovered.key.read_bytes())
+        estimate = writer.prepare("f"*32, "2026-12-01_120000-ffffffff", excludes=(marker,))
+        self.assertEqual(estimate["files"], 1)
+        self.assertEqual(estimate["bytes"], (RESTORE / "other.bin").stat().st_size)
+        writer.recover(set())
         (RESTORE / "other.bin").unlink()
         with self.assertRaisesRegex(RuntimeError, "empty"):
             recovered._nonempty(RESTORE, volume=volume)

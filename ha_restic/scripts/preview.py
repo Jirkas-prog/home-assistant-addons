@@ -4,7 +4,7 @@ import base64
 import re
 
 project = Path(__file__).resolve().parents[1]
-src = project / "app"
+src = project / "app" if (project / "app").is_dir() else project / "ha_restic" / "app"
 web = src / "static"
 manifest = (src.parent / "config.yaml").read_text(encoding="utf-8")
 version = re.search(r'^version:\s*"([\d.]+)"', manifest, re.M)[1]
@@ -20,11 +20,9 @@ banner = """<aside class="demo"><span lang="cs">Náhled · Ukázková data · Ž
 <span lang="en">Preview · Sample data · No drives are changed</span>
 <button id="demo-remount" class="primary" hidden><span lang="cs">Simulovat připojení v HA</span>
 <span lang="en">Simulate remount in HA</span></button></aside>"""
-license_text = base64.b64encode((src.parent / "licenses/restic.txt").read_bytes()).decode()
 js = ""
 for script in re.findall(r'<script defer src="([\w.]+)"></script>',shell):
     js += (web / script).read_text(encoding="utf-8") + "\n"
-js = js.replace('href="restic-license"', 'href="data:text/plain;base64,' + license_text + '" download="restic.txt"')
 for name in ("dm-sans-latin.woff2", "dm-sans-latin-ext.woff2"):
     encoded = base64.b64encode((web / name).read_bytes()).decode("ascii")
     css = css.replace("./" + name, "data:font/woff2;base64," + encoded)
@@ -33,27 +31,31 @@ shell = shell.replace("</head>", "<!--\n" + ofl + "\n-->\n</head>")
 shell = re.sub(r'<script defer src="[\w.]+"></script>', '', shell)
 shell = shell.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
 mock = r"""
-((setup,replacing,live) => {
+((setup,replacing,live,legacy,review) => {
  const source='/media/Data_4TB', target='/share/Backup_6TB';
- const entries=[18,17,16,15,14,13,12,6].map((day,i)=>({
-    id:String(100+i).padStart(32,'0'),
-    time:'2026-12-'+String(day).padStart(2,'0')+'T00:00:00Z',
-    archive:'HA/ha-202612'+String(day).padStart(2,'0')+'T000000Z-'+(456732423+i).toString(16)+'.tar',
-    size:(1.62-i*.01)*1e9,added:[8.4,2.1,14.7,4.6,1.8,12.4,3.8,7.3][i]*1e9,
-    snapshot:['ab184e72','4d39a1e2','6fa17c98','ecaf195f','b145c710','ae831e55','afe92312','d9dc28a0'][i].repeat(8),source,target,sources:[source]
- }));
+ const entries=[18,17,16,15,14,13,12,6].map((day,i)=>{
+   const id='d4b8d1c26ac54013a915'+String(100+i).padStart(12,'0');
+   return {id,source,target,sources:[source],format:'files',
+     time:'2026-12-'+String(day).padStart(2,'0')+'T00:00:00Z',
+     archive:'Home_Assistant/ha-202612'+String(day).padStart(2,'0')+'T000000Z-'+(456732423+i).toString(16)+'.tar',
+     size:Math.round((1.62-i*.01)*1e9),folders:{[source]:'Data_4TB'},files:1453267-i*240,bytes:2.86e12-i*2.1e9};
+ });
+ let history=setup||legacy?[]:entries;
  const model={
-    native:{status:setup?'offered':'connected',host:'restic-backup.example.invalid',preview:true},
+    format:'files',file_backup_ready:!legacy,
+    native:{status:setup?'offered':'connected',host:'drive-backup.example.invalid',preview:true},
     telemetry:{status:'disabled'},
-    config:{source:setup?'':source,target:setup?'':target,enabled:!setup,schedule:'01:00',reserve_gb:50,accepted:!setup},
+    config:{source:setup?'':source,target:setup?'':target,enabled:!setup&&!legacy,schedule:'01:00',reserve_gb:50,accepted:!setup},
     mounts:[{path:source,total:4e12,free:1.14e12,writable:false,dev:1},
-            {path:target,total:6e12,free:setup?5.99e12:2.76e12,writable:true,dev:2}],
+            {path:target,total:6e12,free:setup?5.99e12:legacy?3.11e12:2.76e12,writable:true,dev:2}],
     system:{total:1e12,free:820e9},setup:setup?'new':'ready',now:'2026-12-18T12:15:00+01:00',scheduled:'2026-12-18',
-    warning:'',version:'VERSION_HERE',restic:'restic 0.20.0',ready:!setup,history:setup?[]:entries,
-    job:setup?{action:'idle',status:'idle',running:false,logs:[]}:
-       {action:'backup',running:false,status:'success',started:entries[0].time,
-        message:'Backup complete',progress:100,logs:['Preparing the Home Assistant archive','Backing up the data disk','Backup complete']}
+    warning:'',version:'VERSION_HERE',ready:!setup&&!legacy,history,
+    job:setup||legacy?{action:'idle',status:'idle',running:false,logs:[]}:
+       {action:'backup',running:false,status:'success',started:history[0].time,
+        message:'Backup complete',progress:100,logs:['Preparing the Home Assistant archive','Copying data files','Backup complete']}
  };
+ if(review)model.job={action:'backup',status:'error',running:false,logs:['Large changes require confirmation.'],
+   target,message:'Large changes require confirmation.',review:{target,changeset:'a'.repeat(64),added:128,changed:342,deleted:2104}};
  const spare={path:'/share/Restore_4TB',total:3.992e12,free:3.916e12,filesystem:'ext4',writable:true,dev:3};
  const start=Date.now();
  if(live){
@@ -91,12 +93,12 @@ mock = r"""
        model.now=new Date().toISOString();
        model.scheduled=model.now.slice(0,10);
        model.job={action:'backup',running:true,status:'running',target,elapsed_seconds:elapsed,
-         started:new Date(Date.now()-elapsed*1000).toISOString(),logs:['Home Assistant archive verified','Restic backup'],
+         started:new Date(Date.now()-elapsed*1000).toISOString(),logs:['Home Assistant archive verified','Copying data files'],
          phases:{
            archive:{status:'success',message:'Home Assistant archive verified',progress:100,
              metrics:{basis:'verify',elapsed_seconds:1682,bytes_done:21800000000,total_bytes:21800000000}},
-           data:{status:'running',message:'Restic backup',sources:[source],progress:elapsed*rate/total*100,
-             metrics:{basis:'processed',elapsed_seconds:elapsed,bytes_done:rate*elapsed,total_bytes:total,
+           data:{status:'running',message:'Copying data files',sources:[source],progress:elapsed*rate/total*100,
+             metrics:{basis:'copy',elapsed_seconds:elapsed,bytes_done:rate*elapsed,total_bytes:total,
              bytes_per_second:rate,eta_seconds:Math.ceil(total/rate-elapsed)}}
          }};
      }
@@ -107,6 +109,13 @@ mock = r"""
    }
    if(!options.body)return Response.json({error:'Demo'},{status:404});
    const payload=JSON.parse(options.body);
+   if(action==='file-mode'&&payload.accepted===true){
+     model.file_backup_ready=true;model.ready=true;model.config.enabled=false;
+     model.job={running:false,action:'idle',status:'idle',logs:[]};
+     return Response.json({saved:true});
+   }
+   if(action==='backup'&&(!model.file_backup_ready||model.job.review&&
+       (payload.target!==target||payload.changeset!==model.job.review.changeset)))return Response.json({error:'Large changes require confirmation.'},{status:409});
    if(action==='plan-restore'){
      const chosen=model.history.find(r=>r.id===payload.id);
      const disk=model.mounts.find(m=>m.path===payload.destination);
@@ -127,7 +136,7 @@ mock = r"""
      model.config={policy:model.config.policy,...c,source:first?.source||'',target:first?.target||''};
      model.ready=c.jobs.some(j=>j.enabled);
      model.setup=c.accepted?'ready':c.jobs.length?'waiting':'new';
-     model.history=entries.filter(e=>c.jobs.some(j=>j.target===e.target));
+     model.history=history.filter(e=>c.jobs.some(j=>j.target===e.target));
      model.job={running:false,action,status:'success',logs:['Drive settings saved']};
    }
    else if(['setup','backup','check','restore'].includes(action)){
@@ -137,10 +146,10 @@ mock = r"""
        model.replacement={...plan,status:'restoring',can_finish:false};
      }
      const script={
-       setup:['Checking source and backup drives','Creating the backup folders and recovery key','Initializing the Restic repository','Checking Restic repository and backup history','Restic setup complete'],
-       backup:['Preparing the Home Assistant archive','Backing up the data disk','Restic backup','Backup complete'],
-       check:['Checking repository structure and all data blocks','Checking Home Assistant archives','Verification complete'],
-       restore:['Restic restore','Restic restore','Restored and verified: '+(plan?plan.destination:payload.destination+'/restored/example')]
+       setup:['Checking source and backup drives','Preparing file backup folders','Verifying the selected backup disk','Setup complete'],
+       backup:['Preparing the Home Assistant archive','Backing up the data disk','Copying data files','Backup complete'],
+       check:['Checking file backups','Checking Home Assistant archives','Verification complete'],
+       restore:['Restoring data files','Restored and verified: '+(plan?plan.destination:payload.destination+'/restored/example')]
      }[action];
      let current=0;
      model.job={running:true,action,status:'running',message:script[0],logs:[script[0]],started:model.now,progress:5};
@@ -156,8 +165,9 @@ mock = r"""
             remount.hidden=false;
           }
          if(action==='backup'){
-           if(!model.history.length)model.mounts.find(m=>m.path===model.config.target).free=3.12e12;
-           model.history=[{...entries[0],source:model.config.source,time:model.now},...model.history.slice(1)];
+           if(!model.history.length)model.mounts.find(m=>m.path===model.config.target).free-=entries[0].bytes+entries[0].size;
+           history=[{...entries[0],source:model.config.source,time:model.now},...history.filter(r=>r.id!==entries[0].id)];
+           model.history=history;
            if(model.mounts.length===2)model.mounts.push({...spare});
          }
          model.job.status='success';model.job.running=false;
@@ -167,14 +177,16 @@ mock = r"""
    return Response.json({ok:true});
  };
  if(replacing)window.addEventListener('load',async()=>{await refresh(true);navigate('drives')});
-})(SETUP_HERE,REPLACING_HERE,LIVE_HERE);
+})(SETUP_HERE,REPLACING_HERE,LIVE_HERE,LEGACY_HERE,REVIEW_HERE);
 """.replace("VERSION_HERE", version)
-for name, setup in [('setup', 'true'), ('demo', 'false'), ('replacement', 'false'), ('live', 'false')]:
-    example = mock.replace('SETUP_HERE', setup).replace('REPLACING_HERE', str(name == "replacement").lower())
-    example = example.replace('LIVE_HERE', str(name == 'live').lower())
+for name in ('setup', 'demo', 'replacement', 'live', 'legacy', 'review'):
+    example = mock
+    for mode in ('setup', 'replacement', 'live', 'legacy', 'review'):
+        marker = 'REPLACING_HERE' if mode == 'replacement' else mode.upper() + '_HERE'
+        example = example.replace(marker, str(name == mode).lower())
     content = shell.replace('</body>', banner + '<script>\n' + example
                             + '\n' + js + '</script></body>')
-    out = project / "artifacts" / f"Restic-Backup-{name}.html"
+    out = project / "artifacts" / f"Drive-Backup-{name}.html"
     out.parent.mkdir(exist_ok=True)
     out.write_text(content, encoding="utf-8")
     print(out)

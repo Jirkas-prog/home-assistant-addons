@@ -24,13 +24,12 @@ class ServiceTests(unittest.TestCase):
 
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch("server.subprocess.check_output", return_value="restic 0.20.0 compiled for testing"))
         self.enterContext(patch("storage.sync_dir"))
         self.config = dict(DEFAULTS, enabled=True, accepted=True, source="/media/source", target="/share/dest")
         self.control = server.Controller(self.data)
 
     def test_schedule_once_per_day_even_after_restart_and_clock_change(self):
-        save(self.control.engine.settings, self.config)
+        save(self.control.engine.settings, dict(self.config, format="files"))
         self.control.engine.config = self.config
         with patch.object(server.Controller, "start") as start:
             self.control.tick(datetime(2026, 10, 25, 0, 59))
@@ -48,7 +47,7 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(start.call_count, 2)
 
     def test_schedule_pauses_on_recovered_job(self):
-        save(self.control.engine.settings, self.config)
+        save(self.control.engine.settings, dict(self.config, format="files"))
         save(self.control.last_job, dict(server.idle(), action="backup", running=True))
         restored = server.Controller(self.data)
         self.assertFalse(restored.engine.config["enabled"])
@@ -106,8 +105,9 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(request("/")[0], 403)
         with patch("server.INGRESS", "127.0.0.1"):
             for path in ("/", "/app.js", "/styles.css", "/wizard.js", "/expander.js", "/drives.js",
-                         "/dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2", "/restic-license"):
+                         "/dm-sans-latin.woff2", "/dm-sans-latin-ext.woff2"):
                 self.assertEqual(request(path)[0], 200)
+            self.assertEqual(request("/restic-license")[0], 404)
             self.assertEqual(request("/../data/recovery.key")[0], 404)
             self.assertEqual(request("/api/backup", "{}", False)[0], 403)
             self.assertEqual(request("/api/direct", "{}", False)[0], 403)
@@ -118,33 +118,58 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(request("/api/backup", "{}")[0], 200)
             self.control.start.assert_called_once_with("backup", {})
             state = json.loads(request("/api/state")[1])
+            self.assertNotIn("restic", state)
             self.assertEqual(state["config"], DEFAULTS)
             self.assertFalse(state["ready"])
             self.assertNotIn("recovery.key", str(state))
 
-    def test_interrupted_rotation_reconciles_both_outcomes(self):
-        from engine import signature
-        from storage import atomic
-        base = self.data / "root"
+    def test_upgrade_waits_for_explicit_consent_and_leaves_schedule_off(self):
+        save(self.control.engine.settings, self.config)
+        previous = self.control.engine.settings.read_bytes()
+        restored = server.Controller(self.data)
+        self.assertFalse(restored.engine.file_backup_ready())
+        self.assertFalse(restored.engine.config["enabled"])
+        for action, payload in (("backup", {}), ("file-mode", {"accepted": 1}),
+                                ("file-mode", {}), ("file-mode", {"accepted": True, "extra": 1})):
+            with self.assertRaises((ValueError, RuntimeError)):
+                restored.start(action, payload)
+        self.assertEqual(previous, restored.engine.settings.read_bytes())
+        restored.start("file-mode", {"accepted": True})
+        confirmed = server.Controller(self.data)
+        self.assertTrue(confirmed.engine.file_backup_ready())
+        self.assertFalse(confirmed.engine.config["enabled"])
+        with self.assertRaises(ValueError):
+            confirmed.start("file-mode", {"accepted": True})
+
+    def test_only_exact_current_bulk_review_can_be_approved(self):
+        control = self.control
+        control.engine.config = self.config
+        control.job.update(action="backup", status="error")
+        plans = {"/media/source": dict(changed=22, added=0, deleted=0, previous_files=100, changeset="a"*64)}
+        with self.assertRaisesRegex(RuntimeError, "confirmation"):
+            control.engine._review_changes(plans, None)
+        review = control.job["review"]
+        for payload in (dict(target=review["target"], changeset="b"*64), dict(changeset=review["changeset"])):
+            with self.assertRaisesRegex(ValueError, "plan changed"):
+                control.start("backup", payload)
+        control.engine._review_changes(plans, review["changeset"])
+        plans["/media/source"]["changeset"] = "b" * 64
+        with self.assertRaisesRegex(RuntimeError, "confirmation"):
+            control.engine._review_changes(plans, review["changeset"])
+        self.assertNotEqual(review, control.job["review"])
+        with self.assertRaisesRegex(ValueError, "plan changed"):
+            control.start("backup", {k: review[k] for k in ("target", "changeset")})
+
+    def test_interrupted_legacy_rotation_is_never_resumed(self):
+        base = self.data / "ResticBackup"
         history = base / "history"
         history.mkdir(parents=True)
+        marker = history / ("c" * 32 + ".retiring")
+        marker.write_bytes(b"legacy data")
         engine = Engine(self.data, Mock())
-        key = b"9" * 64 + b"\n"
-        atomic(engine.key, key)
-        repo = Mock()
-        engine._guard = Mock()
-        row = dict(id="c" * 32, snapshot="a" * 64, time="2026-12-17T01:00:00+00:00",
-                   archive="HA/ha-20261217T010000Z-00112233.tar", source="/media/source")
-        marker = history / (row["id"] + ".retiring")
-        save(marker, dict(row, signature=signature(key, row)))
-        repo.snapshots.return_value = {row["snapshot"]: dict(hostname="ha-restic", paths=[row["source"]],
-                                                            tags=["ha-restic:" + row["id"]])}
-        with patch("engine.sync_dir"):
-            engine._resume_rotation(base, repo, {})
-            self.assertTrue(marker.with_suffix(".json").exists())
-            repo.run.assert_not_called()
-            marker.with_suffix(".json").rename(marker)
-            repo.snapshots.return_value = {}
-            engine._resume_rotation(base, repo, {})
-            self.assertFalse(marker.exists())
-            self.assertEqual(repo.run.call_args.args[0], "prune")
+        engine.config = dict(self.config, target=str(self.data))
+        engine._fingerprint = "a" * 64
+        engine._files = False
+        with patch.object(engine, "_mounts"), patch.object(engine, "_legacy_base", return_value=base):
+            self.assertEqual(engine._history(), [])
+        self.assertEqual(marker.read_bytes(), b"legacy data")

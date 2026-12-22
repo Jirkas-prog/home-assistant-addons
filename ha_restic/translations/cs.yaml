@@ -2,7 +2,7 @@ configuration:
   mqtt_enabled:
     name: Volitelná telemetrie MQTT
     description: >-
-      Pro integraci Restic Backup ponechte vypnuté. Zapněte jen pro MQTT Discovery.
+      Pro integraci Drive Backup ponechte vypnuté. Zapněte jen pro MQTT Discovery.
       Při vypnutí doplněk jednorázově odstraní své staré záznamy MQTT.
       Po změně nastavení restartujte doplněk.
   initial_source:

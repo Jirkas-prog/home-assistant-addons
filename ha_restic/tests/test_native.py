@@ -21,7 +21,7 @@ class IntegrationTests(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("storage.sync_dir"))
-        self.enterContext(patch("server.subprocess.check_output", return_value="restic test"))
+
         self.enterContext(patch("server.list_mounts", return_value={}))
         self.enterContext(patch("server.mounted_paths", return_value=set()))
         self.control = server.Controller(self.data)

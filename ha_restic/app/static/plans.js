@@ -15,6 +15,7 @@ function weekdaysLabel(c){
   return days.length===7?t('Denně','Every day'):days.map(n=>weekday(n)).join(', ');
 }
 function frequency(c){
+  if(needsFileConsent())return awaitingConsent();
   return c.enabled?weekdaysLabel(c)+' · '+esc(c.schedule):t('Pouze ručně','Manual only');
 }
 // Use the server's wall-clock day and time, including when the browser is abroad.
@@ -59,7 +60,9 @@ function planSource(job){
   const latest=path&&versionsFor(job.source,path)[0];
   const edit=path?t('Upravit','Edit'):t('Vybrat cíl','Choose destination');
   const toggle=job.enabled?t('Pozastavit','Pause'):t('Obnovit zálohování','Resume backups');
-  const destination=path?`<strong>${t('Snímek Resticu','Restic snapshot')}</strong><small>${esc(path)}/ResticBackup/repository/</small>`:
+  const copy=path&&versionsFor(job.source,path)[0];
+  const root=rootFolder(copy,job.source);
+  const destination=path?`<strong>${fileLabel()}</strong><small>${root?esc(root)+'Aktualni/':esc(path)+'/Zalohy/'}</small>`:
     `<strong>${waitName()}</strong><small>${t('Zatím se nezálohuje','Not backed up yet')}</small>`;
   return `<div class="rule-row">
     <div class="rule-source disk1">${icon('hdd',21)}<div><strong>${esc(shortPath(job.source))}</strong><small>${source}</small></div></div>
@@ -67,9 +70,9 @@ function planSource(job){
     <div class="rule-state"><small class="status ${style}">${label}</small>
       ${latest?`<small>${t('Naposledy','Last run')} · ${date(latest.time)}</small>`:''}</div>
     <div class="pair-tools">
-      ${path?btn('pair-toggle-'+i,job.enabled?'pause':'play','','',toggle+' · '+job.source,busy()):''}
-      ${btn('pair-edit-'+i,path?'edit':'plus',path?'':edit,'plain',edit+' · '+job.source,busy())}
-      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups')+' · '+job.source,busy())}
+      ${path?btn('pair-toggle-'+i,job.enabled?'pause':'play','','',toggle+' · '+job.source,settingsLocked()):''}
+      ${btn('pair-edit-'+i,path?'edit':'plus',path?'':edit,'plain',edit+' · '+job.source,settingsLocked())}
+      ${btn('pair-remove-'+i,'remove','','',t('Odebrat ze zálohování','Remove from backups')+' · '+job.source,settingsLocked())}
     </div></div>`;
 }
 function planTarget(target,i){
@@ -85,17 +88,17 @@ function planTarget(target,i){
       <div class="rule-source disk2">${icon('shield',24)}<div><h2>${esc(shortPath(target))}</h2>
       <small>${path}${disk?' · '+bytes(disk.free)+' '+t('volno','free'):''}</small></div></div>
       <span class="status ${unavailable?'bad':active.length?'on':''}">${status}</span>
-      ${btn('plan-add-'+i,'plus',t('Přidat zdroj','Add source'),'plain','',busy())}
+      ${btn('plan-add-'+i,'plus',t('Přidat zdroj','Add source'),'plain','',settingsLocked())}
     </header>
     <div class="rule-row">
       <div class="rule-source disk0">${icon('server',21)}<div><strong>Home Assistant</strong><small>${t('Systém, aplikace a databáze','System, apps and database')}</small></div></div>
-      ${icon('arrow',18)}<div class="rule-dest"><strong>${t('Archiv .tar','Archive .tar')}</strong><small>${path}/ResticBackup/HA/</small></div>
+      ${icon('arrow',18)}<div class="rule-dest"><strong>${t('Archiv .tar','Archive .tar')}</strong><small>${path}/Zalohy/Home_Assistant/</small></div>
       <div class="rule-state"><small class="status ${archiveBlocked(entry)?'bad':entry?.mode==='direct'?'on':'wait'}">${archiveMode(entry)}</small></div>
       <div class="rule-tools">${btn('archive-open-'+i,'tune',t('Zápis','Storage'),'plain',lock||t('Způsob zápisu archivu','Archive storage')+' · '+target,!!lock||sending)}</div>
     </div>
     ${jobs.map(planSource).join('')}
     <footer>${icon('info',16)}<span>${!active.length?t('Bez aktivního zdroje se na tento cíl neukládá ani systémový archiv.','With no active source, the system archive is also paused for this destination.'):
-      t('Při každé záloze vznikne jeden archiv systému a jeden společný snímek zapnutých zdrojů.','Each backup creates one system archive and one combined snapshot of the enabled sources.')}</span></footer>
+      t('Každý zdroj má vlastní složku pod Zalohy/. Pro celý cíl vznikne jeden archiv Home Assistantu.','Each source has its own folder under Zalohy/. Each destination gets one Home Assistant archive.')}</span></footer>
   </article>`;
 }
 function planPage(){
@@ -103,29 +106,30 @@ function planPage(){
   const targets=pathsBy('target'), waiting=state.jobs.filter(job=>!job.target);
   const title=t('Co a kam se zálohuje','What goes where');
   return `<div class="section-head primary-head"><h1>${planName()}</h1>
-    ${btn('plan-edit','tune',t('Upravit pravidla','Edit rules'),'primary','',!targets.length||!state.config.accepted||busy())}</div>
+    ${btn('plan-edit','tune',t('Upravit pravidla','Edit rules'),'primary','',!targets.length||!state.config.accepted||settingsLocked())}</div>
     ${state.warning?report(localized(state.warning),'danger'):''}
     ${state.job.running?report(t('Změny budou dostupné po dokončení úlohy. Probíhající zálohu sledujte v Přehledu.','Editing is available once the job finishes. Follow the current backup in Overview.')):''}
     ${state.job.action==='manage'&&state.job.status==='error'?report(localized(state.job.message),'danger'):''}
     ${planSummary()}
-    <div class="section-head"><h2>${title}</h2>${btn('pair-add','plus',t('Přidat zálohu','Add backup'),'soft','',busy())}</div>
+    <div class="section-head"><h2>${title}</h2>${btn('pair-add','plus',t('Přidat zálohu','Add backup'),'soft','',settingsLocked())}</div>
     ${targets.map(planTarget).join('')}
     ${waiting.length?`<article class="plan-target">${waiting.map(planSource).join('')}</article>`:''}
     ${state.jobs.length?'':`<div class="no-drives"><p>${t('Zvolte zdroj dat a disk, kam chcete uložit zálohu.','Choose a data source and the drive to store the backup.')}</p>${btn('wizard','tune',setupName(),'plain','',busy())}</div>`}
     <details class="plan-scope" id="plan-scope"><summary>${t('Obsah záloh a výjimky','Included and excluded files')}</summary>
-      <p>${archiveScope()}</p><p>${t('Restic vynechá vnořené disky a vlastní složku pro obnovené soubory. Čas a pravidla platí pro všechny zapnuté zdroje tohoto doplňku. Samostatný plán Home Assistantu se tím nemění.','Restic skips nested mounts and its own restore folder. Timing and rules apply to every enabled source in this app. The separate Home Assistant schedule is independent.')}</p>
+      <p>${archiveScope()}</p><p>${esc(fileLayout())}</p>
+      <p>${fileScope()} ${t('Pravidla nemění samostatný plán zálohování Home Assistantu.','These rules leave Home Assistant’s own backup schedule unchanged.')}</p>
       <p>${archiveRisk()}</p></details>`;
 }
 let planBaseline;
 function editPlan(){
-  if(busy()||!state.config.accepted||!pathsBy('target').length)return;
+  if(settingsLocked()||!state.config.accepted||!pathsBy('target').length)return;
   planBaseline=JSON.stringify(state.config);
   plan={...state.config,policy:{...policyFor(state.config)}};
   const policy=plan.policy;
   const number=(id,label,hint,min,max,value)=>`<div class="field"><label for="${id}">${label}<small>${hint}</small></label>
     <input id="${id}" type="number" step="1" min="${min}" max="${max}" required value="${value}"></div>`;
   modal(t('Pravidla zálohování','Backup rules'),`<div id="rule-editor">
-    <p>${t('Platí pro všechny aktivní zdroje a cíle v Restic Backup.','Applied to all active sources and destinations in Restic Backup.')}</p>
+    <p>${t('Platí pro všechny aktivní zdroje a cíle v Drive Backup.','Applied to all active sources and destinations in Drive Backup.')}</p>
     <div class="field"><label for="enabled">${t('Automatické zálohy','Automatic backups')}<small id="rule-next"></small></label>
       <input id="enabled" type="checkbox" role="switch" ${plan.enabled?'checked':''}></div>
     <fieldset id="rule-days"><legend>${t('Dny v týdnu','Days of the week')}</legend><div>
@@ -136,7 +140,7 @@ function editPlan(){
     ${number('reserve_gb',t('Rezerva na každém cíli','Reserve per destination'),'1 – 1 000 GB',1,1000,plan.reserve_gb)}
     ${number('keep_daily',t('Denní verze','Daily copies'),t('Poslední záloha za den · 1 až 365','Last backup each day · 1 to 365'),1,365,policy.keep_daily)}
     ${number('keep_weekly',t('Týdenní verze','Weekly copies'),t('Poslední záloha za týden · 0 až 104','Last backup each week · 0 to 104'),0,104,policy.keep_weekly)}
-    <small>${t('Jedna verze může splnit obě pravidla. Při nedostatku místa může doplněk odebrat nejstarší zálohy. Poslední úplná záloha zůstává chráněná.','One copy can meet both rules. If space runs low, the oldest backups may be removed. The last complete backup stays protected.')}</small>
+    <small>${t('Jedna verze může splnit obě pravidla. Doplněk může odstraňovat starší verze souborové kopie. Poslední úplná kopie zůstává chráněná.','One version can satisfy both rules. The app can retire older file versions. The latest complete copy stays protected.')}</small>
     <label class="choice" id="rule-consent" hidden><input type="checkbox" id="rule-confirm"><span>${t('Rozumím, že při další záloze může dojít k odebrání starších verzí.','I understand older copies may be removed on the next backup.')}</span></label>
     <div id="rule-warning" role="status"></div></div>`,
     cancelButton()+`<button type="button" class="primary" data-go="save-plan" id="save-plan">${icon('check')}${t('Uložit pravidla','Save rules')}</button>`);
@@ -144,7 +148,7 @@ function editPlan(){
 }
 function planControls(){
   if(!dlg.open||!$('#rule-editor'))return;
-  const disabled=busy()||planBaseline!==JSON.stringify(state.config);
+  const disabled=settingsLocked()||planBaseline!==JSON.stringify(state.config);
   const p=plan.policy,old=policyFor(state.config);
   const reduced=p.keep_daily<old.keep_daily||p.keep_weekly<old.keep_weekly||plan.reserve_gb>state.config.reserve_gb;
   $('#rule-consent').hidden=!reduced;

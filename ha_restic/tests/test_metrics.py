@@ -1,4 +1,5 @@
-"""Job metrics with synthetic Restic JSON and a local, simulated Supervisor."""
+"""File-copy and archive metrics from an isolated controller and simulated Supervisor."""
+import errno
 import json
 from pathlib import Path
 import sys
@@ -14,7 +15,6 @@ import supervisor
 import test_direct
 import test_supervisor
 from metrics import PhaseMetrics, PhaseProgress
-from restic import Restic
 
 
 class MetricsTests(unittest.TestCase):
@@ -25,8 +25,8 @@ class MetricsTests(unittest.TestCase):
         self.enterContext(patch("server.time", clock))
         self.enterContext(patch("metrics.time", clock))
         self.enterContext(patch("server.list_mounts", return_value={}))
-        self.enterContext(patch("server.subprocess.check_output", return_value="restic 0.20.0"))
         self.control = server.Controller(self.root)
+        self.assertNotIn("restic", self.control.state())
         self.control.job.update(action="backup", running=True, status="running")
         self.control._job_started = 0
         self.engine = self.control.engine
@@ -36,57 +36,70 @@ class MetricsTests(unittest.TestCase):
     def job(self):
         return self.control.state()["job"]
 
-    def test_restic_scan_rate_native_eta_and_final_summary(self):
-        def report(message, percent, status, sample):
-            self.control.phase("target", self.engine._sources, "data", status, message, percent, sample)
+    def test_read_errors_are_private_to_current_job_even_for_multiple_targets(self):
+        def fail():
+            for scan, dest in enumerate(("/share/one", "/share/two")):
+                view = self.engine._view(dest, ["/media/source"])
+                error = OSError(errno.EIO if scan else errno.EACCES, "fixture", "/media/source/private.jpg")
+                with self.assertRaisesRegex(RuntimeError, "Incomplete backup"):
+                    view._copy_error(Path("/media/source"), error, bool(scan))
+            raise RuntimeError("Incomplete backup. Could not read all source files.")
 
-        log = PhaseProgress(report)
-        log("Backing up the data disk")
-        history = []
+        with patch.object(self.engine, "backup", side_effect=fail), patch("builtins.print") as console, \
+                patch("storage.sync_dir"), patch("server.mounted_paths", return_value=set()):
+            self.control._work("backup", {})
+        job = self.job()
+        self.assertEqual(job["status"], "error")
+        self.assertIsNone(self.control.last_success)
+        self.assertEqual([r["target"] for r in job["read_errors"]], ["/share/one", "/share/two"])
+        self.assertEqual([r["counts"] for r in job["read_errors"]], [{"denied": 1}, {"io": 1}])
+        self.assertEqual([r["examples"][0]["during"] for r in job["read_errors"]], ["archival", "scan"])
+        self.assertIn("private.jpg", json.dumps(job["read_errors"]))
+        with patch("server.mounted_paths", return_value=set()):
+            public = self.control.telemetry_state()
+        for value in (job["logs"], console.call_args_list, public, self.control.last_job.read_text()):
+            self.assertNotIn("private.jpg", str(value))
 
-        def stream():
-            for second, done, total, eta in [(3, 300, 300, None), (6, 600, 800, None),
-                                             (10, 1000, 4000, 27), (12, 1200, 4000, None)]:
-                self.now = second
-                event = dict(message_type="status", bytes_done=done, total_bytes=total,
-                             percent_done=done / total, current_files=["private-file-name"])
-                if eta:
-                    event["seconds_remaining"] = eta
-                yield json.dumps(event).encode()
-                history.append(self.job()["phases"]["data"])
-            self.now = 14
-            yield json.dumps(dict(message_type="summary", snapshot_id="a" * 64, total_files_processed=5,
-                                  total_bytes_processed=4000, data_added_packed=26)).encode()
+    def test_file_copy_progress_combines_only_bytes_transferred_across_sources(self):
+        fixture = test_supervisor.SupervisorTests()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        self.engine.phase = self.control.phase
+        self.engine._sources = ("/media/source", "/media/pictures")
+        phases = []
 
-        repository = self.root / "repository"
-        repository.mkdir()
-        with patch("restic.subprocess.Popen") as popen:
-            process = popen.return_value.__enter__.return_value
-            process.stdout = stream()
-            process.wait.return_value = 0
-            Restic(repository, self.root / "key", log).backup(self.root, "example")
-            self.assertNotIn("--verbose=2", popen.call_args.args[0])
-        for item in history[:2]:
-            self.assertIsNone(item["progress"])
-            self.assertIsNone(item["metrics"]["total_bytes"])
-            self.assertIsNone(item["metrics"]["eta_seconds"])
-            self.assertEqual(item["metrics"]["eta_reason"], "scanning")
-            self.assertEqual(item["metrics"]["bytes_per_second"], 100)
-        self.assertEqual(history[2]["progress"], 25)
-        self.assertEqual(history[2]["metrics"]["eta_seconds"], 27)
-        self.assertEqual(history[3]["metrics"]["eta_seconds"], 28)
-        log("Data snapshot created", 100, "success")
+        class Writer:
+            def __init__(writer, count, ticks):
+                writer.count = count
+                writer.ticks = ticks
+
+            def apply(writer):
+                for self.now, amount in writer.ticks:
+                    writer.log.measure("copy", amount, writer.count)
+                    phases.append(self.job()["phases"]["data"])
+
+        first, second = self.engine._sources
+        writers = {first: Writer(1000, [(1, 100), (4, 400), (10, 1000)]),
+                   second: Writer(400, [(12, 200), (14, 400)])}
+        plans = {first: dict(transfer=1000, bytes=45000), second: dict(transfer=400, bytes=9000)}
+        self.engine._parallel(fixture.directory, 0, None, None, {}, writers, plans)
+        self.assertEqual([p["metrics"]["bytes_done"] for p in phases], [100, 400, 1000, 1200, 1400])
+        self.assertEqual([p["metrics"]["total_bytes"] for p in phases], [1400] * 5)
+        self.assertAlmostEqual(phases[1]["progress"], 400 / 1400 * 100)
+        self.assertEqual(phases[1]["metrics"]["bytes_per_second"], 100)
+        self.assertEqual(phases[1]["metrics"]["eta_seconds"], 10)
+        self.assertEqual(phases[-1]["metrics"]["eta_reason"], "finalizing")
+        self.assertLess(phases[-1]["progress"], 100)
         self.now = 100
         job = self.job()
         data = job["phases"]["data"]
         self.assertEqual(job["elapsed_seconds"], 100)
         self.assertEqual(data["metrics"]["elapsed_seconds"], 14)
-        self.assertEqual(data["metrics"]["bytes_done"], 4000)
-        self.assertEqual(data["metrics"]["total_bytes"], 4000)
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["progress"], 100)
+        self.assertEqual(data["metrics"]["bytes_done"], 1400)
         self.assertIsNone(data["metrics"]["eta_seconds"])
         self.assertIsNone(job["progress"])
-        self.assertNotIn("private-file-name", json.dumps(job))
-        self.assertEqual(len(job["logs"]), 2)
 
     def test_stalled_stream_resets_and_never_promises_completion(self):
         meter = PhaseMetrics("archive", 1)
@@ -106,35 +119,25 @@ class MetricsTests(unittest.TestCase):
         self.assertLess(meter.percent(), 100)
         self.assertEqual(meter.snapshot(31)["elapsed_seconds"], 30)
 
-    def test_bad_restic_counters_and_dry_run_never_establish_a_total(self):
+    def test_rapid_counters_are_throttled_but_each_final_value_is_visible(self):
         samples = []
         log = PhaseProgress(lambda *args: samples.append(args[-1]))
-        repository = self.root / "repository"
-        repository.mkdir()
-        repo = Restic(repository, self.root / "key", log)
-        with patch("restic.subprocess.Popen") as popen:
-            process = popen.return_value.__enter__.return_value
-            process.wait.return_value = 0
-            process.stdout = [
-                json.dumps(dict(message_type="status", **data)).encode() for data in (
-                    dict(bytes_done=-1), dict(bytes_done=True), dict(bytes_done="secret"),
-                    dict(bytes_done=4, total_bytes=3, seconds_remaining=2**64 - 1),
-                    dict(bytes_done=6, total_bytes=300, seconds_remaining=5, error_count=1),
-                    dict(bytes_done=7, total_bytes=300, seconds_remaining=True),
-                )
-            ]
-            repo.run("backup")
-            self.assertEqual(samples, [("processed", 4, None, None),
-                                       ("processed", 6, None, None), ("processed", 7, 300, None)])
-            meter = PhaseMetrics("data", 0)
-            for sample in samples:
-                meter.record(sample, 5)
-                self.assertIsNone(meter.snapshot(5)["eta_seconds"])
-                self.assertIsNone(meter.percent())
-            samples.clear()
-            process.stdout = [b'{"message_type":"status","bytes_done":2,"total_bytes":42,"seconds_remaining":12}']
-            repo.run("backup", "--dry-run")
-            self.assertFalse(samples)
+        log.measure("copy", 10, 100)
+        log.measure("copy", 20, 100)
+        log.measure("copy", 100, 100)
+        log.measure("verify", 0, 80)
+        log.measure("verify", 5, 80)
+        log.measure("verify", 80, 80)
+        self.assertEqual(samples, [("copy", 10, 100, None), ("copy", 100, 100, None),
+                                   ("verify", 0, 80, None), ("verify", 80, 80, None)])
+
+    def test_outside_source_errors_cannot_disclose_backup_paths(self):
+        report = []
+        self.engine.on_read_error = lambda *args: report.append(args)
+        outside = OSError(errno.EIO, "fixture", "/share/target/private.bin")
+        with self.assertRaisesRegex(RuntimeError, "^Backup disk operation failed\\.$"):
+            self.engine._copy_error(Path("/media/source"), outside, False)
+        self.assertEqual(report, [])
 
     def test_backup_duration_survives_reload_without_live_timers(self):
         self.control.job["started"] = "2026-12-19T23:59:59+01:00"
@@ -149,9 +152,9 @@ class MetricsTests(unittest.TestCase):
 
     def test_bad_totals_and_clock_isolation_between_destinations(self):
         sources = self.engine._sources
-        self.control.phase("one", sources, "data", "running", "Restic backup", None)
+        self.control.phase("one", sources, "data", "running", "Copying files", None)
         self.now = 10
-        self.control.phase("one", sources, "data", "running", None, None, ("processed", 300, 200, 999))
+        self.control.phase("one", sources, "data", "running", None, None, ("copy", 300, 200, None))
         self.assertIsNone(self.job()["phases"]["data"]["metrics"]["eta_seconds"])
         self.control.phase("one", sources, "data", "error", "Read failed", None)
         self.now = 30
@@ -178,11 +181,10 @@ class MetricsTests(unittest.TestCase):
 
         def backup(*args, **kwargs):
             self.assertEqual(self.job()["phases"]["archive"]["status"], "success")
-            return {"snapshot_id": "a" * 64}
 
         self.engine.phase = phase
-        archive, _ = self.engine._parallel(fixture.directory, 0, None, None, {},
-                                           SimpleNamespace(backup=backup), [self.root], "run", [])
+        archive = self.engine._parallel(fixture.directory, 0, None, None, {},
+                                           {self.root: SimpleNamespace(apply=backup)})
         size = len(fixture.backup)
         compressed = sum(len(data) for name, data in fixture.parts.items() if name.endswith(".gz"))
         self.assertIn(("copy", size, size, None), samples)
@@ -199,12 +201,11 @@ class MetricsTests(unittest.TestCase):
         results = []
 
         class Writer:
-            def backup(writer, *args, **kwargs):
-                writer.log.measure("processed", 200, 5000, 48)
+            def apply(writer):
+                writer.log.measure("copy", 200, 5000)
                 data_started.set()
                 if not measured.wait(5):
                     raise TimeoutError("Archive did not report progress")
-                return {"snapshot_id": "a" * 64}
 
         def api(path, *args, **kwargs):
             if path == "/jobs/info" and not measured.is_set():
@@ -218,7 +219,7 @@ class MetricsTests(unittest.TestCase):
             measured.set()
 
         with patch.object(supervisor, "_api", api), patch.object(supervisor.time, "sleep", observe):
-            self.engine._parallel(fixture.final, 0, None, fixture.route, {}, Writer(), [self.root], "run", [])
+            self.engine._parallel(fixture.final, 0, None, fixture.route, {}, {self.root: Writer()})
         job, = results
         archive = job["phases"]["archive"]["metrics"]
         self.assertEqual(archive["bytes_per_second"], len(fixture.raw) / 5)

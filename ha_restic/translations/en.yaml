@@ -2,7 +2,7 @@ configuration:
   mqtt_enabled:
     name: Optional MQTT telemetry
     description: >-
-      Keep this off when using the Restic Backup integration. Enable it only
+      Keep this off when using the Drive Backup integration. Enable it only
       for MQTT Discovery. On disable the app clears its old MQTT announcements
       once. Restart the app after changing this setting.
   initial_source:

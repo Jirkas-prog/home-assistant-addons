@@ -91,7 +91,7 @@ def _check_staging(marker):
         if (info["slug"] == slug and ".local" in info["location_attributes"]
                 and info["extra"].get("ha_restic_run") == owner):
             raise RuntimeError(
-                f"Previous unencrypted HA Restic backup {slug} is still on the system disk. "
+                f"Previous unencrypted Drive Backup archive {slug} is still on the system disk. "
                 "In Settings > System > Backups, save it elsewhere and remove its local copy before retrying."
             )
     # A moved copy, a restored marker or a different backup needs no cleanup.
@@ -166,7 +166,7 @@ def _verify_inner(outer, entry, own_app, on_read=None):
                     if name in required and item.isfile() and item.size > 0:
                         if name == "data/recovery.key":
                             if item.size > 4096 or inner.extractfile(item).read() != _KEY.read_bytes():
-                                raise RuntimeError("The archived Restic recovery key does not match.")
+                                raise RuntimeError("The archived backup recovery key does not match.")
                         required.remove(name)
         while unzipped.read(_BLOCK):
             if on_read is not None:
@@ -360,7 +360,7 @@ def create_archive(directory: Path, progress: Callable[[str], None], reserve_byt
         owner = secrets.token_hex(16)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         body = {
-            "name": f"HA Restic {stamp}", "password": None,
+            "name": f"Drive Backup {stamp}", "password": None,
             "homeassistant": True, "addons": sorted(apps), "folders": ["ssl", "addons/local"],
             "compressed": True, "homeassistant_exclude_database": False,
             "background": True, "extra": {"ha_restic_run": owner},

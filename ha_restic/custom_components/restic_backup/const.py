@@ -1,7 +1,7 @@
-"""Restic Backup telemetry contract."""
+"""Drive Backup telemetry contract."""
 
 DOMAIN = "restic_backup"
-NAME = "Restic Backup"
+NAME = "Drive Backup"
 PORT = 8099
 CONF_INSTANCE = "instance"
 

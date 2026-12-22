@@ -11,10 +11,10 @@ function fixture() {
   const jobs = [{ source, target, enabled: true }];
   const local = {mode:'local', location:'', server:'', share:'', error:''};
   return {
-    jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
+    format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.10.0',restic:'test',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.12.0',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -24,8 +24,9 @@ async function fits(page) {
   assert.deepEqual(overflow, []);
 }
 async function run(browser, locale, width) {
-  const p = await browser.newPage({locale, viewport:{width, height:760}});
+  const p = await browser.newPage({locale, offline:true, viewport:{width, height:760}});
   p.setDefaultTimeout(4500);
+  p.setDefaultNavigationTimeout(20000);
   const cs = locale.startsWith('cs'), state = fixture(), entry = state.direct[target];
   const requests = [], errors = [];
   p.on('pageerror', e => errors.push(e.message));
@@ -34,7 +35,7 @@ async function run(browser, locale, width) {
   const values = {location:'Archive_A',server:'192.0.2.15',share:'share/Backup/Archive_A'};
   await p.route('**/*', route => {
     const req = route.request(), url = new URL(req.url()), file = url.pathname.slice(1);
-    if (url.hostname !== 'restic.invalid') return route.abort();
+    if (url.hostname !== 'drive.invalid') return route.abort();
     if (file === 'api/state') return route.fulfill({json:state});
     if (file === 'api/direct') {
       const payload = req.postDataJSON();
@@ -79,17 +80,25 @@ async function run(browser, locale, width) {
   }
   async function checkScope(locator) {
     const text=await locator.innerText();
-    for (const piece of ['Home Assistant Core','SSL','/share','/media','Restic',cs?'výchozí databází':'default database',cs?'vždy vynechané':'always excluded'])
+    for (const piece of ['Home Assistant Core','SSL','/share','/media',cs?'kopírují samostatně':'copied separately',cs?'výchozí databází':'default database',cs?'vždy vynechané':'always excluded'])
       assert.ok(text.includes(piece),piece);
     assert.doesNotMatch(text,/plný archiv|full (?:Home Assistant |HA )?archive/i);
   }
-  await p.goto('http://restic.invalid/');
+  await p.goto('http://drive.invalid/');
   await go('open-0').waitFor();
+  const warnings=await p.evaluate(()=>[
+    'Previous unencrypted Drive Backup archive demo is still on the system disk. In Settings > System > Backups, save it elsewhere and remove its local copy before retrying.',
+    'The archived backup recovery key does not match.',
+    'The configured Restic repository has changed.'
+  ].map(localized));
+  assert.match(warnings[0],cs?/nešifrovaný archiv Drive Backup demo.*uložte jinam/:/unencrypted Drive Backup archive demo.*save it elsewhere/);
+  assert.match(warnings[1],cs?/Klíč k obnově v archivu neodpovídá/:/recovery key does not match/);
+  assert.match(warnings[2],cs?/Původní úložiště se změnilo/:/repository has changed/);
   assert.match(await p.locator('.archive-row').innerText(), cs ? /Dočasně na SSD/ : /Temporary copy on SSD/);
   await fits(p);
   await go('open-0').click();
   await dialog('local').waitFor();
-  assert.match(await dialog('local').innerText(), /ResticBackup\/HA\//);
+  assert.match(await dialog('local').innerText(), /Zalohy\/Home_Assistant\//);
   await checkScope(dialog('local'));
   assert.match(await dialog('local').innerText(),cs?/až po přenosu a ověření/:/after the archive has been transferred and verified/);
   await reviewUSB();
@@ -189,9 +198,9 @@ async function run(browser, locale, width) {
   await fits(p);
   await p.locator('dialog .modal-head [data-go=close]').click();
   await p.evaluate(()=>navigate('home'));
-  state.job={action:'backup',running:true,status:'running',target,logs:['Creating Home Assistant system backup','Separate data snapshot: example-id','Check data snapshot tag: test-tag'],phases:{
+  state.job={action:'backup',running:true,status:'running',target,logs:['Creating Home Assistant system backup','Scanning source files','Verified standalone archive: Home_Assistant/example.tar'],phases:{
     archive:{status:'running',message:'Creating Home Assistant backup (home_assistant)',progress:null},
-    data:{status:'running',message:'Restic backup',sources:[source,'/media/'+'LongDrive'.repeat(10)],progress:37.8}
+    data:{status:'running',message:'Copying data files',sources:[source,'/media/'+'LongDrive'.repeat(10)],progress:37.8}
   }};
   await refresh();
   const panel=p.locator('.success-band'), phases=panel.locator('.backup-phases');
@@ -201,7 +210,7 @@ async function run(browser, locale, width) {
   assert.equal(await phases.locator('[data-phase=data] progress').getAttribute('value'),'37');
   state.job.elapsed_seconds=3711;
   const dataPhase=state.job.phases.data;
-  const metrics=dataPhase.metrics={basis:'processed',elapsed_seconds:3665,bytes_done:42e9,bytes_per_second:1.75e6,eta_reason:'scanning'};
+  const metrics=dataPhase.metrics={basis:'copy',elapsed_seconds:3665,bytes_done:42e9,bytes_per_second:1.75e6,eta_reason:'scanning'};
   dataPhase.progress=null;
   await refresh();
   assert.match(await phases.innerText(),/1 h 1 min 5 s/);
@@ -217,15 +226,19 @@ async function run(browser, locale, width) {
   await refresh();
   assert.doesNotMatch(await phases.innerText(),/Odhad dokončení|Estimated finish/);
   assert.match(await phases.innerText(),/0 B\/s/);
-  for(const s of [target,source,'37 %',cs?'Vytvářím zálohu Home Assistantu':'Creating Home Assistant backup',cs?'Zálohuji data pomocí Resticu':'Restic backup'])
+  for(const s of [target,source,'37 %',cs?'Vytvářím zálohu Home Assistantu':'Creating Home Assistant backup',cs?'Kopíruji datové soubory':'Copying data files'])
     assert.ok((await phases.innerText()).includes(s),s);
   await fits(p);
   await panel.locator('[data-go=logs]:visible').first().click();
   const log=p.locator('#job-log');
   await log.waitFor();
   assert.match(await log.innerText(),cs?/Vytvářím systémovou zálohu Home Assistantu/:/Creating Home Assistant system backup/);
-  assert.match(await log.innerText(),cs?/Samostatný snímek dat · example-id/:/Separate data snapshot: example-id/);
-  assert.match(await log.innerText(),cs?/Zkontrolujte štítek datového snímku · test-tag/:/Check data snapshot tag: test-tag/);
+  assert.match(await log.innerText(),cs?/Procházím zdrojové soubory/:/Scanning source files/);
+  assert.match(await log.innerText(),cs?/Ověřený archiv Home Assistantu · Home_Assistant\/example\.tar/:/Verified standalone archive: Home_Assistant\/example\.tar/);
+  state.job.logs.push('Scanned 15000 items','Copying files: 1000000000 / 3000000000 bytes');
+  await refresh();
+  assert.match(await log.innerText(),cs?/počet položek 15\s000/:/items checked 15,000/);
+  assert.match(await log.innerText(),cs?/Kopíruji soubory · 1 GB \/ 3 GB/:/Copying files · 1 GB \/ 3 GB/);
   state.job.phases.data.progress=100;
   state.job.phases.archive={status:'success',message:'Home Assistant archive verified',progress:100};
   await refresh();
@@ -233,10 +246,11 @@ async function run(browser, locale, width) {
   assert.equal(await log.locator('progress').getAttribute('value'),'99');
   assert.ok(!(await log.innerText()).includes('100 %'));
   await fits(p);
-  state.job.phases.data={...state.job.phases.data,status:'success',message:'Data snapshot created'};
+  state.job.phases.data={...state.job.phases.data,status:'success',message:'File copy verified'};
   await refresh();
   assert.equal(await log.locator('progress').count(),0);
   assert.match(await log.innerText(),cs?/Dokončuji kontrolu/:/Finishing verification/);
+  assert.match(await log.innerText(),cs?/Kopie souborů je ověřená/:/File copy verified/);
   assert.doesNotMatch(await panel.innerText(),/Záloha dokončena|Backup complete/);
   await p.locator('dialog .modal-head [data-go=close]').click();
   state.job.running=false;
@@ -249,6 +263,61 @@ async function run(browser, locale, width) {
   assert.match(await phases.innerText(),cs?/Přerušeno/:/Interrupted/);
   assert.match(await phases.innerText(),cs?/Chyba/:/Failed/);
   await fits(p);
+  const file='/media/Photos/private-<img src=x onerror=alert(1)> & "á" '+ 's'.repeat(200);
+  const incomplete='Incomplete backup. Could not read all source files.';
+  state.job.phases.archive={status:'success',message:'Home Assistant archive verified'};
+  state.job.phases.data={status:'error',message:incomplete,sources:[source]};
+  state.job.message=incomplete;
+  state.job.read_errors=[{
+    target,dry_run:false,counts:{io:3,missing:1},
+    examples:[{reason:'io',path:file,during:'copy'},{reason:'missing',path:file,during:'scan'}]
+  }];
+  await refresh();
+  const dataFailure=phases.locator('[data-phase=data]');
+  assert.match(await dataFailure.innerText(),cs?/Chyby čtení · 4.*Protokol úlohy/:/Read errors · 4.*Job log/);
+  assert.doesNotMatch(await p.locator('#workspace').innerText(),/private-|ab12cd34ef56/);
+  await panel.locator('[data-go=logs]:visible').first().click();
+  const reports=log.locator('.read-report');
+  await reports.first().waitFor();
+  assert.equal(await reports.count(),1);
+  assert.equal(await log.locator('img,script').count(),0);
+  assert.deepEqual(await reports.locator('li code').allTextContents(),[file,file]);
+  assert.deepEqual(await reports.locator('dt b').allTextContents(),['3','1']);
+  assert.match(await reports.innerText(),cs?/Kopii souborů se nepodařilo dokončit/:/The file copy did not finish/);
+  assert.doesNotMatch(await reports.innerText(),/snímek|snapshot/i);
+  state.job.read_errors[0].snapshot='ab12cd34ef56';
+  await refresh();
+  assert.doesNotMatch(await reports.innerText(),/ab12cd34ef56|snímek|snapshot/i);
+  delete state.job.read_errors[0].snapshot;
+  assert.match(await reports.innerText(),cs?/napájení a stav disku/:/power and health/);
+  assert.match(await reports.innerText(),cs?/Jeden soubor může způsobit více chyb/:/One file may cause multiple errors/);
+  await fits(p);
+  // The job log stays open when another destination finishes its dry run.
+  state.job.target=other;
+  state.job.phases.data={status:'waiting',message:'',sources:[source]};
+  state.job.read_errors.push({target:other,dry_run:true,
+    counts:{denied:1,changed:2,unsupported:3,corrupt:4,other:3,invalid:2},
+    examples:Array.from({length:10},(_,i)=>({reason:'denied',path:file+i,during:'scan'}))});
+  await refresh();
+  assert.equal(await reports.count(),2);
+  assert.ok((await reports.nth(1).innerText()).includes(other));
+  assert.equal(await reports.nth(1).locator('li').count(),8);
+  assert.equal(await reports.nth(1).locator('dt').count(),6);
+  assert.match(await reports.nth(1).innerText(),cs?/Neplatný argument \(EINVAL\)/:/Invalid argument \(EINVAL\)/);
+  assert.match(await reports.nth(1).innerText(),cs?/Kopírování souborů nezačalo/:/File copying did not start/);
+  assert.doesNotMatch(await reports.nth(1).innerText(),/ab12cd34ef56|Neúplný snímek|Incomplete snapshot/);
+  assert.match(await dataFailure.innerText(),cs?/odhadu místa · 15/:/space estimate · 15/);
+  assert.match(await panel.innerText(),cs?/Chyby čtení · 19/:/Read errors · 19/);
+  assert.doesNotMatch(await p.locator('#workspace').innerText(),/private-|ab12cd34ef56/);
+  await fits(p);
+  state.job.read_errors=[{target:other,dry_run:false,counts:{},examples:[]}];
+  await refresh();
+  assert.equal(await reports.locator('li').count(),0);
+  assert.match(await reports.innerText(),cs?/Kopii souborů se nepodařilo dokončit/:/The file copy did not finish/);
+  assert.doesNotMatch(await dataFailure.innerText(),/· 0/);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  await reports.first().waitFor({state:'detached'});
+  delete state.job.read_errors;
   delete state.job.phases;
   state.job.running=true;
   state.job.status='running';

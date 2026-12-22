@@ -47,8 +47,7 @@ class PhaseMetrics:
         if self.done != done:
             self.changed = now
         if basis == "processed":
-            # Restic 0.20.0 computes seconds_remaining only after scanFinished.
-            # Earlier totals and percent_done can change even after reaching 100%.
+            # Discovery totals may change until the scan is complete.
             if remaining is None and total != self.total:
                 total = None
         self.basis, self.done = basis, done

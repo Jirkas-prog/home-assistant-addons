@@ -1,4 +1,4 @@
-"""Pair a local Restic Backup app through Supervisor or a manual setup form."""
+"""Pair a local Drive Backup app through Supervisor or a manual setup form."""
 
 from __future__ import annotations
 

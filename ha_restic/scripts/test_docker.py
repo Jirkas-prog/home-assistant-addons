@@ -1,15 +1,24 @@
 """Build the add-on and run tests against throwaway Linux filesystems only."""
+import argparse
 from pathlib import Path
 import subprocess
-import sys
 
 project = Path(__file__).resolve().parents[1]
-platform = sys.argv[1] if len(sys.argv) > 1 else "amd64"
-if platform not in ("amd64", "arm64"):
-    raise SystemExit("Use amd64 or arm64.")
-image = "ha-restic-backup:test-0100-" + platform
+# The standalone project keeps scripts beside the app. In the shared repository
+# scripts and tests live inside the app directory itself.
+addon = project if (project / "app/server.py").is_file() else project / "ha_restic"
+integrations = ("engine", "filejobs", "pressure", "disaster", "setup", "setup_api", "multidisk",
+                "replacement", "direct_integration", "usb_integration")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("platform", choices=("amd64", "arm64"), nargs="?", default="amd64")
+parser.add_argument("--skip-build", action="store_true", help="Run the locally built image without pulling or building.")
+parser.add_argument("--only", choices=integrations, nargs="+", help="Run selected integration suites on fresh mounts.")
+options = parser.parse_args()
+platform = options.platform
+image = "ha-restic-backup:test-0120-" + platform
 target = ["--platform", "linux/" + platform]
-subprocess.run(["docker", "build", *target, "-t", image, "."], cwd=project, check=True)
+if not options.skip_build:
+    subprocess.run(["docker", "build", *target, "-t", image, "."], cwd=addon, check=True)
 
 # Run the actual image with no network. Do not mount any host data apart from tests.
 common = ["docker", "run", "--rm", "--pull=never", *target, "--network", "none",
@@ -17,13 +26,20 @@ common = ["docker", "run", "--rm", "--pull=never", *target, "--network", "none",
           "--tmpfs", "/media/source:size=32m", "--tmpfs", "/share/dest:size=2g",
           "--tmpfs", "/share/replaced:size=2g", "--tmpfs", "/data:size=128m",
           "--env", "TZ=Europe/Prague", "--env", "PYTHONPATH=/app"]
+# Check the built image even when a filtered run skips unit discovery.
+subprocess.run([*common, image, "python", "-B", "-c",
+                "import importlib.util, shutil; "
+                "assert shutil.which('restic') is None, 'Unexpected Restic executable'; "
+                "assert importlib.util.find_spec('restic') is None, 'Unexpected Restic client'"],
+               check=True)
 tests = ["python", "-B", "-m", "unittest", "discover", "-s", "/tests", "-v"]
-subprocess.run([*common, image, *tests], check=True)
-for suite in ("test_engine.py", "test_pressure.py", "test_disaster.py", "test_setup.py", "test_setup_api.py",
-              "test_multidisk.py", "test_replacement.py", "test_direct_integration.py", "test_usb_integration.py"):
+if not options.only:
+    subprocess.run([*common, image, *tests], check=True)
+for suite in options.only or integrations:
     extra = (["--tmpfs", "/media/second:size=32m", "--tmpfs", "/share/other:size=2g"]
-             if suite in ("test_multidisk.py", "test_replacement.py") else [])
-    if suite == "test_replacement.py":
+             if suite in ("multidisk", "replacement", "filejobs") else [])
+    if suite == "replacement":
         extra.extend(["--tmpfs", "/share/small:size=8m"])
-    subprocess.run([*common, *extra, "--env", "HA_RESTIC_INTEGRATION=1", image, *tests, "-p", suite], check=True)
-print("All suites passed on", platform)
+    subprocess.run([*common, *extra, "--env", "HA_RESTIC_INTEGRATION=1", image, *tests,
+                    "-p", f"test_{suite}.py"], check=True)
+print("Selected suites passed on" if options.only else "All suites passed on", platform)

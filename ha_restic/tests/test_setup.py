@@ -1,4 +1,4 @@
-"""Setup validation plus an opt-in real Restic test on fresh Docker tmpfs mounts."""
+"""Setup validation and migration isolation on fresh Docker tmpfs mounts."""
 import os
 from pathlib import Path
 import sys
@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import filelayout
 from engine import APP_FOLDER, DEFAULTS, Engine, GB
-from restic import Restic
 from storage import read_json, save
 
 
@@ -18,7 +18,7 @@ class SetupTests(unittest.TestCase):
         self.data, self.source, self.target = (root / name for name in ("app", "src", "dst"))
         for path in (self.data, self.source, self.target):
             path.mkdir()
-        self.base = self.target / APP_FOLDER
+        self.base = self.target / filelayout.ROOT
         self.config = dict(DEFAULTS, accepted=True, enabled=True, reserve_gb=1,
                            source=str(self.source), target=str(self.target))
         self.source_info = dict(dev=1, writable=False, total=2 * GB, free=GB)
@@ -30,35 +30,18 @@ class SetupTests(unittest.TestCase):
         self.enterContext(patch("engine.sync_dir"))
         self.enterContext(patch("storage.sync_dir"))
         self.enterContext(patch("engine.create_archive", side_effect=AssertionError("not a backup")))
-        self.cli = self.enterContext(patch.object(Restic, "run", autospec=True, side_effect=self.run_cli))
         self.engine = Engine(self.data, Mock())
-
-    @staticmethod
-    def run_cli(repo, command):
-        if command == "init":
-            (repo.path / "config").write_bytes(b"fixture")
-            for name in ("data", "keys", "index", "snapshots", "locks"):
-                (repo.path / name).mkdir()
-            return {"message_type": "initialized", "id": "a" * 64}
-        if command == "snapshots":
-            return []
-        if command != "check":
-            raise AssertionError(f"Unexpected Restic command {command}")
 
     def test_setup_is_idempotent_and_status_never_invokes_restic(self):
         self.assertEqual(self.engine.setup_status(), "new")
         self.engine.setup(self.config)
         self.engine.setup(self.config)
-        self.assertEqual([call.args[1] for call in self.cli.call_args_list],
-                         ["init", "snapshots", "check", "snapshots", "check"])
-        self.cli.reset_mock()
         self.assertEqual(self.engine.setup_status(), "ready")
         self.assertEqual(Engine(self.data, Mock()).setup_status(), "ready")
         self.assertEqual(self.engine.config, self.config)
         self.assertEqual(self.engine.history(), [])
-        self.assertEqual(self.engine.key.read_bytes(), (self.base / "recovery.key").read_bytes())
-        self.assertTrue((self.base / "RECOVERY.txt").stat().st_size)
-        self.cli.assert_not_called()
+        self.assertEqual(self.engine.key.read_bytes(), (self.base / "Obnova" / "recovery.key").read_bytes())
+        self.assertTrue((self.base / "Obnova" / "Postup.txt").stat().st_size)
 
     def test_missing_source_wrong_disk_or_unusable_reserve_never_initializes(self):
         for changes in (dict(writable=False), dict(dev=1), dict(total=GB), dict(free=GB)):
@@ -71,7 +54,6 @@ class SetupTests(unittest.TestCase):
             self.engine.setup(self.config)
         self.assertFalse(any(self.target.iterdir()))
         self.assertFalse(any(self.data.iterdir()))
-        self.cli.assert_not_called()
 
     def test_legacy_config_needs_setup_and_cannot_create_a_repository(self):
         save(self.engine.settings, self.config)
@@ -80,53 +62,49 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             old.backup()
         self.assertFalse(any(self.target.iterdir()))
-        self.cli.assert_not_called()
 
     def test_unknown_folder_is_not_replaced(self):
         self.base.mkdir()
         unrelated = self.base / "important.txt"
         unrelated.write_bytes(b"existing data")
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises((OSError, RuntimeError)):
             self.engine.setup(self.config)
         self.assertEqual(unrelated.read_bytes(), b"existing data")
         self.assertEqual(list(self.base.iterdir()), [unrelated])
         self.assertFalse(any(self.data.iterdir()))
-        self.cli.assert_not_called()
 
     def test_failed_or_interrupted_initialization_cannot_start_the_schedule(self):
-        for result in (None, {}, {"message_type": "initialized", "id": "too-short"}):
-            self.cli.side_effect = [result]
-            with self.assertRaises(RuntimeError):
+        with patch("filelayout.direct.publish", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
                 self.engine.setup(self.config)
-            self.assertFalse(any(self.target.iterdir()))
-            self.assertFalse(any(self.data.iterdir()))
-            self.assertEqual(self.engine.config, DEFAULTS)
+        self.assertFalse(any(self.target.iterdir()))
+        self.assertFalse(any(self.data.iterdir()))
+        self.assertEqual(self.engine.config, DEFAULTS)
 
-        def disconnected(repo, command):
-            if command == "check":
-                self.target_info["dev"] = 42
-            return self.run_cli(repo, command)
+        original = filelayout.initialize
+        def disconnect_on_publish(*args):
+            self.target_info["dev"] = 42
+            return original(*args)
 
-        self.cli.side_effect = disconnected
-        with self.assertRaisesRegex(RuntimeError, "disk changed"):
-            self.engine.setup(self.config)
-        self.assertFalse(self.base.exists())
+        with patch("filelayout.initialize", side_effect=disconnect_on_publish):
+            with self.assertRaisesRegex(RuntimeError, "disk changed"):
+                self.engine.setup(self.config)
         self.assertFalse(any(self.data.iterdir()))
         self.assertEqual(self.engine.setup_status(), "new")
+        self.assertTrue(filelayout.key_path(self.target).is_file())
 
     def test_failed_reconfiguration_preserves_previous_schedule_and_key(self):
         self.engine.setup(self.config)
         before = self.engine.settings.read_bytes(), self.engine.key.read_bytes()
-        self.cli.side_effect = RuntimeError("unreadable repository")
-        with self.assertRaisesRegex(RuntimeError, "unreadable repository"):
-            self.engine.setup(dict(self.config, enabled=False))
+        with patch("filelayout.identity", side_effect=RuntimeError("unreadable repository")):
+            with self.assertRaisesRegex(RuntimeError, "unreadable repository"):
+                self.engine.setup(dict(self.config, enabled=False))
         self.assertEqual(before, (self.engine.settings.read_bytes(), self.engine.key.read_bytes()))
         self.assertEqual(self.engine.config, self.config)
 
     def test_offline_pause_preserves_binding_and_replacement_drive_stays_empty(self):
         self.engine.setup(self.config)
         saved = read_json(self.engine.settings)["repository_sha256"]
-        self.cli.reset_mock()
         self.base.rename(self.target / "detached")
         self.assertEqual(self.engine.setup_status(), "offline")
         self.engine.set_schedule(False, "03:30", 2)
@@ -139,43 +117,38 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             restarted.setup(self.config)
         self.assertFalse(self.base.exists())
-        self.cli.assert_not_called()
 
     def test_replaced_repository_with_same_key_is_rejected(self):
         self.engine.setup(self.config)
-        (self.base / "repository" / "config").write_bytes(b"replacement")
-        self.cli.reset_mock()
+        (self.base / "Obnova" / filelayout.IDENTITY).write_bytes(b"{}")
         self.assertEqual(self.engine.setup_status(), "offline")
         with self.assertRaises(RuntimeError):
             self.engine.backup()
         with self.assertRaises(RuntimeError):
             self.engine.setup(self.config)
-        self.cli.assert_not_called()
 
     def test_import_of_unowned_archives_or_wrong_recovery_key_is_blocked(self):
         self.engine.setup(self.config)
         key = self.engine.key.read_bytes()
-        self.cli.reset_mock()
-        foreign = self.base / "HA" / "untracked.tar"
+        foreign = self.base / "Home_Assistant" / "untracked.tar"
         foreign.write_bytes(b"do not touch")
-        with self.assertRaisesRegex(RuntimeError, "Untracked"):
-            self.engine.setup(self.config)
+        self.engine.setup(self.config)
+        self.assertEqual(self.engine.history(), [])
         self.assertEqual(foreign.read_bytes(), b"do not touch")
-        (self.base / "recovery.key").write_bytes(b"0" * 64 + b"\n")
+        (self.base / "Obnova" / "recovery.key").write_bytes(b"0" * 64 + b"\n")
         self.assertEqual(self.engine.setup_status(), "offline")
-        with self.assertRaisesRegex(RuntimeError, "another installation"):
+        with self.assertRaisesRegex(RuntimeError, "Invalid file backup signature"):
             self.engine.setup(self.config)
         self.assertEqual(self.engine.key.read_bytes(), key)
-        self.cli.assert_not_called()
 
     def test_untrusted_manifests_cannot_be_adopted_by_a_new_installation(self):
         self.engine.setup(self.config)
-        invalid = self.base / "history" / ("a" * 32 + ".json")
+        invalid = self.base / "Obnova" / "Katalog" / ("a" * 32 + ".json")
         invalid.write_text('{"signature": "invalid"}')
         new_data = self.data / "fresh"
         new_data.mkdir()
         recovering = Engine(new_data, Mock())
-        with self.assertRaisesRegex(RuntimeError, "Invalid backup manifest"):
+        with self.assertRaisesRegex(RuntimeError, "Invalid file backup signature"):
             recovering.setup(self.config)
         self.assertFalse(any(new_data.iterdir()))
         self.assertTrue(invalid.exists())
@@ -186,8 +159,9 @@ class SetupTests(unittest.TestCase):
     "requires an explicitly enabled, isolated Docker test container",
 )
 class SetupIntegrationTests(unittest.TestCase):
-    def test_setup_verify_reopen_and_reject_untracked_snapshots(self):
-        from test_engine import DATA, RESTORE, ROOT, SOURCE, TARGET
+    def test_setup_verify_reopen_and_preserve_untracked_snapshots(self):
+        from test_engine import DATA, RESTORE, SOURCE, TARGET
+        ROOT = TARGET / filelayout.ROOT
 
         mounts = {}
         for line in Path("/proc/self/mountinfo").read_text().splitlines():
@@ -202,13 +176,13 @@ class SetupIntegrationTests(unittest.TestCase):
         engine = Engine(DATA, print)
         with patch("engine.create_archive", side_effect=AssertionError("unexpected HA backup")):
             engine.setup(config)
-            first = (ROOT / "repository" / "config").read_bytes()
+            first = (ROOT / "Obnova" / filelayout.IDENTITY).read_bytes()
             engine.setup(config)
-            self.assertEqual((ROOT / "repository" / "config").read_bytes(), first)
+            self.assertEqual((ROOT / "Obnova" / filelayout.IDENTITY).read_bytes(), first)
             self.assertEqual(engine.setup_status(), "ready")
-            self.assertFalse(any((ROOT / "HA").iterdir()))
-            repo = Restic(ROOT / "repository", ROOT / "recovery.key", print)
-            self.assertEqual(repo.snapshots(), {})
+            self.assertFalse(any((ROOT / "Home_Assistant").iterdir()))
+            self.assertFalse((TARGET / APP_FOLDER).exists())
+            self.assertEqual(engine.history(), [])
 
             # Reopen the same disk from a fresh app without a local key.
             fresh = DATA / "fresh"
@@ -218,10 +192,14 @@ class SetupIntegrationTests(unittest.TestCase):
             self.assertEqual(recovered.key.read_bytes(), engine.key.read_bytes())
             self.assertEqual(recovered.setup_status(), "ready")
 
-            # A valid Restic snapshot alone is not evidence that our app owns it.
-            (SOURCE / "fixture").write_bytes(b"untracked data")
-            unknown = repo.backup(SOURCE, "a" * 32)["snapshot_id"]
-            with self.assertRaisesRegex(RuntimeError, "untracked snapshots"):
-                engine.setup(dict(config, enabled=False))
-            self.assertEqual(engine.config, config)
-            self.assertIn(unknown, repo.snapshots())
+            # Old objects are never interpreted as file generations.
+            legacy = TARGET / APP_FOLDER
+            (legacy / "repository" / "snapshots").mkdir(parents=True)
+            unpaired = legacy / "repository" / "snapshots" / ("a" * 64)
+            unpaired.write_bytes(b"synthetic partial backup")
+            engine.setup(dict(config, enabled=False))
+            self.assertFalse(engine.config["enabled"])
+            issues = []
+            self.assertEqual(engine.history(issues=issues), [])
+            self.assertEqual(issues, [])
+            self.assertEqual(unpaired.read_bytes(), b"synthetic partial backup")

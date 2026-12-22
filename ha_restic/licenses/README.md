@@ -1,5 +1,3 @@
-The image bundles unmodified restic 0.20.0 from https://github.com/restic/restic/releases/tag/v0.20.0. Its BSD 2-Clause license is reproduced in restic.txt. The program and its dependencies remain the property of their respective authors.
-
 The interface bundles the Latin and Latin Extended subsets of DM Sans under the SIL Open Font License 1.1. See dm-sans-LICENSE.txt.
 
 The MQTT publisher uses [Eclipse Paho MQTT Python 2.1.0](https://pypi.org/project/paho-mqtt/2.1.0/) under the Eclipse Distribution License 1.0. The installed distribution includes its license in the image.

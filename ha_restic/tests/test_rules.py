@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import filelayout
 from engine import DEFAULTS, Engine, _retention
 from server import Controller, idle
 from storage import read_json, save
@@ -22,11 +23,10 @@ class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("storage.sync_dir"))
-        self.enterContext(patch("server.subprocess.check_output", return_value="restic test"))
         self.enterContext(patch("server.list_mounts", return_value={}))
         self.enterContext(patch("engine.list_mounts", return_value={}))
         self.settings = self.data / "settings.json"
-        save(self.settings, dict(LEGACY, repository_sha256="a" * 64))
+        save(self.settings, dict(LEGACY, format="files", repository_sha256="a" * 64))
 
     def test_upgrade_schedule_and_manage_preserve_rules_and_repository(self):
         controller = Controller(self.data)
@@ -126,20 +126,21 @@ class PolicyTests(unittest.TestCase):
             start.assert_not_called()
 
     def test_rotation_changes_only_after_a_successful_backup(self):
-        # Exercise the real signed manifest and archive rotation, with no HA or Restic process.
-        base = self.data / "fixture"
-        for directory in ("HA", "history"):
-            (base / directory).mkdir(parents=True)
+        # Real signed file manifests on disposable storage, no access to the named media.
         controller = Controller(self.data)
         engine = controller.engine
-        engine.key.write_bytes(b"9" * 64 + b"\n")
-        repo = Mock()
-        snapshots = {}
-        repo.snapshots.return_value = snapshots
+        key = b"9" * 64 + b"\n"
+        engine.key.write_bytes(key)
+        filelayout.initialize(self.data, key, "a" * 64)
+        base = self.data / filelayout.ROOT
+        writer = Mock()
+        writer.prepare.return_value = dict(changed=0, deleted=0, previous_files=0, added=1,
+                                           changeset="b" * 64, required=10, files=1, bytes=10)
+        self.enterContext(patch("engine.FileCopy", return_value=writer))
         engine._base = Mock(return_value=base)
-        engine._repository = Mock(return_value=repo)
-        engine._mounts = Mock(return_value={})
-        engine._nonempty = Mock()
+        engine._history = lambda issues: filelayout.records(base, key, issues=issues)
+        engine._file_guard = Mock(return_value=base)
+        engine._mounts = Mock(return_value={TARGET: {}})
         engine._guard = Mock()
         self.enterContext(patch("engine.sync_dir"))
         self.enterContext(patch("engine.shutil.disk_usage", return_value=Mock(free=10**10)))
@@ -156,12 +157,6 @@ class PolicyTests(unittest.TestCase):
             path.write_bytes(b"fixture")
             return path
 
-        def backup(sources, run_id, **kwargs):
-            snapshot = f"{Clock.day:064x}"
-            snapshots[snapshot] = dict(hostname="ha-restic", paths=[SOURCE], tags=["ha-restic:" + run_id])
-            return dict(snapshot_id=snapshot, data_added_packed=1)
-
-        repo.backup.side_effect = backup
         self.enterContext(patch("engine.datetime", Clock))
         self.enterContext(patch("engine.create_archive", archive))
         engine.backup()
@@ -171,20 +166,23 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(len(original), 2)
         controller.start("config", dict(LEGACY, policy=CUSTOM))
         self.assertEqual(engine.history(), original)
+        with self.assertRaisesRegex(RuntimeError, "clock moved backwards"):
+            engine.backup()
+        Clock.day += 1
         with patch("engine.create_archive", side_effect=RuntimeError("export failed")):
             with self.assertRaisesRegex(RuntimeError, "export failed"):
                 engine.backup()
         self.assertEqual(engine.history(), original)
-        repo.run.assert_not_called()
+        writer.retire.assert_not_called()
         Clock.day += 1
         engine.backup()
         latest, = engine.history()
-        self.assertEqual(latest["snapshot"], f"{Clock.day:064x}")
+        self.assertEqual(latest["snapshot"], latest["id"])
         self.assertTrue((base / latest["archive"]).is_file())
         for row in original:
             self.assertFalse((base / row["archive"]).exists())
-        self.assertEqual([c for c in repo.run.call_args_list if c.args[0] == "forget"],
-                         [call("forget", row["snapshot"]) for row in reversed(original)])
+        self.assertEqual([c.args[0] for c in writer.retire.call_args_list],
+                         [row["id"] for row in reversed(original)])
 
 
 class RetentionPolicyTests(unittest.TestCase):

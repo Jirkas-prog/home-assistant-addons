@@ -23,7 +23,7 @@ class DirectTests(unittest.TestCase):
         target = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.folder = target / NAME
         self.folder.mkdir()
-        self.final = target / "ResticBackup" / "HA"
+        self.final = target / "Zalohy" / "Home_Assistant"
         self.final.mkdir(parents=True)
         self.key = target / "key"
         self.key.write_bytes(fixtures.KEY)
@@ -237,20 +237,20 @@ class DirectTests(unittest.TestCase):
                                 _guard=lambda mounts: self.guard())
         with patch.object(direct, "check_capacity", return_value=12345):
             return Engine._parallel(state, self.final, 0, self.needed.append, self.route, {},
-                                    SimpleNamespace(backup=backup), [], "test-run", [])
+                                    {"disk": SimpleNamespace(apply=backup)})
 
-    def test_partial_failure_waits_for_data_and_retains_it(self):
+    def test_partial_failure_waits_for_data_and_keeps_unfinished_export(self):
         done = Event()
         def finish(*args, **kwargs):
             self.assertEqual(self.needed, [12345])
             self.assertEqual(self.posts[0][0], "/backups/new/partial")
             done.set()
-            return {"snapshot_id": "a" * 64}
+
         self.jobs = [{"errors": ["mock"]}]
         with self.assertRaisesRegex(RuntimeError, "incomplete"):
             self.run_pair(finish)
         self.assertTrue(done.is_set())
-        self.assertIn("Separate data snapshot: " + "a" * 64, self.logs)
+        self.assertNotIn("Backup complete", self.logs)
         self.assertTrue(self.workfile.exists())
 
     def test_data_failure_preserves_verified_archive(self):
@@ -259,7 +259,7 @@ class DirectTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "unreadable disk"):
             self.run_pair(fail)
         self.assertEqual(len(list(self.final.glob("*.tar"))), 1)
-        self.assertIn("Check data snapshot tag: ha-restic:test-run", self.logs)
+        self.assertIn("unreadable disk", self.logs)
 
     def test_no_data_writer_if_direct_preflight_fails(self):
         self.probe = False

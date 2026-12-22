@@ -1,4 +1,4 @@
-"""A generation links one independent HA archive to one complete Restic snapshot."""
+"""Drive Backup links a native Home Assistant archive to one complete file generation."""
 from __future__ import annotations
 
 import hashlib
@@ -11,12 +11,11 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import tempfile
+import errno
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from restic import Restic, validate_restore
 from metrics import PhaseProgress
 from retention import (DEFAULT_DAILY, DEFAULT_WEEKLY, Generation, make_room, normal_removals,
                        validate_retention)
@@ -25,6 +24,8 @@ from storage import (atomic, digest, list_mounts, mark_replacement, matches_volu
                      volume_marker)
 from supervisor import create_archive, configure_archive
 import direct
+import filelayout
+from filecopy import FileCopy
 
 DEFAULTS = dict(source="", target="", schedule="01:00", enabled=False, accepted=False, reserve_gb=50,
                 policy=dict(weekdays=list(range(1, 8)), keep_daily=DEFAULT_DAILY, keep_weekly=DEFAULT_WEEKLY))
@@ -114,10 +115,6 @@ def validate_settings(config, *, current_policy=None):
         raise ValueError("Invalid disk selection")
 
 
-def signature(key, row):
-    return hmac.new(key, json.dumps(row, sort_keys=True).encode(), hashlib.sha256).hexdigest()
-
-
 def generation(row):
     return Generation(row['id'], datetime.fromisoformat(row['time']).astimezone())
 
@@ -164,6 +161,8 @@ class Engine:
         self.data = data
         self.log = log
         self.phase = None
+        self.on_read_error = None
+        self.on_review = None
         self.settings = data / "settings.json"
         self.key = data / "recovery.key"
         self.config = read_json(self.settings, limit=None) if self.settings.exists() else deepcopy(DEFAULTS)
@@ -189,6 +188,12 @@ class Engine:
                 raise ValueError("Invalid replacement state.")
             if self.replacement["status"] == "restoring":
                 self.replacement["status"] = "interrupted"
+        mode = self.config.pop("format", None)
+        if mode not in (None, "files"):
+            raise ValueError("Invalid backup format.")
+        self._files = mode == "files" or not any(j["target"] for j in job_list(self.config))
+        if not self._files:
+            self.config["enabled"] = False
         self._fingerprint = self.config.pop("repository_sha256", None)
         self._bindings = self.config.pop("repositories", {})
         if not isinstance(self._bindings, dict):
@@ -199,6 +204,11 @@ class Engine:
                 for value in self._bindings.values())
                 or self._bindings.get(self.config["target"]) != self._fingerprint):
             raise ValueError("Invalid repository identity in settings.")
+        pending = self.config.pop("pending_file_targets", [])
+        if (not isinstance(pending, list) or not all(isinstance(t, str) and t in self._bindings for t in pending)
+                or pending and not self._files):
+            raise ValueError("Invalid pending file backup drives.")
+        self._pending_files = set(pending)
         if "jobs" in self.config:
             self.config = _managed_config({k: self.config[k] for k in MANAGED_FIELDS | {"policy"}})
         elif self.config != DEFAULTS:
@@ -207,8 +217,14 @@ class Engine:
             # JSON booleans and floats can compare equal to integer defaults.
             validate_policy(self.config["policy"])
 
-    def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None, routes=None):
+    def _commit(self, config, fingerprint, bindings=None, *, volumes=None, replacement=None, routes=None,
+                files=None, pending=None):
         stored = deepcopy(config)
+        files = self._files if files is None else files
+        if files:
+            stored["format"] = "files"
+        elif config["enabled"]:
+            raise RuntimeError("Confirm file backup mode first.")
         # Keep the original settings format for installations using the defaults.
         if stored.get("policy") == DEFAULTS["policy"]:
             del stored["policy"]
@@ -224,17 +240,32 @@ class Engine:
             stored["replacement"] = replacement
         if bindings is None:
             bindings = {config["target"]: fingerprint} if fingerprint else {}
+        pending = (self._pending_files if pending is None else set(pending)).intersection(bindings)
+        if pending:
+            stored["pending_file_targets"] = sorted(pending)
         if "jobs" in stored:
             stored["repositories"] = bindings
         if fingerprint is not None:
             stored["repository_sha256"] = fingerprint
         save(self.settings, stored)
+        self._files = files
+        self._pending_files = pending
         self._routes = deepcopy(routes)
         self._volumes = volumes.copy()
         self.replacement = replacement
         self._bindings = bindings.copy()
         self._fingerprint = fingerprint
         self.config = deepcopy(config)
+
+    def file_backup_ready(self):
+        return self._files
+
+    def enable_file_mode(self):
+        self._require_idle_drives()
+        if self._files:
+            raise ValueError("File backup mode is already enabled.")
+        self._commit(dict(self.config, enabled=False), self._fingerprint, self._bindings, files=True,
+                     pending=self._bindings)
 
     def _require_idle_drives(self):
         if self.replacement is not None:
@@ -328,13 +359,15 @@ class Engine:
     @staticmethod
     def _readable(path):
         source = Path(path)
-        if os.path.lexists(source / APP_FOLDER):
-            raise RuntimeError("The source drive contains a ResticBackup folder.")
+        if any(os.path.lexists(source / name) for name in (APP_FOLDER, filelayout.ROOT)):
+            raise RuntimeError("The source drive contains a backup folder.")
         with os.scandir(source) as entries:
             next(entries, None)  # Reading an empty drive is valid during setup.
 
     @staticmethod
     def _identity(base):
+        if base.name == filelayout.ROOT:
+            return filelayout.identity(base.parent)
         repo = subdir(base, "repository", create=False)
         for name in ("keys", "data", "index", "snapshots", "locks"):
             subdir(repo, name, create=False)
@@ -362,55 +395,21 @@ class Engine:
         try:
             self._setup_mounts(self.config)
             target = Path(self.config["target"])
-            if not self._fingerprint and not os.path.lexists(target / APP_FOLDER):
+            if not self._fingerprint:
                 return "pending"
             base = self._base()
-            if not self._fingerprint and not os.path.lexists(base / "repository" / "config"):
-                return "pending"
-            if not self._fingerprint:
-                self._identity(base)
-            for name in ("HA", "history"):
-                subdir(base, name, create=False)
-            regular(base / "RECOVERY.txt")
-            return "ready" if self._fingerprint else "pending"
+            if base.name == APP_FOLDER:
+                for name in ("HA", "history"):
+                    subdir(base, name, create=False)
+            return "ready"
         except (ValueError, RuntimeError, OSError):
             return "offline"
-
-    def _verify_setup(self, base, key):
-        """Never adopt unrelated data or silently initialize a broken repository."""
-        if any(f.name not in {"HA", "history", "repository", "RECOVERY.txt", "recovery.key"}
-               for f in base.iterdir()):
-            raise RuntimeError("Unknown files in ResticBackup. No files were replaced.")
-        if not hmac.compare_digest(self._read_key(base / "recovery.key"), key):
-            raise RuntimeError("The selected disk belongs to another installation.")
-        fingerprint = self._identity(base)
-        if (self._fingerprint and base == Path(self.config["target"]) / APP_FOLDER
-                and fingerprint != self._fingerprint):
-            raise RuntimeError("The repository on the configured drive has changed.")
-        repo = Restic(base / "repository", base / "recovery.key", self.log)
-        rows = self._records(base, key=key)
-        expected = {row["id"] + ".json" for row in rows}
-        if {f.name for f in (base / "history").iterdir()} != expected:
-            raise RuntimeError("Unexpected history files. Resolve interrupted backups before setup.")
-        if {f.name for f in (base / "HA").iterdir()} != {Path(row["archive"]).name for row in rows}:
-            raise RuntimeError("Untracked Home Assistant archives found. Check the HA folder.")
-        self.log("Checking Restic repository and backup history", 55)
-        snapshots = repo.snapshots()
-        self._match(rows, snapshots)
-        if len(snapshots) != len(rows):
-            raise RuntimeError("The repository contains untracked snapshots.")
-        repo.run("check")
-        # Prove data can be written even on mounts whose access flags are unreliable.
-        for name in ("HA", "history"):
-            with tempfile.TemporaryFile(dir=base / name) as probe:
-                probe.write(b"1")
-                probe.flush()
-                os.fsync(probe.fileno())
-        return fingerprint
 
     def setup(self, config, devices=None):
         """Prepare and verify a local disk without taking a backup or rotating data."""
         self._require_idle_drives()
+        if not self._files:
+            raise RuntimeError("Confirm file backup mode first.")
         validate_settings(config, current_policy=self.config["policy"])
         if "jobs" in config:
             raise ValueError("Use multi-drive setup for a list of jobs.")
@@ -418,7 +417,7 @@ class Engine:
         key, fingerprint = self._prepare(config, devices)
         if not os.path.lexists(self.key):
             atomic(self.key, key)
-        self._commit(config, fingerprint, volumes=self._source_volumes(config, self._setup_mounts(config)))
+        self._commit(config, fingerprint, volumes=self._source_volumes(config, self._setup_mounts(config)), pending=())
         self.log("Setup complete", 100)
 
     def _prepare(self, config, devices=None, key_hint=None):
@@ -433,58 +432,50 @@ class Engine:
             raise ValueError("Reserve exceeds disk capacity.")
         if reserve >= mounts[str(target)]["free"]:
             raise RuntimeError("Insufficient free space for the configured reserve.")
-        base = target / APP_FOLDER
-        local_key = key_hint or (self._read_key(self.key) if os.path.lexists(self.key) else None)
-        guide = Path(__file__).with_name("RECOVERY.txt").read_bytes()
-        if os.path.lexists(base):
+        legacy = target / APP_FOLDER
+        expected = self._bindings.get(str(target))
+        key = key_hint or (self._read_key(self.key) if os.path.lexists(self.key) else None)
+        if os.path.lexists(target / filelayout.ROOT):
             self.log("Opening the existing backup disk", 20)
-            subdir(target, APP_FOLDER, create=False)
-            if not (base / "recovery.key").exists():
-                raise RuntimeError("The existing ResticBackup folder has no recovery key. Nothing was replaced.")
-            key = local_key or self._read_key(base / "recovery.key")
-            fingerprint = self._verify_setup(base, key)
-            self._setup_mounts(config, mounts)
-            if os.path.lexists(base / "RECOVERY.txt"):
-                regular(base / "RECOVERY.txt")
-            else:
-                atomic(base / "RECOVERY.txt", guide)
+            fingerprint = filelayout.identity(target)
+            key = key or self._read_key(filelayout.key_path(target))
+            base = filelayout.open_layout(target, key, expected)
+            filelayout.records(base, key)
         else:
-            if self._fingerprint and config["target"] == self.config["target"]:
+            if expected and str(target) not in self._pending_files:
                 raise RuntimeError("Configured repository missing. Check the original backup drive.")
-            if not local_key and self._bindings:
-                raise RuntimeError("Missing recovery key. Connect the original backup drive.")
-            key = local_key or secrets.token_hex(32).encode() + b"\n"
+            if os.path.lexists(legacy):
+                # Old unpaired archives and incomplete snapshots are never adopted or modified.
+                subdir(target, APP_FOLDER, create=False)
+                old_key = self._read_key(legacy / "recovery.key")
+                if key is not None and not hmac.compare_digest(key, old_key):
+                    raise RuntimeError("The selected disk belongs to another installation.")
+                key = old_key
+                fingerprint = self._identity(legacy)
+                if expected and expected != fingerprint:
+                    raise RuntimeError("The repository on the configured drive has changed.")
+            elif expected:
+                raise RuntimeError("Configured repository missing. Check the original backup drive.")
+            else:
+                if not key and self._bindings:
+                    raise RuntimeError("Missing recovery key. Connect the original backup drive.")
+                key = key or secrets.token_hex(32).encode() + b"\n"
+                fingerprint = None
+            self._setup_mounts(config, mounts)
             self.log("Creating the backup folders and recovery key", 20)
-            # Publish only a fully initialized tree. A failure during Restic init
-            # cannot leave half-created data at the permanent path.
-            with tempfile.TemporaryDirectory(dir=target, prefix=".ha-restic-") as directory:
-                staging = Path(directory)
-                self._setup_mounts(config, mounts)
-                atomic(staging / "recovery.key", key)
-                atomic(staging / "RECOVERY.txt", guide)
-                subdir(staging, "HA")
-                subdir(staging, "history")
-                repo = Restic(subdir(staging, "repository"), staging / "recovery.key", self.log)
-                self.log("Initializing the Restic repository", 35)
-                repo.initialize()
-                fingerprint = self._verify_setup(staging, key)
-                self._setup_mounts(config, mounts)
-                if os.path.lexists(base):
-                    raise RuntimeError("Backup folder appeared during setup. Nothing was replaced.")
-                staging.rename(base)
-                sync_dir(target)
-
+            fingerprint = filelayout.initialize(target, key, fingerprint)
         self.log("Verifying the selected backup disk", 90)
         current = self._setup_mounts(config, mounts)
-        subdir(target, APP_FOLDER, create=False)
-        if (self._identity(base) != fingerprint or self._read_key(base / "recovery.key") != key
-                or current[str(target)]["free"] < reserve):
+        filelayout.open_layout(target, key, fingerprint)
+        if current[str(target)]["free"] < reserve:
             raise RuntimeError("Backup drive changed or has insufficient free space.")
         return key, fingerprint
 
     def plan_management(self, config, devices):
         """Check consent and selected mounts without modifying settings or disks."""
         self._require_idle_drives()
+        if not self._files:
+            raise RuntimeError("Confirm file backup mode first.")
         config = _managed_config(config, current_policy=self.config["policy"])
         if not isinstance(devices, dict) or any(
                 not isinstance(path, str) or not DISK.fullmatch(path) or type(dev) is not int
@@ -527,7 +518,8 @@ class Engine:
         # When recovering the app, discover its existing key before creating
         # additional repositories. Never write a key for a waiting-only list.
         key = None
-        for target in sorted(prepare, key=lambda t: not os.path.lexists(Path(t) / APP_FOLDER)):
+        for target in sorted(prepare, key=lambda t: not any(
+                os.path.lexists(Path(t) / folder) for folder in (APP_FOLDER, filelayout.ROOT))):
             view = self._view(target, prepare[target])
             candidate = dict(config, source=view._sources[0], target=target)
             expected = [devices[path] for path in (*view._sources, target)]
@@ -536,13 +528,12 @@ class Engine:
             for target, paths in prepare.items():
                 view = self._view(target, paths)
                 view._setup_mounts(view.config, mounts)
-                base = subdir(Path(target), APP_FOLDER, create=False)
-                if view._identity(base) != bindings[target] or self._read_key(base / "recovery.key") != key:
-                    raise RuntimeError("Backup disk changed before setup finished.")
+                filelayout.open_layout(Path(target), key, bindings[target])
+
             if not os.path.lexists(self.key):
                 atomic(self.key, key)
         self._commit(config, bindings.get(config["target"]), bindings,
-                     volumes=self._source_volumes(config, mounts))
+                     volumes=self._source_volumes(config, mounts), pending=self._pending_files.difference(prepare))
         self.log("Setup complete", 100)
 
     @staticmethod
@@ -566,6 +557,14 @@ class Engine:
 
     def _base(self):
         target = Path(self.config["target"])
+        if os.path.lexists(target / filelayout.ROOT):
+            return filelayout.open_layout(target, self._read_key(self.key), self._fingerprint)
+        if self._files and self._fingerprint and str(target) not in self._pending_files:
+            raise RuntimeError("Configured repository missing. Check the original backup drive.")
+        return self._legacy_base()
+
+    def _legacy_base(self):
+        target = Path(self.config["target"])
         base = subdir(target, APP_FOLDER, create=False)
         key = self._read_key(self.key)
         if not hmac.compare_digest(self._read_key(base / "recovery.key"), key):
@@ -573,11 +572,6 @@ class Engine:
         if self._fingerprint and self._identity(base) != self._fingerprint:
             raise RuntimeError("The configured Restic repository has changed.")
         return base
-
-    def _repository(self, base):
-        path = subdir(base, "repository", create=False)
-        regular(path / "config")
-        return Restic(path, self.key, self.log)
 
     def history(self, issues=None, target=None):
         rows = []
@@ -594,96 +588,36 @@ class Engine:
 
     def _history(self, issues=None):
         self._mounts()
-        if not self._fingerprint and not (Path(self.config["target"]) / APP_FOLDER).exists():
+        target = Path(self.config["target"])
+        if not self._fingerprint:
             return []
-        return self._records(self._base(), issues)
-
-    @staticmethod
-    def _record(record, key):
-        row = read_json(record, limit=1024 * 1024)
-        if not isinstance(row, dict):
-            raise RuntimeError("Invalid backup manifest.")
-        signed = row.pop("signature", "")
-        if (not hmac.compare_digest(signed, signature(key, row))
-                or not re.fullmatch("[a-f0-9]{32}", record.stem)
-                or row["id"] != record.stem
-                or not re.fullmatch("[a-f0-9]{64}", row["snapshot"])
-                or not re.fullmatch(r"HA/ha-[0-9TZ]+-[a-f0-9]{6,32}\.tar", row["archive"])):
-            raise RuntimeError("Invalid backup manifest. Automatic removal blocked.")
-        paths = _row_sources(row)
-        if (not isinstance(paths, list) or not paths or paths[0] != row["source"]
-                or not all(isinstance(s, str) and DISK.fullmatch(s) for s in paths)
-                or len(paths) != len(set(paths))):
-            raise RuntimeError("Invalid backup source list.")
-        generation(row)
-        return row
-
-    def _records(self, base, issues=None, *, key=None):
-        if key is None:
-            key = self._read_key(self.key)
-        history = subdir(base, "history", create=False)
-        archives = subdir(base, "HA", create=False)
-        rows = []
-        for record in history.glob("*.json"):
-            try:
-                row = self._record(record, key)
-                if regular(archives / Path(row["archive"]).name).stat().st_size != row["size"]:
-                    raise RuntimeError("Missing or truncated Home Assistant archive.")
-            except (ValueError, KeyError, TypeError, OSError, RuntimeError) as error:
-                # Browsing and restoring healthy pairs must remain possible.
-                # A backup or rotation always uses strict mode.
-                if issues is None:
-                    raise
-                issues.append(f"{record.name}: {error}")
-                continue
-            rows.append(row)
-        if (len({r["snapshot"] for r in rows}) != len(rows)
-                or len({r["archive"] for r in rows}) != len(rows)):
-            raise RuntimeError("Duplicate backup references. Automatic removal blocked.")
-        return sorted(rows, key=lambda row: (generation(row).time.timestamp(), row["id"]), reverse=True)
-
-    @staticmethod
-    def _match(rows, snapshots):
-        for row in rows:
-            snap = snapshots.get(row["snapshot"])
-            if (not snap or snap["hostname"] != "ha-restic"
-                    or snap.get("tags") != ["ha-restic:" + row["id"]]
-                    or sorted(snap["paths"]) != sorted(_row_sources(row))):
-                raise RuntimeError("The snapshot does not match the recorded backup.")
+        if not os.path.lexists(target / filelayout.ROOT) and (
+                not self._files or str(target) in self._pending_files):
+            # Legacy data is not a Drive Backup recovery point.
+            self._legacy_base()
+            return []
+        return filelayout.records(self._base(), self._read_key(self.key), issues=issues)
 
     def _guard(self, mounts):
         now = self._mounts(backup=True)
         for path in (*self._sources, self.config["target"]):
-            if now[path]["dev"] != mounts[path]["dev"]:
+            if any(now[path].get(k) != mounts[path].get(k) for k in ("dev", "volume", "mount_id")):
                 raise RuntimeError("A disk changed during the operation.")
         self._base()
         for source in self._sources:
             self._nonempty(Path(source), require_files=len(self._sources) > 1)
 
-    def _resume_rotation(self, base, repo, mounts):
-        history = base / "history"
-        for marker in history.glob("*.retiring"):
-            self._guard(mounts)
-            row = self._record(marker, self._read_key(self.key))
-            snapshots = repo.snapshots()
-            if row["snapshot"] in snapshots:
-                self._match([row], snapshots)
-                if marker.with_suffix(".json").exists():
-                    raise RuntimeError("Conflicting retention journal.")
-                marker.rename(marker.with_suffix(".json"))
-            else:
-                # Leave the standalone archive recoverable after a crash. Only a
-                # subsequent successful backup may resume normal rotation.
-                self.log(f"Interrupted rotation. Check the HA folder for {row['archive']}.")
-                repo.run("prune", "--max-unused", "0", "--max-repack-size", "512M")
-                marker.unlink()
-            sync_dir(history)
+    def _file_guard(self, mounts, key):
+        current = list_mounts().get(self.config["target"], {})
+        disk = mounts[self.config["target"]]
+        if any(current.get(k) != disk.get(k) for k in ("dev", "volume", "mount_id")):
+            raise RuntimeError("A disk changed during the operation.")
+        return filelayout.open_layout(Path(self.config["target"]), key, self._fingerprint)
 
     def _nonempty(self, source, *, require_files=False, volume=None):
-        if os.path.lexists(source / APP_FOLDER):
-            raise RuntimeError("Cannot back up a disk containing a ResticBackup repository.")
-        # A combined Restic summary counts files across all drives. Do not let
-        # one populated drive conceal an empty tree on another.
+        if any(os.path.lexists(source / name) for name in (APP_FOLDER, filelayout.ROOT)):
+            raise RuntimeError("Cannot back up a disk containing a backup folder.")
+        # Do not let one populated drive conceal an empty tree on another.
         device = source.stat().st_dev
         marker = volume_marker(volume or self._volumes.get(str(source)))
         pending = [source]
@@ -703,7 +637,7 @@ class Engine:
                         pending.append(child)
         raise RuntimeError(f"Source disk is empty: {source}. History will not be rotated.")
 
-    def _run_targets(self, action, target):
+    def _run_targets(self, action, target, changeset=None):
         groups = self._groups(target, active=action == "backup")
         if not groups:
             raise RuntimeError("No active backup destination.")
@@ -713,7 +647,17 @@ class Engine:
             try:
                 self.log(f"{action.capitalize()} · {dst}")
                 if action == "backup":
-                    view._backup()
+                    if dst in self._pending_files:
+                        # Consume migration permission once, before the HA archive captures
+                        # settings. A lost file tree must never be silently recreated.
+                        mounted = view._mounts(backup=True)
+                        view._guard(mounted)
+                        filelayout.initialize(Path(dst), self._read_key(self.key), view._fingerprint)
+                        view._guard(mounted)
+                        self._commit(self.config, self._fingerprint, self._bindings,
+                                     pending=self._pending_files - {dst})
+                        view = self._view(dst, sources)
+                    view._backup(changeset)
                 else:
                     view._check()
             except DISK_ERRORS as error:
@@ -724,16 +668,18 @@ class Engine:
         if errors:
             raise RuntimeError(" | ".join(errors))
 
-    def backup(self, target=None):
+    def backup(self, target=None, changeset=None):
         self._require_idle_drives()
+        if not self._files:
+            raise RuntimeError("Confirm file backup mode first.")
         # Migrate older settings without changing signed backup manifests.
         volumes = self._source_volumes(self.config, list_mounts())
         if volumes != self._volumes:
             self._commit(self.config, self._fingerprint, self._bindings, volumes=volumes)
-        self._run_targets("backup", target)
+        self._run_targets("backup", target, changeset)
 
-    def _parallel(self, archives, reserve, ensure_space, route, mounts, repo, sources, run_id, markers):
-        """One HA export and one Restic writer. Join both before releasing the job."""
+    def _parallel(self, archives, reserve, ensure_space, route, mounts, copies, plans=None):
+        """One HA export and one file writer. Join both before releasing the job."""
         target = self.config["target"]
         def report(key, message, percent, status, sample):
             if self.phase:
@@ -747,19 +693,28 @@ class Engine:
         def write_data():
             try:
                 self._guard(mounts)
-                data_progress("Backing up the data disk" if len(sources) == 1 else f"Backing up {len(sources)} data disks")
-                writer = copy(repo)
-                writer.log = data_progress
-                result = writer.backup(sources, run_id, markers=markers)
-                data_progress("Data snapshot created", 100, "success")
-                return result
+                data_progress("Backing up the data disk" if len(copies) == 1 else f"Backing up {len(copies)} data disks")
+                total = sum(p.get("transfer", 0) for p in (plans or {}).values())
+                offset = 0
+                def report_copy(message, percent, status, sample):
+                    if sample and total:
+                        sample = ("copy", offset + sample[1], total, None)
+                    report("data", message, percent, status, sample)
+                for path, writer in copies.items():
+                    writer.log = PhaseProgress(report_copy)
+                    try:
+                        writer.apply()
+                        if plans:
+                            offset += plans[path].get("transfer", 0)
+                    except OSError as error:
+                        self._copy_error(Path(path), error, False)
+                data_progress("File copy verified", 100, "success")
             except Exception as error:
                 data_progress(str(error)[:512], status="error")
-                self.log(f"Check data snapshot tag: ha-restic:{run_id}")
                 raise
 
         data = None
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="restic-data") as pool:
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="drive-data") as pool:
             def start_data():
                 nonlocal data
                 if data is None:
@@ -769,114 +724,181 @@ class Engine:
                 options = dict(route=route, guard=lambda: self._guard(mounts), on_started=start_data) if route else {}
                 archive = create_archive(archives, archive_progress, reserve, ensure_space=ensure_space, **options)
                 archive_progress("Home Assistant archive verified", 100, "success")
-                self.log(f"Verified standalone archive: HA/{archive.name}")
+                self.log(f"Verified standalone archive: {archives.name}/{archive.name}")
             except Exception as error:
                 archive_progress(str(error)[:512], status="error")
-                if data is not None and data.exception() is None:
-                    self.log("Separate data snapshot: " + data.result()["snapshot_id"])
                 raise
             if not route:  # Local staging must finish before the data writer starts.
-                return archive, write_data()
+                write_data()
+                return archive
             start_data()  # A synchronous Supervisor response has no job ID.
-            return archive, data.result()
+            data.result()
+            return archive
 
-    def _backup(self):
+    def _copy_error(self, source, error, scan):
+        """Keep private diagnostics inside ingress, never include file names in telemetry."""
+        name = str(error.filename or source)
+        if os.path.isabs(name) and not Path(name).is_relative_to(source):
+            raise RuntimeError("Backup disk operation failed.") from error
+        reason = {errno.EIO: "io", errno.EACCES: "denied", errno.EPERM: "denied",
+                  errno.ENOENT: "missing"}.get(error.errno, "other")
+        if self.on_read_error:
+            self.on_read_error(self.config["target"], dict(
+                counts={reason: 1}, dry_run=scan, snapshot=None,
+                examples=[dict(path=str(source / name)[:320], reason=reason,
+                               during="scan" if scan else "archival")]))
+        raise RuntimeError("Incomplete backup. Could not read all source files.") from error
+
+    def _review_changes(self, plans, expected):
+        risky = any((n := p["changed"] + p["deleted"]) >= 20 and n * 10 >= p["previous_files"]
+                    for p in plans.values())
+        identity = [self.config["target"], self._fingerprint,
+                    [[s, self._volumes.get(s), p["changeset"]] for s, p in plans.items()]]
+        token = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+        if (risky or expected is not None) and token != expected:
+            if self.on_review and risky:
+                counts = {k: sum(p[k] for p in plans.values()) for k in ("changed", "deleted", "added")}
+                self.on_review(dict(target=self.config["target"], changeset=token, **counts))
+            raise RuntimeError("Large changes require confirmation." if risky else "Backup plan changed. Review it again.")
+
+    @staticmethod
+    def _runs(rows, source):
+        return {r["id"] for r in rows if source in r["sources"]}
+
+    def _recover_files(self, base, key, copies):
+        # Re-read after the atomic rename, including when a subsequent fsync failed.
+        rows = filelayout.records(base, key)
+        for source, writer in copies.items():
+            writer.recover(self._runs(rows, source))
+        return rows
+
+    def _finish_retirement(self, base, key, copies, remaining, row, guard, *, resume=False):
+        guard()
+        archive = base / row["archive"]
+        if not resume or os.path.lexists(archive):
+            if digest(regular(archive)) != row["sha256"]:
+                raise RuntimeError("Home Assistant archive changed. Rotation blocked.")
+        keep = {s: self._runs(remaining, s) for s in row["sources"]}
+        for source, ids in keep.items():
+            if not ids:
+                raise RuntimeError("The last successful backup is protected.")
+            copies[source].validate_kept(ids)
+        guard()
+        if not resume:
+            filelayout.retire(base, key, row)
+        for source, ids in keep.items():
+            copies[source].retire(row["id"], ids)
+        guard()
+        if os.path.lexists(archive):
+            if digest(regular(archive)) != row["sha256"]:
+                raise RuntimeError("Home Assistant archive changed. Rotation blocked.")
+            archive.unlink()
+            sync_dir(archive.parent)
+        filelayout.finish_retire(base, key, row)
+
+    def _backup(self, changeset=None):
+        target = self.config["target"]
         if self.phase:
-            self.phase(self.config["target"], self._sources, None, "waiting", "", None)
+            self.phase(target, self._sources, None, "waiting", "", None)
         if not self._fingerprint:
             raise RuntimeError("Run setup to verify the backup drive first.")
-        route = self._routes.get(self.config["target"])
+        route = self._routes.get(target)
         if route and (route["mode"] != "direct" or route["repository"] != self._fingerprint):
             raise RuntimeError(direct.PENDING)
         mounts = self._mounts(backup=True)
-        sources = [Path(path) for path in self._sources]
-        markers = [path / name for path in sources
-                   if (name := volume_marker(self._volumes.get(str(path))))]
-        for source in sources:
-            self._nonempty(source, require_files=len(sources) > 1)
-        base = self._base()
-        archives = subdir(base, "HA", create=False)
-        history = subdir(base, "history", create=False)
-        repo = self._repository(base)
-        self._resume_rotation(base, repo, mounts)
+        self._guard(mounts)
+        key = self._read_key(self.key)
+        guard = partial(self._file_guard, mounts, key)
+        base = guard()
+        pending = filelayout.retiring(base, key)
+        if any(not set(row["sources"]).issubset(self._sources) for row in pending):
+            raise RuntimeError("Reconnect all drives for the interrupted rotation.")
+        mapping = filelayout.folders(base, key, list(self._sources), create=True)
+        copies = {s: FileCopy(base / folder, Path(s), guard, self.log, key)
+                  for s, folder in mapping.items()}
+        rows = self._recover_files(base, key, copies)
+        for row in pending:
+            self._finish_retirement(base, key, copies, rows, row, guard, resume=True)
         run_id = uuid.uuid4().hex
+        now = datetime.now(timezone.utc)
+        stamp = now.astimezone().strftime("%Y-%m-%d_%H%M%S-") + run_id[:8]
+        if rows and generation(rows[0]).time >= now:
+            raise RuntimeError("System clock moved backwards. Automatic rotation cancelled.")
         reserve = self.config["reserve_gb"] * GB
-        rows = self._records(base)
-        self._match(rows, repo.snapshots())
-        protected, _, pressure = _retention(rows, self._sources, self.config["policy"])
-        checked = False
+        plans = {}
+        checked = set()
 
         def free():
-            self._guard(mounts)
+            guard()
             return shutil.disk_usage(base).free
 
         def remove(old):
-            nonlocal checked
             self._guard(mounts)
-            if not rows or old.id in protected or old not in pressure:
+            if old.id in protected or old not in pressure:
                 raise RuntimeError("The last successful backup is protected.")
             row = next(r for r in rows if r["id"] == old.id)
-            survivors = [r for r in rows if r["id"] in protected]
-            if not checked:
-                self.log("Checking the repository before rotation")
-                repo.run("check")
-                if any(digest(base / r["archive"]) != r["sha256"] for r in survivors):
-                    raise RuntimeError("Newest Home Assistant archive failed verification.")
-                checked = True
-            self._guard(mounts)
-            self._match([row, *survivors], repo.snapshots())
+            remaining = [r for r in rows if r["id"] != old.id]
+            for keep in remaining:
+                if keep["id"] not in checked and set(keep["sources"]).intersection(row["sources"]):
+                    if digest(regular(base / keep["archive"])) != keep["sha256"]:
+                        raise RuntimeError("Home Assistant archive changed. Rotation blocked.")
+                    checked.add(keep["id"])
             self.log(f"Retiring older backup {row['time']}")
-            # Never run forget with an open-ended selector. Only our signed pair is eligible.
-            record = history / (old.id + ".json")
-            marker = record.with_suffix(".retiring")
-            record.rename(marker)
-            sync_dir(history)
-            repo.run("forget", row["snapshot"])
-            self._guard(mounts)
-            regular(base / row["archive"]).unlink()
-            sync_dir(archives)
+            self._finish_retirement(base, key, copies, remaining, row, guard)
             rows.remove(row)
             pressure.remove(old)
-            repo.run("prune", "--max-unused", "0", "--max-repack-size", "512M")
-            marker.unlink()
-            sync_dir(history)
 
-        # A first full read of several TB is expensive. Only do an extra dry run
-        # when even a complete copy of the source would approach the limit.
         def ensure_space(archive_bytes):
-            estimated = False
-            used = sum(shutil.disk_usage(path).used for path in sources)
-            estimate = used + used // 50 + 16 * 1024**2
-            while free() < reserve + archive_bytes + estimate:
-                estimated = True
-                self.log("Estimating changed data before freeing space")
-                planned = repo.backup(sources, run_id, estimate=True, markers=markers)
-                packed = planned["data_added_packed"]
-                estimate = packed + packed // 20 + 16 * 1024**2
-                need = archive_bytes + reserve + estimate
-                if need > shutil.disk_usage(base).total:
-                    raise RuntimeError("This backup would exceed the capacity of the destination.")
-                if not make_room(pressure, free, need, remove):
-                    break
-                # Pruning can discard deduplicated chunks needed for the next run.
-                estimate = shutil.disk_usage(base).total
-            return estimated
+            self._guard(mounts)
+            need = reserve + archive_bytes + sum(p["required"] for p in plans.values())
+            if need > shutil.disk_usage(base).total:
+                raise RuntimeError("This backup would exceed the capacity of the destination.")
+            if free() >= need:
+                return False
+            # Check readability before freeing anything to make room.
+            for s, writer in copies.items():
+                try:
+                    writer.preflight_read()
+                except OSError as error:
+                    self._copy_error(Path(s), error, True)
+            make_room(pressure, free, need, remove)
+            return True
 
-        self.log("Preparing the Home Assistant archive")
-        archive, result = self._parallel(archives, reserve, ensure_space, route,
-                                         mounts, repo, sources, run_id, markers)
-        self._guard(mounts)
-        row = dict(id=run_id, time=datetime.now(timezone.utc).isoformat(),
-                   source=self._sources[0], sources=list(self._sources), snapshot=result["snapshot_id"],
-                   archive=f"HA/{archive.name}", size=archive.stat().st_size,
-                   sha256=digest(archive), added=result["data_added_packed"])
-        self._match([row], repo.snapshots())
-        if rows and generation(rows[0]).time >= generation(row).time:
-            raise RuntimeError("System clock moved backwards. Automatic rotation cancelled.")
-        save(history / f"{run_id}.json", dict(row, signature=signature(self._read_key(self.key), row)))
-        rows = self._records(base)
+        try:
+            self.log("Scanning source files")
+            for s, writer in copies.items():
+                source = Path(s)
+                ignored = [source / name for name in ("lost+found", "$RECYCLE.BIN", "System Volume Information",
+                                                        volume_marker(self._volumes.get(s))) if name]
+                if (source / "restored" / ".ha-restic-restore").is_file():
+                    ignored.append(source / "restored")
+                try:
+                    plans[s] = writer.prepare(run_id, stamp, tuple(ignored))
+                except OSError as error:
+                    self._copy_error(source, error, True)
+                if mounts[target].get("filesystem") == "vfat" and plans[s]["largest"] >= 2**32:
+                    raise RuntimeError("The selected drive cannot store files this large.")
+            self._review_changes(plans, changeset)
+            protected, _, pressure = _retention(rows, self._sources, self.config["policy"])
+            self.log("Preparing the Home Assistant archive")
+            archive = self._parallel(base / filelayout.HA, reserve, ensure_space, route,
+                                        mounts, copies, plans)
+            self._guard(mounts)
+            guard()
+            row = dict(id=run_id, format="files", time=now.isoformat(),
+                       source=self._sources[0], sources=list(self._sources), snapshot=run_id,
+                       folders=mapping, archive=f"{filelayout.HA}/{archive.name}",
+                       size=regular(archive).stat().st_size, sha256=digest(archive),
+                       bytes=sum(p["bytes"] for p in plans.values()), files=sum(p["files"] for p in plans.values()))
+            for writer in copies.values():
+                writer.verify_catalog(run_id)
+            self._guard(mounts)
+            guard()
+            filelayout.commit(base, key, row)
+        finally:
+            guard()
+            rows = self._recover_files(base, key, copies)
         protected, obsolete, pressure = _retention(rows, self._sources, self.config["policy"])
-        checked = False
         for old in obsolete:
             remove(old)
         make_room(pressure, free, reserve, remove)
@@ -885,18 +907,30 @@ class Engine:
     def check(self, target=None):
         self._run_targets("check", target)
 
+    def _reader(self, row, source, *, recover=False):
+        key = self._read_key(self.key)
+        guard = partial(self._file_guard, self._mounts(), key)
+        base = guard()
+        writer = FileCopy(base / row["folders"][source], Path(source), guard, self.log, key)
+        if recover:
+            writer.recover(self._runs(filelayout.records(base, key, verify_archives=False), source))
+        return writer
+
     def _check(self):
         rows = self._history()
         if not rows:
             raise RuntimeError("No complete backup to check.")
         base = self._base()
-        repo = self._repository(base)
-        self.log("Checking repository structure and all data blocks")
-        repo.run("check", "--read-data")
-        self._match(rows, repo.snapshots())
+        readers = set()
         for i, row in enumerate(rows):
             self.log("Checking Home Assistant archives", 100 * i / len(rows))
-            if digest(base / row["archive"]) != row["sha256"]:
+            for source in row["sources"]:
+                if source not in readers:
+                    reader = self._reader(row, source, recover=True)
+                    # Verify shared payloads once per physical revision.
+                    reader.validate_kept(self._runs(rows, source), read_data=True)
+                    readers.add(source)
+            if digest(regular(base / row["archive"])) != row["sha256"]:
                 raise RuntimeError(f"Archive verification failed: {row['archive']}")
         self.log("Verification complete", 100)
 
@@ -914,10 +948,7 @@ class Engine:
         if direct and source not in self._groups().get(row["target"], []):
             raise ValueError("The source is no longer assigned to this backup drive.")
         view = self._view(row["target"], sources)
-        repo = view._repository(view._base())
-        self._match([row], repo.snapshots())
-        selected = row["snapshot"] + (":" + source if len(sources) > 1 else "")
-        return row, source, repo, selected
+        return row, source, view._reader(row, source, recover=True), row["id"]
 
     def _restore_disk(self, target, destination, expected_device, direct):
         mounts = list_mounts()
@@ -928,7 +959,7 @@ class Engine:
         if expected_device is not None and disk["dev"] != expected_device:
             raise RuntimeError("Restore destination changed.")
         path = Path(destination)
-        if os.path.lexists(path / APP_FOLDER):
+        if any(os.path.lexists(path / name) for name in (APP_FOLDER, filelayout.ROOT)):
             raise RuntimeError("Do not restore onto a disk containing a backup repository.")
         if direct:
             if not disk.get("mount_id"):
@@ -950,14 +981,14 @@ class Engine:
                     _block=fs.f_frsize or fs.f_bsize, _filesystem=disk.get("filesystem"))
 
     def plan_restore(self, id, destination, empty_root=True, expected_device=None, source=None, target=None):
-        """Measure exactly the selected snapshot subtree without writing to the destination."""
+        """Measure the selected file generation without writing to the destination."""
         if type(empty_root) is not bool:
             raise ValueError("Invalid restore mode.")
-        row, source, repo, selected = self._restore_record(id, source, target, empty_root)
+        row, source, reader, selected = self._restore_record(id, source, target, empty_root)
         target = row["target"]
         disk = self._restore_disk(target, destination, expected_device, empty_root)
         self.log("Checking restore size")
-        estimate = repo.estimate_restore(selected, disk["_block"])
+        estimate = reader.estimate(selected, disk["_block"])
         if disk["_filesystem"] == "vfat" and estimate["largest"] >= 2**32:
             raise RuntimeError("The selected drive cannot store files this large.")
         if disk != self._restore_disk(target, destination, expected_device, empty_root):
@@ -986,7 +1017,7 @@ class Engine:
     def execute_restore(self, plan):
         """A plan is server-owned. Recheck the signed record and mounts after user review."""
         direct = plan["_direct"]
-        row, source, repo, selected = self._restore_record(plan["id"], plan["source"], plan["target"], direct)
+        row, source, reader, selected = self._restore_record(plan["id"], plan["source"], plan["target"], direct)
         if selected != plan["_selected"]:
             raise RuntimeError("Review the replacement drive again.")
         self._recheck_plan(plan)
@@ -1003,7 +1034,7 @@ class Engine:
             if (disk / "restored").exists() and not (disk / "restored" / ".ha-restic-restore").is_file():
                 raise RuntimeError("The restored folder already exists and is not owned by this app.")
             root = subdir(disk, "restored")
-            atomic(root / ".ha-restic-restore", b"Restic Backup\n")
+            atomic(root / ".ha-restic-restore", b"Drive Backup\n")
             out = root / (row["id"] + "-" + secrets.token_hex(4))
             out.mkdir(mode=0o700)
         try:
@@ -1011,9 +1042,17 @@ class Engine:
             self.log(f"Restoring data to {out}")
             # Keep the mount in use until verification finishes. Never retry
             # automatically after a disconnect or a partially written restore.
-            restored = repo.run("restore", selected, "--target", str(out), "--verify",
-                                "--overwrite", "never", cwd=out)
-            validate_restore(restored, plan["_estimate"])
+            file_guard = reader.guard
+            def guard_restore():
+                file_guard()
+                mount = list_mounts().get(str(disk), {})
+                if (mount.get("dev") != plan["expected_device"] or mount.get("volume") != plan["_volume"]
+                        or mount.get("mount_id") != plan["_mount_id"]):
+                    raise RuntimeError("Restore destination changed.")
+            reader.guard = guard_restore
+            guard_restore()
+            reader.restore(selected, out)
+            guard_restore()
             current = list_mounts().get(str(disk), {})
             if (current.get("dev") != plan["expected_device"] or current.get("volume") != plan["_volume"]
                     or current.get("mount_id") != plan["_mount_id"]

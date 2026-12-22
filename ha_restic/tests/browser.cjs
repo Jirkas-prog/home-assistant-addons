@@ -1,16 +1,21 @@
-// Run after scripts/test_docker.py amd64. No host drive is exposed to the app.
+// Run after scripts/test_docker.py amd64. All test drives are disposable tmpfs mounts.
+// Use --local-ui to test working-tree assets against an existing offline image.
 const {chromium}=require('playwright');
 const {spawn}=require('node:child_process');
+const path=require('node:path');
 const readline=require('node:readline');
 const assert=require('node:assert/strict');
 
 (async()=>{
   const io=spawn('docker',['run','--rm','--pull=never','-i','--network','none',
     '--mount','type=bind,source='+__dirname+',target=/tests,readonly',
+    ...(process.argv.includes('--local-ui')?[
+      '--mount','type=bind,source='+path.resolve(__dirname,'../app/static')+',target=/app/static,readonly'
+    ]:[]),
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-0100-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0120-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -25,7 +30,7 @@ const assert=require('node:assert/strict');
   let browser;
   try{
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true});
-    const p=await browser.newPage({locale:'cs-CZ',viewport:{width:1250,height:875}});
+    const p=await browser.newPage({locale:'cs-CZ',offline:true,viewport:{width:1250,height:875}});
     const problems=[];
     let onlySource=true,missingSource=false;
     const requests=[];
@@ -33,7 +38,7 @@ const assert=require('node:assert/strict');
     p.on('console',m=>{if(m.type()==='error')problems.push(m.text())});
     await p.route('**/*',async route=>{
       const r=route.request();
-      if(!r.url().startsWith('http://restic.test/ingress/test/'))return route.abort();
+      if(!r.url().startsWith('http://drive.test/ingress/test/'))return route.abort();
       if(r.method()==='POST')requests.push([r.url().split('/').pop(),r.postDataJSON()]);
       const rsp=await exchange({url:r.url(),method:r.method(),body:r.postData(),headers:r.headers()});
       if((onlySource||missingSource)&&r.url().endsWith('/api/state')){
@@ -51,12 +56,13 @@ const assert=require('node:assert/strict');
       await route.fulfill({...rsp,body:Buffer.from(rsp.body,'base64')});
     });
     p.setDefaultTimeout(45000);
-    await p.goto('http://restic.test/ingress/test/');
+    await p.goto('http://drive.test/ingress/test/');
     const go=name=>p.locator('[data-go='+name+']:visible').last().click();
     const capture=async name=>{
       if(process.env.RESTIC_UI_PREVIEWS==='1')await p.screenshot({path:'artifacts/'+name+'.png',animations:'disabled'});
     };
     await p.getByText('První nastavení',{exact:true}).waitFor();
+    assert.equal(await p.title(),'Drive Backup');
     await go('next');
     assert.equal(await p.inputValue('#source'),'/media/source');
     assert.equal(await p.inputValue('#target'),'');
@@ -65,6 +71,8 @@ const assert=require('node:assert/strict');
     const waitingState=await p.evaluate(()=>fetch('api/state').then(r=>r.json()));
     assert.deepEqual(waitingState.jobs,[{source:'/media/source',target:'',enabled:false}]);
     assert.equal(waitingState.setup,'waiting');
+    assert.equal(waitingState.format,'files');
+    assert.equal('restic' in waitingState,false);
     assert(!waitingState.config.enabled&&!waitingState.config.accepted&&!waitingState.ready);
     onlySource=false;
     await p.reload();
@@ -84,9 +92,26 @@ const assert=require('node:assert/strict');
     assert(await p.locator('[data-go=next]').isDisabled());
     await p.check('#accepted');
     await go('next');
-    await p.getByText('Repozitář ověřen',{exact:true}).waitFor();
+    await p.getByText('Cílový disk ověřen',{exact:true}).waitFor();
     await go('backup');
     await p.locator('.restore-btn:enabled').first().waitFor();
+    const completed=await p.evaluate(()=>fetch('api/state').then(r=>r.json()));
+    assert.equal(completed.job.status,'success');
+    assert.equal(completed.history[0].files,1);
+    assert.equal(completed.history[0].bytes,Buffer.byteLength('browser verification'));
+    const metrics=completed.job.phases.data.metrics;
+    assert.equal(metrics.basis,'copy');
+    assert.equal(metrics.bytes_done,completed.history[0].bytes);
+    assert.equal(metrics.total_bytes,completed.history[0].bytes);
+    await go('logs');
+    assert.equal(await p.locator('#job-log .backup-phase[data-status=success]').count(),2);
+    assert.match(await p.locator('#job-log [data-phase=data]').innerText(),/Přeneseno · 20 B \/ 20 B/);
+    assert.equal(await p.locator('#job-log progress').count(),0);
+    await p.locator('dialog .modal-head [data-go=close]').click();
+    await p.locator('.row-detail').first().click();
+    assert.match(await p.locator('dialog').innerText(),/Zalohy\/Home_Assistant\/ha-.*\.tar/);
+    assert.match(await p.locator('dialog').innerText(),/Zalohy\/[^/]+\/Aktualni\//);
+    await p.locator('dialog .modal-head [data-go=close]').click();
     await go('check');
     await p.getByText('Kontrola dokončena',{exact:true}).waitFor();
     await p.locator('#rail [data-go=plan]').click();
@@ -106,6 +131,10 @@ const assert=require('node:assert/strict');
     const saved=await p.evaluate(()=>fetch('api/state').then(r=>r.json()));
     assert.deepEqual(saved.config.policy,{keep_daily:9,keep_weekly:5,weekdays:[1,2,3,4,5,6]});
     assert.equal(saved.history.length,1);
+    assert.equal(saved.file_backup_ready,true);
+    assert.equal(saved.history[0].format,'files');
+    assert.match(saved.history[0].archive,/^Home_Assistant\/ha-.*\.tar$/);
+    assert.ok(saved.history[0].folders['/media/source']);
     missingSource=true;
     await p.reload();
     await p.locator('.restore-btn').first().click();
@@ -202,11 +231,44 @@ const assert=require('node:assert/strict');
     await p.reload();
     await go('drives');
     assert.equal(await p.locator('.drive-pair').count(),1);
+    // The test bridge only creates and removes its own named files in a private tmpfs.
+    await go('home');
+    assert.deepEqual(await exchange({samples:'create'}),{created:24});
+    await go('backup');
+    await p.waitForFunction(()=>!state.job.running&&state.job.action==='backup'&&state.history[0]?.files===25);
+    const baseline=await p.evaluate(()=>state.history[0].id);
+    assert.deepEqual(await exchange({samples:'remove'}),{removed:24});
+    await go('backup');
+    const changePanel=p.locator('#change-review');
+    await changePanel.waitFor();
+    assert.deepEqual(await changePanel.locator('dd').allTextContents(),['0','0','24']);
+    const paused=await p.evaluate(()=>fetch('api/state').then(r=>r.json()));
+    assert.equal(paused.job.status,'error');
+    assert.equal(paused.history[0].id,baseline);
+    assert.equal(paused.history[0].files,25);
+    assert.equal(paused.job.review.target,'/share/dest');
+    assert.match(paused.job.review.changeset,/^[a-f0-9]{64}$/);
+    const before=requests.length;
+    await go('review-changes');
+    assert.ok(await p.isDisabled('[data-go=confirm-files]'));
+    await p.locator('dialog .modal-head [data-go=close]').click();
+    assert.equal(requests.length,before);
+    await go('review-changes');
+    await p.check('#file-confirm');
+    await go('confirm-files');
+    await p.getByText('Backup complete',{exact:true}).waitFor();
+    assert.deepEqual(requests.slice(before),[['backup',{target:'/share/dest',changeset:paused.job.review.changeset}]]);
+    assert.equal(await changePanel.count(),0);
+    const latest=await p.evaluate(()=>state.history[0]);
+    assert.notEqual(latest.id,baseline);
+    assert.equal(latest.files,1);
+    await go('check');
+    await p.getByText('Verification complete',{exact:true}).waitFor();
     await p.setViewportSize({width:360,height:800});
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(problems,[]);
     assert((await exchange({verify:true})).verified);
-    console.log('Browser > Ingress > Restic > verified file restore OK');
+    console.log('Browser > Ingress > verified file copy, metrics, restore and approved retry OK');
   }finally{
     io.stdin.end();
     if(browser)await browser.close();

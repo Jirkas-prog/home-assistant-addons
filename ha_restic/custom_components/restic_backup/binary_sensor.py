@@ -1,4 +1,4 @@
-"""Restic Backup job, schedule, connectivity and recovery indicators."""
+"""Drive Backup job, schedule, connectivity and recovery indicators."""
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry

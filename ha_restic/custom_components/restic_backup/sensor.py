@@ -1,4 +1,4 @@
-"""Restic Backup status, progress, timestamps and disk counts."""
+"""Drive Backup status, progress, timestamps and disk counts."""
 
 from datetime import datetime
 

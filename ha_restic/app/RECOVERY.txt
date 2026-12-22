@@ -1,28 +1,57 @@
-RESTIC BACKUP 0.10.0 EXPERIMENTAL  |  Obnova po poruše  |  Disaster recovery
+DRIVE BACKUP 0.12.0  |  Obnova dat  |  Disaster recovery
+Obnova po poruše  |  Disaster recovery
 
 ČESKY
 
-K obnově nepotřebujete integraci Restic Backup ani MQTT. Nejdříve
+K obnově nepotřebujete integraci Drive Backup ani MQTT. Nejdříve
 ověřte obnovená data a připojení disků, potom dostupnost senzorů.
 
-Chraňte tento disk. Archiv HA je nešifrovaný a recovery.key odemyká data.
-Uchovejte celou složku ResticBackup včetně history, repository a HA.
-Každý cíl má vlastní archiv HA a snímek zdrojů, které jste k němu přiřadili.
-Při obnově vyberte disk, na kterém je záloha požadovaného zdroje.
-Postup vyzkoušejte na náhradním zařízení, než se na zálohy spolehnete.
+Nejdřív zajistěte původní disky a vypněte plán záloh. Pokud je disk
+poškozený, před opravou souborového systému zajistěte čitelná data jinde.
+Doplněk neopravuje NTFS. Nic neformátujte ani nepřepisujte. U každého cíle
+ověřte, zda obsahuje požadovaný zdroj a správnou verzi.
 
-Od verze 0.8.0 vytváří Supervisor v obou režimech částečnou zálohu.
-Obsahuje Home Assistant Core s databází, všechny nainstalované aplikace,
-složku místních aplikací a SSL. Složky /share a /media v archivu nejsou.
-Restic samostatně zálohuje jen přiřazené a zapnuté datové disky. Ostatní
-sdílené soubory a média obnovte z jiné zálohy. U starších archivů ověřte
-jejich skutečný obsah.
+Chraňte přístup k disku i síťovým sdílením. Datové soubory v Zalohy/ jsou
+bez šifrování a komprese. Archiv HA je bez hesla a může obsahovat přístupové
+údaje i klíč doplňku. Klíč Zalohy/Obnova/recovery.key je na disku čitelný.
+Při přechodu zůstává stejný a odemyká také odpovídající repozitář Resticu.
+Bezpečnou kopii klíče a nezávislou zálohu uchovejte na jiném místě.
 
-Při přímém zápisu běží obě části po ověření cíle a místa souběžně.
-V místním režimu se nejdřív vytvoří a přenese dočasný archiv z SSD.
-Pokud jedna část selže, nechte druhou doběhnout. Historie obsahuje jen
-ověřené dvojice. Název samostatného archivu nebo ID snímku pro ruční
-obnovu hledejte v protokolu úlohy. Příkazy Resticu jsou na konci návodu.
+Jak vybrat správnou verzi
+1. Uchovejte celou složku Zalohy a případnou starší složku ResticBackup.
+   Doplněk při přechodu staré snímky nepřevádí ani nemaže. Otevřete je
+   samostatným nástrojem Restic na jiném počítači. Pro první
+   novou zálohu bude potřeba místo na úplnou kopii vedle původních dat.
+2. V Historii záloh vyberte cíl, datum a zdroj. Dokončená dvojice spojuje
+   archiv HA s verzí každého zapnutého zdroje pro tento cíl. Pokud můžete,
+   spusťte Zkontrolovat zálohy. Kontrola ověří SHA-256 uložených souborů
+   a přiřazených archivů v nové historii.
+3. Po selhání kopie dat může zbýt samostatný ověřený archiv HA. Jeho název
+   najdete v protokolu úlohy. Obnovíte z něj jen zahrnuté součásti systému.
+   Pro data zvolte jinou ověřenou verzi. Nepoužívejte dočasné soubory ani
+   nedokončené exporty. Samostatný archiv není v historii úplných dvojic.
+4. Při přerušení nebo chybě podpisu zachovejte všechny katalogy a pracovní
+   soubory. Zkontrolujte původní disky a připojení. Nic v záloze ručně
+   neopravujte. Při podezření na poškození použijte nezávislou kopii.
+
+Jednotlivý soubor bez Home Assistantu
+Po zastavení zápisu kopírujte ze Zalohy/<zdroj>/Aktualni/ na jiný disk.
+Starší obsah změněných souborů je v Historie/<datum a čas-ID>/Zmenene/,
+odstraněné soubory v sousední složce Smazane/. Čas je místní a označuje
+přesunutí původní verze do historie. Datovaná složka obsahuje jen dotčené
+soubory. Pro celý zdroj ke zvolenému dni použijte obnovu v doplňku.
+Ponechte pohromadě složky Aktualni, Historie a Katalog každého zdroje,
+celou Obnova včetně identita.json, recovery.key, Katalog a všechny archivy.
+Katalogy propojují verze souborů s dokončenými zálohami. Soubory ze zálohy
+jen kopírujte. Nepřejmenovávejte je ani je nepřesouvejte.
+
+Rozsah systémové zálohy
+Od verze 0.8.0 vytváří Supervisor částečnou zálohu. Obsahuje Home Assistant
+Core s databází, všechny nainstalované aplikace v rozsahu jejich zálohy,
+složku místních aplikací a SSL. Složky /share a /media, obraz systému
+a spouštěcí oddíly v archivu nejsou. Doplněk samostatně zálohuje jen
+přiřazené a zapnuté datové zdroje. Ostatní média, sdílené soubory a externí
+databáze obnovte z jiné zálohy. U starších archivů ověřte jejich obsah.
 
 Při poruše systémového SSD
 Pokud chcete startovat z SD karty a ukládat data na externí SSD, nainstalujte
@@ -35,19 +64,20 @@ součásti obsažené v záloze.
 Pro přímé spuštění z nového SSD postupujte takto.
 1. Před instalací odpojte všechny datové i zálohovací disky, ať je nepřepíšete.
    Nainstalujte Home Assistant OS na náhradní SSD. Připravte internet.
-2. Na jiném počítači zkopírujte ze zálohovacího disku ověřený soubor
-   HA/ha-...tar pro požadovanou zálohu. Datum v názvu je v UTC. Pokud
-   Windows disk nepřečtou, použijte Linux. Disk nikdy neformátujte.
+2. Na jiném počítači zkopírujte ověřený archiv ha-...tar pro požadovanou
+   zálohu ze Zalohy/Home_Assistant/ nebo ze starší ResticBackup/HA/.
+   Název používá čas UTC. Pokud Windows disk nepřečtou, použijte Linux.
+   Odmítněte nabídku formátování.
 3. Na uvítací stránce HA nahrajte tento .tar a vyberte všechny součásti
    obsažené v archivu včetně aplikací a SSL. Archiv nevyžaduje heslo.
    Přihlaste se původním účtem Home Assistantu.
 4. Připojte disky a v Nastavení → Systém → Úložiště ověřte původní názvy
    a účely. U přímého USB zápisu obnovte úložiště Zálohy a místní bind
    do /share pod stejným názvem. Ostatní cíle připojte jako Sdílení. Spusťte
-   obnovený Restic Backup a ve Správci disků zkontrolujte přiřazení.
+   obnovený Drive Backup a ve Správci disků zkontrolujte přiřazení.
    Zdravé datové disky ponechte beze změny. U CIFS zkontrolujte
-   také síťové úložiště pro archiv a v doplňku ověřte připojení. K obnově
-   použijte ověřený soubor z ResticBackup/HA, nikoli rozpracovaný export.
+   také síťové úložiště pro archiv a v doplňku ověřte připojení.
+   Plán znovu zapněte až po ověření dat, oprávnění a běhu aplikací.
 
 Při výměně datového disku
 Pokud doplněk po ověření vytvoří skrytý soubor .ha-restic-volume-…,
@@ -64,12 +94,12 @@ ponechte ho na disku. Podle něj doplněk rozpozná přepojený oddíl.
    být přiřazen jako zdroj ani cíl záloh.
 3. Ve Správci disků zvolte Vyměnit disk. V Historii záloh je tato volba
    pod tlačítkem Obnovit. Vyberte původní zdroj, verzi zálohy a náhradní
-   disk. Při ztrátě systému i dat vyberte
-   snímek odpovídající archivu HA. Zkontrolujte cesty a výsledek kontroly
-   místa pro vybraný zdroj včetně rezervy na metadata. Pak výměnu potvrďte.
+   disk. Při ztrátě systému i dat vyberte verzi odpovídající archivu HA.
+   Zkontrolujte cesty a výsledek kontroly místa pro vybraný zdroj včetně
+   rezervy na metadata. Pak výměnu potvrďte.
 4. Před zápisem doplněk vypne celý plán a zablokuje zálohy i úpravy disků.
    Tento stav trvá do dokončení nebo zrušení výměny i po chybě či restartu.
-   Restic obnoví soubory do kořene a ověří je. Doplněk disk neformátuje,
+   Doplněk obnoví soubory do kořene a ověří jejich obsah. Disk neformátuje,
    nic nemaže a soubory nepřepisuje.
 5. Po úspěšném ověření zkontrolujte soubory. V Home Assistantu odeberte
    dočasné připojení a záznam vadného disku. Je-li vadný disk odpojený,
@@ -91,27 +121,56 @@ nová složka v restored/. Původní připojení disku zůstane beze změny.
 
 ENGLISH
 
-Recovery works without the Restic Backup integration or MQTT. Verify
+Recovery works without the Drive Backup integration or MQTT. Verify
 the restored data and drive connections before checking the sensors.
 
-Secure this disk. HA archives are unencrypted. The recovery.key file unlocks
-the data. Keep the entire ResticBackup folder, including history, repository
-and HA. Each destination has its own HA archive and a snapshot of its assigned
-sources. Choose a backup drive containing the source you need to recover.
-Test both recovery paths on spare hardware before relying on them.
+Secure the original drives and turn off scheduling first. If a drive is
+damaged, preserve readable data elsewhere before filesystem repair. The
+app cannot repair NTFS. Do not format or overwrite a drive. Check that the
+selected destination contains the source and version you need.
 
-Starting with 0.8.0, both modes use a partial Supervisor backup. It contains
-Home Assistant Core with its database, all installed apps, the local apps
-folder and SSL. The archive excludes /share and /media. Restic separately
-backs up only assigned, enabled data drives. Recover other shared files
-and media from a separate backup. Check older archives for their contents.
+Restrict access to this disk and its shares. Data files under Zalohy/ are
+uncompressed and unencrypted. HA archives need no password and can contain
+credentials and the app key. Zalohy/Obnova/recovery.key is readable. After
+a switch it also unlocks the matching older Restic repository. Keep an
+independent backup and a secure copy of the key elsewhere.
 
-Direct mode runs both parts concurrently after checking the destination
-and free space. Local mode stages and exports the archive from the SSD
-before starting the data snapshot. If one part fails, let the other finish.
-Only confirmed pairs appear in history. For manual recovery, look in the
-job log for a standalone archive filename or snapshot ID. Restic commands
-are at the end of this guide.
+Choosing the right version
+1. Preserve the whole Zalohy folder and any older ResticBackup folder.
+   To open the original snapshots use Restic separately on another
+   computer. Allow space for a full first file
+   copy alongside the existing data when you are ready to back up again.
+2. In Backup history choose the destination, date and source. A completed
+   pair links the HA archive to the version of every enabled source for
+   that destination. If possible, run Verify backups. It checks SHA-256
+   for retained files and paired HA archives in the new history.
+3. A verified standalone HA archive can survive a failed data copy. Find
+   its name in the job log. Use it for the included system components only.
+   Choose a separate verified backup for data files. Never restore from
+   a temporary file or unfinished export. A standalone archive does not
+   appear in the history of completed pairs.
+4. After interruption or a signature error, preserve all catalogs and work
+   files. Check the original drives and mounts. Never edit backup records
+   by hand. If you suspect corruption, use an independent copy.
+
+Recovering individual files without Home Assistant
+When writes have stopped, copy files out of Zalohy/<source>/Aktualni/ to
+another drive. Find previous contents in Historie/<date_time-id>/Zmenene/
+and deleted files in the adjacent Smazane/ folder. The local timestamp
+marks when the earlier contents were moved aside. A dated folder contains
+only affected files. For an entire source at a chosen date, use the app.
+Keep each source’s Aktualni, Historie and Katalog folders together with all
+archives and the entire Obnova folder, including identita.json, recovery.key
+and Katalog. These catalogs link file versions to completed backups. Copy
+files out of the backup. Do not move or rename anything inside it.
+
+System backup coverage
+Starting with 0.8.0, Supervisor creates a partial backup. It contains Home
+Assistant Core with its database, all installed apps and the data each app
+supplies, the local apps folder and SSL. The archive excludes /share, /media,
+the OS image and boot partitions. The app copies only assigned and enabled
+data sources separately. Recover other media, shared files and external
+databases from another backup. Check older archives for their contents.
 
 If the system SSD fails
 To boot from SD with data on an external SSD, install Home Assistant OS on
@@ -123,19 +182,20 @@ data disk. This erases the selected SSD. After restart, upload the verified
 To boot directly from the replacement SSD, follow these steps.
 1. Disconnect all data and backup drives before installing
    Home Assistant OS on a replacement SSD. Provide internet access.
-2. On another computer copy the verified HA/ha-...tar file for the desired
-   backup from the backup disk. Filenames use UTC. Use Linux if Windows
-   cannot read the disk. Never format it.
+2. On another computer copy the verified ha-...tar file for the desired
+   backup from Zalohy/Home_Assistant/ or the older ResticBackup/HA/.
+   Filenames use UTC. Use Linux if Windows cannot read the disk. Decline
+   any offer to format the disk.
 3. At the HA welcome screen upload the .tar file. Restore all included
    components, including apps and SSL. No archive password is needed.
    Use the original Home Assistant account to sign in.
 4. Reconnect the drives. In Settings → System → Storage check the original
    storage names and uses. For direct USB, restore the Backup mount and
    local bind under /share with the same name. Use Share for other targets.
-   Start Restic Backup and check the assignments in Drive manager.
+   Start Drive Backup and check the assignments in Drive manager.
    Leave intact data drives untouched. If using CIFS, also check
    the network backup location and verify the connection in the app.
-   Recover from the verified file in ResticBackup/HA, never a partial export.
+   Keep scheduling off until you have checked data, permissions and apps.
 
 To replace a data drive
 If the app creates a hidden .ha-restic-volume-… file after verification,
@@ -152,13 +212,13 @@ keep it on the drive. The app uses it to recognize the remounted volume.
    destination assignments.
 3. Select Replace drive in Drive manager. In Backup history you can find
    this option under Restore. Choose the source, backup version and new
-   drive. If both system and data failed, use the
-   snapshot paired with the HA archive. Review the paths and the space
-   estimate for the selected source, including metadata, before confirming.
+   drive. If both system and data failed, use the version paired with the
+   HA archive. Review the paths and the space estimate for the selected
+   source, including metadata, before confirming.
 4. Before writing, the app turns off the entire schedule and blocks backups
    and drive changes until you finish or cancel replacement. This persists
-   after errors and restarts. Restic restores files at the root and verifies
-   them. The app does not format the drive, delete files or overwrite them.
+   after errors and restarts. The app restores files at the root and checks
+   their contents. It does not format the drive, delete or overwrite files.
 5. After verification, inspect the files. In Home Assistant, remove the
    temporary storage entry and the obsolete entry for the failed drive.
    For a missing drive, you can also remove its registration in
@@ -166,7 +226,7 @@ keep it on the drive. The app uses it to recognize the remounted volume.
 6. Reconnect the same restored partition using the original name and usage.
    For /media/data4tb, select Media and name it data4tb. For /share/photos,
    select Share and name it photos. Keep other apps stopped for now.
-7. Once Restic Backup verifies the restored volume's identity at the original
+7. Once Drive Backup verifies the restored volume's identity at the original
    path, confirm completion. Check permissions, databases and app access to
    the files. Turn the backup schedule back on manually.
 
@@ -178,7 +238,15 @@ empty volume for another restore attempt.
 For a separate copy, choose Restore in Backup history. This creates a new
 folder under restored/ and leaves the original drive assignment unchanged.
 
-NOUZOVÁ OBNOVA SOUBORŮ / INDEPENDENT FILE RECOVERY
+JEN STARŠÍ ZÁLOHY RESTICU / LEGACY RESTIC BACKUPS ONLY
+
+Tyto příkazy jsou určeny jen pro původní ResticBackup/repository.
+Před použitím zastavte všechny zápisy do repozitáře. Volba --no-lock
+vynechá zámek. Při souběžné údržbě repozitáře ji nepoužívejte.
+
+These commands apply only to the original ResticBackup/repository.
+Stop all writers first. The --no-lock option skips repository locking.
+Do not use it while repository maintenance is in progress.
 
 Na jiném počítači s nástrojem Restic 0.20.0 otevřete terminál ve složce
 ResticBackup. První příkaz vypíše dostupné snímky. Ve druhém nahraďte ID
@@ -188,8 +256,8 @@ On another computer with Restic 0.20.0, open a terminal in ResticBackup.
 The first command lists snapshots. In the second, replace ID with the desired
 snapshot ID and CIL with a new folder on a different drive with enough space.
 
-restic -r ./repository --password-file ./recovery.key snapshots
-restic -r ./repository --password-file ./recovery.key restore ID --target CIL --verify --overwrite never
+restic -r ./repository --password-file ./recovery.key --no-lock snapshots
+restic -r ./repository --password-file ./recovery.key --no-lock restore ID --target CIL --verify --overwrite never
 
 Tento příkaz obnoví všechny zdroje ve snímku. Chcete-li z vícediskového
 snímku obnovit jediný zdroj, nahraďte ID výrazem ID:/media/data4tb.

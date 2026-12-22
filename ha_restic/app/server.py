@@ -8,7 +8,6 @@ import re
 import secrets
 import shutil
 import signal
-import subprocess
 import threading
 import time
 from copy import copy
@@ -47,6 +46,8 @@ class Controller:
         self._initial_source()
         self.engine.log = self.log
         self.engine.phase = self.phase
+        self.engine.on_read_error = self.record_read_errors
+        self.engine.on_review = self.record_review
         self._job_started = None
         self._phase_metrics = {}
         self.last_job = data / "last-job.json"
@@ -68,6 +69,7 @@ class Controller:
         self.mounting = False
         # Confirmation is valid only for the current process and the last plan.
         self.restore_plan = None
+        self.job.pop("review", None)
         if self.job.pop("plan", None) is not None:
             self.job = idle()
         if self.job["running"]:
@@ -80,7 +82,6 @@ class Controller:
                 self.job["message"] = "Backup schedule paused after recovery. Review the drives and re-enable it in Settings."
             save(self.last_job, self.job)
         self.scheduled = read_json(self.last_run)["day"] if self.last_run.exists() else ""
-        self.version = subprocess.check_output(["restic", "version"], text=True, timeout=10).split(" compiled")[0].strip()
 
     def _initial_source(self):
         """A Supervisor option may preselect one local disk. It grants no consent."""
@@ -112,6 +113,15 @@ class Controller:
                 print(message, flush=True)
             self.job.update(message=message, progress=percent)
 
+    def record_review(self, review):
+        with self.lock:
+            self.job["review"] = review
+
+    def record_read_errors(self, target, report):
+        # Private Ingress diagnostics for the current job only, never console or sensors.
+        with self.lock:
+            self.job["read_errors"] = [*self.job.get("read_errors", []), dict(target=target, **report)]
+
     def phase(self, target, sources, key, status, message, percent, sample=None):
         with self.lock:
             if key is None:
@@ -141,7 +151,7 @@ class Controller:
             self.job.update(phases=phases, target=target)
             if message != old[key]["message"]:
                 self.log(message)
-            # A snapshot alone is not a verified pair.
+            # Both parts must finish before the pair can be published.
             self.job["progress"] = None
 
     def telemetry_state(self):
@@ -206,11 +216,12 @@ class Controller:
         replacement = engine.replacement_status(mounts)
         public_mounts = [{k: v for k, v in m.items() if k not in ("volume", "mount_id")} for m in mounts.values()]
         return dict(config=config, jobs=jobs, targets=targets, direct=direct, mounts=public_mounts, history=history,
-                    ready=ready and not replacement, replacement=replacement,
+                    format="files", file_backup_ready=engine.file_backup_ready(),
+                    ready=ready and engine.file_backup_ready() and not replacement, replacement=replacement,
                     changed_sources=engine.changed_sources(mounts),
                     setup=setup, system=dict(total=volume.total, free=volume.free),
                     now=datetime.now().astimezone().isoformat(), scheduled=scheduled,
-                    job=job, warning=warning, version=VERSION, restic=self.version,
+                    job=job, warning=warning, version=VERSION,
                     native=self.native.info(), telemetry=self.telemetry.info(),
                     discovery=self.discovery.info(mounts))
 
@@ -257,7 +268,7 @@ class Controller:
                 self._job_started = None
             self._phase_metrics.clear()
             self.job.update(running=False, status=status, finished=datetime.now().astimezone().isoformat())
-            save(self.last_job, self.job)
+            save(self.last_job, {k: v for k, v in self.job.items() if k not in ("read_errors", "review")})
             if action == "backup" and status == "success":
                 self.last_success = self.job["finished"]
                 try:
@@ -286,6 +297,17 @@ class Controller:
                 raise RuntimeError("Wait for the current job to finish.")
             if not isinstance(payload, dict):
                 raise ValueError("Invalid request")
+            if action == "file-mode":
+                if set(payload) != {"accepted"} or payload["accepted"] is not True:
+                    raise ValueError("Confirm file backup mode first.")
+                self.engine.enable_file_mode()
+                self.restore_plan = None
+                self.job = idle()
+                save(self.last_job, self.job)
+                self.telemetry.notify()
+                return
+            if action in ("setup", "manage", "backup") and not self.engine.file_backup_ready():
+                raise RuntimeError("Confirm file backup mode first.")
             if action in ("finish-replacement", "cancel-replacement"):
                 if set(payload) != {"id"} or not isinstance(payload["id"], str):
                     raise ValueError("Invalid replacement request.")
@@ -354,9 +376,14 @@ class Controller:
                                                      or not DISK.fullmatch(payload["source"])))
                         or not re.fullmatch("[a-f0-9]{32}", payload["id"])):
                     raise ValueError("Invalid restore request")
-            elif set(payload) - {"target"}:
+            elif set(payload) - ({"target", "changeset"} if action == "backup" else {"target"}):
                 raise ValueError("Unexpected parameters")
             elif action == "backup":
+                if "changeset" in payload:
+                    review = self.job.get("review")
+                    if (not review or self.job.get("action") != "backup" or self.job["status"] != "error"
+                            or payload.get("target") != review["target"] or payload["changeset"] != review["changeset"]):
+                        raise ValueError("Backup plan changed. Review it again.")
                 selected = {payload["target"]} if "target" in payload else active
                 states = self.engine.target_status()
                 if not any(states[t] == "ready" for t in selected & active):
@@ -400,7 +427,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", mime if mime == "application/zip" else mime + "; charset=utf-8")
         if mime == "application/zip":
-            self.send_header("Content-Disposition", 'attachment; filename="restic-backup-integration.zip"')
+            self.send_header("Content-Disposition", 'attachment; filename="drive-backup-integration.zip"')
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -434,8 +461,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, pairing)
         if path == "/api/integration.zip":
             return self.reply(200, integration_archive(MANIFEST.parent), "application/zip")
-        if path == "/restic-license":
-            return self.reply(200, (MANIFEST.parent / "licenses/restic.txt").read_bytes(), "text/plain")
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
@@ -450,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request length")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict) or not re.fullmatch(
-                    r"/api/(setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct)",
+                    r"/api/(file-mode|setup|manage|config|backup|check|restore|plan-restore|finish-replacement|cancel-replacement|mount-drive|direct)",
                     self.path):
                 raise ValueError("Invalid request")
             if self.path == "/api/direct":
@@ -461,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.control.start(self.path[5:], payload)
         except DISK_ERRORS as error:
             return self.reply(400, {"error": str(error)})
-        self.reply(200, {"ok": True})
+        self.reply(200, {"ok": True, "saved": True} if self.path == "/api/file-mode" else {"ok": True})
 
 
 if __name__ == "__main__":
@@ -470,7 +495,7 @@ if __name__ == "__main__":
     httpd = ThreadingHTTPServer(("0.0.0.0", 8099), Handler)
     httpd.control = control
     threading.Thread(target=control.scheduler, daemon=True).start()
-    print(f"Restic Backup {VERSION} ready for Ingress ({time.tzname[0]})")
+    print(f"Drive Backup {VERSION} ready for Ingress ({time.tzname[0]})")
     def shutdown(*_):
         raise SystemExit
 
