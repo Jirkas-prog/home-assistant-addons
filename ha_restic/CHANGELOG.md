@@ -1,3 +1,8 @@
+# 0.15.3 · Offline backup drives
+
+- Resume a paused source in a manual plan while the original backup disk is disconnected. The app verifies the connected source and keeps the existing destination identity. Connecting a new destination or enabling the schedule still requires the backup disk.
+- Leave monthly verification and test restores pending while all active destinations are disconnected. Daily SMART checks continue.
+
 # 0.15.2 · File dates outside the catalog's integer range
 
 - Preserve original modification and change times to the nanosecond in the backup catalog, including dates outside the signed 64-bit nanosecond range. Existing catalogs remain readable.

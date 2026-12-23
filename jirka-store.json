@@ -159,7 +159,7 @@
       "id": "restic-backup-ha",
       "name": "Drive Backup",
       "category": "homeassistant",
-      "version": "0.15.2",
+      "version": "0.15.3",
       "kind": "ha-addon",
       "description": "Uchovávejte archiv Home Assistantu a běžné soubory s historií změn. Ověřujte integritu, obnovujte vzorky a při potížích zachraňte čitelná data. Pro upozornění a existující senzory SMART vyžaduje oprávnění správce Core API. Nešifrované zálohy. Experimentální verze pro Home Assistant OS.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",

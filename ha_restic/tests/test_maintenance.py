@@ -18,6 +18,7 @@ class MaintenanceTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("storage.sync_dir"))
+        self.mounts = self.enterContext(patch("server.list_mounts", return_value={}))
         self.clock = datetime(2026, 12, 1, 3, 0, tzinfo=timezone.utc)
         self.m = maintenance.Maintenance(self.base)
 
@@ -89,16 +90,72 @@ class MaintenanceTests(unittest.TestCase):
         c = server.Controller(self.base)
         c.engine.config.update(accepted=True, source="/media/test", target="/share/backup", enabled=False)
         c.last_success = self.clock.isoformat()
+        self.mounts.return_value = {"/share/backup": {}}
+        self.mounts.reset_mock()
         with patch.object(c, "start") as start:
             c.job["review"] = {"pending": True}
             c.tick(self.clock)
             start.assert_not_called()
+            self.mounts.assert_not_called()
             c.job.pop("review")
             c.tick(self.clock)
             start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)
             c.engine.config["enabled"] = True
             c.tick(self.clock)
             start.assert_called_with("backup", {})
+            self.mounts.assert_called_once_with()
+
+    def test_missing_active_targets_preserve_both_slots_across_restart_and_allow_smart(self):
+        now = self.clock + timedelta(days=5)  # Both monthly jobs are due.
+        config = dict(accepted=True, enabled=False, jobs=[
+            dict(source="/media/data", target="/share/first", enabled=True),
+            dict(source="/media/data", target="/share/second", enabled=True),
+            dict(source="/media/data", target="/share/paused", enabled=False),
+        ])
+        self.mounts.return_value = {"/media/data": {}, "/share/paused": {}, "/share/other": {}}
+        (self.base / "last-success.json").write_text(json.dumps({"time": self.clock.isoformat()}))
+        c = server.Controller(self.base)
+        c.engine.config.update(config)
+        with patch.object(c, "start") as start, patch.object(c.health, "check", return_value={}) as smart:
+            c.tick(now)
+            c.tick(now + timedelta(seconds=20))
+            start.assert_not_called()
+            smart.assert_called_once_with(self.mounts.return_value)
+        self.assertEqual(c.maintenance.claims, {"smart": "2026-12-06"})
+        self.assertFalse(c.maintenance.outbox)
+
+        restarted = server.Controller(self.base)
+        restarted.engine.config.update(config)
+        with patch("server.threading.Thread") as thread, patch.object(restarted, "_daily_smart") as daily:
+            restarted.tick(now)
+            thread.assert_not_called()
+            daily.assert_not_called()
+            # One mounted target suffices, even if it is read-only or its identity changed.
+            self.mounts.return_value["/share/second"] = {"writable": False, "volume": "replacement"}
+            restarted.tick(now)
+            thread.return_value.start.assert_called_once_with()
+            self.assertEqual(restarted.job["action"], "test-restore")
+            with patch.object(restarted.engine, "test_restore", side_effect=RuntimeError("Drive changed")):
+                restarted._work("test-restore", {})
+            self.assertIn("test-restore", restarted.maintenance.outbox)
+            self.mounts.return_value.pop("/share/second")
+            restarted.tick(now)
+            self.assertNotIn("integrity", restarted.maintenance.claims)
+            self.mounts.return_value["/share/first"] = {}
+            restarted.tick(now)
+            self.assertEqual(restarted.job["action"], "check")
+            self.assertEqual(thread.return_value.start.call_count, 2)
+            self.assertEqual(maintenance.Maintenance(self.base).claims,
+                             {"smart": "2026-12-06", "sample": "2026-12", "integrity": "2026-12"})
+
+    def test_no_monthly_mount_probe_when_not_due(self):
+        c = server.Controller(self.base)
+        c.engine.config.update(accepted=True, source="/media/test", target="/share/backup", enabled=False)
+        c.last_success = self.clock.isoformat()
+        c.maintenance.claim("check-smart", self.clock)
+        self.mounts.reset_mock()
+        c.tick(self.clock - timedelta(minutes=1))
+        self.mounts.assert_not_called()
 
     def test_actual_sample_worker_and_failure_queue(self):
         c = server.Controller(self.base)
@@ -136,6 +193,7 @@ class MaintenanceTests(unittest.TestCase):
         c.engine.config.update(accepted=True, source=source, target=target, enabled=False)
         self.assertIsNone(c.last_success)
         self.assertEqual(c.engine.rescues, {target: [r["folder"]]})
+        self.mounts.return_value = {target: {}}
         with patch.object(c, "start") as start:
             c.tick(self.clock)
             start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)

@@ -15,7 +15,7 @@ parser.add_argument("--skip-build", action="store_true", help="Run the locally b
 parser.add_argument("--only", choices=integrations, nargs="+", help="Run selected integration suites on fresh mounts.")
 options = parser.parse_args()
 platform = options.platform
-image = "ha-restic-backup:test-0152-" + platform
+image = "ha-restic-backup:test-0153-" + platform
 target = ["--platform", "linux/" + platform]
 if not options.skip_build:
     subprocess.run(["docker", "build", *target, "-t", image, "."], cwd=addon, check=True)

@@ -556,6 +556,7 @@ class Engine:
                 for path, dev in devices.items()):
             raise ValueError("Expected the selected drive identities.")
         old = {(j["source"], j["target"]): j["enabled"] for j in job_list(self.config)}
+        same_pairs = old.keys() == {(j["source"], j["target"]) for j in config["jobs"]}
         known_sources = {source for source, _ in old}
         sources = {j["source"] for j in config["jobs"]}
         mounts = _job_mounts(sources) if config["jobs"] else {}
@@ -576,6 +577,18 @@ class Engine:
                 bound = dst in bindings and os.path.lexists(self.key)
                 if bound or not all(p in mounts and p in devices for p in (src, dst)):
                     continue
+            # Resume a saved manual assignment while its destination is unplugged.
+            # This changes settings only. Backup still validates both volumes and
+            # the signed layout, and never falls back to the underlying folder.
+            if (previous is False and job["enabled"] and same_pairs and not self.config["enabled"]
+                    and not config["enabled"] and dst not in mounts and dst not in devices
+                    and dst in bindings and dst not in self._pending_files
+                    and src in mounts and devices.get(src) == mounts[src]["dev"]
+                    and (src in self._volumes or src in localfolders.ROOTS)):
+                self._read_key(self.key)
+                self._check_source(mounts, src)
+                self._readable(src)
+                continue
             for path in (src, dst) if dst else (src,):
                 if path not in mounts or devices.get(path) != mounts[path]["dev"]:
                     raise RuntimeError("Drive selection changed. Review the connected drives.")

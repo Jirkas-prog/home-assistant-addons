@@ -549,6 +549,10 @@ class Controller:
             active = self.engine._groups(active=True)
             has_copy = bool(active and (self.last_success or self.engine.rescues.keys() & active.keys()))
             action = self.maintenance.due(now, has_copy)
+            if action in ("test-restore", "check") and active.keys().isdisjoint(list_mounts()):
+                # Leave the monthly slot open while HA is mounting the drives.
+                # Check presence only. The worker must still report a bad or replaced disk.
+                action = self.maintenance.due(now, False)
             if action == "check-smart" and not self._checking_smart:
                 self.maintenance.claim(action, now)
                 self._checking_smart = True

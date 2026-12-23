@@ -106,6 +106,82 @@ class JobValidationTests(unittest.TestCase):
         self.engine._nonempty(source, require_files=True)
 
 
+class OfflineReactivationTests(unittest.TestCase):
+    """Only private app settings exist after restart. No destination is mounted."""
+
+    def setUp(self):
+        self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("storage.sync_dir"))
+        self.disks = {A: dict(dev=11, volume="ext4:abc"), B: dict(dev=12, volume="ext4:def")}
+        self.local = {s: dict(dev=20, mount_id=str(i), local_folder=True)
+                      for i, s in enumerate(("/media", "/share"), 30)}
+        self.enterContext(patch("engine.list_mounts", return_value=self.disks))
+        self.enterContext(patch("engine.localfolders.local_mounts", return_value=self.local))
+        self.readable = self.enterContext(patch.object(Engine, "_readable"))
+        self.enterContext(patch.object(Engine, "_prepare", side_effect=AssertionError("offline target")))
+        self.key = self.data / "recovery.key"
+        self.key.write_bytes(b"cd" * 32 + b"\n")
+        self.settings = self.data / "settings.json"
+        self.before = dict(proposal(job(A, T, False), job("/media", T)), enabled=False,
+                           format="files", source=A, target=T, source_volumes={A: "ext4:abc"},
+                           repository_sha256="a" * 64, repositories={T: "a" * 64})
+        self.resume = dict(proposal(job(A, T), job("/media", T)), enabled=False)
+        self.devices = {A: 11, "/media": 20}
+
+    def restart(self, **changes):
+        save(self.settings, {**self.before, **changes})
+        return Engine(self.data, print)
+
+    def rejected(self, config=None, devices=None, **changes):
+        engine = self.restart(**changes)
+        original = self.settings.read_bytes()
+        with self.assertRaises((RuntimeError, ValueError, OSError)):
+            engine.manage(config or self.resume, self.devices if devices is None else devices)
+        self.assertEqual(self.settings.read_bytes(), original)
+
+    def test_resume_verified_drive_or_local_folder_without_starting_timer(self):
+        for source in (A, "/media", "/share"):
+            with self.subTest(source=source):
+                local = "/share" if source == "/share" else "/media"
+                jobs = [job(A, T), job(local, T)]
+                engine = self.restart(jobs=[dict(j, enabled=j["source"] != source) for j in jobs])
+                engine.manage(dict(self.resume, jobs=jobs), {A: 11, local: 20})
+                self.readable.assert_any_call(source)
+                recovered = Engine(self.data, print)
+                self.assertEqual(recovered.config["jobs"], jobs)
+                self.assertFalse(recovered.config["enabled"])
+                self.assertEqual(recovered._bindings, self.before["repositories"])
+                self.assertEqual(recovered._volumes, self.before["source_volumes"])
+
+    def test_resume_refuses_changed_assignments_identity_or_timer(self):
+        self.rejected(dict(self.resume, jobs=[job(B, T), job("/media", T)]), {B: 12, "/media": 20})
+        self.rejected(dict(self.resume, jobs=[job(A, U), job("/media", T)]))
+        self.rejected(dict(self.resume, jobs=[job(A, T)]))  # Other route silently removed.
+        self.rejected(dict(self.resume, enabled=True))
+        self.rejected(enabled=True)
+        self.rejected(devices={A: 99, "/media": 20})
+        self.rejected(devices={**self.devices, T: 99})  # Destination vanished after selection.
+        self.rejected(devices={"/media": 20})
+        self.rejected(source_volumes={A: "ext4:other"})
+        self.rejected(source_volumes={})
+        self.local["/media"].pop("mount_id")
+        self.rejected(jobs=[job(A, T), job("/media", T, False)])
+        self.local["/media"]["mount_id"] = "30"
+        self.readable.side_effect = PermissionError("unreadable source")
+        self.rejected()
+        self.readable.side_effect = None
+        self.disks.pop(A)
+        self.rejected()
+
+    def test_resume_requires_verified_binding_and_valid_local_key(self):
+        self.rejected(repositories={}, repository_sha256=None)
+        self.rejected(pending_file_targets=[T])
+        self.key.write_bytes(b"z" * 64 + b"\n")
+        self.rejected()
+        self.key.unlink()
+        self.rejected()
+
+
 @unittest.skipUnless(
     os.environ.get("HA_RESTIC_INTEGRATION") == "1" and Path("/.dockerenv").is_file(),
     "requires an explicitly enabled, isolated Docker test container",
