@@ -2,16 +2,23 @@
 const $ = id => document.getElementById(id);
 const tabs = ['overview', 'library', 'model', 'setup'];
 const strings = {
+  appearance: ['Vzhled', 'Appearance'], studio: ['Studio', 'Studio'], desk: ['Pracovní stůl', 'Desktop'], dock: ['Dok', 'Dock'],
+  navigation: ['Navigace', 'Navigation'], sample: ['Ukázka', 'Demo'], covered: ['Vysvětlené', 'Covered'],
+  missingConcepts: ['Chybějící', 'Missing'], selection: ['Důvody v tomto výběru', 'Reasons in this selection'],
+  detail: ['Proč je karta ve výběru', 'Why this card was picked'],
+  adminSubtitle: ['Telefon a přístup ke knihovně', 'Phone and library access'],
+  demoState: ['Ukázka bez historie čtení', 'Demo without reading history'],
+  fullLibrary: ['Celá knihovna', 'Full library'], orderHelp: ['Pořadí podle vašich odpovědí a zájmů', 'Order based on your answers and interests'],
   intro: ['Osobní knihovna', 'Personal library'],
   welcome: ['Co si přečtete příště?', 'What will you read next?'],
   description: ['Zjistěte, jak vaše odpovědi mění pořadí článků a které pojmy se vyplatí zopakovat.', 'See how your answers shape the reading list and which concepts are worth revisiting.'],
-  demo: ['Otevřít ukázku →', 'Explore demo →'],
+  demo: ['Otevřít ukázku', 'Explore demo'],
   signin: ['Můj přehled', 'My dashboard'],
   privacy: ['Uvidíte jen články a historii svého čtenářského účtu. Ukázku si můžete prohlédnout i bez něj.', 'Your dashboard shows only your own articles and history. Explore the demo without a reader account.'],
   linked: ['Pokračovat přes Home Assistant', 'Continue with Home Assistant'],
   tokenLabel: ['Osobní token čtenáře', 'Personal reader token'],
   hint: ['Použijte stejný token jako v telefonu. Přístup platí 15 minut.', 'Use the same token as on your phone. Access expires after 15 minutes.'],
-  login: ['Otevřít můj přehled →', 'Open my dashboard →'],
+  login: ['Otevřít můj přehled', 'Open my dashboard'],
   secure: ['Pro zadání tokenu otevřete Home Assistant přes HTTPS. Na této adrese můžete použít propojený účet nebo ukázku.', 'Open Home Assistant over HTTPS to enter a token. You can use a linked account or the demo here.'],
   identity: ['Jak propojit účet s Home Assistantem?', 'How do I link my Home Assistant account?'],
   identityHelp: ['Toto je vaše ID v Home Assistantu. Správce ho po ověření vlastníka vyplní do pole ha_user_id u vašeho čtenářského účtu v nastavení doplňku. Po restartu můžete vstupovat bez tokenu.', 'This is your Home Assistant ID. After checking who owns the account, an administrator can put it in ha_user_id for your reader in the app options. Restart the app to enable token-free access.'],
@@ -21,15 +28,14 @@ const strings = {
   overview: ['Přehled', 'Overview'], library: ['Knihovna', 'Library'], model: ['Doporučení', 'For you'], setup: ['Připojení', 'Connection'],
   overviewTitle: ['Moje čtení', 'My reading'], libraryTitle: ['Obsah knihovny', 'Library coverage'],
   modelTitle: ['Proč právě tyto karty?', 'Why these cards?'], setupTitle: ['Připojení telefonu', 'Connect your phone'],
-  refresh: ['↻ Obnovit', '↻ Refresh'], exit: ['Zavřít', 'Sign out'], retry: ['Zkusit znovu', 'Try again'],
-  demoBadge: ['Ukázka · bez osobní historie', 'Demo · no personal history'],
+  refresh: ['Obnovit', 'Refresh'], exit: ['Zavřít', 'Sign out'], retry: ['Zkusit znovu', 'Try again'],
   reader: ['Čtenář', 'Reader'], days: ['posledních 90 dní', 'last 90 days'],
   read: ['Otevřené karty', 'Cards opened'], of: ['z celkem', 'out of'], available: ['dostupných', 'available'],
-  rated: ['Ohodnocené', 'Rated'], votes: ['karty s hodnocením palcem', 'cards with a thumb rating'],
+  rated: ['Ohodnocené', 'Rated'], votes: ['hodnocení palcem', 'cards with a thumb rating'],
   saved: ['Se srdíčkem', 'With a heart'], savedHint: ['zvlášť užitečné karty', 'especially useful cards'],
-  recall: ['Vybavené odpovědi', 'Successful recall'], attempts: ['pokusů', 'attempts'], empty: ['zatím bez odpovědí', 'no answers yet'],
+  recall: ['Úspěšnost vybavení', 'Successful recall'], attempts: ['pokusů', 'attempts'], empty: ['zatím bez odpovědí', 'no answers yet'],
   queue: ['Další na řadě', 'Up next'], queueHelp: ['Aktuální pořadí na serveru. Otevření přehledu do historie nic nepřidá.', 'Current server order. Opening this dashboard adds no reading events.'],
-  showMore: ['Vysvětlit pořadí →', 'Explain this order →'], showLibrary: ['Prozkoumat knihovnu →', 'Explore library →'],
+  showMore: ['Vysvětlit pořadí', 'Explain this order'], showLibrary: ['Prozkoumat knihovnu', 'Explore library'],
   coverage: ['Pokrytí pojmů', 'Concept coverage'], prerequisite: ['vysvětlených předpokladů', 'prerequisites explained'],
   coverageHelp: ['Kolik požadovaných pojmů vysvětlují karty napříč všemi povolenými složkami.', 'How many required concepts are taught across all allowed folders.'],
   noPrereqs: ['Karty nemají uvedené předpoklady.', 'These cards have no listed prerequisites.'],
@@ -85,6 +91,62 @@ const strings = {
 
 let lang = 0, info, report, session, expiry, updatedAt, timeout, request, alertKey, alertSuffix;
 let current = 'overview';
+const skinKey = 'install-knowledge.panel.skin';
+const skins = ['studio', 'desk', 'dock'];
+
+// Only the visual preference is persisted, independent of the current reader.
+function setSkin(skin, save = false) {
+  if (!skins.includes(skin)) skin = 'studio';
+  document.documentElement.dataset.skin = skin;
+  for (const btn of document.querySelectorAll('[data-skinchoice]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.skinchoice === skin));
+  }
+  if (save) {
+    try { localStorage.setItem(skinKey, skin); } catch { /* Storage is optional in embedded browsers. */ }
+  }
+}
+let skin;
+try { skin = localStorage.getItem(skinKey); } catch { /* Default to Studio. */ }
+setSkin(skin);
+for (const btn of document.querySelectorAll('[data-skinchoice]')) {
+  btn.onclick = () => setSkin(btn.dataset.skinchoice, true);
+}
+
+function svg(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  return node;
+}
+function icon(name, image = false) {
+  const node = svg('svg', {'aria-hidden': 'true', class: image ? 'art' : 'icon'});
+  node.append(svg('use', {href: (image ? '#ill-' : '#i-') + name}));
+  return node;
+}
+function thumbnail(topic) {
+  const normalized = topic.toLowerCase();
+  const picture = [
+    ['wave', /^(rf|hudba|music|radio|fyzika|physics)$/],
+    ['orbit', /^(vesmír|space|čas|time|astronom)/],
+    ['peaks', /^(země|earth|klima|climate|příroda|nature|ekolog)/],
+    ['charts', /^(ekonomie|econom|data|statist|projekt|project)/],
+    ['geo', /^(map|geogr|histor|jazyk|language)/],
+    ['art', /^(umění|art|design|kultur|cultur)/]
+  ].find(([, pattern]) => pattern.test(normalized))?.[0] || 'pages';
+  return group('thumbnail ' + picture, icon(picture, true));
+}
+function action(label, tab) {
+  const btn = button(label, () => select(tab, true));
+  btn.append(icon('arrow'));
+  btn.classList.add('go');
+  return btn;
+}
+function progressBar(value, total, name) {
+  const bar = el('progress');
+  bar.max = Math.max(1, total);
+  bar.value = value;
+  bar.setAttribute('aria-label', name);
+  return bar;
+}
 const t = key => strings[key][lang];
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -99,7 +161,7 @@ function button(label, fn) {
   return node;
 }
 function box(title, help) {
-  const node = el('section', 'card');
+  const node = el('section', 'card ' + title);
   node.append(el('h2', '', t(title)));
   if (help) node.append(el('p', '', t(help)));
   return node;
@@ -128,41 +190,49 @@ function copyBox(value) {
     }
   });
   copy.classList.add('copy');
-  return group('', code, copy);
+  return group('copyField', code, copy);
+}
+function barList(items) {
+  const list = el('div', 'tags');
+  const max = Math.max(1, ...items.map(item => item.cards));
+  for (const {term, cards} of items) {
+    list.append(group('barRow', el('span', '', term), progressBar(cards, max, term), el('b', '', cards)));
+  }
+  return list;
 }
 function terms(title, help, items, fallback) {
-  const card = box(title, items.length ? help : fallback);
-  if (items.length) {
-    const list = el('div', 'tags');
-    for (const item of items) {
-      const tag = el('span', 'tag', item.term);
-      tag.append(el('b', '', item.cards));
-      list.append(tag);
-    }
-    card.append(list);
-  }
+  const card = box(title);
+  if (items.length) card.append(barList(items));
+  card.append(el('p', 'caption', t(items.length ? help : fallback)));
   return card;
 }
 function metrics({progress: p, library: l}) {
   const row = el('div', 'metrics');
-  const metric = (title, value, note) => row.append(group('metric',
-    el('span', '', t(title)), el('b', '', value), el('small', '', note)));
-  metric('read', p.opened, [t('of'), l.cards, t('available')].join(' '));
-  metric('rated', p.rated, t('votes'));
-  metric('saved', p.hearts, t('savedHint'));
-  metric('recall', p.attempts ? Math.round(100 * p.correct / p.attempts) + ' %' : '—',
-    p.attempts ? p.correct + ' / ' + p.attempts + ' ' + t('attempts') : t('empty'));
+  const metric = (title, symbol, value, note, count, total) => {
+    const item = group('metric ' + title,
+      group('metricName', icon(symbol), el('span', '', t(title))),
+      el('b', '', value), el('small', '', note));
+    if (total) item.append(progressBar(count, total, t(title)));
+    row.append(item);
+  };
+  metric('read', 'book', p.opened, [t('of'), l.cards, t('available')].join(' '), p.opened, l.cards);
+  metric('rated', 'thumb', p.rated, t('votes'), p.rated, l.cards);
+  metric('saved', 'heart', p.hearts, t('savedHint'), p.hearts, l.cards);
+  metric('recall', 'target', p.attempts ? Math.round(100 * p.correct / p.attempts) + ' %' : '—',
+    p.attempts ? p.correct + ' / ' + p.attempts + ' ' + t('attempts') : t('empty'), p.correct, p.attempts);
   return row;
 }
 function coverage(l) {
   const card = box('coverage');
   if (l.prerequisites) {
-    const progress = el('progress');
-    progress.max = l.prerequisites;
-    progress.value = l.covered;
-    progress.setAttribute('aria-label', t('prerequisite'));
-    card.append(group('score', el('strong', '', l.covered + '/' + l.prerequisites),
-      el('span', 'note', t('prerequisite'))), progress, el('p', '', t('coverageHelp')));
+    const pct = 100 * l.covered / l.prerequisites;
+    const ring = svg('svg', {viewBox:'0 0 120 120', 'aria-hidden':'true'});
+    const base = {cx:60, cy:60, r:51, pathLength:100, fill:'none', 'stroke-width':12};
+    ring.append(svg('circle', {...base, class:'ringBase'}), svg('circle', {...base, class:'ringValue',
+      transform:'rotate(-90 60 60)', 'stroke-dasharray':pct + ' ' + (100 - pct)}));
+    const graph = group('ring', ring, el('strong', '', Math.round(pct) + ' %'));
+    const labels = group('legend', pair(t('covered'), l.covered), pair(t('missingConcepts'), l.unresolved));
+    card.append(group('breakdown', graph, labels), el('p', 'caption', t('coverageHelp')));
   } else card.append(el('p', '', t('noPrereqs')));
   return card;
 }
@@ -171,17 +241,33 @@ function queue(items, explain) {
   items.forEach((card, i) => {
     const reason = ['practice', 'discover', 'mix', 'advance', 'review', 'interest'].includes(card.reason)
       ? card.reason : 'mix';
-    const article = el('div');
-    article.append(el('span', 'reason ' + reason, t(reason)),
-      el('span', 'caption', [card.topic, card.folder].join(' · ')),
-      el('h3', '', card.title));
+    const article = el('div', 'article');
+    const meta = group('meta', el('span', 'topic', card.topic), el('span', 'source', card.folder));
+    article.append(meta, el('h3', '', card.title));
+    const badge = el('span', 'reasonTag ' + reason, t(reason));
+    const row = group('entry', el('span', 'number', String(i + 1).padStart(2, '0')), thumbnail(card.topic), article);
     if (explain) {
-      article.append(el('p', '', t(reason + 'Help')));
+      row.tabIndex = -1;
+      article.append(badge);
       if (card.label) article.append(el('span', 'tag', card.label));
+      article.append(el('p', '', t(reason + 'Help')));
+    } else {
+      article.append(badge);
+      const open = el('button', 'openEntry');
+      open.type = 'button';
+      open.setAttribute('aria-label', t('detail') + ' · ' + card.title);
+      open.append(icon('chevron'));
+      open.onclick = () => {
+        select('model');
+        const target = $('model').querySelectorAll('.entry')[i];
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+      };
+      row.append(open);
     }
-    list.append(group('entry', el('span', 'number', String(i + 1).padStart(2, '0')), article));
+    list.append(row);
   });
-  if (!explain) list.append(button('showMore', () => select('model', true)));
+  if (!explain) list.append(action('showMore', 'model'));
   return list;
 }
 function library(data, tags) {
@@ -193,7 +279,7 @@ function library(data, tags) {
   selector.id = 'collection';
   selector.add(new Option(t('all'), ''));
   for (const f of data.folders) selector.add(new Option(f.name, f.name));
-  const stats = el('div');
+  const stats = el('div', 'stats');
   selector.onchange = () => {
     const folder = data.folders.find(f => f.name === selector.value) || data.library;
     const rows = ['cards', 'topics', 'tags', 'concepts', 'withLearning', 'withoutTags', 'unresolved'];
@@ -270,6 +356,16 @@ function select(name, focus = false) {
     else btn.removeAttribute('aria-current');
   }
   $('heading').textContent = t(current + 'Title');
+  if (report) {
+    const details = {
+      overview: t('days'),
+      library: t('fullLibrary'),
+      model: t('orderHelp'),
+      setup: t('adminSubtitle')
+    };
+    const name = report.mode === 'demo' ? t('demoState') : report.account;
+    $('subtitle').textContent = name + ' · ' + details[current];
+  }
   if (focus) {
     window.scrollTo(0, 0);
     $('heading').focus({preventScroll:true});
@@ -277,26 +373,48 @@ function select(name, focus = false) {
 }
 function draw() {
   const {library: l, preview, model, topTags} = report;
-  $('reader').textContent = report.mode === 'demo' ? t('demoBadge') :
-    [t('reader') + ' ' + report.account, t('days')].join(' · ');
+  const name = report.mode === 'demo' ? t('sample') : report.account;
+  $('reader').textContent = name;
+  $('avatar').textContent = Array.from(name).slice(0, 1).join('').toUpperCase();
+  $('folderLinks').replaceChildren();
+  for (const f of report.folders) {
+    const link = el('button', 'folderLink');
+    link.type = 'button';
+    link.append(icon('folder'), el('span', '', f.name), el('small', '', f.cards));
+    link.onclick = () => {
+      select('library', true);
+      $('collection').value = f.name;
+      $('collection').onchange();
+    };
+    $('folderLinks').append(link);
+  }
   const tags = () => terms('top', 'topHelp', topTags, 'noTags');
   const coverageBox = coverage(l);
-  coverageBox.append(button('showLibrary', () => select('library', true)));
-  $('overview').replaceChildren(metrics(report), group('grid', queue(preview.slice(0, 4), false),
+  coverageBox.append(action('showLibrary', 'library'));
+  $('overview').replaceChildren(metrics(report), group('grid', queue(preview.slice(0, 5), false),
     group('stack', coverageBox, tags())));
   $('library').replaceChildren(library(report, tags()));
   const learning = box('learning');
   learning.append(pair(t('intervals'), model.samples), el('p', '', t('memoryHelp')));
   if (!model.samples) learning.append(el('p', '', t('startHelp')));
+  const reasons = ['review','interest','advance','practice','discover','mix'].map(key =>
+    ({term: t(key), cards: preview.filter(item => item.reason === key).length})).filter(item => item.cards);
+  const mix = box('selection');
+  mix.append(barList(reasons));
   $('model').replaceChildren(group('grid', queue(preview, true),
-    group('stack', learning, box('signal', 'signalHelp'))));
+    group('stack', learning, ...(reasons.length ? [mix] : []), box('signal', 'signalHelp'))));
   $('setup').replaceChildren(setup(report));
   select(current);
   $('status').textContent = t('updated') + ' ' + updatedAt.toLocaleTimeString(document.documentElement.lang);
 }
 function translate() {
   document.documentElement.lang = lang ? 'en' : 'cs';
-  $('lang').textContent = lang ? 'CS' : 'EN';
+  $('langName').textContent = lang ? 'CS' : 'EN';
+  $('lang').title = lang ? 'Česky' : 'English';
+  for (const node of document.querySelectorAll('[data-aria]')) {
+    node.setAttribute('aria-label', t(node.dataset.aria));
+    if (node.tagName === 'BUTTON') node.title = t(node.dataset.aria);
+  }
   for (const label of document.querySelectorAll('[data-i]')) label.textContent = t(label.dataset.i);
   const valid = Boolean(info?.haUserId);
   $('linked').hidden = !info?.linked;
@@ -333,7 +451,8 @@ let resume;
 function clearView() {
   report = info = null;
   for (const tab of tabs) $(tab).replaceChildren();
-  $('reader').textContent = $('heading').textContent = $('token').value = $('status').textContent = '';
+  for (const id of ['avatar', 'folderLinks', 'reader', 'heading', 'subtitle', 'status']) $(id).replaceChildren();
+  $('token').value = '';
   $('report').hidden = $('signout').hidden = true;
   for (const detail of document.querySelectorAll('details')) detail.open = false;
   showError();

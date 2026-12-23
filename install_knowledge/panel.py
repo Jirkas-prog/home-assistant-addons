@@ -1,5 +1,6 @@
 """Read-only Home Assistant Ingress server, separate from the phone's TLS API."""
 import asyncio
+import base64
 import json
 import logging
 from pathlib import Path
@@ -86,14 +87,18 @@ def create_panel(accounts, db_path, fingerprint):
 
     def asset(name, mime):
         data = Path(__file__).with_name(name).read_bytes()
+        if name == "panel.html":
+            icon = base64.b64encode(Path(__file__).with_name("icon.png").read_bytes())
+            data = data.replace(b"<!-- app-icon -->", b'<img alt="" src="data:image/png;base64,' + icon + b'">')
 
         async def serve(request):
-            return web.Response(body=data, content_type=mime, charset="utf-8")
+            return web.Response(body=data, content_type=mime,
+                                charset="utf-8" if mime.startswith("text/") else None)
         return serve
 
     async def status(request):
         ha_id = ha_identity(request)
-        return web.json_response({"version": "1.4.1", "haUserId": ha_id,
+        return web.json_response({"version": "1.5.0", "haUserId": ha_id,
                                   "linked": ha_id in accounts.linked, "pin": fingerprint})
 
     def calculate(uid):
@@ -165,6 +170,7 @@ def create_panel(accounts, db_path, fingerprint):
 
     app.router.add_get("/", asset("panel.html", "text/html"))
     app.router.add_get("/panel.css", asset("panel.css", "text/css"))
+    app.router.add_get("/dock.jpg", asset("dock.jpg", "image/jpeg"))
     app.router.add_get("/panel.js", asset("panel.js", "text/javascript"))
     app.router.add_get("/api/status", status)
     app.router.add_post("/api/overview", action)

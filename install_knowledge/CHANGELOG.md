@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+
+- Redesigned the Home Assistant panel with three locally selectable appearances, Studio, Desk and Dock. The panel and the Android app use the new two-tone swallow icon.
+- All visual assets ship with the add-on. No remote fonts, image requests or new account permissions are required.
+
 ## 1.4.1
 
 - Fixed a discrepancy after folder access changed. The Android request `GET /v1/summary?scope=account` could still count the reader’s own activity on removed cards that the Ingress dashboard already excluded. The summary now uses current card permissions for article totals, sessions and days, and filters topic choices against the current library.

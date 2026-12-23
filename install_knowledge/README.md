@@ -1,6 +1,8 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.4.1** · [Android reader 0.4.0](https://github.com/Jirkas-prog/install-knowledge-android)
+**Home Assistant app 1.5.0** · [Android reader 0.5.0](https://github.com/Jirkas-prog/install-knowledge-android)
+
+Select Studio, Desk or Dock from the top bar. The selection is local to this browser and does not change phone settings or recommendations.
 
 Host learning cards and individual reading histories on Home Assistant OS. Give each reader a separate token and grant access to specific folders. The companion searches and ranks only the cards that reader can access.
 
@@ -26,6 +28,6 @@ Each reader's model runs on your server and uses only their permitted cards. Rea
 
 **After a folder change**, refresh the feed and open **Insights → Server history**. In 1.4.0, activity on removed cards could still affect the phone’s totals even though the dashboard already excluded it. Version 1.4.1 restricts the Home Assistant summary to available cards and topics. Sessions and days count only if the reader visited an available card. Other sources and the phone’s offline queue are unchanged. Export and deletion still cover all retained events for this reader.
 
-[Setup, article format, privacy and troubleshooting](DOCS.md) · [Changes in 1.4.1](CHANGELOG.md)
+[Setup, article format, privacy and troubleshooting](DOCS.md) · [Changes in 1.5.0](CHANGELOG.md)
 
 The server supports 64-bit ARM and x86-64. The app reads `/share` and `/ssl` and writes only to its private data directory. It needs no Home Assistant API permissions. Use a trusted network or VPN.

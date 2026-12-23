@@ -32,7 +32,7 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
   const context = await browser.newContext({locale, viewport: {width, height},
     isMobile: width < 600, hasTouch: width < 600, serviceWorkers: 'block'});
   const faults = [], calls = [];
-  const identity = {version:'1.4.1', linked, haUserId:'a'.repeat(32), pin:'b'.repeat(64)};
+  const identity = {version:'1.5.0', linked, haUserId:'a'.repeat(32), pin:'b'.repeat(64)};
   let active = false, holdRefresh, requests = 0, onOverview;
   let statusCount = 0, checkedAt = 0, rebound = false;
   const data = structuredClone(report);

@@ -1,60 +1,113 @@
 <!doctype html>
-<html lang="cs">
+<html lang="cs" data-skin="studio">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <title>Install Knowledge the APP</title>
   <link rel="stylesheet" href="./panel.css">
   <script defer src="./panel.js"></script>
 </head>
 <body>
+<svg class="artdefs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="i-layout" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4v16 M8 4v16 M12 4v16 M16 5l4 14"/></symbol>
+    <symbol id="i-model" viewBox="0 0 24 24"><path d="m11 3 2.8 7.2L21 13l-7.2 2.8L11 23l-2.8-7.2L1 13l7.2-2.8z M19 2v5 M16.5 4.5h5"/></symbol>
+    <symbol id="i-setup" viewBox="0 0 24 24"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2 M11 18h2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.2 5.7a5.3 5.3 0 0 0-7.5 0l-.7.8-.8-.8a5.3 5.3 0 1 0-7.5 7.5l8.3 7.8 8.2-7.8a5.3 5.3 0 0 0 0-7.5z"/></symbol>
+    <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M6 10v11H3V10z M6 11l4-4 2-5c3 0 3 3 2 7h5a2 2 0 0 1 2 2.6L19 19a2.5 2.5 0 0 1-2.5 2H6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><path d="M20.5 10a9 9 0 1 1-6.5-6.5 M16.8 11a5 5 0 1 1-3.8-3.8 M12 12 21 3 M17 3v4h4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5 M4 19v-5h5 M19 9a7.5 7.5 0 0 0-13-3L4 9 M5 15a7.5 7.5 0 0 0 13 3l2-3"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5 M9 12h12 M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M3 12h18 M12 3q8 9 0 18-8-9 0-18"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9H3z M12 12v8 M8 12l4 4 4-4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16 M14 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 20h18 M6 16v-5 M12 16V4 M18 16V8"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M10 3 6 21 M18 3l-4 18 M4 9h17 M3 15h17"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8z M4 16V4h11"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12 12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
+    <symbol id="i-account" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0"/></symbol>
+    <symbol id="ill-wave" viewBox="0 0 120 76">
+      <g fill="none" stroke="currentColor">
+        <path opacity="0.26" d="M-5 16 Q18 62 33 37 T61 21 Q76 -5 87 30 T126 18"/><path opacity="0.33" d="M-5 19 Q18 59 33 38 T61 22 Q76 -1 87 33 T126 20"/><path opacity="0.39" d="M-5 22 Q18 56 33 39 T61 23 Q76 3 87 36 T126 22"/><path opacity="0.46" d="M-5 25 Q18 53 33 40 T61 24 Q76 7 87 39 T126 24"/><path opacity="0.52" d="M-5 28 Q18 50 33 41 T61 25 Q76 11 87 42 T126 26"/><path opacity="0.58" d="M-5 31 Q18 47 33 42 T61 26 Q76 15 87 45 T126 28"/><path opacity="0.65" d="M-5 34 Q18 44 33 43 T61 27 Q76 19 87 48 T126 30"/><path opacity="0.72" d="M-5 37 Q18 41 33 44 T61 28 Q76 23 87 51 T126 32"/><path opacity="0.78" d="M-5 40 Q18 38 33 45 T61 29 Q76 27 87 54 T126 34"/><path opacity="0.84" d="M-5 43 Q18 35 33 46 T61 30 Q76 31 87 57 T126 36"/><path opacity="0.91" d="M-5 46 Q18 32 33 47 T61 31 Q76 35 87 60 T126 38"/>
+      </g>
+    </symbol>
+    <symbol id="ill-orbit" viewBox="0 0 120 76">
+      <circle cx="64" cy="38" r="22" fill="currentColor" opacity=".8"/>
+      <path d="M47 25q25-12 37 21Q73 62 54 57T47 25" fill="#171632" opacity=".38"/>
+      <g transform="rotate(-21 62 38)" fill="none" stroke="currentColor">
+        <ellipse cx="62" cy="38" rx="45" ry="9" stroke-width="2.4"/><ellipse cx="62" cy="38" rx="51" ry="12" opacity=".55"/>
+      </g>
+      <path d="M28 11v9m-4-4.5h8M95 52v9m-4-4.5h8" stroke="currentColor"/><circle cx="91" cy="13" r="2" fill="currentColor"/>
+    </symbol>
+    <symbol id="ill-peaks" viewBox="0 0 120 76">
+      <circle cx="83" cy="25" r="14" fill="currentColor"/>
+      <path d="M0 64 28 25 48 53 73 32 102 56 124 48V80H0Z" fill="currentColor" opacity=".65"/>
+      <path d="M0 58 19 39 40 56 60 41 74 59 92 44 120 61V79H0Z" fill="#160f42" opacity=".7"/>
+      <path d="M0 52 16 57 29 55 42 57 71 52 89 56 120 52M0 62l28 3 33-5 32 2 27-1" fill="none" stroke="currentColor" opacity=".74"/>
+    </symbol>
+    <symbol id="ill-charts" viewBox="0 0 120 76">
+      <path d="M21 60V47h12v13zm20 0V35h12v25zm20 0V40h12v20zm20 0V24h12v36z" fill="currentColor" opacity=".48"/>
+      <path d="m18 40 25-16 22 6 32-18m-15 0h15v14" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ill-pages" viewBox="0 0 120 76">
+      <path d="m17 42 42-19 44 19-44 21z" fill="currentColor" opacity=".32"/>
+      <path d="m17 34 42-19 44 19-44 21z" fill="currentColor" opacity=".55"/>
+      <path d="M21 24q19-7 38 6 20-13 39-6L59 44Z" fill="currentColor"/>
+      <path d="M59 30v14" stroke="#351f64" opacity=".46"/>
+    </symbol>
+    <symbol id="ill-geo" viewBox="0 0 120 76">
+      <g fill="none" stroke="currentColor" transform="rotate(-20 60 38)" stroke-width="1.25">
+        <circle cx="60" cy="38" r="27"/><ellipse cx="60" cy="38" rx="16" ry="27"/>
+        <ellipse cx="60" cy="38" rx="27" ry="10"/><path d="M60 11v54M33 38h54M38 22h44M38 54h44"/>
+        <circle cx="76" cy="38" r="4" fill="currentColor"/>
+      </g>
+    </symbol>
+    <symbol id="ill-art" viewBox="0 0 120 76">
+      <circle cx="37" cy="28" r="17" fill="currentColor"/><path d="m72 10 27 48H46Z" fill="currentColor" opacity=".69"/>
+      <path d="M25 42h35v20H25z" fill="#311654" opacity=".64"/><circle cx="72" cy="39" r="14" fill="none" stroke="#fff" stroke-width="1.5"/>
+    </symbol>
+  </defs>
+</svg>
   <header class="mast">
-    <div class="row wrap">
-      <div class="brand">
-        <svg width="43" height="43" viewBox="0 0 48 48" aria-hidden="true">
-          <rect width="48" height="48" rx="14" fill="#115854"/>
-          <circle cx="13" cy="12" r="4" fill="#ffb670"/>
-          <path d="M6 24 41 8 28 41 21 29 34 15 17 26Z" fill="#c6f3cd"/>
-          <path d="m18 28 1 8 5-5-3-3 13-13Z" fill="#76ceae"/>
-        </svg>
-        <div>Install Knowledge <small>the APP</small><span id="version">Home Assistant</span></div>
-      </div>
-      <div class="actions">
-        <button id="lang" class="soft" type="button">EN</button>
-        <button id="signout" class="soft" type="button" data-i="exit" hidden></button>
-      </div>
+    <div class="brand">
+      <span class="logo"><!-- app-icon --><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#fff" d="M4 13 22 20 42 5 31 25 42 31 28 30 18 42 19 29 8 24 16 24Z"/></svg></span>
+      <span>Install Knowledge<small>the APP</small></span>
+    </div>
+    <div class="themes" role="group" data-aria="appearance">
+      <button type="button" data-skinchoice="studio" data-aria="studio" aria-pressed="true"><span class="sample studio"></span><span data-i="studio"></span></button>
+      <button type="button" data-skinchoice="desk" data-aria="desk" aria-pressed="false"><span class="sample desk"></span><span data-i="desk"></span></button>
+      <button type="button" data-skinchoice="dock" data-aria="dock" aria-pressed="false"><span class="sample dock"></span><span data-i="dock"></span></button>
+    </div>
+    <div class="actions">
+      <button id="lang" type="button"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span id="langName">EN</span></button>
+      <button id="signout" type="button" data-aria="exit" hidden><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span data-i="exit"></span></button>
     </div>
   </header>
-  <main class="wrap">
+  <main>
     <section id="home">
       <div class="welcome">
         <div class="intro">
-          <div class="eyebrow" data-i="intro"></div>
+          <div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i="intro"></span></div>
           <h1 data-i="welcome"></h1>
           <p data-i="description"></p>
-          <button type="button" class="pale" id="demo" data-i="demo" disabled></button>
-          <svg class="sky" viewBox="0 0 540 248" aria-hidden="true">
-            <defs>
-              <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#90d5bb" opacity=".22"/></pattern>
-            </defs>
-            <path fill="url(#grid)" d="M0 0h540v248H0Z"/>
-            <circle cx="399" cy="78" r="52" fill="#ffb873"/>
-            <g stroke="#c3ecd9" stroke-width="1" fill="none">
-              <ellipse cx="355" cy="108" rx="191" ry="48" transform="rotate(-20 355 108)"/>
-              <ellipse cx="363" cy="92" rx="164" ry="81" transform="rotate(20 363 92)" opacity=".55"/>
-              <path d="M0 218Q167 105 316 186T580 166M0 225Q167 112 316 193T580 173M0 232Q167 119 316 200T580 180M0 239Q167 126 316 207T580 187M0 246Q167 133 316 214T580 194" opacity=".48"/>
+          <button type="button" id="demo" disabled><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-i="demo"></span></button>
+          <svg class="illustration" viewBox="0 0 510 223" aria-hidden="true">
+            <g opacity=".55" fill="none" stroke="currentColor">
+              <ellipse cx="273" cy="114" rx="211" ry="76" transform="rotate(-13 273 114)"/>
+              <ellipse cx="273" cy="114" rx="164" ry="55" transform="rotate(15 273 114)"/>
+              <path d="M70 52h18m-9-9v18m310 105h22m-11-11v22m-41-151h12m-6-6v12"/>
             </g>
-            <g fill="#ccf3da">
-              <circle cx="502" cy="29" r="4"/><circle cx="302" cy="171" r="5"/>
-              <path d="m263 34 3 10 10 3-10 3-3 10-3-10-10-3 10-3Zm192 123 2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/>
-              <path d="M80 60Q64 208 234 155Z"/>
-            </g>
-            <g stroke="#ccf3da" stroke-width="6" stroke-linecap="round" fill="none">
-              <path d="m80 60 154 95m-90 9-30 83m32-85 29 85m-53-24h42"/>
-              <path stroke-width="3" d="m80 60 119-16 35 111m-35-111-48 83"/>
-            </g>
-            <circle cx="199" cy="44" r="8" fill="#ffb873"/>
+            <g transform="translate(78 68) rotate(-13 79 49)"><rect width="158" height="98" rx="13" fill="#6044cf"/><use href="#ill-orbit" width="158" height="98" color="#fcd9ff"/></g>
+            <g transform="translate(291 70) rotate(12 79 49)"><rect width="158" height="98" rx="13" fill="#164a9f"/><use href="#ill-wave" width="158" height="98" color="#9de4ff"/></g>
+            <g transform="translate(174 42)"><rect width="172" height="111" rx="15" fill="#da253f"/><use href="#ill-pages" width="172" height="111" color="#ffefdb"/></g>
           </svg>
         </div>
         <div class="access">
@@ -79,24 +132,37 @@
           </details>
           <p id="error" role="alert" hidden></p>
           <button id="retry" class="soft" type="button" data-i="retry" hidden></button>
+
         </div>
       </div>
     </section>
     <section id="report" hidden>
-      <nav>
-        <button data-tab="overview" data-i="overview"></button>
-        <button data-tab="library" data-i="library"></button>
-        <button data-tab="model" data-i="model"></button>
-        <button data-tab="setup" data-i="setup"></button>
-      </nav>
-      <div class="row title">
-        <div><div class="eyebrow" id="reader"></div><h1 id="heading" tabindex="-1"></h1></div>
-        <button class="soft" type="button" id="refresh" data-i="refresh"></button>
+      <aside class="sidebar">
+        <div class="profile">
+          <span class="avatar" id="avatar"></span>
+          <div><small data-i="reader"></small><strong id="reader"></strong></div>
+        </div>
+        <nav data-aria="navigation">
+          <button type="button" data-tab="overview"><svg class="icon" aria-hidden="true"><use href="#i-layout"/></svg><span data-i="overview"></span></button>
+          <button type="button" data-tab="library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span data-i="library"></span></button>
+          <button type="button" data-tab="model"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><span data-i="model"></span></button>
+          <button type="button" data-tab="setup"><svg class="icon" aria-hidden="true"><use href="#i-setup"/></svg><span data-i="setup"></span></button>
+        </nav>
+        <div class="shelf"><h2 data-i="folders"></h2><div id="folderLinks"></div></div>
+        <div class="sidebarFoot"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span id="version">Home Assistant</span></div>
+      </aside>
+      <div class="workspace">
+        <div class="title">
+          <div><h1 id="heading" tabindex="-1"></h1><p id="subtitle"></p></div>
+          <div class="actions">
+            <button type="button" id="refresh" data-aria="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i="refresh"></span></button>
+          </div>
+        </div>
+        <div id="overview"></div>
+        <div id="library" hidden></div>
+        <div id="model" hidden></div>
+        <div id="setup" hidden></div>
       </div>
-      <div id="overview"></div>
-      <div id="library" hidden></div>
-      <div id="model" hidden></div>
-      <div id="setup" hidden></div>
     </section>
     <p id="status" role="status" aria-live="polite"></p>
     <noscript>Pro otevření přehledu zapněte JavaScript. Enable JavaScript to view the dashboard.</noscript>

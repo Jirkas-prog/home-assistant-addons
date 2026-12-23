@@ -1,6 +1,8 @@
 # Private learning feeds on Home Assistant OS
 
-**Companion 1.4.1** · [Android reader 0.4.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Companion 1.5.0** · [Android reader 0.5.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+
+Select Studio, Desk or Dock from the top bar. The selection is local to this browser and does not change phone settings or recommendations.
 
 ## First connection
 
