@@ -6,7 +6,7 @@
 - Extended permission-scoped search to concepts, prerequisites and aliases.
 - Separated interest from familiarity. A familiar card with no added value no longer counts as a negative interest signal. An active heart takes priority over a thumb for interest.
 - Used up to three recent self-assessed recall attempts per card to suggest a next step or a prerequisite to practise. Reading duration has no effect on ranking.
-- Put unseen cards first and reduced repetition across the first 60 positions. Every fourth position favours less represented subjects.
+- Put unseen cards first, favoured prerequisites available in the reader’s own folders and reduced repetition across the first 60 positions. Every fourth position favours less represented subjects.
 - Added a reason for each recommendation. Android 0.3.0 displays it in the card detail. Android 0.2.0 still reads the ordered feed.
 - Kept account IDs, article identity and the event format compatible with 1.1.0. Existing version 1 feeds can omit study information.
 
