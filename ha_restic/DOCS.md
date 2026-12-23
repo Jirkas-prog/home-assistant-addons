@@ -1,4 +1,4 @@
-# Drive Backup 0.15.0 · Experimental
+# Drive Backup 0.15.1 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 
@@ -58,7 +58,7 @@ When the backup drive is ready, mount it as a writable **Share**. In **Drive man
 
 The app copies regular files and directories visible through Linux on the selected filesystem. It does not capture partitions, boot records, NTFS metadata tables, Windows ACLs, alternate data streams, file ownership or extended attributes. It attempts to restore modification times and basic Unix permissions where supported. Hard-linked source names are copied separately and sparse files can consume their full logical size. Allow extra room for filesystem allocation and metadata. For a new empty backup or replacement drive, ext4 is a practical choice.
 
-- A nested mount, symbolic link, special file, unsafe name or collision after case folding and Unicode normalization stops the job. Windows device names, trailing spaces or periods and characters such as `:` and `?` are examples of unsupported names. An empty source cannot produce a backup.
+- For a data drive, a nested mount, symbolic link, special file, unsafe name or collision after case folding and Unicode normalization stops the job. The separate Media and Share copies exclude nested mounts and symbolic links. Windows device names, trailing spaces or periods and characters such as `:` and `?` are examples of unsupported names. An empty drive cannot produce a backup. Local HA folders may be empty. Legacy Unicode characters U+0080 through U+009F are preserved in names and escaped in job messages. The app does not guess the original encoding or rename source files.
 - At each source root, the copier skips `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, its active volume marker and the app’s marked `restored/` directory. Keep originals outside those locations.
 - A read error, inaccessible directory or change during copying can stop the run. Check the affected path, mount, cable, power and filesystem logs. An I/O error alone does not establish the cause. The app cannot repair NTFS or recover unreadable sectors. Stop writers and preserve readable data on another drive before considering filesystem repair. Do not format a drive to clear an error.
 

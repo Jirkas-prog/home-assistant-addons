@@ -1,3 +1,8 @@
+# 0.15.1 · Preserve legacy file names
+
+- Preserve Unicode characters U+0080 through U+009F in file and folder names during backup, verification and restore. An otherwise valid name containing one of these characters could stop a backup before copying began.
+- Escape these characters in job messages. Checks for unsafe paths, reserved names, invalid characters and collisions still apply.
+
 # 0.15.0 · Backup management, history and drive status
 
 - See the destination once and expand a source to inspect its full path or change its settings. The Home Assistant archive and the separate Media and Share copies have independent controls.

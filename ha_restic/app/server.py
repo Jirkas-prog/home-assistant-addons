@@ -122,6 +122,8 @@ class Controller:
               f"System data: {usage.free} of {usage.total} bytes free.", flush=True)
 
     def log(self, message, percent=None):
+        # A C1 character in a file name must not become a terminal control.
+        message = re.sub(r"[\x80-\x9f]", lambda m: f"\\u{ord(m[0]):04x}", str(message))
         with self.lock:
             if self.job["message"] != message:
                 self.job["logs"] = (self.job["logs"] + [str(message)[:512]])[-40:]

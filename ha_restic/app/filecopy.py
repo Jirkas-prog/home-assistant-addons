@@ -72,8 +72,12 @@ def _json(obj):
 
 
 def _safe_name(name):
+    # C1 code points can occur in legacy encodings. NTFS preserves them as
+    # Unicode. Do not repair a damaged spelling or conflate distinct names.
+    nonportable = not name.isprintable() and any(
+        not c.isprintable() and not 0x80 <= ord(c) <= 0x9f for c in name)
     if (name in ("", ".", "..") or name[-1] in ". " or _BAD.search(name)
-            or _RESERVED.fullmatch(name) or not name.isprintable()
+            or _RESERVED.fullmatch(name) or nonportable
             or len(name.encode("utf-16le")) > 510):
         raise RuntimeError(f"Unsupported filename for a portable backup: {name!r}")
 

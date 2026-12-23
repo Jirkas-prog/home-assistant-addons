@@ -69,6 +69,27 @@ class FileCopyTests(unittest.TestCase):
         self.fresh().restore(run_id(n), out)
         return out
 
+    def test_legacy_c1_names_round_trip_without_rewriting(self):
+        names = [f"Legacy\u009b/{chr(i)}-item.bin" for i in range(0x80, 0xa0)]
+        for i, path in enumerate(names):
+            self.put(path, bytes([i]))
+        self.save(1)
+        self.put(names[0], b"changed")
+        self.save(2)
+        original = self.restored(1)
+        updated = self.restored(2)
+        for i, path in enumerate(names):
+            self.assertEqual((original / path).read_bytes(), bytes([i]))
+            expected = bytes([i]) if i else b"changed"
+            self.assertEqual((self.current / path).read_bytes(), expected)
+            self.assertEqual((updated / path).read_bytes(), expected)
+
+    def test_c1_does_not_override_other_name_checks(self):
+        from filecopy import _safe_name
+        for bad in ["\x00", "\x1b", "\x1f", "\x7f", "\u202e", "\udcff", "/", "\\", ":", "?", " ", "."]:
+            with self.subTest(char=ord(bad)), self.assertRaises(RuntimeError):
+                _safe_name("file\u009b" + bad)
+
     def test_history_without_source_and_capacity(self):
         path = self.put("České fotky/řeka.jpg", b"v1")
         os.chmod(path, 0o640)

@@ -20,6 +20,14 @@ from metrics import OperationProgress, PhaseMetrics, PhaseProgress
 
 
 class FileCounterTests(unittest.TestCase):
+    def test_raw_c1_from_a_filename_never_enters_a_terminal(self):
+        import threading
+        obj = SimpleNamespace(lock=threading.Lock(), job=server.idle())
+        with patch("builtins.print") as output:
+            server.Controller.log(obj, "Source changed: legacy\u009b2J")
+        self.assertEqual(obj.job["message"], r"Source changed: legacy\u009b2J")
+        output.assert_called_once_with(obj.job["message"], flush=True)
+
     def test_readback_of_short_files_keeps_the_speed_window(self):
         samples = []
         with patch("metrics.time.monotonic", return_value=0) as clock:

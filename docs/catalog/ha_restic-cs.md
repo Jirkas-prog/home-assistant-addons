@@ -1,7 +1,7 @@
 # Drive Backup for Home Assistant
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.15.0
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.15.1
 
 [All apps](../../README.md) · [Setup guide](../../ha_restic/DOCS.md) · [Changelog](../../ha_restic/CHANGELOG.md) · [Manifest](../../ha_restic/config.yaml) · [Drive Backup overview](../../ha_restic/README.md)
 
