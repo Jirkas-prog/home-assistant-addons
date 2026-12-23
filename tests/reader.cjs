@@ -20,7 +20,7 @@ function fixture(){
   const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
     '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
-    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.10.1','-B','/fixture.py'],
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.11.0','-B','/fixture.py'],
     {windowsHide:true,stdio:['pipe','pipe','inherit']});
   const pending=[];
   const stopped=once(proc,'exit');
@@ -463,25 +463,136 @@ async function scenario(browser,qa,device,width,height){
       await edit.click();await parent.uncheck();
       assert.ok(await child.isChecked()&&await child.isEnabled(),'An explicit child must survive a saved parent grant');
       await click('#cancel');
-      await click('.readerSummary .soft:not(.go)');
-      await outer('#planRebuild:enabled').waitFor();
+      const openPlan=async()=>{
+        await click('.readerSummary .soft:not(.go)');
+        await outer('#planRebuild:enabled').waitFor();
+      };
+      const savePlan=async()=>{
+        const [response]=await Promise.all([api('studio/plan'),click('#toolSubmit')]);
+        await outer('#toolForm[aria-busy=false] #planRebuild:enabled').waitFor({state:'attached'});
+        const {account,settings}=response.request().postDataJSON();
+        assert.equal(account,user);
+        const plan=await response.json();
+        assert.equal(Object.keys(plan.settings).length,6);
+        assert.equal(settings.mix.active,plan.mix.active);
+        const active=settings.mix.profiles.find(p=>p.id===settings.mix.active);
+        for(const field of ['roles','interval','learning','keepFavorites','limit'])
+          assert.deepEqual(settings[field],active[field],'Active profile mismatch on '+field);
+        return plan;
+      };
+      await openPlan();
+      const profile=outer('#planProfile');
+      assert.equal(await profile.inputValue(),'default');
+      assert.equal(await outer('#planRename').count(),0);
       await outer('#planLearning').check();await fill('#planInterval','2');await fill('#planLimit','8');
       await fill('#planTime','05:40');
-      const role=outer('.planRow').filter({hasText:'Optika'}).locator('select');
-      assert.equal(await role.inputValue(),'study');
-      await Promise.all([api('studio/plan'),click('#toolSubmit')]);
-      await outer('#planRebuild:enabled').waitFor();
+      await click('#planTabFolders');
+      const row=name=>outer('.planRow').filter({hasText:name});
+      const optics=row('Optika'), radio=row('Rádiová technika'), world=row('Zajímavosti ze světa');
+      assert.equal(await optics.locator('select').inputValue(),'study');
+      await radio.locator('.planPin').click();
+      const original=await savePlan();
+      assert.equal(original.mix.profiles[0].name,'');
+      assert.deepEqual(original.mix.profiles[0].pins,['starter-rf']);
+      assert.deepEqual(original.progress['starter-rf'].total,8);
+      assert.equal(original.progress['starter-world'].total,25);
+      assert.equal(original.progress['starter-rf'].correct+original.progress['starter-world'].correct,
+        Object.values(original.answers).filter(a=>a==='yes').length);
+      assert.match(await radio.locator('.planCounts').textContent(),/Uhádl .*Neuhádl/);
+      await click('#planTabSelection');
       await shot('plan');
+      const beforeProfiles=calls.filter(path=>path==='/api/studio/plan').length;
+      await click('#planCopy');await fill('#planName','Default');await click('#planApplyName');
+      await outer('#toolIssue').waitFor();
+      await fill('#planName','Samostatné cvičení');await click('#planApplyName');
+      const custom=await profile.inputValue();
+      assert.notEqual(custom,'default');
+      await click('#planRename');await fill('#planName','Laboratoř');await click('#planApplyName');
+      await outer('#planMode').selectOption('weighted');
+      await fill('#planLimit','5');
+      assert.equal(await outer('#planInterval').isVisible(),false);
+      await click('#planTabFolders');
+      const group=outer('.planRow');
+      for(const weight of await group.locator('input[type=number]').all())await weight.fill('0');
+      await outer('.planGroups .notice').waitFor();
+      await radio.locator('input').fill('30');
+      await world.locator('input').fill('10');
+      await optics.locator('input').fill('10');
+      await optics.locator('.planPin').click();
+      await world.locator('select').selectOption('off');
+      await world.locator('.planPin').click();
+      assert.equal(await world.locator('input').isDisabled(),true);
+      assert.match(await radio.locator('.planShare').textContent(),/75\s*%/);
+      assert.match(await optics.locator('.planShare').textContent(),/25\s*%/);
+      assert.equal(calls.filter(path=>path==='/api/studio/plan').length,beforeProfiles,'Editing a draft sent a request');
+      const weighted=await savePlan();
+      const variant=weighted.mix.profiles.find(p=>p.id===custom);
+      assert.deepEqual(weighted.mix.profiles[0],original.mix.profiles[0]);
+      assert.equal(variant.name,'Laboratoř');
+      assert.ok(variant.weighted);
+      const lessonFolder=weighted.folders.find(f=>f.name==='Optika').id;
+      assert.deepEqual(variant.pins,['starter-rf',lessonFolder,'starter-world']);
+      assert.equal(variant.weights[lessonFolder],10);
+      assert.equal(variant.weights['starter-rf'],30);
+      const cards=(await inspect()).state.articles;
+      const folderOf=id=>cards.find(a=>a.id===id).folder;
+      assert.equal(weighted.order.slice(0,4).filter(id=>folderOf(id)==='starter-rf').length,3);
+      assert.ok(weighted.order.every(id=>['starter-rf',lessonFolder].includes(folderOf(id))));
+      await shot('vahy');
+      await page.setViewportSize({width:360,height:780});
+      await shot('vahy-mobil');
+      await click('#planTabSelection');
+      await shot('profil-mobil');
+      // Unsaved edits, including deletion of a custom profile, must be discarded on Cancel.
+      await click('#planRename');await click('#planDrop');await click('#planConfirmDrop');
+      assert.equal(await profile.inputValue(),'default');
+      await click('#toolCancel');
+      await openPlan();
+      assert.equal(await profile.inputValue(),custom);
+      await click('#toolCancel');
+      // Simulate a topic paused by the phone, then resume it from Studio.
+      const pause={...weighted.mix,snoozed:{RF:Date.now()+7*86400000}};
+      const seed=await qa.call({op:'request',user,path:'/api/studio/plan',method:'POST',
+        headers:{'content-type':'application/json'},body:Buffer.from(JSON.stringify({
+          account:user,settings:{...weighted.settings,mix:pause}})).toString('base64')});
+      assert.equal(seed.status,200);
+      await openPlan();await click('#planTabSnoozed');
+      const paused=outer('.planPause').filter({hasText:'RF'});
+      await paused.waitFor();await shot('odlozena');
+      await paused.locator('button').click();
+      await click('#planTabSelection');
+      await profile.selectOption('default');
+      assert.equal(await outer('#planTime').inputValue(),'05:40');
+      assert.equal(await outer('#planLimit').inputValue(),'8');
+      assert.equal(await outer('#planInterval').inputValue(),'2');
+      const resumed=await savePlan();
+      assert.deepEqual(resumed.mix.snoozed,{});
+      assert.equal(resumed.mix.active,'default');
+      assert.deepEqual(resumed.mix.profiles[1],variant);
       await Promise.all([api('studio/plan'),click('#planRebuild')]);
       await outer('#planRebuild:enabled').waitFor();
       assert.equal(await outer('#planTime').inputValue(),'05:40');
       await click('#toolCancel');
+      await page.setViewportSize({width:1280,height:840});
       await Promise.all([api('reader'),click('#openReader')]);await browse();
       const {articles,personalization:plan}=feeds.at(-1);
       assert.equal(plan.settings.interval,2);assert.equal(plan.settings.limit,8);
       assert.equal(articles.filter(a=>a.type==='study').length,4);
       const lesson=articles.find(a=>a.id===plan.order[2]);assert.equal(lesson.type,'study');
+      const bridgePlan=()=>inner('body').evaluate(()=>JSON.parse(window.Reader.feed()).personalization);
+      assert.deepEqual(await bridgePlan(),plan);
+      assert.deepEqual(plan.mix,resumed.mix);
       await press('page:feed');
+      assert.equal(await inner('#quickProfile').count(),0);
+      assert.equal(await button('openPin:0').count(),1);
+      await press('folderPlan');await press('folderTab:profiles');
+      assert.equal(await inner('.profileRow').count(),2);
+      assert.equal(await button('newProfile').count(),0);
+      assert.equal(await button('saveFolders').count(),0);
+      await press('folderTab:topics');assert.equal(await inner('#pauseList button').count(),0);
+      await press('folderTab:progress');
+      assert.equal(await inner('.folderProgress').count(),plan.folders.length);
+      await press('close');
       for(const id of plan.order.slice(0,2)) {
         const card=articles.find(a=>a.id===id);
         await title(card);
@@ -499,13 +610,42 @@ async function scenario(browser,qa,device,width,height){
       await Promise.all([api('reader'),click('#visible')]);await browse();
       await press('page:settings');await press('editPlan');
       await inner('#planLimit').selectOption('9');
-      await Promise.all([api('preferences'),api('reader'),press('savePlan')]);
+      const [savedPrefs]=await Promise.all([api('preferences'),api('reader'),press('savePlan')]);
+      const updatedSettings=savedPrefs.request().postDataJSON().settings;
+      assert.deepEqual(updatedSettings.mix.profiles[1],variant);
+      assert.equal(updatedSettings.mix.profiles[0].limit,9);
+      assert.equal(Object.keys(updatedSettings).length,7);
       await inner('#planLimit').waitFor({state:'hidden'});
       assert.equal(feeds.at(-1).personalization.settings.limit,9);
       assert.equal(calls.filter(p=>p==='/api/preferences').length,1);
+      await press('page:feed');
+      const quick=inner('#quickProfile');
+      assert.equal(await quick.inputValue(),'default');
+      await Promise.all([api('preferences'),api('reader'),quick.selectOption(custom)]);
+      await inner('#folderManager').waitFor({state:'hidden'});
+      assert.equal(await quick.inputValue(),custom);
+      assert.equal((await bridgePlan()).settings.limit,5);
+      assert.equal(await inner('#feedQuick .openPin').count(),3);
+      await inner('#toast').waitFor({state:'hidden'});
+      await shot('ctecka-profil');
+      // Pins bypass automatic selection only within the reader's granted library.
+      await press('openPin:2');
+      await inner('#head .sectionBack').waitFor();
+      assert.equal(await inner('#card').evaluate(()=>current().folder),'starter-world');
+      await inner('#head .sectionBack').click();
+      await press('folderPlan');await press('folderTab:topics');
+      const rf=inner('.topicPause:has(strong:text-is("RF"))');
+      await rf.locator('[data-act$=".7"]').click();
+      await Promise.all([api('preferences'),api('reader'),press('saveFolders')]);
+      await inner('#folderManager').waitFor({state:'hidden'});
+      const pausedPlan=await bridgePlan();
+      assert.ok(pausedPlan.mix.snoozed.RF>Date.now());
+      assert.equal(pausedPlan.mix.active,custom);
+      assert.ok(pausedPlan.order.length && pausedPlan.order.every(id=>folderOf(id)===lessonFolder));
+      assert.equal(calls.filter(p=>p==='/api/preferences').length,3);
       await click('#closeReader');await outer('#readerFrame').waitFor({state:'hidden'});
       assert.deepEqual(failures,[]);
-      console.log('Studio passed: external names, search, alias reset and grants, manual article and card, local prompt, CSV/TSV preview + commit, nested grants, plan refresh, read-only and visible preferences.');
+      console.log('Studio passed: external names, search, alias reset and grants, manual article and card, local prompt, CSV/TSV preview + commit, nested grants, plan refresh, profiles, weights, pins, pauses, progress, read-only and visible preferences.');
     }
 
     if(process.argv.includes('--studio-only')){await authoring();return;}

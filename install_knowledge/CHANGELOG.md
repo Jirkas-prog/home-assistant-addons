@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- Create and switch reading profiles with separate folder roles, weights, pins, learning settings and visit limits.
+- Mix available folders by relative weight or keep the existing study interval. Pin folders above the feed and pause topics for 7 or 30 days.
+- Check unopened cards and quiz results by folder in the reader and Studio. Count each answered card once.
+- Keep existing accounts and folder grants. An older client can update its six settings without deleting saved profiles. Use Android 0.11.0 for the new controls.
+
 ## 1.10.1
 
 - Open a folder from a reader’s account or Library and see which readers have direct or inherited access.

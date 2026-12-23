@@ -214,10 +214,15 @@ window.knowledgeReader = (() => {
         const settings = JSON.parse(raw);
         await flush(s);
         if (active !== s) return;
-        await send(s,'preferences',{settings});
+        // The wire format nests mix on writes. A response carries mix and
+        // answers alongside settings, so keep the complete personalization.
+        const saved = await send(s,'preferences',{settings});
+        if (active !== s) return;
+        if (settings.mix && saved?.mix?.active !== settings.mix.active) throw {code:409};
         const data = await send(s,'reader');
         if (active !== s) return;
         if (data.account !== s.auth.account || !data.articles?.length || !data.personalization) throw {code:401};
+        if (settings.mix && data.personalization.mix?.active !== settings.mix.active) throw {code:409};
         s.feed = data;
         config.last = data.last;
         config.updated = Date.now();

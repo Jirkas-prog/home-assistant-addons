@@ -16,9 +16,9 @@ import authoring
 from accounts import DEFAULTS, NAME
 from identity import check_folders
 
-VERSION = "1.10.1"
+VERSION = "1.11.0"
 READER_TTL = 3600
-BODY_LIMITS = {"/api/studio/cards": 256 * 1024, "/api/studio/plan": 64 * 1024,
+BODY_LIMITS = {"/api/studio/cards": 256 * 1024, "/api/studio/plan": 1024 * 1024,
                "/api/studio/import": 2 * authoring.IMPORT_BYTES + 8192}
 
 

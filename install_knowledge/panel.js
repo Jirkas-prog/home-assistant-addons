@@ -36,7 +36,7 @@ const strings = {
   openFolder: ['Otevřít složku','Open folder'], manageFolders: ['Spravovat složky','Manage folders'],
   newFolder: ['Nová složka','New folder'],
   fromParent: ['Přístup přes nadřazenou složku','Included by parent folder'],
-  plan: ['Nastavení feedu','Feed settings'], planIntro: ['Složky, opakování a čas přepočtu pro vybraného čtenáře.', 'Folders, repetition and refresh time for the selected reader.'],
+  plan: ['Nastavení feedu','Feed settings'], planIntro: ['Profily, váhy složek a odložená témata vybraného čtenáře.', 'Profiles, folder weights and paused topics for the selected reader.'],
   addUser: ['Přidat uživatele', 'Add user'], edit: ['Upravit', 'Edit'], editUser: ['Upravit uživatele', 'Edit user'],
   userName: ['Jméno', 'Name'], password: ['Heslo', 'Password'], newPassword: ['Nové heslo', 'New password'],
   passwordHelp: ['Použijte 12 až 128 znaků.', 'Use 12 to 128 characters.'],

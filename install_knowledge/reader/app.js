@@ -71,6 +71,93 @@ function articleFolder(a){
  return f?folderLabel(f):'';
 }
 function groupHeading(){return t(plan.remote||data.some(a=>a.folder)?'planFolders':'planTopics')}
+const DAY_MS=86400000;
+function profileFields(s){
+ return {learning:s.learning,interval:s.interval,limit:s.limit,keepFavorites:s.keepFavorites,roles:{...s.roles}};
+}
+const activeProfile=mix=>mix.profiles.find(p=>p.id===mix.active)||mix.profiles[0];
+const profileName=p=>p.id==='default'?t('profileDefault'):p.name;
+const copyMix=mix=>JSON.parse(JSON.stringify(mix));
+function validMix(raw,base,folders){
+ const profiles=[],ids=new Set(),names=new Set();
+ const source=Array.isArray(raw?.profiles)?raw.profiles:[];
+ for(const p of source){
+   if(!p||typeof p.id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(p.id)||ids.has(p.id))continue;
+   const name=p.id==='default'?'':term(p.name,40);
+   if(name.length>40||/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]/u.test(name))continue;
+   if(p.id!=='default'&&(!name||names.has(name.toLowerCase())))continue;
+   const roles=Object.create(null),weights=Object.create(null);
+   for(const f of folders.values()){
+     const role=p.roles?.[f.id],weight=p.weights?.[f.id];
+     roles[f.id]=roleTypes.includes(role)?role:f.kind;
+     if(Number.isInteger(weight)&&weight>=0&&weight<=100)weights[f.id]=weight;
+   }
+   const pins=[...new Set(Array.isArray(p.pins)?p.pins:[])].filter(id=>folders.has(id)).slice(0,8);
+   ids.add(p.id);names.add(name.toLowerCase());
+   profiles.push({id:p.id,name,weighted:p.weighted===true,weights,pins,roles,learning:p.learning===true,
+     interval:Number.isInteger(p.interval)&&p.interval>=1&&p.interval<=50?p.interval:3,
+     limit:Number.isInteger(p.limit)&&p.limit>=0&&p.limit<=100?p.limit:0,keepFavorites:p.keepFavorites!==false});
+   if(profiles.length===12)break;
+ }
+ if(!ids.has('default')){
+   profiles.unshift({id:'default',name:'',weighted:false,weights:{},pins:[],...profileFields(base)});
+   if(profiles.length>12)profiles.pop();
+ }
+ const snoozed=Object.create(null),now=Date.now();
+ let count=0;
+ for(const topic of new Set(data.map(a=>a.topic))){
+   const until=raw?.snoozed?.[topic];
+   if(Number.isSafeInteger(until)&&until>now&&until<=now+31*DAY_MS&&count<100){
+     snoozed[topic]=until;count++;
+   }
+ }
+ const mix={active:profiles.some(p=>p.id===raw?.active)?raw.active:'default',profiles,snoozed};
+ Object.assign(activeProfile(mix),profileFields(base));
+ return mix;
+}
+function planPayload(settings,mix=plan.mix){
+ // Old servers accept exactly six keys. On new ones the global clock is the
+ // only setting that does not change when choosing a different profile.
+ return plan.extended?{...settings,mix:validMix(mix,settings,plan.folders)}:settings;
+}
+function pausedTopic(topic,mix=plan.mix){
+ return hasRole(mix.snoozed,topic)&&mix.snoozed[topic]>Date.now();
+}
+const folderWeight=(profile,id)=>hasRole(profile.weights,id)?profile.weights[id]:10;
+function roleAllowed(settings,id){
+ return settings.roles[id]==='fun'||settings.roles[id]==='study'&&settings.learning;
+}
+function activeWeight(settings,profile,id){
+ return roleAllowed(settings,id)?folderWeight(profile,id):0;
+}
+function weightTotal(settings,profile){
+ let sum=0;
+ for(const f of plan.folders.values())if(f.count)sum+=activeWeight(settings,profile,f.id);
+ return sum;
+}
+function weightedOrder(items,p){
+ const groups=new Map();
+ for(const a of items){
+   const id=localGroup(a),weight=activeWeight(plan.settings,p,id);
+   if(!weight||!allowedByLimit(a)||pausedTopic(a.topic))continue;
+   if(!groups.has(id))groups.set(id,{cards:[],index:0,score:0,weight});
+   groups.get(id).cards.push(a);
+ }
+ // Smooth weighted round robin. Each folder keeps its own ranked order.
+ const queues=[...groups.keys()].sort().map(id=>groups.get(id)),result=[];
+ while(queues.length){
+   let total=0,best=0;
+   for(let i=0;i<queues.length;i++){
+     const q=queues[i];
+     total+=q.weight;q.score+=q.weight;
+     if(q.score>queues[best].score)best=i;
+   }
+   const winner=queues[best];winner.score-=total;
+   result.push(winner.cards[winner.index++]);
+   if(winner.index===winner.cards.length)queues.splice(best,1);
+ }
+ return result;
+}
 function loadCollection(){
  const feed=JSON.parse(api.feed());
  data=feed.articles;
@@ -112,7 +199,9 @@ function loadCollection(){
    roles
  };
  const order=remote&&meta?Array.from(new Set(Array.isArray(meta.order)?meta.order:[])):null;
- plan={remote,legacy:remote&&!meta,settings,folders,order,counts:meta?.counts||{},
+ const sourceMix=remote?meta?.mix:raw.mix;
+ const mix=validMix(sourceMix,settings,folders),extended=!remote||Array.isArray(sourceMix?.profiles);
+ plan={remote,legacy:remote&&!meta,settings,folders,order,counts:meta?.counts||{},mix,extended,answers:meta?.answers||{},
    favorites:Array.isArray(meta?.favorites)?new Set(meta.favorites):null,
    zone:term(meta?.timezone,80),updatedAt:safeCount(meta?.updatedAt),nextAt:safeCount(meta?.nextAt)};
  if(!remote)plan.day=planDay();
@@ -140,10 +229,12 @@ function planDay(){
 }
 function mixLocal(items){
  const {learning,interval,roles}=plan.settings;
+ const profile=activeProfile(plan.mix);
+ if(profile.weighted)return weightedOrder(items,profile);
  const regular=[],study=[];
  for(const a of items){
    const role=roles[localGroup(a)];
-   if(role==='off'||!allowedByLimit(a))continue;
+   if(role==='off'||!allowedByLimit(a)||pausedTopic(a.topic))continue;
    if(role==='study'){if(learning)study.push(a)}
    else regular.push(a);
  }
@@ -161,7 +252,9 @@ function suggestions(items){
  if(plan.remote){
    if(plan.legacy)return items;
    const byId=new Map(items.map(a=>[a.id,a]));
-   return plan.order.map(id=>byId.get(id)).filter(a=>a&&allowedByLimit(a));
+   const profile=activeProfile(plan.mix);
+   return plan.order.map(id=>byId.get(id)).filter(a=>a&&allowedByLimit(a)&&!pausedTopic(a.topic)&&
+     (!plan.extended||roleAllowed(plan.settings,folderKey(a))&&(!profile.weighted||folderWeight(profile,folderKey(a))>0)));
  }
  return mixLocal(items);
 }
@@ -173,9 +266,12 @@ function isFeed(){
 }
 function planEmpty(back=false){
  const canEdit=!cfg.invisible&&!plan.legacy;
- const key=!data.length?'planNoCards':plan.settings.limit?'planExhausted':'planExcluded';
+ const profile=activeProfile(plan.mix);
+ const none=profile.weighted&&!weightTotal(plan.settings,profile);
+ const key=!data.length?'planNoCards':none?'weightNone':data.some(a=>pausedTopic(a.topic))?'snoozeEmpty':
+   plan.settings.limit?'planExhausted':'planExcluded';
  return '<div class="empty planEmpty">'+icon('stack',38)+'<h1>'+t(data.length?'planEmpty':'planNotYet')+
-   '</h1><p>'+t(key)+'</p>'+(canEdit?btn('editPlan',t('planEdit'),'primary'):'')+
+   '</h1><p>'+t(key)+'</p>'+(canEdit?btn(none||key==='snoozeEmpty'?'folderPlan':'editPlan',t(none||key==='snoozeEmpty'?'folderManage':'planEdit'),'primary'):'')+
    btn('fullLibrary',t('planLibrary'),'soft')+
    (back?btn('prev',icon('left',18)+t('backCard'),'soft endBack'):'')+'</div>';
 }
@@ -783,10 +879,13 @@ function slideMarkup(index,preview=false){
 function renderCard(){
  cancelMotion();
  if(touch&&touch.swipe)finishTouch('cancel');
- main.innerHTML=`<div id="frame"><div id="track"><div class="slide">${slideMarkup(pos)}</div></div></div>`+
+ const quickLeft=$('#feedQuick')?.scrollLeft||0;
+ main.innerHTML=feedShortcuts()+`<div id="frame"><div id="track"><div class="slide">${slideMarkup(pos)}</div></div></div>`+
  (current()?`<div class="pager">${symbol('prev','left',t('prev'),'prev',pos===0?'disabled':'')}
     ${btn('next',t(pos===deck.length-1?'done':'next')+icon('right',18),'next')}
    </div>`:'');
+ if($('#feedQuick'))$('#feedQuick').scrollLeft=quickLeft;
+ $('#quickProfile')?.addEventListener('change',e=>quickProfile(e.target));
  measureCard();
 }
 function reactionStrip(){
@@ -894,6 +993,7 @@ function hide(resume=true){
 function goBack(){
  if(noteDialog.open){closeNote(false);return true}
  if(folderEditor?.edit!=null){finishRename(false);return true}
+ if(folderEditor?.editProfile!=null||folderEditor?.removing!=null){cancelProfileForm();return true}
  if(motion||touch){finishTouch('cancel');return true}
  if(modal){
    if($('#inlineStyle')&&!$('#inlineStyle').hidden)toggleStyle();
@@ -962,7 +1062,7 @@ function detail(){
  const meta=tags.length?'<div class="labels">'+tags.map(s=>'<span>'+esc(s)+'</span>').join('')+'</div>':'';
  show('detail',a.topic,`<h1>${prose(a.title)}</h1>${panel||meta}${recommendation(a)}<p class="lead">${prose(a.summary)}</p>
  <p class="bodyText">${prose(a.body)}</p>${panel?meta:''}
- ${question(a)}${a.sources.length?'<h3>'+t('sources')+'</h3>':''}${a.sources.map((s,i)=>btn('link:'+i,`<span>${esc(s.title)}<small>${esc(new URL(s.url).hostname)}</small></span>${icon('ext',19)}`,'sourceLink')).join('')}`);
+ ${question(a)}${pauseArticle(a)}${a.sources.length?'<h3>'+t('sources')+'</h3>':''}${a.sources.map((s,i)=>btn('link:'+i,`<span>${esc(s.title)}<small>${esc(new URL(s.url).hostname)}</small></span>${icon('ext',19)}`,'sourceLink')).join('')}`);
 }
 function askRecall(){
  if(visit)visit.action=true;
@@ -1045,7 +1145,7 @@ function filters(){
 }
 function topics(){
  const topics=[...new Set(data.map(a=>a.topic))];
- show('topics',t('selectTopic'),`<div class="chips">${filters()}</div>`+['',...topics].map((s,i)=>btn('topic:'+i,`<span>${esc(s||t('all'))}</span><b>${s?data.filter(a=>a.topic===s).length:data.length}</b>`,'topicRow '+(topic===s?'chosen':''),'aria-pressed="'+(topic===s)+'"')).join(''));
+ show('topics',t('selectTopic'),(page==='home'?pauseArticle(current()):'')+`<div class="chips">${filters()}</div>`+['',...topics].map((s,i)=>btn('topic:'+i,`<span>${esc(s||t('all'))}</span><b>${s?data.filter(a=>a.topic===s).length:data.length}</b>`,'topicRow '+(topic===s?'chosen':''),'aria-pressed="'+(topic===s)+'"')).join(''));
  log('menu','topics',{},null);
 }
 function library(){
@@ -1173,6 +1273,7 @@ function historyCard(a){
  [['visits',r.visits],['returns',Math.max(0,r.visits-1)],['visible',duration(r.visible)],['active',duration(r.active)],['held',duration(r.held)],['ready',r.ready+' / '+r.holds],['readyTime',duration(r.readyTime)],['depth',r.depth+' %'],['skips',r.skips],['sourcesHit',r.sources],['recalls',[r.correct,r.attempts]]].map(metricRow).join(''));
 }
 function mixDescription(s){
+ if(activeProfile(plan.mix).weighted)return t('weightHint');
  if(!s.learning)return t('planStudyOff');
  const roles=Object.values(s.roles);
  if(!roles.includes('study'))return t('planAssign');
@@ -1231,7 +1332,7 @@ function refreshPlanControls(){
  const lock=cfg.invisible||planBusy;
  for(const node of layer.querySelectorAll('button,input,select')){
    node.disabled=planBusy||lock&&node.dataset.act!=='close'||
-     !s.learning&&node.id==='planInterval'||!s.limit&&node.dataset.act==='planToggle:keepFavorites';
+     (!s.learning||activeProfile(plan.mix).weighted)&&node.id==='planInterval'||!s.limit&&node.dataset.act==='planToggle:keepFavorites';
  }
  for(const key of ['learning','keepFavorites'])
    layer.querySelector('[data-act="planToggle:'+key+'"]').setAttribute('aria-checked',String(s[key]));
@@ -1261,7 +1362,7 @@ function savePlan(){
  if(modal!=='plan'||cfg.invisible||planBusy||!$('#planTime').reportValidity())return;
  planDraft.time=$('#planTime').value;
  planBusy=true;$('#planError').textContent='';refreshPlanControls();
- try{api.savePlan(JSON.stringify(planDraft))}
+ try{api.savePlan(JSON.stringify(planPayload(planDraft)))}
  catch{onPlanSaved('SERVER')}
 }
 // The folder picker is independent of the suggestion queue. A reader may
@@ -1294,11 +1395,260 @@ function folderTree(){
  for(const f of entries)if(!seen.has(f.id))add(f);
  return ordered;
 }
+function profileChoice(p,i,active,canEdit){
+ const name=profileName(p);
+ const mode=p.weighted?t('mixWeighted'):p.learning?t('profileInterval').replace('{n}',p.interval):t('role_fun');
+ const title='<span><bdi>'+esc(name)+'</bdi><small>'+esc(mode)+'</small></span>';
+ const choose=canEdit?btn('useProfile:'+i,(active?icon('check',18):'<i></i>')+title,'profilePick',
+   'aria-pressed="'+active+'" aria-label="'+esc(t('profileApply')+' · '+name)+'"'):'<div class="profilePick">'+title+'</div>';
+ const tools=canEdit&&p.id!=='default'?symbol('renameProfile:'+i,'pen',t('profileRename')+' · '+name,'folderPen')+
+   symbol('deleteProfile:'+i,'trash',t('profileDelete')+' · '+name,'folderPen'):'';
+ return '<div class="profileRow'+(active?' current':'')+'">'+choose+tools+'</div>';
+}
+function profilesPanel(){
+ const e=folderEditor,profiles=e.mix.profiles;
+ if(e.removing!=null){
+   const f=profiles[e.removing];
+   return '<div class="profileForm"><p>'+esc(t('profileConfirm').replace('{name}',profileName(f)))+'</p><div class="inline">'+
+     btn('cancelProfile',t('cancel'),'soft')+btn('confirmDeleteProfile',t('profileDeleteAction'),'primary')+'</div></div>';
+ }
+ if(e.editProfile!=null){
+   const creating=e.editProfile<0,name=creating?'':profiles[e.editProfile].name;
+   return '<div class="profileForm"><label class="field">'+t('profileName')+
+     '<input type="text" id="profileName" autocomplete="off" dir="auto" maxlength="40" value="'+esc(name)+'"></label>'+
+     '<p id="profileError" class="error" role="alert"></p><div class="inline">'+btn('cancelProfile',t('cancel'),'soft')+
+     btn('saveProfileName',t(creating?'profileMake':'folderDone'),'primary')+'</div></div>';
+ }
+ return profiles.map((p,i)=>profileChoice(p,i,p.id===e.mix.active,e.write)).join('')+
+   (e.write?(profiles.length<12?btn('newProfile',icon('plus',17)+t('profileNew'),'soft newProfile'):'<p class="hint">'+t('profileLimit')+'</p>')+
+   '<p class="hint">'+t('profileChanged')+'</p>':'')+'<p class="hint">'+t('profileHelp')+'</p>';
+}
+function openProfileForm(index,remove=false){
+ const e=folderEditor;
+ if(!e?.write||planBusy||!plan.extended||index>=0&&e.mix.profiles[index]?.id==='default')return;
+ if(remove)e.removing=index;
+ else e.editProfile=index;
+ displayFolderTab('profiles');
+ if(!remove){$('#profileName').focus();$('#profileName').select()}
+}
+function cancelProfileForm(){
+ const e=folderEditor;
+ e.editProfile=e.removing=null;
+ displayFolderTab('profiles');
+}
+function useProfile(i,storePrevious=true){
+ const e=folderEditor,mix=e.mix,p=mix.profiles[i];
+ if(!e.write||planBusy||!p||mix.active===p.id)return;
+ if(storePrevious)Object.assign(activeProfile(mix),profileFields(planDraft));
+ mix.active=p.id;
+ e.before=copyMix(p);
+ Object.assign(planDraft,profileFields(p));
+ folderList();
+ displayFolderTab('profiles');
+}
+function saveProfileName(){
+ const e=folderEditor,i=e?.editProfile;
+ if(!e?.write||planBusy||i==null)return;
+ const raw=$('#profileName').value,name=term(raw,40),profiles=e.mix.profiles;
+ const key=s=>s.normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase();
+ if(!name||name.length>40||/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]/u.test(raw)||['default','výchozí'].includes(key(name))||
+   profiles.some((p,n)=>i!==n&&key(p.name)===key(name))){
+   $('#profileError').textContent=t('profileInvalid');return;
+ }
+ if(i<0){
+   if(profiles.length>=12)return;
+   let id=1;
+   while(profiles.some(p=>p.id==='profile-'+id))id++;
+   const p={...copyMix(activeProfile(e.mix)),...profileFields(planDraft),id:'profile-'+id,name};
+   // Save as a copy. Edits made in this panel must not overwrite the source profile.
+   const old=activeProfile(e.mix);
+   Object.assign(old,e.before,{name:old.name});
+   profiles.push(p);e.editProfile=null;
+   useProfile(profiles.length-1,false);
+ }else{
+   profiles[i].name=name;
+   cancelProfileForm();
+ }
+}
+function deleteProfile(){
+ const e=folderEditor;
+ if(!e?.write||planBusy||e.removing==null)return;
+ const rows=e.mix.profiles,p=rows[e.removing];
+ if(!p||p.id==='default')return;
+ rows.splice(e.removing,1);e.removing=null;
+ if(p.id===e.mix.active)useProfile(rows.findIndex(p=>p.id==='default'),false);
+ else displayFolderTab('profiles');
+}
+function pinFolder(i){
+ const e=folderEditor;
+ if(!e?.write||!plan.extended||planBusy)return;
+ const f=e.rows[i].f,pins=activeProfile(e.mix).pins,index=pins.indexOf(f.id);
+ if(index>=0)pins.splice(index,1);
+ else if(pins.length>=8){$('#planError').textContent=t('pinLimit');return}
+ else pins.push(f.id);
+ $('#planError').textContent='';
+ const trigger=$('[data-act="pinFolder:'+i+'"]');
+ trigger.setAttribute('aria-pressed',String(index<0));
+ trigger.setAttribute('aria-label',t(index<0?'unpinFolder':'pinFolder')+' · '+folderLabel(f,e.names));
+ folderButtons();
+}
+function feedShortcuts(){
+ if(!plan.extended||!isFeed())return '';
+ const {profiles}=plan.mix,{pins}=activeProfile(plan.mix);
+ const entries=pins.map((id,i)=>{
+   const f=plan.folders.get(id);
+   if(!f)return '';
+   const name=folderLabel(f);
+   return btn('openPin:'+i,icon('pin',15)+'<bdi>'+esc(name)+'</bdi>','openPin',
+     'aria-label="'+esc(t('pinOpen')+' · '+name)+'"'+(f.count?'':' disabled'));
+ }).join('');
+ const selector=profiles.length>1&&!cfg.invisible?'<label class="quickSelect">'+
+   '<select id="quickProfile" aria-label="'+t('profileActive')+'">'+profiles.map(p=>
+     '<option value="'+esc(p.id)+'"'+(p.id===plan.mix.active?' selected':'')+'>'+esc(profileName(p))+'</option>').join('')+
+   '</select>'+icon('down',15)+'</label>':'';
+ return entries||selector?'<div id="feedQuick">'+selector+entries+'</div>':'';
+}
+function quickProfile(node){
+ const id=node.value;
+ node.value=plan.mix.active;
+ if(id===plan.mix.active||cfg.invisible||!plan.extended)return;
+ const index=plan.mix.profiles.findIndex(p=>p.id===id);
+ if(index<0||!openFolders())return;
+ useProfile(index);saveFolders();
+}
+function quickPin(i){
+ const f=plan.folders.get(activeProfile(plan.mix).pins[i]);
+ if(page==='home'&&isFeed()&&f?.count)enterFolder(f);
+}
+function weightEditor(f,i,profile){
+ const value=folderWeight(profile,f.id);
+ return '<div class="weightLine" data-weight-row="'+i+'">'+
+   '<label><span>'+t('weightLabel')+'</span><input type="number" inputmode="numeric" min="0" max="100" step="1" '+
+   'aria-label="'+esc(t('weightLabel')+' · '+folderLabel(f,folderEditor.names))+'" data-weight="'+i+'" value="'+value+'"></label>'+
+   '<input type="range" min="0" max="100" step="1" data-slide="'+i+'" value="'+value+'" aria-label="'+
+   esc(t('weightLabel')+' · '+folderLabel(f,folderEditor.names))+'"><output aria-label="'+t('weightPercent')+'"></output></div>';
+}
+function refreshWeights(){
+ const e=folderEditor,profile=activeProfile(e.mix);
+ const modes=$('#mixToggle');
+ if(!modes)return;
+ for(const b of modes.querySelectorAll('button'))b.setAttribute('aria-pressed',String((b.dataset.act==='mixWeighted')===profile.weighted));
+ const sum=weightTotal(planDraft,profile);
+ const number=e.percent||(e.percent=new Intl.NumberFormat(lang==='cs'?'cs-CZ':'en-GB',{maximumFractionDigits:1}));
+ $('#mixHelp').textContent=profile.weighted?t(sum?'weightHint':'weightNone'):'';
+ for(const row of $('#folderRows').querySelectorAll('[data-weight-row]')){
+   const f=e.rows[Number(row.dataset.weightRow)].f;
+   const amount=f.count?activeWeight(planDraft,profile,f.id):0;
+   const share=sum?100*amount/sum:0;
+   row.querySelector('output').textContent=number.format(share)+
+     (lang==='cs'?' %':'%');
+   row.classList.toggle('inactive',amount===0);
+ }
+}
+function adjustWeight(node,commit=false){
+ const e=folderEditor;
+ if(!e?.write||planBusy||!plan.extended)return;
+ const index=Number(node.dataset.weight??node.dataset.slide);
+ const f=e.rows[index].f,profile=activeProfile(e.mix);
+ if(!commit&&node.value==='')return;
+ const value=node.value===''?folderWeight(profile,f.id):Math.min(100,Math.max(0,Math.round(Number(node.value))));
+ if(!Number.isFinite(value))return;
+ profile.weights[f.id]=value;
+ for(const input of node.closest('.weightLine').querySelectorAll('input')){
+   if(input!==node||commit||Number(node.value)!==value)input.value=value;
+ }
+ folderButtons(true);
+}
+function chooseWeightMode(weighted){
+ const e=folderEditor;
+ if(!e?.write||!plan.extended||planBusy)return;
+ activeProfile(e.mix).weighted=weighted;
+ folderList();
+}
+function pauseButtons(topic,index,mix){
+ const paused=pausedTopic(topic,mix),action=index==null?'snoozeCurrent:':'snooze:'+index+'.';
+ const until=paused?'<small>'+esc(t('snoozeUntil').replace('{date}',stamp(mix.snoozed[topic])))+'</small>':'';
+ return until+'<div class="pauseButtons">'+(paused?btn(action+'0',t('snoozeResume'),'soft'):
+   btn(action+'7',t('snoozeWeek'),'soft')+btn(action+'30',t('snoozeMonth'),'soft'))+'</div>';
+}
+function pauseArticle(a){
+ if(!a||cfg.invisible||!plan.extended)return '';
+ return '<div class="pauseArticle"><span>'+icon('timer',17)+t('snoozeTitle')+' · <bdi>'+esc(a.topic)+'</bdi></span>'+
+   pauseButtons(a.topic,null,plan.mix)+'</div>';
+}
+function topicRows(){
+ const e=folderEditor,q=norm($('#pauseSearch').value.trim());
+ const items=e.topics.map((topic,i)=>({topic,i,paused:pausedTopic(topic,e.mix)})).filter(r=>norm(r.topic).includes(q));
+ items.sort((a,b)=>Number(b.paused)-Number(a.paused));
+ $('#pauseList').innerHTML=items.map(({topic,i,paused})=>
+   '<div class="topicPause"><strong>'+esc(topic)+'</strong>'+(e.write?pauseButtons(topic,i,e.mix):
+     paused?'<small>'+esc(t('snoozeUntil').replace('{date}',stamp(e.mix.snoozed[topic])))+'</small>':'')+'</div>').join('')||
+   '<p class="none">'+t('noMatches')+'</p>';
+}
+function setSnooze(i,days){
+ const e=folderEditor;
+ if(!e?.write||planBusy||!plan.extended||![0,7,30].includes(days)||!e.topics[i])return;
+ const topic=e.topics[i],pauses=e.mix.snoozed;
+ for(const key of Object.keys(pauses))if(pauses[key]<=Date.now())delete pauses[key];
+ if(days&&!hasRole(pauses,topic)&&Object.keys(pauses).length>=100){$('#planError').textContent=t('snoozeLimit');return}
+ if(!days)delete pauses[topic];
+ else Object.defineProperty(pauses,topic,{value:Date.now()+days*DAY_MS,enumerable:true,writable:true,configurable:true});
+ $('#planError').textContent='';
+ topicRows();folderButtons();return true;
+}
+function pauseCurrent(days){
+ const a=current();
+ if(!a||cfg.invisible||!plan.extended||!openFolders())return;
+ displayFolderTab('topics');
+ const index=folderEditor.topics.indexOf(a.topic);
+ if(setSnooze(index,days))saveFolders();
+}
+function progressRows(){
+ const e=folderEditor,groups=new Map();
+ for(const {f} of e.rows)groups.set(f.id,{unread:0,right:0,total:0});
+ for(const a of data){
+   const group=groups.get(folderKey(a));
+   if(!group)continue;
+   if(!seenCount(a))group.unread++;
+   const m=marks[a.id];
+   const answer=m?.due>0&&Number.isInteger(m.level)?(m.level>0?'yes':'no'):plan.answers[a.id];
+   if(answer==='yes'||answer==='no'){
+     group.total++;
+     if(answer==='yes')group.right++;
+   }
+ }
+ return '<p class="hint">'+t(plan.remote&&plan.extended?'folderProgressHA':'folderProgressHelp')+'</p>'+
+   e.rows.map(({f,path},i)=>{
+     const {unread,right,total}=groups.get(f.id),rate=total?Math.round(100*right/total)+(lang==='cs'?' %':'%'):'—';
+     const hint=total?t('folderAnswerSummary').replace('{right}',right).replace('{total}',total):t('folderNoAttempts');
+     const label=[...path,f].map(p=>folderLabel(p,e.names)).join(' / ');
+     return '<section class="folderProgress">'+btn('readFolder:'+i,'<bdi>'+esc(label)+'</bdi>'+icon('right',16),'openProgress')+
+       '<div><span>'+t('newCards')+'<b>'+unread+' / '+f.count+'</b></span><span>'+t('folderRate')+'<b>'+rate+'</b></span></div>'+
+       '<small>'+esc(hint)+'</small></section>';
+   }).join('');
+}
+function displayFolderTab(tab){
+ const e=folderEditor;
+ if(!e||planBusy||!['folders','profiles','topics','progress'].includes(tab))return;
+ if(!plan.extended&&['profiles','topics'].includes(tab))return;
+ if(tab!=='profiles')e.editProfile=e.removing=null;
+ e.tab=tab;
+ for(const b of $('#folderTabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.act==='folderTab:'+tab));
+ $('#folderSelection').hidden=tab!=='folders';
+ const extra=$('#folderExtra');extra.hidden=tab==='folders';
+ $('#planError').textContent='';
+ extra.innerHTML=tab==='profiles'?profilesPanel():tab==='progress'?progressRows():tab==='topics'?
+   '<label class="search">'+icon('search',18)+'<input type="search" id="pauseSearch" placeholder="'+t('snoozeSearch')+
+   '" aria-label="'+t('snoozeSearch')+'"></label><p class="hint">'+t('snoozeHelp')+'</p><div id="pauseList"></div>':'';
+ if(tab==='topics'){$('#pauseSearch').addEventListener('input',topicRows);topicRows()}
+ if(tab==='folders')folderList();
+ $('#sheetBody').scrollTop=0;folderButtons();
+}
 function folderChanges(){
  const e=folderEditor;
  const names=e.rows.some(({f})=>(e.names[f.id]||'')!==(e.initial[f.id]||''));
- const settings=planDraft.learning!==plan.settings.learning||
-   e.rows.some(({f})=>planDraft.roles[f.id]!==plan.settings.roles[f.id]);
+ const settings=JSON.stringify(planDraft)!==JSON.stringify(plan.settings)||
+   plan.extended&&JSON.stringify(e.mix)!==e.originalMix;
  return {names,settings,dirty:names||settings};
 }
 function roleGroup(index,role,name){
@@ -1313,10 +1663,15 @@ function folderRow({f,path},i){
  const opener=btn('readFolder:'+i,'<span>'+caption+'<bdi>'+esc(name)+'</bdi></span><small>'+esc(count)+'</small>'+
    (f.count?icon('right',16):''),'folderOpen',f.count?'':'disabled');
  const edit=e.rename?symbol('renameFolder:'+i,'pen',t('folderEdit')+' · '+name,'folderPen'):'';
+ const profile=activeProfile(e.mix),pinned=profile.pins.includes(f.id);
+ const pin=e.write&&plan.extended?symbol('pinFolder:'+i,'pin',t(pinned?'unpinFolder':'pinFolder')+' · '+name,
+   'folderPin','aria-pressed="'+pinned+'"'):'';
+ const weight=profile.weighted?(e.write?weightEditor(f,i,profile):
+   '<small class="folderReadonly">'+t('weightLabel')+' '+folderWeight(profile,f.id)+'</small>'):'';
  const controls=e.write?roleGroup(i,planDraft.roles[f.id],name):
    plan.legacy?'':'<small class="folderReadonly">'+t('role_'+planDraft.roles[f.id])+'</small>';
  return '<section class="folderRow'+(path.length?' child':'')+'" data-index="'+i+'">'+
-   '<div class="folderHead">'+opener+edit+'</div>'+controls+'</section>';
+   '<div class="folderHead">'+opener+pin+edit+'</div>'+controls+weight+'</section>';
 }
 function folderList(){
  const e=folderEditor,q=norm($('#folderSearch').value.trim());
@@ -1331,16 +1686,21 @@ function folderList(){
    '<p class="none">'+t(e.rows.length?'folderEmpty':'planNotYet')+'</p>';
  folderButtons();
 }
-function folderButtons(){
+function folderButtons(weightsOnly=false){
  const e=folderEditor,dirty=folderChanges().dirty;
+ const title=$('#mixActive');
+ if(title)title.textContent=profileName(activeProfile(e.mix));
+ refreshWeights();
  const toggle=$('[data-act="folderLearning"]');
  if(toggle){
    toggle.setAttribute('aria-checked',String(planDraft.learning));
-   $('#folderHint').textContent=t(!planDraft.learning&&Object.values(planDraft.roles).includes('study')?'folderStudyOff':e.note);
+   const disabled=!planDraft.learning&&Object.values(planDraft.roles).includes('study');
+   $('#folderHint').classList.toggle('attention',disabled);
+   $('#folderHint').textContent=t(disabled?'folderStudyOff':e.note);
  }
- for(const b of $('#sheet').querySelectorAll('button,input')){
+ for(const b of $('#sheet').querySelectorAll(weightsOnly?'#folderFoot button':'button,input')){
    b.disabled=planBusy||b.dataset.act?.startsWith('readFolder:')&&!e.rows[Number(b.dataset.act.split(':')[1])].f.count||
-     (b.dataset.act==='undoFolders'||b.dataset.act==='saveFolders')&&!dirty;
+     (b.dataset.act==='undoFolders'||b.dataset.act==='saveFolders')&&(!dirty||e.removing!=null||e.editProfile!=null);
  }
  const saveButton=$('[data-act="saveFolders"]');
  if(saveButton)saveButton.textContent=t(planBusy?'planSaving':'folderSave');
@@ -1350,21 +1710,33 @@ function openFolders(){
  planDraft={...plan.settings,roles:Object.assign(Object.create(null),plan.settings.roles)};
  const write=!cfg.invisible&&!plan.legacy,rename=!cfg.invisible&&typeof api.saveFolderNames==='function';
  const names=Object.assign(Object.create(null),cfg.folderNames||{});
- folderEditor={rows:folderTree(),write,rename,names,initial:{...names},matches:[]};
+ folderEditor={rows:folderTree(),write,rename,names,initial:{...names},matches:[],tab:'folders',
+   mix:copyMix(plan.mix),originalMix:JSON.stringify(plan.mix),before:copyMix(activeProfile(plan.mix)),
+   topics:[...new Set(data.map(a=>a.topic))]};
  const learn=write?btn('folderLearning','<span>'+t('folderLearn')+'</span><i></i>','toggle','role="switch"'):'';
  const note=cfg.invisible?'planReadonly':plan.legacy?'folderLegacy':!plan.remote&&!data.some(a=>a.folder)?'folderLocal':'folderHint';
  folderEditor.note=note;
  const bulk='<details id="folderGroup"><summary>'+t('folderAll')+' <span id="folderMatches"></span>'+icon('down',15)+'</summary>'+
    '<p class="hint">'+t('folderApply')+'</p>'+(write?roleGroup('all','',t('folderApply')):'')+'</details>';
- show('plan',t('planFolders'),'<div id="folderManager"><div class="folderTools"><label class="search">'+icon('search',18)+
+ const tabs=plan.extended?['folders','profiles','topics','progress']:['folders','progress'];
+ const tabBar='<div id="folderTabs" role="group" aria-label="'+t('planFolders')+'">'+
+   tabs.map(key=>btn('folderTab:'+key,t('mix'+key[0].toUpperCase()+key.slice(1)))).join('')+'</div>';
+ const mode=!plan.extended?'<p class="hint">'+t('mixUpgrade')+'</p>':write?
+   '<div id="mixToggle">'+btn('mixInterval',t('mixInterval'))+btn('mixWeighted',t('mixWeighted'))+'</div><p id="mixHelp" class="hint"></p>':'';
+ show('plan',t('planFolders'),'<div id="folderManager">'+tabBar+
+   '<div id="folderSelection"><div class="folderTools"><label class="search">'+icon('search',18)+
    '<input type="search" id="folderSearch" placeholder="'+t('folderSearch')+'" aria-label="'+t('folderSearch')+'"></label>'+
-   '<div class="folderActions">'+learn+bulk+'</div></div>'+
-   '<p id="folderHint" class="hint">'+t(note)+'</p><div id="folderRows"></div></div><div id="folderRename" hidden></div>');
+   '<div class="folderActions">'+learn+bulk+'</div>'+mode+'</div>'+
+   '<p id="folderHint" class="hint">'+t(note)+'</p><div id="folderRows"></div></div>'+
+   '<div id="folderExtra" hidden></div></div><div id="folderRename" hidden></div>');
  $('#sheet').classList.add('folders');
+ if(plan.extended)$('#modalTitle').insertAdjacentHTML('beforeend','<small id="mixActive"></small>');
  $('#sheet').insertAdjacentHTML('beforeend','<footer id="folderFoot"><p id="planError" role="alert"></p>'+
    ((write||rename)?'<div class="planFoot">'+btn('undoFolders',t('folderRestore'),'soft')+btn('saveFolders',t('folderSave'),'primary')+'</div>':'')+'</footer>');
  $('#folderSearch').addEventListener('input',folderList);
- folderList();
+ $('#folderRows').addEventListener('input',e=>{if(e.target.matches('[data-weight],[data-slide]'))adjustWeight(e.target)});
+ $('#folderRows').addEventListener('change',e=>{if(e.target.matches('[data-weight],[data-slide]'))adjustWeight(e.target,true)});
+ displayFolderTab('folders');return true;
 }
 function setFolderRole(v){
  const e=folderEditor;
@@ -1417,10 +1789,10 @@ function undoFolders(){
  const e=folderEditor;
  if(!e||planBusy)return;
  e.names=Object.assign(Object.create(null),e.initial);
- planDraft.learning=plan.settings.learning;
- planDraft.roles=Object.assign(Object.create(null),plan.settings.roles);
+ Object.assign(planDraft,profileFields(plan.settings));
+ e.mix=copyMix(plan.mix);e.before=copyMix(activeProfile(plan.mix));
  $('#planError').textContent='';
- folderList();
+ displayFolderTab(e.tab);
 }
 function saveFolders(){
  const e=folderEditor;
@@ -1430,7 +1802,7 @@ function saveFolders(){
  $('#planError').textContent='';
  if(!settings){finishFolders();return}
  planBusy=true;folderButtons();
- try{api.savePlan(JSON.stringify(planDraft))}
+ try{api.savePlan(JSON.stringify(planPayload(planDraft,e.mix)))}
  catch{onPlanSaved('SERVER')}
 }
 function finishFolders(){
@@ -1443,9 +1815,9 @@ function finishFolders(){
  }
  hide(false);cfg=JSON.parse(api.status());
  if(settings){
+   const active=current()?.id;
    pendingFeed=true;applyRefresh();
    if(page==='home'&&isFeed()){
-     const active=current()?.id;
      deck=personalCards();pos=Math.max(0,deck.findIndex(a=>a.id===active));
      if(pos){deck.unshift(deck.splice(pos,1)[0]);pos=0}
      feedCursor=deck[0]?.id||'';feedTrail=[];
@@ -1461,7 +1833,10 @@ function readFolder(i){
  const e=folderEditor;
  if(!e||planBusy)return;
  if(folderChanges().dirty){$('#planError').textContent=t('folderPending');return}
- const f=e.rows[i].f,items=data.filter(a=>folderKey(a)===f.id);
+ enterFolder(e.rows[i].f);
+}
+function enterFolder(f){
+ const items=data.filter(a=>folderKey(a)===f.id);
  if(!items.length)return;
  const id=folderLast.get(f.id),index=Math.max(0,items.findIndex(a=>a.id===id));
  rememberBrowse();
@@ -1475,7 +1850,8 @@ function backFromFolder(){
  tick(true);finishTouch('cancel');
  const prior=folderReturn;folderReturn=null;
  ({page,mode,topic,query,shown,readingFilter,libraryReturn,shelfKey,shelfTitle,feedTrail,feedCursor}=prior);
- const byId=new Map(data.map(a=>[a.id,a]));
+ const visible=page==='home'&&isFeed()?data.filter(a=>!pausedTopic(a.topic)):data;
+ const byId=new Map(visible.map(a=>[a.id,a]));
  deck=prior.ids.map(id=>byId.get(id)).filter(Boolean);
  pos=Math.min(deck.length,prior.ids.slice(0,prior.pos).filter(id=>byId.has(id)).length);
  render();if(page==='library')main.scrollTop=prior.scroll;
@@ -1569,14 +1945,21 @@ function synced(error){
 }
 function maybeRefresh(){
  if(noteDialog.open||cfg.locked||modal||syncBusy||statsBusy||planBusy)return;
- if(!plan.remote&&cfg.localPlan&&plan.day!==planDay()){
+ const expired=Object.keys(plan.mix.snoozed).filter(k=>!pausedTopic(k));
+ if(!plan.remote&&cfg.localPlan&&(plan.day!==planDay()||expired.length)){
+   for(const topic of expired)delete plan.mix.snoozed[topic];
    plan.day=planDay();feedCursor='';feedTrail=[];
    if(page==='browse'){rememberBrowse();browse()}
    if(page==='library'&&mode==='personal')list(shown);
+   if(expired.length&&page==='home'&&isFeed()){
+     const available=personalCards(),present=new Set(deck.map(a=>a.id));
+     deck.push(...available.filter(a=>!present.has(a.id)));
+     if(!visit){renderCard();start()}
+   }
  }
  if(!cfg.auto||!cfg.custom)return;
  const now=Date.now();
- const daily=plan.remote&&plan.nextAt&&now>=plan.nextAt&&now-lastPlanRefresh>60000;
+ const daily=plan.remote&&(expired.length||plan.nextAt&&now>=plan.nextAt)&&now-lastPlanRefresh>60000;
  const stale=(page==='home'||page==='browse')&&now-Math.max(cfg.updated||0,lastSync)>21600000;
  if(daily||stale){lastPlanRefresh=now;sync('',true)}
 }
@@ -1598,6 +1981,19 @@ function handle(action){
  }
  case 'fullLibrary':libraryReturn=readingFilter=null;mode='allCards';topic=query='';go('library');break;
  case 'folderPlan':openFolders();break;
+ case 'folderTab':displayFolderTab(v);break;
+ case 'mixInterval':case 'mixWeighted':chooseWeightMode(k==='mixWeighted');break;
+ case 'pinFolder':pinFolder(Number(v));break;
+ case 'openPin':quickPin(Number(v));break;
+ case 'newProfile':openProfileForm(-1);break;
+ case 'renameProfile':openProfileForm(Number(v));break;
+ case 'deleteProfile':openProfileForm(Number(v),true);break;
+ case 'saveProfileName':saveProfileName();break;
+ case 'cancelProfile':cancelProfileForm();break;
+ case 'confirmDeleteProfile':deleteProfile();break;
+ case 'useProfile':useProfile(Number(v));break;
+ case 'snooze':setSnooze(...v.split('.').map(Number));break;
+ case 'snoozeCurrent':pauseCurrent(Number(v));break;
  case 'folderRole':setFolderRole(v);break;
  case 'folderLearning':if(folderEditor?.write&&!planBusy){planDraft.learning=!planDraft.learning;folderButtons()}break;
  case 'readFolder':readFolder(Number(v));break;
@@ -1663,6 +2059,7 @@ document.addEventListener('submit',e=>{
  if(e.target.id==='config'&&!syncBusy)handle('saveFeed');
 });
 document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing&&e.target.id==='profileName'){e.preventDefault();saveProfileName();return}
  if(e.key==='Enter'&&!e.isComposing&&e.target.id==='folderNameInput'){e.preventDefault();finishRename(true);return}
  if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&e.target.matches('#config input[type=password]')){
    e.preventDefault();if(!syncBusy)handle('saveFeed');

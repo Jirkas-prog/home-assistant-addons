@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS feed_plans (
     client BLOB PRIMARY KEY, settings TEXT NOT NULL, library TEXT NOT NULL,
     ranking TEXT NOT NULL, updated INTEGER NOT NULL, due INTEGER NOT NULL, zone TEXT NOT NULL
 ) WITHOUT ROWID;
+-- Keep the previous six-field settings document readable by older versions.
+CREATE TABLE IF NOT EXISTS feed_mix (
+    client BLOB PRIMARY KEY REFERENCES feed_plans(client) ON DELETE CASCADE,
+    document TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TRIGGER IF NOT EXISTS visit_accepted AFTER INSERT ON events
 WHEN NEW.scope='account' AND NEW.article<>'' AND NEW.kind='visit'
 BEGIN
@@ -258,6 +263,7 @@ def transaction(path, operation, client=None, arg=None):
     cutoff = now - RETENTION_MS
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA secure_delete=ON")
         if operation == "init":
             db.executescript(SCHEMA)
@@ -306,6 +312,7 @@ def transaction(path, operation, client=None, arg=None):
         if operation == "erase":
             db.execute("DELETE FROM events WHERE client=?", (client,))
             db.execute("DELETE FROM exposures WHERE client=?", (client,))
+            db.execute("DELETE FROM feed_mix WHERE client=?", (client,))
             db.execute("UPDATE feed_plans SET library='', ranking='[]', due=0, updated=0 WHERE client=?",
                        (client,))
             return {"ok": True}

@@ -2,7 +2,7 @@ name: Install Knowledge the APP
 description: Create articles, import study cards and schedule personalized feeds for each reader in Studio.
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/install_knowledge
 slug: install_knowledge
-version: "1.10.1"
+version: "1.11.0"
 arch:
   - aarch64
   - amd64

@@ -165,7 +165,7 @@ def create_panel(accounts, db_path, fingerprint):
         # Leave the small request cap on login, status and reader lookups.
         payload = "settings" if planning else "events" if writing else "feedback" if submitting else None
         if payload:
-            limit = 65536 if planning else EVENT_BYTES if writing else analytics_db.FEEDBACK_BYTES
+            limit = 1024 * 1024 if planning else EVENT_BYTES if writing else analytics_db.FEEDBACK_BYTES
             request = request.clone(client_max_size=limit + 1)
         raw = await request.read()
         if payload and len(raw) > limit:

@@ -1,6 +1,6 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.10.1** · [Android reader 0.10.1](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
+**Home Assistant app 1.11.0** · [Android reader 0.11.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
 ## Open Studio
 
@@ -35,6 +35,18 @@ For AI-assisted drafting, prepare a prompt with the desired topic, level and cou
 ```json
 {"version":1,"articles":[{"question":"What unit measures frequency?","answer":"Hertz (Hz)."}]}
 ```
+
+## Reading profiles, weights and progress
+
+1. In Android, go to **Feed → Folders → Profiles → Create from selection**. Name the copy, for example “Exam prep”. Keep up to 12 profiles including Default. Each remembers its own selection, pins, learning preferences and view limit. Save and switch profiles above the feed.
+2. In **Selection**, choose **By weight**. Type a value from 0 to 100 or use the slider. The percentage shows the relative share. Weights of 4, 3, 2 and 1 give the same distribution as 40, 30, 20 and 10. With enough eligible cards, the first ten include four, three, two and one respectively. Other folders take over as each runs out. A weight of zero excludes the folder from suggestions. Study folders participate only with learning on. Select **Intervals** for a fixed number of articles between lessons.
+3. Pin up to eight folders above the feed. A pin opens a folder manually, even if skipped. It leaves the automatic selection unchanged.
+4. In **Topics**, pause a topic for 7 or 30 days or resume it early. Pauses and the daily refresh time apply across a reader’s profiles for that source. Paused topics remain available in the library.
+5. In **Progress**, see unopened cards and quiz accuracy by folder. Each answered card counts once, using its latest answer on this device. If missing, the reader uses the last answer recorded by Home Assistant in the past 90 days.
+
+When reading from Home Assistant, save profiles to the reader account. Refresh the phone after changes in Studio. With other sources, preferences stay on the phone.
+
+In Studio, select a reader and open their feed settings. Saving the administrator form updates that account even while invisible preview is selected. The invisible reader itself is read-only. Studio reports the latest server answer for each card over the past 90 days.
 
 ## Feed and learning
 

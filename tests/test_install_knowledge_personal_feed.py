@@ -1,6 +1,8 @@
 """Run with the other local Python tests. No production profiles or network."""
+from collections import Counter, deque
 from contextlib import closing
 from datetime import datetime
+import io
 import json
 from pathlib import Path
 import sqlite3
@@ -52,6 +54,13 @@ class Fixture:
 
     def send(self, *batch):
         ledger.transaction(self.path, "append", self.key, batch)
+
+    def profiles(self):
+        basic = {k: v for k, v in self.base.items() if k != "time"}
+        default = dict(basic, id="default", name="", weighted=False, weights={}, pins=[])
+        custom = dict(default, id="weekend", name="Volný čas", weighted=True,
+                      weights={"starter-world": 30, "starter-rf": 70}, pins=["starter-rf", "starter-world"])
+        return {"active": "weekend", "profiles": [default, custom], "snoozed": {}}
 
 
 class PersonalFeed(Fixture, unittest.TestCase):
@@ -168,6 +177,173 @@ class PersonalFeed(Fixture, unittest.TestCase):
         idle.update(active=20000, depth=80)
         self.assertGreater(ranking.attention(cards, [*events, idle], now)["science"], 0)
 
+    def test_existing_settings_and_legacy_writes_preserve_profiles(self):
+        initial = self.plan(settings=dict(self.base, learning=True, interval=4))
+        default, = initial["mix"]["profiles"]
+        self.assertEqual((initial["mix"]["active"], default["name"], default["weighted"]), ("default", "", False))
+        self.assertEqual(default["interval"], 4)
+        self.assertTrue(all(i in self.study for i in initial["order"][4::5]))
+        profiles = self.profiles()
+        profiles["snoozed"]["RF"] = time.time_ns() // 1_000_000 + 86_400_000
+        plan = self.plan(settings=dict(self.base, mix=profiles, learning=True, limit=2))
+        self.assertEqual(set(plan["settings"]), set(model.DEFAULT))
+        self.assertEqual(plan["mix"]["profiles"][1]["limit"], 2)
+        self.assertTrue(plan["mix"]["profiles"][1]["learning"])
+        self.assertNotIn("mix", self.base)
+        old = dict(self.base, interval=9, roles={"starter-rf": "off", "starter-world": "fun"})
+        for kwargs in ({"settings": old}, {"rebuild": True}, {"save": True}, {}):
+            saved = self.plan(**kwargs)
+            self.assertEqual(saved["settings"], old)
+            self.assertEqual(saved["mix"]["active"], "weekend")
+            self.assertEqual(saved["mix"]["snoozed"], profiles["snoozed"])
+            first, second = saved["mix"]["profiles"]
+            self.assertEqual(first, profiles["profiles"][0])
+            self.assertEqual(second, dict(profiles["profiles"][1], interval=9, roles=old["roles"]))
+        self.assertEqual(len(self.plan("two")["mix"]["profiles"]), 1)
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute("SELECT settings FROM feed_plans WHERE client=?", (self.key,)).fetchone()
+            self.assertEqual(json.loads(row[0]), old)
+        ledger.transaction(self.path, "erase", self.key)
+        erased = self.plan()
+        self.assertEqual(erased["settings"], old)
+        self.assertEqual((erased["mix"]["active"], erased["mix"]["snoozed"]), ("default", {}))
+        self.assertFalse(erased["mix"]["profiles"][0]["weighted"])
+        self.assertNotIn("Volný čas", json.dumps(erased, ensure_ascii=False))
+
+    def test_smooth_weights_ties_exhaustion_and_no_fallback(self):
+        queues = {k: deque((k, n) for n in range(10)) for k in "dcba"}
+        order = model.weighted_order(queues, {"a": 40, "b": 30, "c": 20})  # d defaults to ten
+        self.assertEqual(Counter(k for k, _ in order[:10]), {"a": 4, "b": 3, "c": 2, "d": 1})
+        for key in "abcd":
+            self.assertEqual([num for k, num in order if k == key], list(range(10)))
+        self.assertEqual(model.weighted_order({"b": deque([2, 4]), "a": deque([1, 3])}, {}), [1, 2, 3, 4])
+        self.assertEqual(model.weighted_order({"a": deque([1])}, {"a": 0}), [])
+        profiles = self.profiles()
+        settings = dict(self.base, mix=profiles, learning=True)
+        plan, cards = model.snapshot(self.accounts, self.path, "one", settings=settings)
+        self.assertEqual(sum(i in self.study for i in plan["order"][:10]), 7)
+        for folder in self.base["roles"]:
+            self.assertEqual([cid for cid in plan["order"] if self.ids[cid] == folder],
+                             [card["id"] for card in cards if card["folder"] == folder])
+        self.assertEqual(set(self.plan(settings=dict(settings, learning=False))["order"]), set(self.fun))
+        profiles["profiles"][1]["weights"] = dict.fromkeys(self.base["roles"], 0)
+        plan, cards = model.snapshot(self.accounts, self.path, "one", settings=settings)
+        self.assertEqual(plan["order"], [])
+        self.assertEqual({card["id"] for card in cards}, self.ids.keys())
+        profiles["profiles"][1]["weighted"] = False
+        self.assertTrue(self.plan(settings=settings)["order"])
+
+    def test_upgrade_profile_switch_and_erase_during_rebuild(self):
+        baseline = dict(self.base, interval=6, learning=True, time="04:12")
+        previous = self.plan(settings=baseline)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DROP TABLE feed_mix")  # Temporary pre-profile database.
+        ledger.transaction(self.path, "init")
+        before = self.path.read_bytes()
+        self.assertEqual(self.plan(), previous)
+        self.assertEqual(before, self.path.read_bytes())
+        first = self.plan(settings=dict(baseline, mix=self.profiles()))
+        switched = dict(first["mix"], active="default")
+        plan = self.plan(settings=dict(self.base, mix=switched, time="04:12"))
+        self.assertFalse(plan["mix"]["profiles"][0]["weighted"])
+        self.assertEqual(plan["mix"]["profiles"][1]["interval"], 6)
+        self.assertTrue(plan["mix"]["profiles"][1]["learning"])
+        ledger.transaction(self.path, "init")
+        self.assertEqual(self.plan()["mix"], switched)
+
+        rank = model.trained_order
+        def delayed(*args):
+            output = rank(*args)
+            ledger.transaction(self.path, "erase", self.key)
+            return output
+        with patch.object(model, "trained_order", side_effect=delayed), self.assertRaises(ValueError):
+            self.plan(rebuild=True)
+        self.assertEqual(len(self.plan()["mix"]["profiles"]), 1)
+
+    def test_topic_pause_expires_live_and_caps_apply_in_both_modes(self):
+        now = time.time_ns() // 1_000_000
+        for enabled in (True, False):
+            profiles = self.profiles()
+            profiles["profiles"][1]["weighted"] = enabled
+            profiles["snoozed"]["RF"] = now + 60_000
+            settings = dict(self.base, mix=profiles, learning=True, limit=1)
+            first = self.plan(settings=settings, now=now)
+            self.assertFalse(set(first["order"]) & set(self.study))
+            seen = first["order"][0]
+            self.send(event(seen))
+            self.assertNotIn(seen, self.plan(now=now + 100)["order"])
+            self.send(event(seen, "heart", "on"))
+            self.assertIn(seen, self.plan(now=now + 100)["order"])
+            after = self.plan(now=now + 60_000)
+            self.assertEqual(after["mix"]["snoozed"], {})
+            self.assertTrue(set(after["order"]) & set(self.study))
+            ledger.transaction(self.path, "erase", self.key)
+
+    def test_latest_valid_quiz_by_time_then_sequence_expires_without_job(self):
+        now = time.time_ns() // 1_000_000 - 10_000
+        a, b, c = self.study[:3]
+        self.plan(settings=self.base, now=now)
+        self.send(event(a, "recall", "no", now), event(a, "recall", "yes", now),
+                  event(a, "recall", "no", now - 1), event(a, "recall", "unexpected", now),
+                  event(b, "recall", "no", now - 1000), event(c, "recall", "yes", now + 100),
+                  dict(event(b, "recall", "yes", now), scope="bundled"),
+                  event("removed", "recall", "no", now))
+        self.assertEqual(self.plan(now=now)["answers"], {a: "yes", b: "no"})
+        self.assertEqual(self.plan("two", now=now)["answers"], {})
+        self.assertEqual(self.plan(now=now + ledger.RETENTION_MS)["answers"], {a: "yes", c: "yes"})
+        self.assertEqual(self.plan(now=now + ledger.RETENTION_MS + 101)["answers"], {})
+        ledger.transaction(self.path, "erase", self.key)
+        self.assertEqual(self.plan()["answers"], {})
+
+    def test_revoked_folder_disappears_even_from_inactive_profiles_and_studio_progress(self):
+        profiles = self.profiles()
+        profiles["profiles"][0].update(pins=["starter-rf"], weights={"starter-rf": 70})
+        profiles["snoozed"]["RF"] = time.time_ns() // 1_000_000 + 86_400_000
+        self.plan(settings=dict(self.base, mix=profiles))
+        forbidden = self.study[0]
+        self.send(event(forbidden), event(forbidden, "heart", "on"), event(forbidden, "recall", "no"))
+        self.accounts.update_user("one", "One", ["starter-world"])
+        studio = model.studio_plan(self.accounts, self.path, {"account": "one"})
+        self.assertEqual(set(studio["progress"]), {"starter-world"})
+        for obj in (studio, json.loads(self.accounts.feed("one", self.path))):
+            self.assertNotIn(forbidden, json.dumps(obj))
+            self.assertNotIn("starter-rf", json.dumps(obj))
+        self.assertEqual(self.plan()["mix"]["snoozed"], {})
+        self.assertEqual(self.plan()["mix"]["profiles"][1]["pins"], ["starter-world"])
+        with self.assertRaises(ValueError):
+            self.plan(settings=dict(self.plan()["settings"], mix=profiles))
+        self.accounts.update_user("one", "One", [])
+        with self.assertRaises(PermissionError):
+            self.plan()
+
+    def test_invalid_profiles_are_atomic_and_oversize_feed_cannot_be_saved(self):
+        now = time.time_ns() // 1_000_000
+        before = self.plan(settings=self.base, now=now)
+        profiles = self.profiles()
+        default, custom = profiles["profiles"]
+        invalid = [None, {}, dict(profiles, extra=True), dict(profiles, active="absent"),
+                   dict(profiles, profiles=[custom]), dict(profiles, profiles=[default, default]),
+                   dict(profiles, profiles=[default, custom, dict(custom, id="other", name=" VOLNÝ ČAS ")]),
+                   dict(profiles, profiles=[default] + [dict(custom, id=str(n), name=str(n)) for n in range(12)],
+                        active="default")]
+        for snooze in ({"RF": True}, {"RF": now + model.SNOOZE_MS + 1}, {"RF": -1},
+                        {"unknown": now + 2000}, []):
+            invalid.append(dict(profiles, snoozed=snooze))
+        for patch_fields in ({"id": "../rf"}, {"id": "a" * 33}, {"name": ""}, {"name": "a" * 41},
+                             {"name": "Default"}, {"name": "VÝCHOZÍ"},
+                             {"name": "x\ny"}, {"name": "x\u202e"}, {"time": "03:00"},
+                             {"weighted": 1}, {"weights": {"starter-rf": False}},
+                             {"weights": {"starter-rf": 101}}, {"weights": {"starter-world": -1}},
+                             {"weights": {"other": 1}}, {"pins": ["starter-rf"] * 2}, {"pins": ["other"]},
+                             {"roles": {"other": "study"}}, {"learning": None}, {"limit": -1}):
+            invalid.append(dict(profiles, profiles=[default, dict(custom, **patch_fields)]))
+        for data in invalid:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.plan(settings=dict(self.base, limit=1, mix=data), now=now)
+        with patch.object(model, "MAX_BYTES", 100), self.assertRaises(ValueError):
+            self.plan(settings=dict(self.base, limit=2, mix=profiles), now=now)
+        self.assertEqual(self.plan(now=now), before)
+
 
 class PlanApi(Fixture, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -211,6 +387,56 @@ class PlanApi(Fixture, unittest.IsolatedAsyncioTestCase):
             r = await phone.get("/v1/feed", headers=headers)
             self.assertEqual((await r.json())["personalization"]["settings"]["limit"], 2)
             self.assertEqual(self.plan("two")["settings"]["limit"], 0)
+
+    async def test_cross_client_profiles_hidden_mode_and_studio_progress(self):
+        async def panel_post(path, form, status=200):
+            res = await self.client.post("/api/" + path, headers=self.headers, json=form)
+            self.assertEqual(res.status, status)
+            return await res.json()
+        profiles = self.profiles()
+        settings = dict(self.base, mix=profiles)
+        a, b = self.study[:2]
+        self.send(event(a), event(a), event(a, "recall", "no"), event(a, "recall", "yes"), event(b, "recall", "no"))
+        for body in ({"settings": settings}, {"rebuild": True}, {}):
+            plan = await panel_post("studio/plan", dict(body, account="one"))
+            self.assertEqual(plan["settings"], self.base)
+            self.assertEqual(plan["mix"], profiles)
+            self.assertEqual(plan["progress"]["starter-rf"],
+                             {"total": len(self.study), "opened": 1, "correct": 1, "wrong": 1})
+        for hidden in (True, False):
+            session = await panel_post("studio/select", {"account": "one", "invisible": hidden})
+            auth = {"mode": "session", "session": session["session"], "account": "one"}
+            feed = (await panel_post("reader", auth))["personalization"]
+            self.assertEqual(feed["mix"], profiles)
+            self.assertEqual(feed["answers"], {a: "yes", b: "no"})
+            self.assertNotIn("progress", feed)
+            await panel_post("preferences", dict(auth, settings=settings), 403 if hidden else 200)
+        payload = json.dumps(dict(auth, settings=settings)).encode()
+        for size, expected in ((1024 * 1024, 200), (1024 * 1024 + 1, 413)):
+            response = await self.client.post("/api/preferences", headers={**self.headers,
+                                              "Content-Type": "application/json"},
+                                              data=io.BytesIO(payload.ljust(size, b" ")))
+            self.assertEqual(response.status, expected)
+        app = server.create_app(None, data=self.root, resolve=lambda t: "one", directory=self.accounts,
+                                feed_provider=self.accounts.feed, summary_cards=self.accounts.cards)
+        async with TestClient(TestServer(app)) as phone:
+            headers = {"Authorization": "Bearer test", "Content-Type": "application/json"}
+            old = {"settings": dict(self.base, interval=5)}
+            response = await phone.post("/v1/preferences", headers=headers, json=old)
+            self.assertEqual(response.status, 200)
+            active = (await response.json())["mix"]["profiles"][1]
+            self.assertEqual(active, dict(profiles["profiles"][1], interval=5))
+            payload = json.dumps({"settings": settings}).encode()
+            for size, expected in ((1024 * 1024, 200), (1024 * 1024 + 1, 413)):
+                response = await phone.post("/v1/preferences", headers=headers,
+                                            data=io.BytesIO(payload.ljust(size, b" ")))
+                self.assertEqual(response.status, expected)
+            response = await phone.get("/v1/feed", headers=headers)
+            feed = (await response.json())["personalization"]
+            self.assertEqual(feed["settings"], self.base)
+            self.assertEqual(feed["mix"], profiles)
+            self.assertEqual(feed["answers"], {a: "yes", b: "no"})
+            self.assertNotIn("progress", feed)
 
 
 if __name__ == "__main__":

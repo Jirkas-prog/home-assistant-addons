@@ -470,6 +470,82 @@ main.browse .planEmpty{padding-top:32px}
  [data-reading-mode=scroll] .story h1{margin:6px 0}
 }
 
+/* A short, horizontally scrollable row leaves room for long folder names. */
+#feedQuick{display:flex;align-items:center;gap:7px;flex:none;padding:0 12px 8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
+#feedQuick::-webkit-scrollbar{display:none}
+.quickSelect,.openPin{display:flex;align-items:center;gap:6px;max-width:min(65vw,280px);flex:none;border-radius:12px;background:var(--control);font-size:13px;font-weight:650;min-height:40px;padding:0 11px}
+.openPin svg{color:var(--link)}
+.openPin bdi,#mixActive{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quickSelect{background:var(--highlight);color:var(--link);position:relative;padding:0;max-width:min(46vw,230px)}
+.quickSelect select{appearance:none;min-width:0;max-width:100%;font:inherit;background:transparent;color:inherit;border:0;padding:0 29px 0 11px;height:40px;text-overflow:ellipsis}
+.quickSelect option{background:var(--surface);color:var(--ink)}
+.quickSelect svg{position:absolute;right:9px;pointer-events:none}
+#sheet.folders{height:min(94%,880px);max-height:96%}
+#sheet.folders #sheetBody{flex:1}
+#mixActive{display:block;font-size:12px;font-weight:600;line-height:1.35;color:var(--link);letter-spacing:0}
+#folderTabs,#mixToggle{display:flex;gap:4px}
+#folderTabs{position:sticky;z-index:2;top:0;background:var(--surface);border-bottom:1px solid var(--line);margin-bottom:2px}
+#folderTabs button,#mixToggle button{flex:1;min-height:43px;color:var(--muted);font-size:13px;letter-spacing:-.02em}
+#folderTabs [aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -3px var(--active)}
+#mixToggle{background:var(--control);padding:3px;border-radius:14px}
+#mixToggle button{border-radius:11px;min-height:36px}
+#mixToggle [aria-pressed=true]{color:var(--ink);background:var(--surface);box-shadow:0 1px 5px #0001}
+#sheet.folders .hint{font-size:13px;line-height:1.4;margin:8px 0}
+#mixHelp:empty{display:none}
+#mixHelp:not(:empty)+p{display:none}
+#folderSelection:has(#mixHelp:not(:empty)) #folderHint:not(.attention){display:none}
+.folderPin{min-height:42px;width:40px;color:var(--muted);border-radius:14px;flex:none}
+.folderPin[aria-pressed=true]{background:var(--highlight);color:var(--link)}
+.folderPin svg{width:18px;height:18px}
+.folderPin[aria-pressed=true] svg{fill:currentColor}
+.folderHead .folderPen{width:36px}
+.weightLine,.weightLine label{display:flex;align-items:center;gap:9px}
+.weightLine{margin-top:7px;font-size:13px;color:var(--muted);font-weight:550;min-height:40px}
+.weightLine input[type=number]{background:var(--control);color:var(--ink);border:1px solid var(--line);font-size:15px;width:57px;text-align:center;border-radius:11px;padding:7px 3px;min-height:39px;appearance:textfield}
+.weightLine input[type=number]::-webkit-inner-spin-button{appearance:none}
+.weightLine input[type=range]{accent-color:var(--link);flex:1;width:0;min-width:0;height:40px;margin:0}
+.weightLine output{min-width:53px;color:var(--link);font-weight:730;text-align:right;font-size:14px}
+.weightLine.inactive output{color:var(--muted)}
+.folderProgress,.profileRow,.topicPause{border-bottom:1px solid var(--line);padding-block:11px}
+.profileRow,.profilePick,.pauseButtons,.pauseArticle>span,.folderProgress>div,.openProgress{display:flex;align-items:center}
+.profilePick{flex:1;text-align:left;justify-content:flex-start;min-width:0;gap:9px;font-size:15px}
+.profilePick i{width:17px;height:17px;border-radius:50%;border:1px solid var(--line);flex:none}
+.profilePick span,.openProgress bdi{min-width:0;overflow-wrap:anywhere}
+.profilePick small,.topicPause small,.pauseArticle small{display:block;font-weight:500;font-size:13px;color:var(--muted);margin:3px 0}
+.profileRow.current .profilePick,.openProgress svg,.pauseArticle svg{color:var(--link)}
+.profileForm,#folderExtra{padding-top:12px}
+.profileForm .field input{margin-top:6px}
+.newProfile{margin:16px 0 6px;width:100%}
+.topicPause{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;line-height:1.35}
+.topicPause strong{min-width:0;overflow-wrap:anywhere;font-size:15px}
+.topicPause small{grid-column:1}
+.topicPause .pauseButtons{grid-row:1 / span 2;grid-column:2}
+.pauseButtons{gap:7px}
+.pauseButtons button{font-size:13px;min-height:42px;padding:8px 13px}
+.pauseArticle{margin:20px 0;padding:14px;background:var(--control);border-radius:17px}
+.pauseArticle>span{display:block;overflow-wrap:anywhere;font-weight:650;font-size:14px}
+.pauseArticle>span svg{display:inline;vertical-align:-3px;margin-right:6px}
+.pauseArticle .pauseButtons{margin-top:9px}
+.pauseArticle button{flex:1;background:var(--surface)}
+.folderProgress{padding-top:2px}
+.openProgress,.folderProgress>div{justify-content:space-between;width:100%;text-align:left}
+.openProgress{font-size:15px;line-height:1.4;padding-block:6px}
+.folderProgress>div{gap:10px;font-size:12px;color:var(--muted)}
+.folderProgress>div span{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.folderProgress b{font-size:15px;color:var(--ink)}
+.folderProgress small{display:block;text-align:right;font-size:12px;margin-top:3px}
+@media(max-width:370px){
+ #folderTabs{gap:2px}#folderTabs button{font-size:12px}
+ .folderPin,.folderHead .folderPen{width:34px}
+ .folderHead{gap:1px}.folderOpen{gap:5px}.folderOpen>small{font-size:11px}
+ .weightLine,.weightLine label{gap:6px}.weightLine output{min-width:47px;font-size:13px}
+ .pauseButtons button{padding-inline:10px}
+}
+@media(max-height:500px){
+ #sheet.folders .sheetHead{padding-block:0}
+ #folderTabs button,.openPin,.quickSelect,.quickSelect select{min-height:35px;height:35px}
+ #feedQuick{padding-bottom:4px}
+}
 /* Reading home: a normally scrolling catalogue. The vertical pager lives in #frame only. */
 main.browse{--edge:17px;--gutter:13px;scroll-padding-top:62px;padding:0 0 30px}
 #browseTopics,.shelfStrip{display:flex;align-items:flex-start;overflow-x:auto;gap:var(--gutter);padding-inline:var(--edge);scrollbar-width:none;overscroll-behavior-x:contain;scroll-padding-inline:var(--edge);scroll-snap-type:x proximity}

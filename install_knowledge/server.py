@@ -318,7 +318,10 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
         if request.method == "POST":
             if request.content_type != "application/json":
                 return web.Response(status=415)
-            data = json.loads((await request.clone(client_max_size=65537).read()).decode("utf-8"))
+            raw = await request.clone(client_max_size=1024 * 1024 + 1).read()
+            if len(raw) > 1024 * 1024:
+                return web.Response(status=413)
+            data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict) or set(data) != {"settings"} or not isinstance(data["settings"], dict):
                 return web.Response(status=400)
             options["settings"] = data["settings"]
