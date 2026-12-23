@@ -1,23 +1,10 @@
 configuration:
   accounts:
-    name: Reader accounts
-    description: Create one account per person. Keep the ID unchanged when rotating a token.
-    fields:
-      id:
-        name: Account ID
-        description: Use 1–48 lowercase letters, digits, underscores or dashes. Start with a letter or digit.
-      token:
-        name: Personal access token
-        description: Generate a unique 32–128 character secret using letters, digits, underscores or dashes.
-      folders:
-        name: Allowed folders
-        description: Enter starter for the built-in collection, folder names separated by commas, or none to deny all articles.
-      ha_user_id:
-        name: Home Assistant user ID (optional)
-        description: For access without a token, use the 32 lowercase hexadecimal characters from the panel sign-in page. Verify the account owner. Leave blank to keep accounts separate.
+    name: One-time migration from an older version
+    description: Leave empty. Manage accounts and permissions in Studio. This field is ignored after initialization.
   token:
-    name: Legacy access token
-    description: Leave empty for new installations. Ignored when at least one account is configured.
+    name: Legacy import
+    description: Leave empty. Old access credentials no longer work.
   certfile:
     name: Certificate in /ssl
     description: PEM certificate chain filename. Omit both TLS fields to generate a local certificate.

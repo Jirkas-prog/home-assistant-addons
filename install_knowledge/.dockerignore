@@ -18,3 +18,8 @@
 !reader.py
 !reader/
 !reader/**
+!identity.py
+!login.py
+!studio.py
+!password.js
+!THIRD_PARTY.md

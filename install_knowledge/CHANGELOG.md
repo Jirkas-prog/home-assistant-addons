@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.9.0
+
+- Open Studio as a Home Assistant administrator. Add and remove users, reset passwords and change folder permissions without restarting the app.
+- Switch to a reader's real feed. The default Invisible mode blocks activity and suggestions on the server. Visible mode records them for the selected reader.
+- Sign in with Android 0.9.0 using a name and password over HTTPS with SCRAM-SHA-256-PLUS. Pairing codes and old tokens retire with this update.
+- Back up first. After migration, set an initial password for each existing reader in Studio. Keep the legacy configuration only until you have verified the imported accounts.
+- Includes the feedback features described below.
+
+## 1.8.0
+
+- Send a one-line suggestion from the envelope beside Search, from an article or from a quiz. Closing the form keeps the draft during the session. Cancel discards it. A failed submission can be retried.
+- Store suggestions separately for each reader. Android 0.8.0 and the web reader can send them even when phone activity measurement is paused.
+- Add authenticated submission and retrieval through `/v1/feedback`. The account can retrieve its own suggestions for accessible articles. Reading history export, erasure and expiry leave suggestions intact.
+
 ## 1.7.1
 
 - After revealing a quiz answer, choose **I got it wrong** on the left or **I got it right** on the right. The buttons stay side by side on narrow screens. Both choices keep the existing review schedule rules and event format.

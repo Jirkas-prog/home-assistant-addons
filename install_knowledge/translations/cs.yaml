@@ -1,23 +1,10 @@
 configuration:
   accounts:
-    name: Účty čtenářů
-    description: Každému člověku vytvořte jeden účet. Při výměně tokenu zachovejte stejné ID.
-    fields:
-      id:
-        name: ID účtu
-        description: Zadejte 1 až 48 malých písmen bez diakritiky, číslic, podtržítek nebo pomlček. Začněte písmenem nebo číslicí.
-      token:
-        name: Osobní přístupový token
-        description: Vygenerujte 32 až 128 náhodných znaků z písmen bez diakritiky, číslic, podtržítek a pomlček.
-      folders:
-        name: Povolené složky
-        description: Zadejte starter pro vestavěný obsah, názvy složek oddělené čárkami nebo none pro zákaz všech článků.
-      ha_user_id:
-        name: ID uživatele Home Assistantu (volitelné)
-        description: Pro přístup bez tokenu zadejte 32 malých hexadecimálních znaků z přihlašovací stránky panelu. Ověřte vlastníka účtu. Prázdné pole ponechá účty oddělené.
+    name: Jednorázový převod ze starší verze
+    description: Ponechte prázdné. Účty a přístupy spravujte v okně Studio. Po prvním převodu nemá toto pole žádný účinek.
   token:
-    name: Původní přístupový token
-    description: U nové instalace nechte prázdné. Při nastavení alespoň jednoho účtu se toto pole nepoužívá.
+    name: Převod ze starší verze
+    description: Ponechte prázdné. Původní přístupové údaje už neplatí.
   certfile:
     name: Certifikát v /ssl
     description: Název souboru PEM s řetězcem certifikátů. Obě pole TLS nechte prázdná pro automatický certifikát.

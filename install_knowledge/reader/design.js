@@ -16,6 +16,7 @@ const shapes={
  ext:'<path d="M14 4h6v6m0-6L9 15m1-10H4v15h15v-6"/>',
  check:'<path d="m4 12 5 5L20 6"/>',timer:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.2 2.8Q12 12.4 12 14m0 3h.01"/>',
+ mail:'<rect x="2.25" y="4.25" width="19.5" height="15.5" rx="3"/><path d="m3.3 6 7.5 6.1a1.9 1.9 0 0 0 2.4 0L20.7 6"/>',
  search:'<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
  cloud:'<path d="M6 18a4.5 4.5 0 0 1-.7-8.9A6.7 6.7 0 0 1 18 8.5a4.8 4.8 0 1 1 .3 9.5Z"/>',
  bookmark:'<path d="M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4z"/>'

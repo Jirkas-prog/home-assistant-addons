@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.7.1",
+      "version": "1.9.0",
       "kind": "ha-addon",
-      "description": "Čti v Home Assistantu a po odkrytí odpovědi vyber Uhodl jsem nebo Neuhodl jsem. Po obnovení rubriky z ní zmizí přesunuté karty. Každý čtenář má vlastní historii a přístup k povoleným složkám.",
+      "description": "Ve Studiu může správce Home Assistantu přidat čtenáře, nastavit hesla a přístup ke složkám nebo si prohlédnout doporučené články bez změny historie čtení.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "Read in Home Assistant and mark quiz answers with I got it right or I got it wrong. Refreshing a section removes cards that moved elsewhere. Each reader has separate history and access to assigned folders."
+      "descriptionEn": "Home Assistant administrators can use Studio to add readers, set passwords, grant folder access and preview recommendations without changing a reader’s history."
     },
     {
       "id": "workflow-fastshare-ha",

@@ -14,11 +14,13 @@ from aiohttp import web
 import analytics_db
 import insights
 import reader
+from studio import Studio, VERSION, administrator
 
 SUPERVISOR_IP = "172.30.32.2"
 SESSION_SECONDS = 900
 EVENT_BYTES = 256 * 1024
-READER_API = frozenset(("/api/reader", "/api/summary", "/api/events"))
+FEEDBACK_PATH = "/api/reader/feedback"
+READER_API = frozenset(("/api/reader", "/api/summary", "/api/events", FEEDBACK_PATH))
 READER_FILES = {
     "text/html": ("index.html",),
     "text/javascript": ("web.js", "app.js", "design.js", "i18n.js"),
@@ -61,6 +63,8 @@ async def ingress_only(request, handler):
         result = fail(403)
     elif request.query_string or request.headers.get("Content-Encoding"):
         result = fail(400)
+    elif request.method == "POST" and request.headers.getall("Sec-Fetch-Site", []) not in ([], ["same-origin"]):
+        result = fail(403)
     elif request.method == "POST" and request.content_type != "application/json":
         result = fail(415)
     else:
@@ -101,6 +105,9 @@ def create_panel(accounts, db_path, fingerprint):
     app = web.Application(client_max_size=2048, middlewares=[ingress_only], logger=logger,
                           handler_args={"auto_decompress": False})
     sessions = {}
+    production = accounts.persistent
+    if production:
+        Studio(accounts, sessions).register(app)
     workers = asyncio.Semaphore(2)
 
     def asset(filename, mime):
@@ -116,26 +123,38 @@ def create_panel(accounts, db_path, fingerprint):
 
     async def status(request):
         ha_id = ha_identity(request)
-        return web.json_response({"version": "1.7.1", "haUserId": ha_id,
+        if production:
+            if not administrator(request):
+                return fail(403)
+            return web.json_response({"version": VERSION, "admin": True, "pin": fingerprint})
+        return web.json_response({"version": VERSION, "haUserId": ha_id,
                                   "linked": ha_id in accounts.linked, "pin": fingerprint})
 
     def calculate(uid):
         cards = accounts.cards(uid) if uid else demo(accounts)
         history = analytics_db.history(db_path, uid) if uid else []
-        return insights.build(cards, history, time.time_ns() // 1_000_000)
+        view = insights.build(cards, history, time.time_ns() // 1_000_000)
+        if production and uid:
+            view["feedback"] = analytics_db.studio_read(db_path, uid, cards, feedback=True)
+        return view
 
     async def action(request):
         personal = request.path in READER_API
         writing = request.path == "/api/events"
+        submitting = request.path == FEEDBACK_PATH
+        if production and not administrator(request):
+            return fail(403)
         # Leave the small request cap on login, status and reader lookups.
-        if writing:
-            request = request.clone(client_max_size=EVENT_BYTES + 1)
+        payload = "events" if writing else "feedback" if submitting else None
+        if payload:
+            limit = EVENT_BYTES if writing else analytics_db.FEEDBACK_BYTES
+            request = request.clone(client_max_size=limit + 1)
         raw = await request.read()
-        if writing and len(raw) > EVENT_BYTES:
+        if payload and len(raw) > limit:
             return fail(413)
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict) or any(not isinstance(value, str) for key, value in data.items()
-                                             if not (writing and key == "events")):
+                                             if key != payload):
             return fail(400)
         now = time.monotonic()
         for key in list(sessions):
@@ -151,13 +170,15 @@ def create_panel(accounts, db_path, fingerprint):
             return web.json_response({"ok": True})
 
         mode = data.get("mode")
+        if production and mode != "session":
+            return fail(403)
         if mode not in ("demo", "linked", "token", "session") or (personal and mode not in ("linked", "session")):
             return fail(400)
         expected = {"mode", mode} if mode in ("token", "session") else {"mode"}
         if personal:
             expected.add("account")
-        if writing:
-            expected.add("events")
+        if payload:
+            expected.add(payload)
         if set(data) != expected:
             return fail(400)
         if mode != "demo" and not ha_id:
@@ -179,29 +200,50 @@ def create_panel(accounts, db_path, fingerprint):
 
         def authorized():
             if mode == "session":
-                return sessions.get(data["session"]) == session and session[2] > time.monotonic()
+                return (sessions.get(data["session"]) == session and session[2] > time.monotonic()
+                        and (not production or session[4] == accounts.revision(uid)))
             return mode != "linked" or accounts.linked.get(ha_id) == uid
 
+        if not authorized():
+            return fail(401)
+        if production and payload and session[3]:
+            return fail(403)
         if writing:
             batch = reader.check_batch(data["events"])
+        elif submitting:
+            article = analytics_db.check_feedback(data["feedback"], "web")
         if workers.locked():
             return fail(429)
         async with workers:
             try:
                 if request.path == "/api/reader":
                     result = await asyncio.to_thread(reader.state, accounts, db_path, uid)
-                elif personal:
+                elif production and request.path == "/api/summary":
                     cards = await asyncio.to_thread(accounts.cards, uid)
+                    result = await asyncio.to_thread(analytics_db.studio_read, db_path, uid, cards)
+                elif personal:
+                    cards = await asyncio.to_thread(accounts.cards, uid) if not submitting or article else []
                     if not authorized():
                         return fail(401)
-                    if writing and not reader.permitted(batch, cards):
-                        return fail(403)
+                    if submitting:
+                        if article and not any(card["id"] == article for card in cards):
+                            return fail(403)
+                        op, arg = "feedback", (data["feedback"], ha_id)
+                    elif writing:
+                        if not reader.permitted(batch, cards):
+                            return fail(403)
+                        op, arg = "append", batch
+                    else:
+                        op, arg = "account_summary", cards
                     result = await asyncio.to_thread(
-                        analytics_db.transaction, db_path, "append" if writing else "account_summary",
-                        analytics_db.account_digest(uid), batch if writing else cards)
+                        analytics_db.transaction, db_path, op, analytics_db.account_digest(uid), arg)
+                    if submitting and result is None:
+                        return fail(409)
                 else:
                     result = await asyncio.to_thread(calculate, uid)
-            except (OSError, KeyError, ValueError, TypeError, RecursionError, sqlite3.Error):
+            except (OSError, KeyError, ValueError, TypeError, RecursionError, sqlite3.Error) as exc:
+                if submitting and isinstance(exc, PermissionError) and exc.errno is None:
+                    return fail(403)  # No cards remain after applying the current grants.
                 issue = await asyncio.to_thread(diagnose, accounts, uid) if uid else {}
                 return fail(503, **issue)
         if not authorized():
@@ -209,7 +251,9 @@ def create_panel(accounts, db_path, fingerprint):
         if personal:
             return web.json_response(result)
         result.update(account=uid or "demo", mode="token" if mode == "session" else mode)
-        if uid:
+        if production:
+            result.update(mode="session", invisible=session[3], name=session[5])
+        elif uid:
             result["haUserId"] = ha_id
         if mode == "token":
             if len(sessions) >= 128:
@@ -225,6 +269,7 @@ def create_panel(accounts, db_path, fingerprint):
     app.router.add_get("/", asset(root / "panel.html", "text/html"))
     app.router.add_get("/panel.css", asset(root / "panel.css", "text/css"))
     app.router.add_get("/dock.jpg", asset(root / "dock.jpg", "image/jpeg"))
+    app.router.add_get("/password.js", asset(root / "password.js", "text/javascript"))
     app.router.add_get("/panel.js", asset(root / "panel.js", "text/javascript"))
     app.router.add_get("/client.js", asset(root / "client.js", "text/javascript"))
     # Register only packaged public files. No directory listing or request-derived file paths.

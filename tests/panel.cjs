@@ -13,7 +13,7 @@ const titles = ['Proč paprsek uhne, když přeladíš?', 'Which percentage base
   'Proč ze snímku nelze určit vzdálenost?', 'Studium ve dvou krocích', 'Rotace na mapě'];
 const report = {
   library, folders: [{name: 'starter', ...library}],
-  progress: {opened: 12, rated: 7, hearts: 3, correct: 5, attempts: 8},
+  progress: {opened: 12, rated: 7, hearts: 3, correct: 7, attempts: 10},
   model: {samples: 4},
   preview: titles.map((title, i) => ({title, topic: ['RF','Ekonomie','Hudba','Vesmír','Učení','Mapy'][i],
     folder: 'starter', reason: ['interest','practice','review','discover','advance','mix'][i],
@@ -25,16 +25,19 @@ const report = {
 async function scenario(browser, {width, height, locale, linked = false, http = false}) {
   const origin = (http ? 'http' : 'https') + '://ha.example.invalid';
   const base = origin + PREFIX;
-  const token = randomBytes(24).toString('hex'), session = randomBytes(32).toString('hex');
-  const invalid = randomBytes(24).toString('hex');
-  const secrets = [token, invalid, session];
+  const secret = randomBytes(24).toString('hex');
+  const account = 'u' + randomBytes(16).toString('hex');
+  const secrets = [secret,account];
   const containsSecret = value => secrets.some(s => String(value).includes(s));
   const context = await browser.newContext({locale, viewport: {width, height},
     isMobile: width < 600, hasTouch: width < 600, serviceWorkers: 'block'});
   const faults = [], calls = [];
-  const identity = {version:'1.7.1', linked, haUserId:'a'.repeat(32), pin:'b'.repeat(64)};
-  let active = false, holdRefresh, requests = 0, onOverview;
-  let statusCount = 0, checkedAt = 0, rebound = false;
+  const identity = linked ? {version:'test',linked:true,haUserId:'a'.repeat(32)}
+    : {version:'test',admin:true,pin:'b'.repeat(64)};
+  const user = {id:account,name:'Daniela',hasPassword:true,folders:['starter']};
+  const directory = {users:[user],folders:[{id:'starter',count:24,issue:''}]};
+  const sessions = new Map();
+  let holdRefresh, denied = false, writeRequests = 0, afterRequest, statusCount = 0;
   const data = structuredClone(report);
   const hostile = !http && !linked && width === 320;
   if (hostile) {
@@ -44,7 +47,6 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
   }
   // Serve an embedded panel from a synthetic Ingress URL. No route reaches the network.
   await context.route('**/*', async route => {
-    requests++;
     const req = route.request(), url = new URL(req.url());
     const method = req.method(), body = req.postData() || '';
     const reply = (json, status = 200) => route.fulfill({status, json, headers: {'cache-control':'no-store'}});
@@ -59,51 +61,59 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
     }
     const asset = url.pathname.slice(PREFIX.length);
     if (url.pathname.startsWith(PREFIX)) {
-      if (method === 'GET' && ['', 'panel.js', 'client.js', 'panel.css'].includes(asset))
+      if (method === 'GET' && ['', 'password.js', 'panel.js', 'client.js', 'panel.css', 'dock.jpg', 'reader/Inter.ttf'].includes(asset))
         return route.fulfill({path: path.join(APP, asset || 'panel.html')});
       if (method === 'GET' && asset === 'api/status') {
         statusCount++;
-        return reply(identity);
+        return denied ? reply({},403) : reply(identity);
       }
-      if (method === 'POST' && ['api/overview','api/logout'].includes(asset)) {
+      if (!linked && method === 'GET' && asset === 'api/studio') return reply(directory);
+      if (!linked && method === 'GET' && asset === 'api/studio/password-key')
+        return reply({challenge:'browser-fixture', publicKey:randomBytes(32).toString('base64')});
+      if (method === 'POST' && ['api/overview','api/logout','api/studio/select','api/studio/users'].includes(asset)) {
         const payload = JSON.parse(body);
-        const mode = asset === 'api/logout' ? 'logout' : payload.mode;
+        const mode = asset === 'api/overview' ? payload.mode : asset.split('/').pop();
         calls.push(mode);
-        const fields = {token: 'mode,token', demo: 'mode', linked: 'mode', session: 'mode,session', logout: 'session'};
+        const fields = {demo:'mode',linked:'mode',session:'mode,session',logout:'session',
+          select:'account,invisible',users:'folders,name,op,verifier'};
         if (Object.keys(payload).sort().join(',') !== fields[mode] ||
-            !req.headers()['content-type']?.startsWith('application/json')) {
+            !req.headers()['content-type']?.startsWith('application/json') || body.includes(secret)) {
           faults.push('Invalid request envelope');
-          return reply({error:'invalid_request'}, 400);
+          return reply({},400);
         }
-        if (mode !== 'logout' && mode !== 'demo') {
-          if (statusCount <= checkedAt) faults.push('Personal request without a fresh identity check');
-          checkedAt = statusCount;
-          if (onOverview) {
-            const change = onOverview;
-            onOverview = undefined;
-            const denial = change();
-            if (denial) return reply({error:denial}, denial);
-          }
+        if (mode === 'users') {
+          writeRequests++;
+          const {verifier} = payload;
+          if (linked || payload.op !== 'create' || payload.name !== user.name ||
+              Object.keys(verifier).sort().join(',') !== 'nonce,publicKey,sealed' ||
+              Buffer.from(verifier.publicKey,'base64').length !== 32 ||
+              Buffer.from(verifier.nonce,'base64').length !== 24 ||
+              Buffer.from(verifier.sealed,'base64').length < 100) faults.push('Expected a sealed verifier');
+          return reply({error:'already_exists'},409);
         }
-        if (mode === 'logout' || mode === 'session') {
-          if (!active || payload.session !== session) return reply({error:'unauthorized'}, 401);
-          if (mode === 'logout') {
-            active = false;
-            return reply({ok:true});
-          }
+        if (mode === 'select') {
+          if (linked || payload.account !== account) return reply({},403);
+          const session = randomBytes(32).toString('hex');
+          secrets.push(session);
+          const selected = {name:user.name,account,invisible:payload.invisible};
+          sessions.set(session,selected);
+          return reply({...selected,session,ttl:3600});
         }
-        if (mode === 'session') await holdRefresh;
-        if (mode === 'token') {
-          if (http) faults.push('Token submitted from an insecure context');
-          if (payload.token !== token) return reply({error:'unauthorized'}, 401);
-          active = true;
+        if (mode === 'logout') {
+          sessions.delete(payload.session);
+          return reply({ok:true});
         }
-        if (mode === 'linked' && !identity.linked) return reply({error:'unauthorized'}, 401);
-        const personal = mode === 'token' || mode === 'session';
-        const reader = identity.haUserId.startsWith('a') && !rebound ? 'student' : 'second';
-        return reply({...data, account: mode === 'demo' ? 'demo' : reader,
-          ...(mode === 'demo' ? {} : {haUserId:identity.haUserId}),
-          mode: personal ? 'token' : mode, ...(mode === 'token' ? {session, ttl:900} : {})});
+        const selected = sessions.get(payload.session);
+        if (!linked && !selected) return reply({},401);
+        const result = {...data,mode,...(selected || {account:mode === 'demo'?'demo':'qa',haUserId:identity.haUserId}),
+          feedback:[{text:BADGE,receivedAt:1700000000000,context:{articleTitle:BADGE}}]};
+        if (afterRequest) {
+          const change = afterRequest;
+          afterRequest = null;
+          change(result);
+        }
+        await holdRefresh;
+        return reply(result);
       }
     }
     faults.push('Unexpected request outside the Ingress route allowlist');
@@ -134,61 +144,10 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
     async function checkPrivacy() {
       assert.equal(await frame.evaluate(values => {
         const text = JSON.stringify([location.href, history.state, document.documentElement.outerHTML,
-          localStorage, sessionStorage, document.cookie, window.name, document.querySelector('#token')?.value]);
+          localStorage, sessionStorage, document.cookie, window.name, document.querySelector('#userPassword')?.value]);
         return values.some(value => text.includes(value));
       }, secrets), false, 'Personal credentials left in the page, URL, history or browser storage');
       assert.equal(containsSecret(JSON.stringify(await context.storageState({indexedDB:true}))), false);
-    }
-    async function checkDraft() {
-      if (http) {
-        assert.equal(await el('#generate').count(), 0);
-        return;
-      }
-      const before = requests;
-      const fields = el('#draftFolders'), yaml = el('.draft .code');
-      assert.equal(await fields.inputValue(), 'starter');
-      await el('#draftReader').fill('reader');
-      for (const bad of ['rf, rf','starter,starter-rf','starter-world,starter','none,x']) {
-        await fields.fill(bad);
-        await click('#generate');
-        await shown('.draft [role="alert"]');
-        assert.equal(await yaml.count(), 0, 'Invalid folder grants produced a draft');
-        assert.equal(await frame.evaluate(() => document.activeElement.id), 'draftFolders');
-      }
-      await fields.fill('starter');
-      for (const leave of ['#discard', '[data-tab="overview"]']) {
-        await click('#generate');
-        await shown('#discard');
-        // Validate the draft in the browser. Do not copy its value to Node or a test log.
-        assert.ok(await yaml.evaluate(node =>
-          /^- id: "reader"\n  folders: "starter"\n  token: "[a-f0-9]{64}"$/.test(node.textContent)));
-        await checkLayout('draft');
-        await click(leave);
-        assert.equal(await yaml.count(), 0, 'Draft still in DOM after dismissal');
-        assert.equal(await el('#discard').count(), 0);
-      }
-      assert.equal(requests, before, 'Draft generation must be local');
-      await checkPrivacy();
-    }
-    async function signout() {
-      await click('#signout');
-      await shown('#home');
-      assert.equal(await el('#report').isVisible(), false);
-      assert.equal(await el('#token').inputValue(), '');
-      assert.equal(await el('#report .entry').count(), 0, 'Private cards survived sign-out');
-      await checkPrivacy();
-    }
-    async function checkWelcome() {
-      await shown('#home');
-      await frame.waitForFunction(id => document.getElementById('ownId').textContent.includes(id)
-        && !document.getElementById('demo').disabled, identity.haUserId);
-      assert.equal(await el('#linked').isVisible(), identity.linked);
-      assert.equal(await el('#report .entry').count(), 0, 'Previous reader data in the DOM');
-      assert.equal(await el('#reader').textContent(), '');
-      await click('#identity summary');
-      assert.equal(await el('#ownId code').innerText(), identity.haUserId);
-      await click('#identity summary');
-      await checkPrivacy();
     }
     // A headless browser does not reliably background tabs on every platform.
     async function visibility(hidden) {
@@ -198,172 +157,129 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
         document.dispatchEvent(new Event('visibilitychange'));
       }, hidden);
       if (hidden) {
-        assert.equal(await el('#ownId').textContent(), '');
+        assert.equal(await el('#readerSelect option').count(),0);
         assert.equal(await el('#report .entry').count(), 0, 'Private cards remained while hidden');
       }
     }
-    async function checkLinkedIdentity() {
-      await click('#linked');
-      await shown('#report');
-      assert.match(await el('#reader').innerText(), /student/i);
-      await click('[data-tab="model"]');
-      await visibility(true);
-      data.preview[0].title = 'After returning to the panel';
-      const previous = calls.length;
-      await visibility(false);
-      await shown('#model');
-      await frame.waitForFunction(title => document.querySelector('#model h3')?.textContent === title, data.preview[0].title);
-      assert.deepEqual(calls.slice(previous), ['linked'], 'Returning should reload exactly one report');
-
-      // Never enter a different reader automatically, even if both users are linked.
-      await visibility(true);
-      const before = calls.length;
-      identity.haUserId = 'c'.repeat(32);
-      await visibility(false);
-      await checkWelcome();
-      assert.equal(calls.length, before, 'New identity needs an explicit sign-in');
-      await click('#linked');
-      await shown('#report');
-      assert.match(await el('#reader').innerText(), /second/i);
-
-      // The account changes while the report is open. Logout must fetch the new ID.
-      identity.haUserId = 'a'.repeat(32);
-      await signout();
-      await checkWelcome();
-      await click('#linked');
-      await shown('#report');
-
-      // Reassigning the same HA user to a different reader requires a fresh login too.
-      rebound = true;
-      await click('#refresh');
-      await checkWelcome();
-      rebound = false;
-      await click('#linked');
-      await shown('#report');
-
-      // Change between the status response and the successful report response.
-      onOverview = () => { identity.haUserId = 'c'.repeat(32); };
-      await click('#refresh');
-      await checkWelcome();
-      await click('#linked');
-      await shown('#report');
-      onOverview = () => 403;
-      await click('#refresh');
-      await shown('#error');
-      await checkWelcome();
-
-      // A revoked binding returns 401. The old ID and sign-in option must disappear.
-      await click('#linked');
-      await shown('#report');
-      onOverview = () => {
-        identity.haUserId = 'd'.repeat(32);
-        identity.linked = false;
-        return 401;
-      };
-      await click('#refresh');
-      await checkWelcome();
-      assert.ok(!(await el('#ownId').textContent()).includes('c'.repeat(32)));
-
-      // Chromium may choose not to cache a page. Also exercise the persisted lifecycle directly.
-      identity.linked = true;
-      await frame.goto(base, {waitUntil:'networkidle'});
-      await click('#linked');
-      await shown('#report');
-      await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true})));
-      assert.equal(await el('#report .entry').count(), 0);
-      assert.equal(await el('#ownId').textContent(), '');
-      identity.haUserId = 'e'.repeat(32);
-      await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})));
-      await checkWelcome();
-    }
-    async function inspectReport() {
-      await shown('#report');
-      assert.equal(await el('#home').isVisible(), false);
-      assert.equal(await el('#heading').innerText(), locale.startsWith('cs') ? 'Moje čtení' : 'My reading');
-      for (const tab of ['overview','library','model','setup']) {
-        await click('[data-tab="' + tab + '"]');
-        await shown('#' + tab);
-        assert.equal(await el('[aria-current="page"]').getAttribute('data-tab'), tab);
-        await checkLayout(tab);
+    const tab = name => click('[data-tab='+name+']');
+    const current = name => shown('[data-tab='+name+'][aria-current=page]');
+    const inspectReport = async () => {
+      await shown('#overview .metric.read b');
+      for (const name of ['overview','library','model','setup']) {
+        await tab(name);
+        await current(name);
+        await checkLayout(name);
       }
       assert.equal(await el('#model .entry h3').first().textContent(), data.preview[0].title);
-      assert.ok((await el('#library .tags').innerText()).includes(data.topTags[0].term));
-      assert.deepEqual(await el('#overview .metric b').allTextContents(), ['12','7','3','63 %']);
+      assert.ok((await el('#library .tags').textContent()).includes(data.topTags[0].term));
+      assert.deepEqual(await el('#overview .metric b').allTextContents(), ['12','7','3','70 %']);
+      const cs = locale.startsWith('cs');
+      assert.equal(await el('#overview .metric.recall .metricName span').textContent(),
+        cs ? 'Podíl správných odpovědí' : 'Correct answer rate');
+      assert.equal(await el('#overview .metric.recall small').textContent(),
+        cs ? 'Uhádl 7 · Neuhádl 3' : 'Correct 7 · Incorrect 3');
+      assert.ok(await el('#overview .metric.recall').evaluate(box =>
+        Array.from(box.querySelectorAll('small,.metricName')).every(x => x.scrollWidth <= x.clientWidth+1)));
       await checkPrivacy();
-    }
+    };
 
     assert.equal(await frame.evaluate(() => isSecureContext), !http);
-    await shown('#home');
-    assert.equal(await el('#token').getAttribute('type'), 'password');
-    assert.equal(await el('#linked').isVisible() && await el('#linked').isEnabled(), linked);
     assert.deepEqual(calls, [], 'Overview must wait for an explicit choice');
+    assert.equal(await el('#token,#ownId,#pin').count(),0);
     await checkLayout('home');
     const language = () => frame.evaluate(() => document.documentElement.lang.split('-')[0]);
-    const start = await language();
-    assert.match(start, /^(cs|en)$/);
+    assert.equal(await language(),'cs');
     await click('#lang');
-    assert.equal(await language(), start === 'cs' ? 'en' : 'cs');
-    await checkLayout('home translated');
-    if ((await language()) !== locale.split('-')[0]) await click('#lang');
-
-    if (http) assert.ok(!await el('#token').isVisible() || !await el('#token').isEditable(),
-      'Personal token entry available over HTTP');
-    await click('#demo');
-    await inspectReport();
-    assert.equal(calls.at(-1), 'demo');
-    await checkDraft();
-    await signout();
-
-    if (linked) await checkLinkedIdentity();
-    if (!http && !linked) {
-      await el('#token').fill(invalid);
-      await click('#login');
-      await shown('#error');
-      assert.equal(await el('#report').isVisible(), false);
-      assert.equal(containsSecret(await el('#error').textContent()), false);
-      await checkPrivacy();
-      await el('#token').fill(token);
-      await click('#login');
-      await inspectReport();
-      assert.ok(active);
-      const refreshed = page.waitForResponse(base + 'api/overview');
-      await click('#refresh');
-      await refreshed;
-      await el('#report[aria-busy="false"]').waitFor();
-      assert.equal(calls.at(-1), 'session');
-      const logout = page.waitForResponse(base + 'api/logout');
-      await signout();
-      await logout;
-      assert.deepEqual(calls.slice(-4), ['token','token','session','logout']);
-      assert.equal(active, false, 'Sign-out left the server-side session active');
-      await frame.goto(base, {waitUntil:'networkidle'});
+    assert.equal(await language(),'en');
+    await checkLayout('translated');
+    if (locale.startsWith('cs')) await click('#lang');
+    if (linked) {
+      // Only test fixtures without the administrator directory offer these modes.
       await shown('#home');
-      assert.equal(calls.at(-1), 'logout', 'Page silently signed in after reload');
-      await checkPrivacy();
-
-      if (width === 390 || width === 1366) {
-        await el('#token').fill(token);
-        await click('#login');
-        await shown('#report');
-        const closed = page.waitForResponse(base + 'api/logout');
-        if (width === 390) {
-          await page.clock.fastForward(901000);
-          await shown('#error');
-        } else {
-          // A slow refresh must never restore the dashboard after sign-out.
-          let release;
-          holdRefresh = new Promise(resolve => { release = resolve; });
-          const refreshing = page.waitForRequest(base + 'api/overview');
-          await click('#refresh');
-          await refreshing;
-          try { await signout(); } finally { release(); }
-        }
-        await closed;
-        await shown('#home');
-        assert.equal(active, false);
-        assert.equal(await el('#report .entry').count(), 0);
+      await click('#demo'); await inspectReport();
+      assert.equal(await el('#openReader').isEnabled(),false);
+      await click('#signout'); await shown('#linked');
+      await click('#linked'); await inspectReport();
+      await visibility(true);
+      identity.haUserId = 'c'.repeat(32);
+      await visibility(false); await shown('#linked');
+      assert.deepEqual(calls,['demo','linked'],'A new HA user needs a fresh choice');
+      afterRequest = result => {result.haUserId = 'f'.repeat(32);};
+      await click('#linked'); await shown('#error');
+      assert.equal(await el('#report').isVisible(),false);
+      await click('#retry'); await shown('#linked');
+      identity.linked = false;
+      await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+      await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+      await shown('#demo');
+      assert.equal(await el('#linked').isVisible(),false);
+    } else {
+      await current('users');
+      await click('#addUser'); await shown('#userDialog');
+      assert.equal(await el('#userPassword').getAttribute('type'),'password');
+      assert.equal(await el('#passwordHelp').evaluate(node=>node.classList.contains('warn')),http);
+      await el('#userName').fill(user.name);
+      await el('#userPassword').fill('too short'); await click('#saveUser');
+      await shown('#formIssue'); assert.equal(writeRequests,0);
+      await checkLayout('dialog');
+      if (http || width === 1366) {
+        // Run the packaged password converter, including its non-WebCrypto fallback.
+        await el('#userPassword').fill(secret);
+        await Promise.all([page.waitForResponse(base+'api/studio/users',{timeout:29000}),click('#saveUser')]);
+        await shown('#formIssue'); assert.equal(writeRequests,1);
+        assert.equal(await el('#userPassword').inputValue(),'');
         await checkPrivacy();
       }
+      await click('#cancel');
+      await tab('overview'); await inspectReport();
+      await tab('feedback'); await checkLayout('feedback');
+      assert.ok((await el('#feedback').textContent()).includes(BADGE));
+      await checkPrivacy();
+      await tab('setup');
+      for (const theme of ['desk','dock','studio']) {
+        await click('[data-skinchoice='+theme+']');
+        assert.equal(await el('html').getAttribute('data-skin'),theme);
+        await checkLayout(theme);
+      }
+      await tab('overview');
+      assert.deepEqual(calls.slice(-2),['select','session']);
+      await Promise.all([page.waitForResponse(base+'api/logout'),
+        page.waitForResponse(base+'api/overview'),click('#refresh')]);
+      await shown('#overview .metric.read b');
+      assert.equal(sessions.size,1);
+      const n = statusCount;
+      if (width === 390) {
+        const logout = page.waitForResponse(base+'api/logout');
+        await page.clock.fastForward(3601000);
+        await logout;
+        await current('users');
+        assert.equal(sessions.size,0);
+        assert.equal(await el('#report .entry').count(),0);
+        await tab('overview'); await shown('#overview .metric.read b');
+      }
+      if (width === 1366) {
+        // A stale overview after suspension must not restore private data.
+        let release;
+        holdRefresh = new Promise(resolve => { release = resolve; });
+        await Promise.all([page.waitForRequest(base+'api/overview'),click('#refresh')]);
+        try { await visibility(true); } finally { release(); holdRefresh = null; }
+      } else await visibility(true);
+      await checkPrivacy();
+      denied = true;
+      await visibility(false); await shown('#error');
+      assert.equal(await el('#report').isVisible(),false);
+      assert.ok(statusCount > n);
+      assert.equal(await el('.person,.entry').count(),0);
+      assert.equal(sessions.size,0);
+      denied = false;
+      await click('#retry'); await current('users');
+      assert.equal(await el('#invisible').getAttribute('aria-pressed'),'true');
+      afterRequest = result => {result.account = 'another';};
+      const beforeWarning = statusCount;
+      await tab('overview'); await shown('#reportIssue');
+      assert.ok(statusCount > beforeWarning, 'Recheck Studio access after an account mismatch');
+      assert.equal(await el('#report .entry').count(),0);
+      await checkPrivacy();
     }
     assert.deepEqual(faults, []);
     console.log(width + 'x' + height + ' ' + locale + ' ' + (http ? 'HTTP' : 'HTTPS') + ' passed');
@@ -382,7 +298,8 @@ async function main() {
       {width:390, height:844, locale:'en-GB'},
       {width:1366, height:900, locale:'cs-CZ'},
       {width:1280, height:800, locale:'en-US', linked:true},
-      {width:360, height:740, locale:'cs-CZ', linked:true, http:true}
+      {width:360, height:740, locale:'cs-CZ', linked:true, http:true},
+      {width:375, height:800, locale:'cs-CZ', http:true}
     ]) await scenario(browser, settings);
   } finally {
     await browser.close();

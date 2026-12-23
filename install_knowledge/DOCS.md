@@ -1,88 +1,28 @@
-# Private learning feeds on Home Assistant OS
+# Install Knowledge the APP
 
-**Companion 1.7.1** · [Android reader 0.7.2](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Home Assistant app 1.9.0** · [Android reader 0.9.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
-Select Studio, Desk or Dock from the top bar. The selection is local to this browser and does not change phone settings or recommendations.
+## Open Studio
 
-## First connection
+1. Install the app from the [Home Assistant repository](https://github.com/Jirkas-prog/home-assistant-addons), start it and choose **Open Web UI** as a Home Assistant administrator. The Studio opens on **Users**. The Home Assistant login and the reader login are separate.
+2. Select **Add user** or **Edit** on a migrated account marked **No password**. Choose a unique name, a password of 12–128 characters and at least one collection. Changes apply immediately. A name can contain spaces and accents. Keep the password in your password manager.
+3. On Android select Home Assistant in **Settings**, enter the HTTPS address reachable from the phone (usually `https://homeassistant.local:8765`), then sign in with that reader's name and password. If necessary use the local IP address. Keep the port private on your LAN or VPN.
 
-1. Open **Settings → Apps → Install app**. Add the [repository](https://github.com/Jirkas-prog/home-assistant-addons) in the store menu if needed. Install **Install Knowledge the APP**. The first build needs internet access to download the container image and Alpine packages.
-2. In **Configuration → Reader accounts**, add an account. Set its ID to `reader`, generate a fresh 48-character alphanumeric token in a password manager and set the allowed folders to `starter`. Leave `ha_user_id`, the legacy token and certificate fields empty for now. Save the settings and start the app. At least one configured account is required at startup.
-3. Open the app’s web UI in a trusted Home Assistant session and choose **Explore demo → Connection**. Copy the SHA-256 fingerprint of the Android service certificate. Compare it with the 64 hexadecimal characters after `SHA-256 (DER)` in the app log. Deliver the reader’s own token separately through a secure channel.
-4. On Android select Home Assistant, then enter **`https://homeassistant.local:8765`**, your own token and that fingerprint. Enter the base address only. Use your server’s local IP with the verified fingerprint if the name does not resolve. If you mapped another external port, use that port.
-5. Sync and open an article. The built-in collection works without any shared folder. Each additional reader should get their own account and token. Use the same account on a person’s other devices to share their server-side history.
+## Switch between Studio and Reader
 
-For a local development install, copy the complete `install_knowledge` folder into `/local_apps` (formerly `/addons`), check for updates and install it under Local apps. See the [official instructions](https://contributors.home-assistant.io/apps/first-app/).
+Choose the reader in the top bar and switch to **Reader**. **Invisible** opens their real recommendations, permitted folders and previous activity. Browsing in this mode cannot save reading events or feedback. To record activity, switch to **Visible**. Reading time, reactions, quiz answers and suggestions then go to the selected account. Verify the name and mode before interacting. Returning to Studio gives you account controls, statistics, the library, ranking explanations, feedback and settings.
 
-## Reading in the browser
+**Read** opens sections. Pick a category for a feed limited to that section. **Feed** scrolls through the full personalized list. The envelope opens a single-line suggestion with its original screen and article context. Close to keep the draft, cancel to discard it or send to save it. A submitted title or topic can disclose a private article. Give only trusted people administrator access.
 
-Open **Install Knowledge → Read with Home Assistant** using a linked account. With a personal reader token, choose **Open my dashboard → Read** over HTTPS. The reader runs inside [Home Assistant Ingress](https://contributors.home-assistant.io/apps/guides/ingress/). For remote use, open Home Assistant through your existing secure connection. Keep the Ingress port private.
+After revealing a quiz answer, choose **I got it wrong** on the left or **I got it right** on the right. The reading overview shows the **Correct answer rate** and both counts. For example, **Correct 7 · Incorrect 3** means 70% of ten attempts were correct. Before the first attempt, a dash replaces the percentage and both counts are zero.
 
-- **Read** opens first. Browse the rows sideways or choose **See all** to expand a section. Try **For you**, **New to read**, **Curiosities**, **Everyday life** or **Relationships**. Browsing covers does not register article visits. Open a card to move through that section only. Select the arrow beside the section name or **Read** to return.
-- **Feed**, the second icon in the bottom bar, opens all permitted cards in personalised order. It keeps its own place as you explore sections. After reopening the reader, select **Feed** to continue from the last available card in the account history.
-- Swipe up for the next card or down to return. You can also use the mouse wheel, arrow keys and on-screen controls. On longer cards, scroll to the end of the text and then swipe again.
-- **Library** searches only the folders assigned to this reader. Refresh the library for an updated ranking and reactions received from other clients.
-- Rate a card, save it with a heart or try its question. After **Show answer**, choose **I got it wrong** on the left or **I got it right** on the right. Your choice schedules the next review. The reader does not grade your answer automatically.
-- **Saved** confirms that the server acknowledged the events. Return to the dashboard with **Dashboard** at the top. A visit to the dashboard or sample alone records no reading activity.
+## Accounts, migration and access
 
-The reader rebuilds reactions, quiz dates and the last opened card from the account’s retained history, limited to 90 days and 50,000 events. The Android app keeps its own local favorites and review calendar. Browser feedback contributes to account history and recommendations. It does not overwrite that local calendar.
+Back up the app before upgrading. Sync pending phone activity first. On first startup Studio imports legacy names and grants once. Check access and set each reader's first password in Studio. The previous phone credentials stop working. Upgrading the phone can clear the old server connection, downloaded private feed, pending events and draft. Keep a copy of anything still needed before upgrading.
 
-Only display preferences persist in browser storage. The current feed, pending events and temporary session stay in memory. A failed save can be retried with the same event IDs. Wait for **Saved** before closing or switching away. Unsaved changes can be lost when the page closes, goes into the background or the session expires. The reader rechecks access when you return.
+Account data lives in `/data/accounts.sqlite3`. Legacy import fields are ignored after initialization and can be cleared after verification. Manage readers only in Studio. Renaming a reader retains their history. Resetting a password or removing access revokes the relevant sessions. Removing an account does not transfer its history or suggestions to a new account with the same name. To suspend a reader, clear their folder selection. Offline copies may remain on disconnected phones until they reconnect.
 
-## Optional reader dashboard in Home Assistant
-
-Open **Install Knowledge the APP → Open web UI** in Home Assistant. The panel runs through Ingress. It adds no host port and makes no changes to the Android API on HTTPS port `8765`. Give each person a separate Home Assistant login and a separate reader account. An administrator manages tokens, folder grants and links in the app’s **Configuration → Reader accounts**. The signed-in web reader records visits and menu choices independently of the measurement setting on Android. Viewing the dashboard or demo records no reading activity.
-
-### Choose how to open the dashboard
-
-- **Explore demo.** Anyone who can open the panel in Home Assistant can explore the bundled `starter` collection without signing in to a reader account. The demo reads no private folders or account history and records no activity. Its progress starts at zero.
-- **Link your Home Assistant login.** On the panel’s sign-in screen, expand **How do I link my Home Assistant account?** and copy **your own** Home Assistant user ID. The administrator verifies the owner, enters the 32 lowercase hexadecimal characters in the optional `ha_user_id` field on your reader account, saves and restarts the app. Each Home Assistant ID can appear on at most one reader account. Reopen the panel under that same login and choose **Read with Home Assistant** or **Dashboard with Home Assistant**. Leave the field empty for shared logins. Android still requires the reader token.
-- **Use your reader token.** Open Home Assistant over HTTPS in a secure browser context. Enter your personal reader token and choose **Open my dashboard**. Never enter a Home Assistant password or long-lived access token. The panel keeps a temporary session in memory for up to 15 minutes, tied to the current Home Assistant login. Using **Refresh** in the panel leaves the original expiry unchanged. Reloading the page requires signing in again. Sign out when finished, especially on a shared device.
-
-Signing out of the panel leaves your Home Assistant login and any configured link in place. To remove the link, the administrator clears `ha_user_id`, saves and restarts the app. A restart also ends all temporary panel sessions. Keep the reader ID unchanged to preserve its history.
-
-When you return to the panel or a sign-in attempt fails, the panel checks your Home Assistant login and account link again. If the login or linked reader changed, choose how to continue on the sign-in screen.
-
-### Read the report
-
-| Area | What to look for |
-| --- | --- |
-| Overview | Distinct cards opened, current thumbs and hearts, and self-reported successes out of all answered attempts. A heart and a thumb can apply to the same card. **Up next** lists up to four recommendations. |
-| Library | Select a folder to check card counts, topics, tags and study information. The common tags, concept coverage and writing suggestions span all allowed folders. A prerequisite counts as covered if any permitted card teaches that concept. Missing links are suggestions for authors. A reader may already know the material. |
-| For you | Up to eight cards in the current server order with a reason for each. The model learns from the intervals between answers on the same card. A first answer supplies no interval. The interval count alone cannot establish forecast accuracy. |
-| Connection | Instructions for Android and the certificate fingerprint. Use the host and mapped port reachable from your phone. The Ingress URL and the Home Assistant website certificate are separate from the phone connection. |
-
-The personal report uses only this reader’s currently permitted Home Assistant cards and retained `scope=account` events from the past 90 days. The report omits full article text and raw events. Activity from the phone’s bundled feed, GitHub and NAS does not enter this view. To compare the preview with the phone, sync analytics, refresh the article source on Android, refresh the report and open **Library → For me**. The phone can keep your current card open while applying the new order.
-
-In a secure browser context, open **Connection**, enter the new reader ID and folders and choose **Create draft and token**. This creates a single local YAML entry for `accounts` after validating the ID format and folder list. Save the token in a password manager before leaving this tab. The administrator must confirm the ID is unique and the grants are appropriate, then append the entry without replacing other readers. To rotate a token, change only `token` under the original ID and update the reader’s devices. The change takes effect after saving the options and restarting the app.
-
-## Upgrading from 1.1.0–1.4.0
-
-Update the companion in place, keep account IDs, tokens, folder grants and article IDs, then refresh the Android feed. The database, event format and version 1 feeds remain compatible. Linking a Home Assistant user is optional. Android 0.2.0 receives the order, Android 0.3.0 adds study details and explanations, and Android 0.4.0 also shows a reason on the card. A 1.1.0 server omits those details.
-
-**After a folder change**, refresh the Home Assistant collection on Android and open **Insights → Server history**. In 1.4.0 the Ingress dashboard excluded cards from a revoked folder, but the mobile summary (`GET /v1/summary?scope=account`) could still count that reader’s earlier activity on them. Version 1.4.1 uses current permissions in both places. Only permitted cards contribute to article statistics. A session or day counts when it includes a visit to a permitted card. A topic can still appear in **Menu choices** if another available card uses it.
-
-Revoking folder access leaves the reader’s retained events intact. The phone’s offline upload queue and summaries for the bundled collection, GitHub and NAS are unchanged. Export and deletion still cover the reader’s entire retained history, including events for cards that are no longer available.
-
-Choosing Home Assistant as an article source also pairs analytics. To keep the current starter, GitHub or NAS collection on your phone, use **Settings → Connect analytics** instead. Pairing requires an account with a readable collection. Analytics covers all sources when enabled. Changing your phone's article source leaves the analytics connection in place.
-
-## Accounts and access
-
-Each account has a unique ID, unique secret token and comma-separated list of folders. Use lowercase letters, digits, underscores and dashes for IDs and folders, with a letter or digit first. The limit is 48 characters each, 100 accounts and 32 folder grants per account. A token contains 32–128 ASCII letters, digits, underscores or dashes. Never reuse a Home Assistant API token or include a token in a URL.
-
-| Allowed folders | What the reader can open and search |
-| --- | --- |
-| `starter` | All 33 Czech cards across 18 subjects |
-| `starter-rf` | The 8 advanced RF cards |
-| `starter-world` | The other 25 cards |
-| `root` | Your original `/share/install_knowledge/feed.json` |
-| `science,arts` | Only `science/feed.json` and `arts/feed.json` under `/share/install_knowledge/` |
-| `starter-rf,science` | Included RF cards plus your science folder |
-| `none` | All article access revoked |
-
-Do not combine `starter` with its subsets. Avoid duplicate folder names. Save and restart after changing accounts, tokens or access. The server rechecks permissions for each feed, search and Home Assistant summary request. Revocation cannot recall copies already downloaded or exported. Losing a phone calls for a new token under the **same ID**. Remove obsolete legacy tokens to prevent reactivation when the account list becomes empty.
-
-The account ID determines ownership of the history. Changing it starts a separate history. Never reuse an ID for a different person. If necessary, erase the original user’s history from a signed-in device before removing that account. A legacy single token is accepted only when the account list is empty, with the original `root` folder and account ID `owner`.
+The bundled collections are `starter` (all), `starter-rf` and `starter-world`. Select either the complete set or its parts. A shared `/share/install_knowledge/feed.json` appears as `root`. Additional folders are discovered by their own `feed.json`. Grants control ranking, reader access, search and article-specific summaries. Studio lists up to 100 recent accessible suggestions for the selected reader.
 
 ## Add your own articles
 
@@ -162,21 +102,10 @@ The add-on stores events in `/data/analytics.sqlite3`. Records include timestamp
 
 Export and deletion operate on **all devices and feeds for the authenticated account**. The phone must reach the server for server-side changes. Account deletion from the configuration alone leaves its history until expiry. Protect Home Assistant backups separately. They can include the private key, account settings and reading history. Erasing live data leaves existing backups intact. Back up your shared library separately.
 
-## Certificates and troubleshooting
+## Security and troubleshooting
 
-Keep the service on your LAN or private VPN. Do not forward port 8765 to the public internet. The automatically generated private identity in `/data/identity.pem` lasts 730 days. Restart during its final seven days or after expiry to generate a replacement. Recheck the new fingerprint through the trusted Home Assistant interface before updating the phone. Reinstalling without app data also changes the identity.
+Android uses HTTPS and SCRAM-SHA-256-PLUS bound to the server certificate. The password stays on the device. Each login uses a fresh proof and verifies the server's reply. The resulting device session is revocable and expires after 30 days. The service processes content and analytics to personalize recommendations.
 
-For a certificate trusted by Android, configure both PEM filenames under `/ssl`, for example `fullchain.pem` and `privkey.pem`. Use the DNS name on the certificate, leave the phone’s fingerprint field empty for system trust and restart after renewal. Never copy a private key to a phone.
+Studio derives the verifier in the browser and encrypts it for the app. **Open Home Assistant over trusted HTTPS.** With plain HTTP, an active attacker could replace the page or the public key. Keep the separate HTTPS service on port 8765 private on your LAN or VPN. The app creates its own certificate by default. To use your own, set both PEM filenames under `/ssl`, for example `fullchain.pem` for `certfile` and `privkey.pem` for `keyfile`. Check the address and sign in again if that certificate changes.
 
-| Symptom | Check |
-| --- | --- |
-| 401 | Token, account ID and saved configuration. After token rotation, reconnect the correct account. |
-| 403 | No accessible collection. Check the reader’s folder grants. An account summary also requires at least one accessible card. |
-| 404 | Host, mapped port and base URL. Android adds the route. |
-| 429 in the panel | Other reports are being prepared. Wait a moment and retry. |
-| 503 | Check all granted files, JSON, size limits and free space in the private data directory. If the library cannot be verified, the server withholds the Home Assistant summary. |
-| Certificate error | Server name, device clock and fingerprint. Keep TLS verification enabled. |
-| Only the demo works | Open the panel from your own Home Assistant login. Both personal sign-in methods require Ingress to supply a valid user ID. Using a reader token does not require saving a link in `ha_user_id`. |
-| Token field unavailable | Open Home Assistant over trusted HTTPS or ask the administrator to link your own Home Assistant ID. The Android service certificate alone cannot secure the Home Assistant web page. |
-| Linked account unavailable | Verify the ID on your own Ingress sign-in screen. Ask the administrator to check the matching reader, save the options and restart the app. |
-| App cannot start | Configure at least one account. Check for duplicate IDs, tokens or Home Assistant user links, invalid folder names and incomplete certificate settings. |
+If Studio is unavailable, check your administrator role and use **Open Web UI** in Home Assistant. For phone sign-in errors, check the reader's name, password and folder permissions. After repeated attempts, wait a minute. Check the folder list and the validity of each feed file if articles are missing. Check the selected name and **Visible** mode before recording activity.

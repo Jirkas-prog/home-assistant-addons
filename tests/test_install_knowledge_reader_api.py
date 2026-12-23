@@ -1,7 +1,9 @@
 """Exercise the actual Ingress reader on loopback with synthetic cards, users and SQLite."""
+from contextlib import closing
 import json
 from pathlib import Path
 import secrets
+import sqlite3
 import sys
 import tempfile
 import time
@@ -23,7 +25,7 @@ USER, PEER, BLOCKED = ("a" * 32, "b" * 32, "c" * 32)
 HEADER = "X-Remote-User-Id"
 LINKED = {"mode": "linked", "account": "student"}
 EMPTY = {"heart": False, "vote": "", "seen": False, "level": 0, "due": 0}
-ROUTES = ("reader", "events", "summary")
+ROUTES = ("reader", "events", "summary", "reader/feedback")
 
 
 def lesson(key, topic):
@@ -68,6 +70,12 @@ class ReaderAPI(unittest.IsolatedAsyncioTestCase):
                 "scope": "account", "ts": self.now - age, "kind": kind, "tag": tag,
                 "active": 0, "visible": 0, "held": 0, "depth": 0, "position": 1, **changes}
 
+    def suggestion(self, article=None):
+        return {"id": uuid4().hex, "text": "Doplnit druhý příklad.", "openedAt": self.now,
+                "context": {"client": "web", "source": "ha", "page": "feed", "view": "detail",
+                            "section": "RF", "articleId": article or self.a,
+                            "articleTitle": "alpha lesson", "topic": "RF", "position": 1}}
+
     def transaction(self, op, arg, account="student"):
         return analytics_db.transaction(self.db, op, analytics_db.account_digest(account), arg)
 
@@ -79,6 +87,8 @@ class ReaderAPI(unittest.IsolatedAsyncioTestCase):
         body = dict(auth)
         if route == "events":
             body["events"] = [] if events is None else events
+        if route == "reader/feedback":
+            body.setdefault("feedback", self.suggestion())
         if headers is None:
             headers = {} if user is None else {HEADER: user}
         async with (client or self.client).post("/api/" + route, headers=headers,
@@ -101,6 +111,75 @@ class ReaderAPI(unittest.IsolatedAsyncioTestCase):
         result = await self.post("overview", {"mode": "token", "token": self.tokens["peer"]})
         self.assertEqual(result["account"], "peer")
         return {"mode": "session", "session": result["session"], "account": "peer"}
+
+    async def test_feedback_preserves_authenticated_identity_and_is_readable_only_by_its_author(self):
+        route = "reader/feedback"
+        auth = await self.session()  # The HA user is linked to student but authenticates as peer here.
+        before = await self.post("reader", auth)
+        item = self.suggestion()
+        payload = dict(auth, feedback=item)
+        for _ in range(2):
+            self.assertEqual(await self.post(route, payload), {"ok": True, "id": item["id"]})
+        await self.post(route, dict(auth, feedback=dict(item, text="Different")), 409)
+        self.assertEqual(await self.post("reader", auth), before)
+        self.assertEqual((await self.post("summary", auth))["count"], 0)
+        self.assertEqual(self.transaction("export", 0, "peer")["events"], [])
+        self.assertNotIn(auth["session"].encode(), self.db.read_bytes())
+        self.assertFalse(any(token.encode() in self.db.read_bytes() for token in self.tokens.values()))
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT ha_user_id FROM feedback").fetchall(), [(USER,)])
+
+        app = server.create_app(None, data=self.db.parent, resolve=self.users.resolve,
+                                feed_provider=self.users.feed, summary_cards=self.users.cards,
+                                account_ids=tuple(self.users.grants))
+        phone = TestClient(TestServer(app, host="127.0.0.1"))
+        self.addAsyncCleanup(phone.close)
+        await phone.start_server()
+        for uid in ("student", "peer"):
+            async with phone.get("/v1/feedback", headers={"Authorization": "Bearer " + self.tokens[uid]}) as response:
+                self.assertEqual(response.status, 200)
+                data = await response.json()
+                self.assertNotIn(USER, json.dumps(data))
+                self.assertEqual(data["account"], uid)
+                if uid == "student":
+                    self.assertEqual(data["feedback"], [])
+                else:
+                    row, = data["feedback"]
+                    self.assertEqual(row, dict(item, receivedAt=row["receivedAt"], account="peer"))
+        # Reusing a local request ID on a different account must not overwrite the original.
+        await self.post(route, dict(LINKED, feedback=dict(item, text="Other account")))
+        self.assertEqual(len(self.transaction("feedback_list", (self.users.cards("student"), 50))), 1)
+        self.assertEqual(self.transaction("feedback_list", (self.users.cards("peer"), 50), "peer")[0]["text"],
+                         item["text"])
+
+    async def test_feedback_ingress_form_and_grant_checks(self):
+        route = "reader/feedback"
+        item = self.suggestion()
+        for bad in [None, dict(item, author="other"), dict(item, text="line\nbreak"),
+                    dict(item, context=dict(item["context"], client="android")),
+                    dict(item, context=dict(item["context"], source="github")),
+                    dict(item, context=dict(item["context"], token="extra"))]:
+            await self.post(route, dict(LINKED, feedback=bad), 400)
+        await self.post(route, dict(LINKED, feedback=self.suggestion(self.hidden)), 403)
+        await self.post(route, dict(LINKED, feedback=item, events=[]), 400)
+        await self.post(route, dict(LINKED, feedback=item), 403,
+                        headers={HEADER: USER, "Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(self.transaction("feedback_list", (self.users.cards("student"), 50)), [])
+        headers = {HEADER: USER, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+        raw = json.dumps(dict(LINKED, feedback=dict(item, text="ě" * 1000))).encode()
+        for size, status in [(analytics_db.FEEDBACK_BYTES + 1, 413), (analytics_db.FEEDBACK_BYTES, 200)]:
+            async with self.client.post("/api/" + route, headers=headers, data=raw.ljust(size)) as response:
+                self.assertEqual(response.status, status)
+        self.assertEqual(len(self.transaction("feedback_list", (self.users.cards("student"), 50))), 1)
+        async with self.client.get("/api/" + route, headers={HEADER: USER}) as response:
+            self.assertEqual(response.status, 405)
+        async with self.client.post("/api/" + route, headers={HEADER: USER}, data=raw) as response:
+            self.assertEqual(response.status, 415)
+        self.users.grants["student"] = ["starter-world"]
+        await self.post(route, dict(LINKED, feedback=item), 403)
+        self.assertEqual(self.transaction("feedback_list", (self.users.cards("student"), 50)), [])
+        with patch.object(self.users, "cards", side_effect=PermissionError("No accessible articles")):
+            await self.post(route, dict(LINKED, feedback=item), 403)
 
     async def test_empty_reader_uses_the_same_grants_and_order_as_the_phone(self):
         result = await self.post("reader")

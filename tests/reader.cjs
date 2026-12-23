@@ -20,7 +20,7 @@ function fixture(){
   const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
     '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
-    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.7.1','-B','/fixture.py'],
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.9.0','-B','/fixture.py'],
     {windowsHide:true,stdio:['pipe','pipe','inherit']});
   const pending=[];
   const stopped=once(proc,'exit');
@@ -46,7 +46,7 @@ async function scenario(browser,qa,device,width,height){
   const mobile=width<600,failures=[],calls=[],feeds=[],summaries=[],panels=[];
   const grade=device==='small'?'no':'yes',correct=grade==='yes'?1:0;
   const inspect=()=>qa.call({op:'inspect',user});
-  const recalls=[];
+  const recalls=[],notes=[];
   let lostAcknowledgement=false;
   const empty=await inspect();assert.equal(empty.history.length,0);
   assert.equal(empty.state.articles.length,total);
@@ -77,6 +77,13 @@ async function scenario(browser,qa,device,width,height){
         if(path==='/api/reader')feeds.push(JSON.parse(data));
         if(path==='/api/overview')panels.push(JSON.parse(data));
         if(path==='/api/summary')summaries.push(JSON.parse(data));
+      }
+      if(path==='/api/reader/feedback' && result.status===200){
+        const bodyJson=JSON.parse(Buffer.concat(body)), reply=JSON.parse(data);
+        assert.equal(bodyJson.feedback.id,reply.id);
+        assert.equal(reply.ok,true);
+        notes.push(bodyJson.feedback);
+        if(device==='small' && notes.length===1){res.writeHead(200,headers);res.end();return}
       }
       if(path==='/api/events'&&device==='small'&&result.status===200){
         const recall=JSON.parse(Buffer.concat(body)).events.find(e=>e.kind==='recall');
@@ -175,22 +182,23 @@ async function scenario(browser,qa,device,width,height){
       await title(feedArticle);
       assert.equal(await inner('.sectionBack').count(),0,'The full Feed keeps its own reading position');
     }
-    async function login(token=false){
-      await outer('#linked').waitFor();
-      if(token){
-        await outer('#token').fill(await qa.call({op:'test_login',user}));
-        await outer('#login').click();
-      }else await outer('#linked').click();
-      await outer('#report').waitFor();
-      assert.equal(panels.at(-1).mode,token?'token':'linked');
-      assert.equal(await outer('#token').inputValue(),'');
+    async function login(){
+      await outer('#users .person').first().waitFor();
+      await outer('#readerSelect').selectOption({label:user});
+      await outer('#invisible[aria-pressed=true]').waitFor();
+      await outer('#visible').click();
+      await Promise.all([api('overview'),outer('[data-tab=overview]').click()]);
+      await outer('#overview .metric').first().waitFor();
+      assert.equal(panels.at(-1).mode,'session');
+      assert.equal(panels.at(-1).invisible,false);
+      assert.equal(panels.at(-1).account,user);
       assert.equal(await outer('#reader').textContent(),user);
       assert.equal(panels.at(-1).library.cards,total);
       assert.deepEqual(panels.at(-1).folders.map(f=>[f.name,f.cards]),folders);
     }
-    async function open(direct=false){
+    async function open(){
       const before=await inspect();
-      await Promise.all([api('reader'),outer(direct?'#readLinked':'#openReader').click()]);
+      await Promise.all([api('reader'),outer('#openReader').click()]);
       await browse();
       const f=feeds.at(-1);
       assert.equal(f.account,user);assert.deepEqual(f.articles.map(a=>a.id).sort(),empty.state.articles.map(a=>a.id).sort());
@@ -238,11 +246,14 @@ async function scenario(browser,qa,device,width,height){
       const progress=panels.at(-1).progress;
       assert.equal(progress.rated,1);assert.equal(progress.hearts,1);assert.equal(progress.attempts,1);
       assert.equal(progress.correct,correct);assert.ok(progress.opened>=2);
+      await untilText(outer('#overview .metric.recall small'),mobile?
+        `Uhádl ${correct} · Neuhádl ${1-correct}`:`Correct ${correct} · Incorrect ${1-correct}`);
       for(const [metric,value] of [['rated','1'],['saved','1'],['recall',correct?'100 %':'0 %']])
         await untilText(outer('#overview .metric.'+metric+' b'),value);
     }
     await page.goto(origin+'/_shell');
-    await login(!mobile);assert.equal(panels[0].progress.opened,0);
+    await login();assert.equal(panels[0].progress.opened,0);
+    await untilText(outer('#overview .metric.recall small'),'Uhádl 0 · Neuhádl 0');
     const shot=async what=>{
       if(what==='quiz')await inner('#toast').waitFor({state:'hidden'});
       if(what==='quiz'||what==='reader')await savedState();
@@ -268,7 +279,37 @@ async function scenario(browser,qa,device,width,height){
     if(device==='small')await page.setViewportSize({width:320,height});
     await press('quiz');await untilText(inner('.question > p'),second.question);
     await press('answer');await untilText(inner('#solution .solution'),second.answer);await shot('quiz');
-    const labels=mobile?['Neuhodl jsem','Uhodl jsem']:['I got it wrong','I got it right'];
+    // A hidden draft keeps the initiating article and revealed answer. An
+    // acknowledgement lost after SQLite committed must not create another row.
+    const noteMessage='Zkusme nové téma <pokus> & opravu.';
+    const noteButton=inner('#sheet [data-act="feedback"]');
+    await noteButton.click();
+    await inner('#noteText').fill(noteMessage);
+    await shot('feedback');
+    await inner('#noteClose').click();
+    await untilText(inner('#solution .solution'),second.answer);
+    await noteButton.click();
+    assert.equal(await inner('#noteText').inputValue(),noteMessage);
+    await inner('#noteSend').click();
+    if(device==='small'){
+      await inner('#noteStatus').waitFor({state:'visible'});
+      assert.equal(await inner('#noteText').inputValue(),noteMessage);
+      await inner('#noteSend').click();
+    }
+    await inner('#feedbackDialog').waitFor({state:'hidden'});
+    assert.equal(notes.length,device==='small'?2:1);
+    assert.deepEqual(notes[0],notes.at(-1));
+    assert.equal(notes[0].context.articleId,second.id);
+    assert.equal(notes[0].context.articleTitle,second.title);
+    assert.equal(notes[0].context.view,'answer');
+    assert.equal(notes[0].context.client,'web');
+    assert.equal(notes[0].text,noteMessage);
+    assert.equal(Object.hasOwn(notes[0],'account'),false);
+    await noteButton.click();
+    assert.equal(await inner('#noteText').inputValue(),'');
+    await inner('#noteCancel').click();
+    await untilText(inner('#solution .solution'),second.answer);
+    const labels=mobile?['Neuhádl jsem','Uhádl jsem']:['I got it wrong','I got it right'];
     await untilText(button('grade:no'),labels[0]);await untilText(button('grade:yes'),labels[1]);
     const [left,right]=await inner('#solution button[data-act^="grade:"]').evaluateAll(buttons=>buttons.map(b=>{
       const r=b.getBoundingClientRect();
@@ -302,8 +343,9 @@ async function scenario(browser,qa,device,width,height){
 
     // A real reload discards all JavaScript state. The marks must come from SQLite.
     await page.reload();
-    if(!mobile){await login();await untilText(outer('#overview .metric.saved b'),'1');await outer('#lang').click()}
-    const restored=await open(mobile);
+    await login();await untilText(outer('#overview .metric.saved b'),'1');
+    if(!mobile)await outer('#lang').click();
+    const restored=await open();
     assert.deepEqual(restored.marks[second.id],mark);
     assert.equal(restored.last,second.id);assert.equal(restored.articles.length,total);
     assert.equal(restored.articles[0].title,panels.at(-1).preview[0].title);
@@ -327,9 +369,13 @@ async function scenario(browser,qa,device,width,height){
     await press('page:library');await navigation('library');await press('filter:allCards');assert.equal(await inner('#list .entry').count(),total);
     await press('filter:saved');assert.equal(await inner('#list .entry').count(),1);
     await untilText(inner('#list .entry b'),second.title);
-    // Another linked client on the same isolated account changes the vote.
+    // Another Studio session on the same isolated account changes the vote.
     // The library refresh must replace both the ranked feed and the marks.
-    const extra={mode:'linked',account:user,events:[{uid:randomUUID(),session:randomUUID(),scope:'account',
+    const selectedSession=await qa.call({op:'request',user,path:'/api/studio/select',method:'POST',
+      headers:{'content-type':'application/json'},body:Buffer.from(JSON.stringify({account:user,invisible:false})).toString('base64')});
+    assert.equal(selectedSession.status,200);
+    const {session}=JSON.parse(Buffer.from(selectedSession.body,'base64'));
+    const extra={mode:'session',session,account:user,events:[{uid:randomUUID(),session:randomUUID(),scope:'account',
       ts:Date.now(),article:second.id,kind:'vote',tag:'kp',visible:0,active:0,held:0,depth:0,position:2}]};
     const ack=await qa.call({op:'request',user,path:'/api/events',method:'POST',
       headers:{'content-type':'application/json'},body:Buffer.from(JSON.stringify(extra)).toString('base64')});
@@ -343,12 +389,26 @@ async function scenario(browser,qa,device,width,height){
     await press('page:settings');await navigation('settings');
     assert.equal(await inner('[data-act^="readingMode:"]').count(),0,'Feed no longer has a layout switch');
     await dashboard(false);
-    await outer('#signout').click();await outer('#linked').waitFor();
-    assert.equal(await outer('#report').isVisible(),false);
+    // A real preview reads the existing state but must not modify the SQLite history.
+    await Promise.all([api('logout'),api('overview'),outer('#invisible').click()]);
+    await outer('#openReader:enabled').waitFor();
+    assert.equal(panels.at(-1).invisible,true);
+    const baseline=await inspect(), writes=calls.filter(p=>p==='/api/events').length;
+    await Promise.all([api('reader'),outer('#openReader').click()]);
+    await browse();
+    assert.deepEqual(feeds.at(-1).marks,baseline.state.marks);
+    assert.equal(await inner('[data-act=feedback]').count(),0);
+    await enterFeed();await press('react:heart');
+    await Promise.all([api('overview'),outer('#closeReader').click()]);
+    const preview=await inspect();
+    assert.deepEqual(preview.history,baseline.history);
+    assert.deepEqual(preview.state.marks,baseline.state.marks);
+    assert.equal(calls.filter(p=>p==='/api/events').length,writes);
+    assert.equal(panels.at(-1).invisible,true);
     assert.ok(calls.includes('/api/events')&&calls.includes('/reader/web.js')&&calls.includes('/reader/Inter.ttf'));
     assert.deepEqual(failures,[]);
-    const mode=mobile?(device==='small'?'touch + retry after lost acknowledgement':'touch + direct login'):'token login + right-margin wheel + both arrows';
-    console.log(width+'x'+height+' OK: '+mode+', reading shelves, vertical Feed, 8 RF + 25 world, heart/vote/recall, SQLite time and marks, feed refresh, stats and sign out. No CSP or JS errors.');
+    const mode=mobile?(device==='small'?'touch + retry after lost acknowledgement':'touch + Studio selection'):'Studio selection + right-margin wheel + both arrows';
+    console.log(width+'x'+height+' OK: '+mode+', reading shelves, vertical Feed, 8 RF + 25 world, heart/vote/recall, SQLite time and marks, feed refresh, stats and read-only preview. No CSP or JS errors.');
   }catch(e){
     console.error(width+'x'+height+' FAILED',failures,'requests',calls.join(' '));
     throw e;

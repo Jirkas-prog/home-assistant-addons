@@ -1,41 +1,27 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.7.1** · [Android reader 0.7.2](https://github.com/Jirkas-prog/install-knowledge-android)
+**Home Assistant app 1.9.0** · [Android reader 0.9.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
-Open **Read** to pick a section, or choose **Feed** to scroll through the entire collection. The built-in library contains 33 Czech cards across 18 subjects, including eight on advanced RF engineering.
+## Open Studio
 
-Host learning cards and individual reading histories on Home Assistant OS. Give each reader a separate token and grant access to specific folders. The companion searches and ranks only the cards that reader can access.
-
-1. Add the [Home Assistant apps repository](https://github.com/Jirkas-prog/home-assistant-addons) and install **Install Knowledge the APP**.
-2. Create a reader account with a random token and the folder `starter`. Save and start the app.
-3. Select **Open web UI**. For browser reading, sign in with the reader token over HTTPS and choose **Open my dashboard → Read**. For Android setup, choose **Explore demo → Connection**, check the certificate fingerprint against the app log and enter the HTTPS address, personal token and fingerprint on Android.
+1. Install the app from the [Home Assistant repository](https://github.com/Jirkas-prog/home-assistant-addons), start it and choose **Open Web UI** as a Home Assistant administrator. The Studio opens on **Users**. The Home Assistant login and the reader login are separate.
+2. Select **Add user** or **Edit** on a migrated account marked **No password**. Choose a unique name, a password of 12–128 characters and at least one collection. Changes apply immediately. A name can contain spaces and accents. Keep the password in your password manager.
+3. On Android select Home Assistant in **Settings**, enter the HTTPS address reachable from the phone (usually `https://homeassistant.local:8765`), then sign in with that reader's name and password. If necessary use the local IP address. Keep the port private on your LAN or VPN.
 
 ![Install Knowledge web reader in Home Assistant with sample reading recommendations](https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/docs/catalog/images/install_knowledge.png)
 
-## Reading in the browser
+## Switch between Studio and Reader
 
-Open **Install Knowledge → Read with Home Assistant** using a linked account. With a personal reader token, choose **Open my dashboard → Read** over HTTPS. The reader runs inside [Home Assistant Ingress](https://contributors.home-assistant.io/apps/guides/ingress/). For remote use, open Home Assistant through your existing secure connection. Keep the Ingress port private.
+Choose the reader in the top bar and switch to **Reader**. **Invisible** opens their real recommendations, permitted folders and previous activity. Browsing in this mode cannot save reading events or feedback. To record activity, switch to **Visible**. Reading time, reactions, quiz answers and suggestions then go to the selected account. Verify the name and mode before interacting. Returning to Studio gives you account controls, statistics, the library, ranking explanations, feedback and settings.
 
-The reader opens on **Read**, with rows such as **For you**, **New to read** and individual subjects. Browse the covers without marking the articles as read. Select a card to move vertically through just that row. The arrow beside the section name takes you back. **Feed**, the second icon in the bottom bar, opens the full collection in personalised order and keeps its own position while you explore other rows.
+**Read** opens sections. Pick a category for a feed limited to that section. **Feed** scrolls through the full personalized list. The envelope opens a single-line suggestion with its original screen and article context. Close to keep the draft, cancel to discard it or send to save it. A submitted title or topic can disclose a private article. Give only trusted people administrator access.
 
-Use a touchscreen, the mouse wheel or arrow keys to advance. After **Show answer**, assess your response with **I got it wrong** on the left or **I got it right** on the right. Wait for **Saved** before closing so your activity reaches the account. Choose **Studio**, **Desk** or **Dock** in the top bar. The browser remembers its own appearance independently of Android.
+## Accounts, migration and access
 
-## Reader dashboard
+Back up the app before upgrading. Sync pending phone activity first. On first startup Studio imports legacy names and grants once. Check access and set each reader's first password in Studio. The previous phone credentials stop working. Upgrading the phone can clear the old server connection, downloaded private feed, pending events and draft. Keep a copy of anything still needed before upgrading.
 
-Open the [Home Assistant Ingress](https://contributors.home-assistant.io/apps/guides/ingress/) panel to see your progress over the last 90 days. Browse folder statistics, look for missing prerequisites and see why each of the next eight cards was picked. Viewing the dashboard leaves your history unchanged. The demo reads only the built-in collection.
+Account data lives in `/data/accounts.sqlite3`. Legacy import fields are ignored after initialization and can be cleared after verification. Manage readers only in Studio. Renaming a reader retains their history. Resetting a password or removing access revokes the relevant sessions. Removing an account does not transfer its history or suggestions to a new account with the same name. To suspend a reader, clear their folder selection. Offline copies may remain on disconnected phones until they reconnect.
 
-Use your reader token over HTTPS for a 15-minute session. Alternatively, an administrator can link your verified Home Assistant user ID to exactly one reader in the app options. The panel checks the account link again when you return to the panel or authentication fails. Only an administrator can edit permissions. The phone keeps using port 8765 and its own token.
+The bundled collections are `starter` (all), `starter-rf` and `starter-world`. Select either the complete set or its parts. A shared `/share/install_knowledge/feed.json` appears as `root`. Additional folders are discovered by their own `feed.json`. Grants control ranking, reader access, search and article-specific summaries. Studio lists up to 100 recent accessible suggestions for the selected reader.
 
-## Reading on Android
-
-On Android, refresh the feed and open a card to see **Why this card?** Expand **Level** to see the skill, concepts, prerequisites and alternative names when provided. Search can find those terms, including abbreviations.
-
-Open **Library → For me** after syncing. A missed answer can bring back a helpful prerequisite. The original question can return the next day. As the companion learns from spaced answers, well-remembered cards can wait longer. While new material lasts, at most one place in six goes to a review in the first 60 cards. The Android review calendar stays on the phone.
-
-Each reader's model runs on your server and uses only their permitted cards. Reading duration has no effect on recommendations. Keep the existing account and card IDs when updating.
-
-**After a folder change**, refresh the feed and open **Insights → Server history**. In 1.4.0, activity on removed cards could still affect the phone’s totals even though the dashboard already excluded it. Version 1.4.1 restricts the Home Assistant summary to available cards and topics. Sessions and days count only if the reader visited an available card. Other sources and the phone’s offline queue are unchanged. Export and deletion still cover all retained events for this reader.
-
-[Setup, article format, privacy and troubleshooting](DOCS.md) · [Changes in 1.7.1](CHANGELOG.md)
-
-The server supports 64-bit ARM and x86-64. The app reads `/share` and `/ssl` and writes only to its private data directory. It needs no Home Assistant API permissions. Use a trusted network or VPN.
+[Setup, article format and troubleshooting](DOCS.md)

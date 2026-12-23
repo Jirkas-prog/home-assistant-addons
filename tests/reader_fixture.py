@@ -3,7 +3,6 @@ import asyncio
 import base64
 import json
 from pathlib import Path
-import secrets
 import sys
 import tempfile
 
@@ -28,10 +27,11 @@ async def serve(temp):
     db = temp / "qa.sqlite"
     analytics_db.transaction(db, "init")
     opts = {"accounts": [
-        {"id": uid, "token": secrets.token_hex(24), "folders": "starter-rf,starter-world", "ha_user_id": ha}
+        {"id": uid, "folders": "starter-rf,starter-world", "ha_user_id": ha}
         for uid, ha in USERS.items()
     ]}
-    library = accounts.Accounts(opts, temp, server.DEFAULT_FEED, server.validate)
+    library = accounts.Accounts(opts, temp, server.DEFAULT_FEED, server.validate,
+                                db_path=temp / "directory.sqlite")
     app = panel.create_panel(library, db, "d" * 64)
     runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
     await runner.setup()
@@ -44,9 +44,6 @@ async def serve(temp):
         async def handle(client, message):
             uid = message["user"]
             ha = USERS[uid]
-            if message["op"] == "test_login":
-                # Ephemeral test value for the local Playwright driver only.
-                return next(r["token"] for r in opts["accounts"] if r["id"] == uid)
             if message["op"] == "inspect":
                 # This channel exists only on stdin. The browser has no endpoint for it.
                 state = reader.state(library, db, uid)
@@ -60,7 +57,8 @@ async def serve(temp):
             assert method in ("GET", "POST")
             headers = {k: v for k, v in message["headers"].items() if k in (
                 "content-type", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "origin", "user-agent")}
-            headers.update({"X-Remote-User-Id": ha, "X-Ingress-Path": PREFIX.rstrip("/")})
+            headers.update({"X-Remote-User-Id": ha, "X-Remote-User-Groups": "system-admin",
+                            "X-Ingress-Path": PREFIX.rstrip("/")})
             async with client.request(method, base + path, headers=headers,
                                       data=base64.b64decode(message["body"]) if method == "POST" else None,
                                       allow_redirects=False) as response:

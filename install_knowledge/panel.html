@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Install Knowledge the APP</title>
   <link rel="stylesheet" href="./panel.css">
+  <script defer src="./password.js"></script>
   <script defer src="./panel.js"></script>
   <script defer src="./client.js"></script>
 </head>
@@ -31,10 +32,17 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3"/></symbol>
     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 20h18 M6 16v-5 M12 16V4 M18 16V8"/></symbol>
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M10 3 6 21 M18 3l-4 18 M4 9h17 M3 15h17"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v13H8z M4 16V4h11"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12 12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
     <symbol id="i-account" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0"/></symbol>
+    <symbol id="i-ghost" viewBox="0 0 24 24"><path d="m3 3 18 18 M9.5 5.2Q17 3 22 12a19 19 0 0 1-3.1 3.9 M14.5 18.8Q7 21 2 12a19 19 0 0 1 3.1-3.9 M10 10a2.83 2.83 0 0 0 4 4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2 21a7 7 0 0 1 14 0 M16 5a3.5 3.5 0 0 1 0 6.6 M18 15a6 6 0 0 1 4 6"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14 M12 5v14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14 M19 5 5 19"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1z M13 6l5 5M4 15l5 5"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h3m5 0h8M4 12h10m5 0h1M4 18h6m5 0h5"/><circle cx="9.5" cy="6" r="2.4"/><circle cx="16.5" cy="12" r="2.4"/><circle cx="12.5" cy="18" r="2.4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"/></symbol>
     <symbol id="ill-wave" viewBox="0 0 120 76">
       <g fill="none" stroke="currentColor">
         <path opacity="0.26" d="M-5 16 Q18 62 33 37 T61 21 Q76 -5 87 30 T126 18"/><path opacity="0.33" d="M-5 19 Q18 59 33 38 T61 22 Q76 -1 87 33 T126 20"/><path opacity="0.39" d="M-5 22 Q18 56 33 39 T61 23 Q76 3 87 36 T126 22"/><path opacity="0.46" d="M-5 25 Q18 53 33 40 T61 24 Q76 7 87 39 T126 24"/><path opacity="0.52" d="M-5 28 Q18 50 33 41 T61 25 Q76 11 87 42 T126 26"/><path opacity="0.58" d="M-5 31 Q18 47 33 42 T61 26 Q76 15 87 45 T126 28"/><path opacity="0.65" d="M-5 34 Q18 44 33 43 T61 27 Q76 19 87 48 T126 30"/><path opacity="0.72" d="M-5 37 Q18 41 33 44 T61 28 Q76 23 87 51 T126 32"/><path opacity="0.78" d="M-5 40 Q18 38 33 45 T61 29 Q76 27 87 54 T126 34"/><path opacity="0.84" d="M-5 43 Q18 35 33 46 T61 30 Q76 31 87 57 T126 36"/><path opacity="0.91" d="M-5 46 Q18 32 33 47 T61 31 Q76 35 87 60 T126 38"/>
@@ -82,100 +90,92 @@
       <span class="logo"><!-- app-icon --><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#fff" d="M4 13 22 20 42 5 31 25 42 31 28 30 18 42 19 29 8 24 16 24Z"/></svg></span>
       <span>Install Knowledge<small>the APP</small></span>
     </div>
-    <div class="themes" role="group" data-aria="appearance">
-      <button type="button" data-skinchoice="studio" data-aria="studio" aria-pressed="true"><span class="sample studio"></span><span data-i="studio"></span></button>
-      <button type="button" data-skinchoice="desk" data-aria="desk" aria-pressed="false"><span class="sample desk"></span><span data-i="desk"></span></button>
-      <button type="button" data-skinchoice="dock" data-aria="dock" aria-pressed="false"><span class="sample dock"></span><span data-i="dock"></span></button>
+    <div id="viewSwitch" class="switch" role="group" data-aria="view">
+      <button id="closeReader" type="button" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-layout"/></svg><span data-i="studio"></span></button>
+      <button id="openReader" type="button" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i="reading"></span></button>
     </div>
-    <div class="actions">
-      <button id="lang" type="button"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span id="langName">EN</span></button>
-      <button id="signout" type="button" data-aria="exit" hidden><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span data-i="exit"></span></button>
+    <div class="identityControls" id="identityControls" hidden>
+      <div class="picker">
+        <svg class="icon" aria-hidden="true"><use href="#i-account"/></svg>
+        <select id="readerSelect" data-aria="choose" autocomplete="off"></select>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </div>
+      <div id="modeSwitch" class="switch" role="group" data-aria="recordMode">
+        <button type="button" id="invisible" aria-pressed="true" data-aria="invisibleHelp"><svg class="icon" aria-hidden="true"><use href="#i-ghost"/></svg><span data-i="invisible"></span></button>
+        <button type="button" id="visible" aria-pressed="false" data-aria="visibleHelp"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-i="visible"></span></button>
+      </div>
     </div>
+    <button id="lang" type="button"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span id="langName">EN</span></button>
   </header>
   <main>
-    <section id="home">
-      <div class="welcome">
-        <div class="intro">
-          <div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i="intro"></span></div>
-          <h1 data-i="welcome"></h1>
-          <p data-i="description"></p>
-          <button type="button" id="demo" disabled><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-i="demo"></span></button>
-          <svg class="illustration" viewBox="0 0 510 223" aria-hidden="true">
-            <g opacity=".55" fill="none" stroke="currentColor">
-              <ellipse cx="273" cy="114" rx="211" ry="76" transform="rotate(-13 273 114)"/>
-              <ellipse cx="273" cy="114" rx="164" ry="55" transform="rotate(15 273 114)"/>
-              <path d="M70 52h18m-9-9v18m310 105h22m-11-11v22m-41-151h12m-6-6v12"/>
-            </g>
-            <g transform="translate(78 68) rotate(-13 79 49)"><rect width="158" height="98" rx="13" fill="#6044cf"/><use href="#ill-orbit" width="158" height="98" color="#fcd9ff"/></g>
-            <g transform="translate(291 70) rotate(12 79 49)"><rect width="158" height="98" rx="13" fill="#164a9f"/><use href="#ill-wave" width="158" height="98" color="#9de4ff"/></g>
-            <g transform="translate(174 42)"><rect width="172" height="111" rx="15" fill="#da253f"/><use href="#ill-pages" width="172" height="111" color="#ffefdb"/></g>
-          </svg>
-        </div>
-        <div class="access">
-          <h2 data-i="signin"></h2>
-          <p data-i="privacy"></p>
-          <button id="readLinked" type="button" data-i="linkedRead" hidden></button>
-          <button id="linked" type="button" data-i="linked" hidden></button>
-          <form id="auth" autocomplete="off" hidden>
-            <label for="token" data-i="tokenLabel"></label>
-            <input id="token" type="password" maxlength="128" minlength="32" required autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="hint">
-            <p class="note" id="hint" data-i="hint"></p>
-            <button type="submit" id="login" data-i="login"></button>
-          </form>
-          <p id="secure" class="notice" data-i="secure" hidden></p>
-          <details id="identity" hidden>
-            <summary data-i="identity"></summary>
-            <p data-i="identityHelp"></p>
-            <div id="ownId"></div>
-          </details>
-          <details>
-            <summary data-i="first"></summary>
-            <p data-i="firstHelp"></p>
-          </details>
-          <p id="error" role="alert" hidden></p>
-          <button id="retry" class="soft" type="button" data-i="retry" hidden></button>
-
-        </div>
+    <section id="home" hidden>
+      <div class="access">
+        <h1 data-i="welcome"></h1>
+        <p id="accessInfo" data-i="restricted"></p>
+        <button id="linked" type="button" class="primary" data-i="linked" hidden></button>
+        <button id="demo" type="button" class="soft" data-i="demo" hidden></button>
+        <p id="error" role="alert" hidden></p>
+        <button id="retry" class="soft" type="button" data-i="retry" hidden></button>
       </div>
     </section>
     <section id="report" hidden>
       <aside class="sidebar">
         <div class="profile">
           <span class="avatar" id="avatar"></span>
-          <div><small data-i="reader"></small><strong id="reader"></strong></div>
+          <div><small id="roleLabel"></small><strong id="reader"></strong></div>
         </div>
         <nav data-aria="navigation">
-          <button type="button" data-tab="overview"><svg class="icon" aria-hidden="true"><use href="#i-layout"/></svg><span data-i="overview"></span></button>
-          <button type="button" data-tab="library"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span data-i="library"></span></button>
-          <button type="button" data-tab="model"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><span data-i="model"></span></button>
-          <button type="button" data-tab="setup"><svg class="icon" aria-hidden="true"><use href="#i-setup"/></svg><span data-i="setup"></span></button>
+          <button type="button" data-tab="users" hidden><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span data-i="users"></span></button>
+          <button type="button" data-tab="overview" hidden><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg><span data-i="overview"></span></button>
+          <button type="button" data-tab="library" hidden><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span data-i="library"></span></button>
+          <button type="button" data-tab="model" hidden><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg><span data-i="model"></span></button>
+          <button type="button" data-tab="feedback" hidden><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg><span data-i="feedback"></span></button>
+          <button type="button" data-tab="setup" hidden><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span data-i="setup"></span></button>
         </nav>
-        <div class="shelf"><h2 data-i="folders"></h2><div id="folderLinks"></div></div>
-        <div class="sidebarFoot"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span id="version">Home Assistant</span></div>
+        <div class="shelf" id="shelf" hidden><h2 data-i="folders"></h2><div id="folderLinks"></div></div>
+        <div class="sidebarFoot"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span id="version"></span></div>
       </aside>
       <div class="workspace">
         <div class="title">
           <div><h1 id="heading" tabindex="-1"></h1><p id="subtitle"></p></div>
           <div class="actions">
-            <button type="button" id="openReader" data-aria="reading" hidden><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i="webRead"></span></button>
-            <button type="button" id="refresh" data-aria="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i="refresh"></span></button>
+            <button type="button" id="addUser" class="primary" data-aria="addUser" hidden><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg><span data-i="addUser"></span></button>
+            <button type="button" id="refresh" data-aria="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+            <button type="button" id="signout" data-aria="exit" hidden><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg></button>
           </div>
         </div>
-        <div id="overview"></div>
+        <div id="reportIssue" class="notice" role="alert" hidden></div>
+        <div id="users" hidden></div>
+        <div id="overview" hidden></div>
         <div id="library" hidden></div>
         <div id="model" hidden></div>
-        <div id="setup" hidden></div>
+        <div id="feedback" hidden></div>
+        <div id="setup" hidden>
+          <div class="grid equal">
+            <section class="card">
+              <h2 data-i="appearance"></h2>
+              <div class="themes" role="group" data-aria="appearance">
+                <button type="button" data-skinchoice="studio" data-aria="studio" aria-pressed="true"><span class="sample studio"></span><span data-i="studio"></span></button>
+                <button type="button" data-skinchoice="desk" data-aria="desk" aria-pressed="false"><span class="sample desk"></span><span data-i="desk"></span></button>
+                <button type="button" data-skinchoice="dock" data-aria="dock" aria-pressed="false"><span class="sample dock"></span><span data-i="dock"></span></button>
+              </div>
+              <h3 data-i="recordMode"></h3>
+              <p id="modeInfo"></p>
+            </section>
+            <section class="card" id="connection"><h2 data-i="setupPhone"></h2>
+              <ol><li data-i="step1"></li><li data-i="step2"></li><li data-i="step3"></li></ol>
+            </section>
+          </div>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <p id="status" role="status" aria-live="polite"></p>
-    <noscript>Pro otevření přehledu zapněte JavaScript. Enable JavaScript to view the dashboard.</noscript>
+    <p id="loading" role="status" data-i="loading"></p>
+    <noscript>Pro otevření Studia zapněte JavaScript. Enable JavaScript to open Studio.</noscript>
   </main>
-  <section id="readerView" hidden aria-labelledby="readerName">
+  <section id="readerView" hidden data-aria="reading">
     <div class="readerBar">
-      <button type="button" id="closeReader" data-aria="toPanel">
-        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg><span data-i="toPanel"></span>
-      </button>
-      <strong id="readerName"></strong>
+      <span id="readerName"></span>
       <span id="saveState" role="status"></span>
     </div>
     <div id="readerNotice" role="alert" hidden>
@@ -185,5 +185,32 @@
     </div>
     <div id="readerHost"></div>
   </section>
+  <dialog id="userDialog" aria-labelledby="dialogTitle">
+    <form id="userForm" autocomplete="off">
+      <div class="dialogHead">
+        <h2 id="dialogTitle"></h2>
+        <button id="dismiss" type="button" data-aria="cancel"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <div id="userFields">
+        <label for="userName" data-i="userName"></label>
+        <input id="userName" type="text" required autocomplete="off" spellcheck="false" autocapitalize="words">
+        <label for="userPassword" id="passwordLabel" data-i="password"></label>
+        <input id="userPassword" type="password" aria-describedby="passwordHelp" autocomplete="new-password" spellcheck="false" autocapitalize="off">
+        <p id="passwordHelp" class="note"></p>
+        <fieldset><legend data-i="folders"></legend><div id="folderOptions"></div></fieldset>
+        <p id="grantNote" class="note"></p>
+      </div>
+      <div id="confirmRemove" hidden>
+        <strong id="removeName"></strong>
+        <p data-i="removeHelp"></p>
+      </div>
+      <p class="notice" id="formIssue" role="alert" hidden></p>
+      <div class="dialogActions">
+        <button id="removeUser" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i="remove"></span></button>
+        <button id="cancel" type="button" class="soft" data-i="cancel"></button>
+        <button id="saveUser" class="primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

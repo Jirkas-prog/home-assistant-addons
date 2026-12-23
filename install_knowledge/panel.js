@@ -1,16 +1,20 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const tabs = ['overview', 'library', 'model', 'setup'];
+const tabs = ['users', 'overview', 'library', 'model', 'feedback', 'setup'];
 const strings = {
   appearance: ['Vzhled', 'Appearance'], studio: ['Studio', 'Studio'], desk: ['Pracovní stůl', 'Desktop'], dock: ['Dok', 'Dock'],
   navigation: ['Navigace', 'Navigation'], sample: ['Ukázka', 'Demo'], covered: ['Vysvětlené', 'Covered'],
   missingConcepts: ['Chybějící', 'Missing'], selection: ['Důvody v tomto výběru', 'Reasons in this selection'],
   detail: ['Proč je karta ve výběru', 'Why this card was picked'],
-  adminSubtitle: ['Telefon a přístup ke knihovně', 'Phone and library access'],
-  webRead: ['Číst', 'Read'],
-  linkedRead: ['Číst přes Home Assistant', 'Read with Home Assistant'],
-  toPanel: ['Přehled', 'Dashboard'],
-  reading: ['Čtečka článků', 'Article reader'],
+  view: ['Zobrazení', 'View'], reading: ['Čtečka', 'Reader'],
+  choose: ['Vybraný čtenář', 'Selected reader'], recordMode: ['Režim čtení', 'Reading mode'],
+  invisible: ['Neviditelně', 'Invisible'], visible: ['Viditelně', 'Visible'],
+  invisibleHelp: ['Neviditelně · Čtení se neukládá', 'Invisible · No reading activity is saved'],
+  visibleHelp: ['Viditelně · Čtení se ukládá do historie účtu', 'Visible · Reading activity is saved to this account'],
+  invisibleNote: ['Vidíte skutečný výběr a výsledky čtenáře. Prohlížení, reakce ani odpovědi se neukládají. Náměty nelze odeslat.', 'See the reader’s actual feed and results. Views, reactions and answers are not saved. Feedback is disabled.'],
+  visibleNote: ['Otevřené články, doba čtení, reakce a odpovědi se uloží k vybranému účtu a mohou ovlivnit další výběr.', 'Opened articles, reading time, reactions and answers are saved to the selected account. Reactions and answers can affect recommendations.'],
+  privateState: ['Bez záznamu do historie', 'Reading without saving'],
+  liveState: ['Čtení se ukládá', 'Saving reading activity'],
   saving: ['Ukládám…', 'Saving…'],
   savedWeb: ['Uloženo', 'Saved'],
   unsaved: ['Neuloženo', 'Unsaved'],
@@ -19,31 +23,52 @@ const strings = {
   discardReader: ['Zavřít bez uložení', 'Discard and close'],
   demoState: ['Ukázka bez historie čtení', 'Demo without reading history'],
   fullLibrary: ['Celá knihovna', 'Full library'], orderHelp: ['Pořadí podle vašich odpovědí a zájmů', 'Order based on your answers and interests'],
-  intro: ['Osobní knihovna', 'Personal library'],
-  welcome: ['Co si přečtete příště?', 'What will you read next?'],
-  description: ['Čtěte karty, ověřujte si znalosti a sledujte, jak se podle vašich odpovědí mění další výběr.', 'Read cards, check your knowledge and see how your feedback shapes the next selection.'],
-  demo: ['Otevřít ukázku', 'Explore demo'],
-  signin: ['Můj přehled', 'My dashboard'],
-  privacy: ['Uvidíte jen články a historii svého čtenářského účtu. Ukázku si můžete prohlédnout i bez něj.', 'Your dashboard shows only your own articles and history. Explore the demo without a reader account.'],
-  linked: ['Otevřít přehled přes Home Assistant', 'Dashboard with Home Assistant'],
-  tokenLabel: ['Osobní token čtenáře', 'Personal reader token'],
-  hint: ['Použijte stejný token jako v telefonu. Přístup platí 15 minut.', 'Use the same token as on your phone. Access expires after 15 minutes.'],
-  login: ['Otevřít můj přehled', 'Open my dashboard'],
-  secure: ['Pro zadání tokenu otevřete Home Assistant přes HTTPS. Na této adrese můžete použít propojený účet nebo ukázku.', 'Open Home Assistant over HTTPS to enter a token. You can use a linked account or the demo here.'],
-  identity: ['Jak propojit účet s Home Assistantem?', 'How do I link my Home Assistant account?'],
-  identityHelp: ['Toto je vaše ID v Home Assistantu. Správce ho po ověření vlastníka vyplní do pole ha_user_id u vašeho čtenářského účtu v nastavení doplňku. Po restartu můžete vstupovat bez tokenu.', 'This is your Home Assistant ID. After checking who owns the account, an administrator can put it in ha_user_id for your reader in the app options. Restart the app to enable token-free access.'],
-  noIdentity: ['Home Assistant nepředal ověřené ID. Znovu otevřete panel z Home Assistantu. K dispozici je ukázka.', 'Home Assistant did not supply a verified ID. Reopen this panel from Home Assistant. The demo is available.'],
-  first: ['Jak přidat čtenáře?', 'How do I add a reader?'],
-  firstHelp: ['Správce v konfiguraci doplňku přidá do accounts jedinečné ID, náhodný osobní token a povolené složky. Pro začátek stačí složka starter. Podrobný postup najdete v ukázce na kartě Připojení.', 'In the app configuration, an administrator adds a unique ID, a random personal token and allowed folders under accounts. Start with the starter folder. Open Connection in the demo for a walkthrough.'],
-  overview: ['Přehled', 'Overview'], library: ['Knihovna', 'Library'], model: ['Doporučení', 'For you'], setup: ['Připojení', 'Connection'],
-  overviewTitle: ['Moje čtení', 'My reading'], libraryTitle: ['Obsah knihovny', 'Library coverage'],
-  modelTitle: ['Proč právě tyto karty?', 'Why these cards?'], setupTitle: ['Připojení telefonu', 'Connect your phone'],
+  welcome: ['Install Knowledge', 'Install Knowledge'],
+  notAdmin: ['Studio je dostupné jen správci Home Assistantu.','Only Home Assistant administrators can access Studio.'],
+  restricted: ['Studio je dostupné správci Home Assistantu. Zde si můžete prohlédnout ukázkovou knihovnu.', 'Studio is available to Home Assistant administrators. You can explore the demo library here.'],
+  ownReader: ['Přes Home Assistant můžete otevřít svůj čtenářský účet. Studio spravuje pouze správce.', 'Open your own reader account through Home Assistant. Only administrators can manage Studio.'],
+  linked: ['Otevřít moje čtení', 'Open my reading'], demo: ['Otevřít ukázku', 'Explore demo'],
+  administrator: ['Správce', 'Administrator'], users: ['Uživatelé', 'Users'], usersTitle: ['Správa uživatelů', 'Manage users'],
+  usersHelp: ['Vyberte čtenáře, upravte přístup ke složkám nebo přidejte nový účet.', 'Select a reader, edit folder access or add an account.'],
+  addUser: ['Přidat uživatele', 'Add user'], edit: ['Upravit', 'Edit'], editUser: ['Upravit uživatele', 'Edit user'],
+  userName: ['Jméno', 'Name'], password: ['Heslo', 'Password'], newPassword: ['Nové heslo', 'New password'],
+  passwordHelp: ['Použijte 12 až 128 znaků.', 'Use 12 to 128 characters.'],
+  optionalPassword: ['Pro zachování hesla nechte pole prázdné.', 'Leave blank to keep the current password.'],
+  httpWarning: ['Pro bezpečnou správu používejte Home Assistant přes HTTPS. Nezabezpečené připojení nechrání obsah stránky.', 'For secure administration, use Home Assistant over HTTPS. An insecure connection does not protect the contents of this page.'],
+  remove: ['Odebrat', 'Remove'], confirmRemove: ['Odebrat uživatele?', 'Remove user?'],
+  removeHelp: ['Přístup skončí. Historie zůstane uložená odděleně. Nový účet se stejným jménem ji nezíská.', 'Access ends immediately. History is kept separately. A new account with the same name will not inherit it.'],
+  save: ['Uložit změny', 'Save changes'], cancel: ['Zrušit', 'Cancel'], create: ['Vytvořit účet', 'Create account'],
+  created: ['Účet byl vytvořen.', 'Account created.'], modified: ['Změny byly uloženy.', 'Changes saved.'],
+  removed: ['Přístup uživatele byl odebrán.', 'User access removed.'],
+  duplicate: ['Toto jméno už někdo používá. Zvolte jiné.', 'That name is already in use. Choose another.'],
+  badName: ['Zadejte jméno o délce 1 až 64 znaků.', 'Enter a name between 1 and 64 characters.'],
+  badForm: ['Zkontrolujte jméno, heslo a výběr složek.', 'Check the name, password and selected folders.'],
+  saveError: ['Uložení se nepodařilo ověřit. Obnovte seznam uživatelů a zkontrolujte změny.', 'Could not confirm the update. Refresh the user list and check the changes.'],
+  folderLimit: ['Povolte nejvýše 32 složek.', 'Choose up to 32 folders.'],
+  noAccess: ['Bez přístupu ke článkům', 'No article access'],
+  noAccessHelp: ['Bez vybrané složky nebude mít uživatel přístup ke článkům.', 'Without a selected folder the reader cannot access articles.'],
+  folderChoice: ['Můžete vybrat více složek. Celá ukázková knihovna už obsahuje obě části.', 'Choose one or more folders. The full demo library includes both of its sections.'],
+  noUsers: ['Přidejte prvního čtenáře', 'Add the first reader'], noUsersHelp: ['Zvolte jméno, heslo a složky s články. Pak můžete otevřít čtečku jeho pohledem.', 'Choose a name, password and article folders. Then open the reader from their point of view.'],
+  noFolders: ['Zatím není dostupná žádná složka.', 'No folders available yet.'],
+  noPassword: ['Bez hesla', 'No password'], editAccess: ['Upravit přístup', 'Edit access'],
+  selected: ['Vybráno', 'Selected'], accounts: ['Čtenářské účty', 'Reader accounts'],
+  collections: ['Složky s články', 'Article folders'], membership: ['Přístup čtenářů', 'Readers with access'],
+  detailUser: ['Zobrazit přehled', 'View overview'],
+  search: ['Hledat uživatele', 'Find a user'], noMatches: ['Žádné jméno neodpovídá.', 'No matching names.'],
+  feedback: ['Náměty', 'Feedback'], feedbackTitle: ['Náměty čtenáře', 'Reader feedback'],
+  feedbackHelp: ['Odeslané zprávy vybraného účtu', 'Messages sent from the selected account'],
+  noNotes: ['Čtenář zatím neposlal žádné náměty.', 'This reader has not sent any feedback yet.'],
+  noteGeneral: ['Obecný námět', 'General feedback'],
+  overview: ['Přehled', 'Overview'], library: ['Knihovna', 'Library'], model: ['Výběr', 'For you'], setup: ['Nastavení', 'Settings'],
+  overviewTitle: ['Přehled čtení', 'Reading overview'], libraryTitle: ['Obsah knihovny', 'Library coverage'],
+  modelTitle: ['Proč právě tyto karty?', 'Why these cards?'], setupTitle: ['Nastavení', 'Settings'],
+  adminSubtitle: ['Vzhled Studia a připojení telefonu', 'Studio appearance and phone connection'],
   refresh: ['Obnovit', 'Refresh'], exit: ['Zavřít', 'Sign out'], retry: ['Zkusit znovu', 'Try again'],
   reader: ['Čtenář', 'Reader'], days: ['posledních 90 dní', 'last 90 days'],
   read: ['Otevřené karty', 'Cards opened'], of: ['z celkem', 'out of'], available: ['dostupných', 'available'],
   rated: ['Ohodnocené', 'Rated'], votes: ['hodnocení palcem', 'cards with a thumb rating'],
   saved: ['Se srdíčkem', 'With a heart'], savedHint: ['zvlášť užitečné karty', 'especially useful cards'],
-  recall: ['Úspěšnost vybavení', 'Successful recall'], attempts: ['pokusů', 'attempts'], empty: ['zatím bez odpovědí', 'no answers yet'],
+  recall: ['Podíl správných odpovědí', 'Correct answer rate'], correct: ['Uhádl', 'Correct'], incorrect: ['Neuhádl', 'Incorrect'],
   queue: ['Další na řadě', 'Up next'], queueHelp: ['Aktuální pořadí na serveru. Otevření přehledu do historie nic nepřidá.', 'Current server order. Opening this dashboard adds no reading events.'],
   showMore: ['Vysvětlit pořadí', 'Explain this order'], showLibrary: ['Prozkoumat knihovnu', 'Explore library'],
   coverage: ['Pokrytí pojmů', 'Concept coverage'], prerequisite: ['vysvětlených předpokladů', 'prerequisites explained'],
@@ -70,37 +95,23 @@ const strings = {
   memoryHelp: ['Model sleduje, po jak dlouhé době si odpověď ještě vybavíte. Opravy s odstupem kratším než šest hodin sloučí do jednoho pokusu.', 'The model learns how long you remember each answer. It groups corrections less than six hours apart into one attempt.'],
   startHelp: ['Odpovězte po delší pauze na stejnou otázku. Model potřebuje dvě časově oddělené odpovědi.', 'Try the same question again after a break. The model needs two spaced answers.'],
   signal: ['Co ovlivňuje výběr', 'What shapes the feed'],
-  signalHelp: ['Palce rozlišují znalost a přínos. Srdíčko posiluje zájem. Při neúspěšném vybavení může dostat přednost karta se základy. Délka čtení pořadí nemění.', 'Thumbs distinguish familiarity and usefulness. Hearts strengthen interest. A missed answer can bring a foundation card forward. Reading time does not affect the order.'],
-  setupPhone: ['Android', 'Android'], step1: ['V aplikaci zvolte zdroj Home Assistant. Zadejte adresu svého serveru s HTTPS a portem pro telefon. Výchozí port je 8765.', 'Choose Home Assistant in the Android app. Enter your server’s HTTPS address and phone port. The default port is 8765.'],
-  step2: ['Vložte svůj čtenářský token. ID z Home Assistantu slouží pouze k přihlášení do panelu.', 'Enter your personal reader token. Your Home Assistant ID only signs you into this dashboard.'],
-  step3: ['U místního certifikátu porovnejte otisk s protokolem doplňku a vložte ho do aplikace. Poté načtěte feed.', 'For a local certificate, verify the fingerprint against the app log and paste it into Android. Then refresh the feed.'],
-  pin: ['Otisk certifikátu SHA-256', 'Certificate fingerprint (SHA-256)'], copy: ['Kopírovat', 'Copy'], copied: ['Zkopírováno', 'Copied'],
-  manual: ['Označte a zkopírujte hodnotu ručně.', 'Select the value and copy it manually.'],
-  admin: ['Nastavení čtenáře', 'Reader setup'], adminHelp: ['Správce upravuje účty v konfiguraci doplňku v Home Assistantu. Panel žádná oprávnění nemění.', 'Administrators edit accounts in Home Assistant app configuration. This dashboard cannot change permissions.'],
-  accountId: ['Při změně tokenu zachovejte stejné ID čtenáře, aby zůstala zachována historie.', 'Keep the reader ID when rotating a token to preserve history.'],
-  grant: ['Do pole folders zapište názvy složek oddělené čárkami. Použijte starter pro ukázkový obsah nebo none pro odebrání přístupu.', 'Enter comma-separated folder names in folders. Use starter for built-in content or none to revoke access.'],
-  secret: ['Pro každého čtenáře vytvořte vlastní náhodný token o délce 32 až 128 znaků. Uložte ho do správce hesel a do pole token v konfiguraci.', 'Create a separate random token of 32 to 128 characters for each reader. Save it in a password manager and in the token field in configuration.'],
-  draft: ['Návrh nového účtu', 'New reader draft'],
-  idLabel: ['ID nového čtenáře', 'New reader ID'],
-  allowLabel: ['Složky oddělené čárkami', 'Comma-separated folders'],
-  idHelp: ['Použijte 1 až 48 malých písmen bez diakritiky, číslic, podtržítek nebo pomlček. Začněte písmenem nebo číslicí.', 'Use 1 to 48 lowercase letters, digits, underscores or dashes. Start with a letter or digit.'],
-  folderHelp: ['Zadejte nejvýše 32 různých složek ve stejném formátu jako ID. Použijte none samostatně. Nekombinujte starter s jeho částmi.', 'Enter up to 32 distinct folder names in the same format as the ID. Use none alone. Do not mix starter with its subsets.'],
-  generate: ['Připravit účet a token', 'Create draft and token'],
-  snippet: ['Vložte tuto jednu položku pod accounts. Před uložením zkontrolujte jedinečnost ID a oprávnění ke složkám. Ostatní účty zachovejte.', 'Add this single entry under accounts. Check that the ID is unique and the folders are correct before saving. Keep the existing readers.'], generated: ['Návrh uložte do správce hesel. Začne platit až po uložení v konfiguraci a restartu doplňku. Při zavření nebo obnovení panelu se ztratí.', 'Save this draft in a password manager. It takes effect after saving the configuration and restarting the app. Closing or refreshing the dashboard discards it.'],
-  hide: ['Zahodit návrh', 'Discard draft'], loading: ['Načítám přehled…', 'Loading dashboard…'],
-  updated: ['Aktualizováno', 'Updated'], expired: ['Přístup vypršel. Přihlaste se znovu.', 'Access expired. Sign in again.'],
-  changed: ['Přihlášení nebo propojení účtu se změnilo. Vyberte, jak chcete pokračovat.', 'Your login or reader link changed. Choose how to continue.'],
-  invalid: ['Přihlášení se nezdařilo. Zkontrolujte čtenářský token nebo propojení účtu.', 'Unable to sign in. Check your reader token or account link.'],
-  denied: ['Tento účet nemá přístup ke kartám. Správce může zkontrolovat pole folders.', 'This reader has no accessible cards. Ask the administrator to check folders.'],
+  signalHelp: ['Palce rozlišují znalost a přínos. Srdíčko posiluje zájem. Když čtenář odpověď neuhádne, může dostat přednost karta se základy. Délka čtení pořadí nemění.', 'Thumbs distinguish familiarity and usefulness. Hearts strengthen interest. A missed answer can bring a foundation card forward. Reading time does not affect the order.'],
+  setupPhone: ['Připojení telefonu', 'Connect your phone'],
+  step1: ['V telefonu vyberte Home Assistant. Zadejte adresu serveru s HTTPS a portem pro telefon. Výchozí port je 8765.', 'Select Home Assistant on your phone. Enter the HTTPS server address and phone port. The default port is 8765.'],
+  step2: ['Přihlaste se jménem a heslem svého čtenářského účtu.', 'Sign in with your reader name and password.'],
+  step3: ['Načtěte články. Pokud některá složka chybí, zkontrolujte ve Studiu oprávnění u jména čtenáře.', 'Load the articles. If a folder is missing, check the permissions for this reader in Studio.'],
+  loading: ['Načítám…', 'Loading…'], updated: ['Aktualizováno', 'Updated'],
+  changed: ['Přístup se změnil. Znovu otevřete svůj přehled.', 'Access changed. Reopen your overview.'],
+  expired: ['Platnost přístupu vypršela. Otevřete přehled znovu.', 'Access expired. Reopen the overview.'],
+  denied: ['Tento účet nemá přístup ke článkům.', 'This account has no article access.'],
   busy: ['Server právě počítá další přehledy. Zkuste to za chvíli.', 'The server is preparing other reports. Try again shortly.'],
   failed: ['Přehled se nepodařilo načíst. Otevřete panel znovu v Home Assistantu.', 'Unable to load the dashboard. Reopen the panel in Home Assistant.'],
   missing: ['Ve složce chybí feed.json', 'Missing feed.json in folder'], unreadable: ['Složku se nepodařilo přečíst', 'Cannot read folder'],
   invalidFile: ['Zkontrolujte formát a velikost feed.json ve složce', 'Check the format and size of feed.json in folder'],
   unavailable: ['Knihovna není dostupná. Zkontrolujte povolené složky a stav databáze.', 'Library unavailable. Check the granted folders and database status.']
 };
-
-let lang = 0, info, report, session, expiry, updatedAt, timeout, request, alertKey, alertSuffix;
-let current = 'overview';
+let lang = 0, info, studio, selected, report, session, timeout, request, resume, updatedAt, editor;
+let current = 'users', invisible = true, scope = '', issue = '', issueFolder = '';
 const skinKey = 'install-knowledge.panel.skin';
 const skins = ['studio', 'desk', 'dock'];
 
@@ -184,24 +195,6 @@ function group(cls, ...items) {
 function pair(label, value) {
   return group('pair', el('span', '', label), el('b', '', value));
 }
-function copyBox(value) {
-  const code = el('code', 'code', value);
-  const copy = button('copy', async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      copy.textContent = t('copied');
-    } catch {
-      copy.textContent = t('manual');
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
-  });
-  copy.classList.add('copy');
-  return group('copyField', code, copy);
-}
 function barList(items) {
   const list = el('div', 'tags');
   const max = Math.max(1, ...items.map(item => item.cards));
@@ -229,7 +222,7 @@ function metrics({progress: p, library: l}) {
   metric('rated', 'thumb', p.rated, t('votes'), p.rated, l.cards);
   metric('saved', 'heart', p.hearts, t('savedHint'), p.hearts, l.cards);
   metric('recall', 'target', p.attempts ? Math.round(100 * p.correct / p.attempts) + ' %' : '—',
-    p.attempts ? p.correct + ' / ' + p.attempts + ' ' + t('attempts') : t('empty'), p.correct, p.attempts);
+    `${t('correct')} ${p.correct} · ${t('incorrect')} ${p.attempts - p.correct}`, p.correct, p.attempts);
   return row;
 }
 function coverage(l) {
@@ -301,91 +294,98 @@ function library(data, tags) {
   for (const item of data.tips) ideas.append(pair(item.term, item.cards));
   return group('grid equal', group('stack', folders, tags), group('stack', coverage(data.library), ideas));
 }
-function setup(data) {
-  const phone = box('setupPhone');
-  const steps = el('ol');
-  for (const key of ['step1', 'step2', 'step3']) steps.append(el('li', '', t(key)));
-  phone.append(steps, el('h3', '', t('pin')), copyBox(info.pin));
-  const admin = box('admin', 'adminHelp');
-  for (const k of ['accountId', 'grant', 'secret']) admin.append(el('p', '', t(k)));
-  if (window.isSecureContext && crypto.getRandomValues) {
-    const area = el('div', 'draft');
-    const id = el('input'), folders = el('input'), problem = el('p', 'notice');
-    id.id = 'draftReader';
-    folders.id = 'draftFolders';
-    id.maxLength = 48;
-    folders.maxLength = 1600;
-    id.placeholder = 'reader';
-    folders.value = 'starter';
-    const idLabel = el('label', '', t('idLabel')), folderLabel = el('label', '', t('allowLabel'));
-    idLabel.htmlFor = id.id;
-    folderLabel.htmlFor = folders.id;
-    problem.setAttribute('role', 'alert');
-    const edit = () => {
-      problem.hidden = true;
-      area.replaceChildren(el('h3', '', t('draft')), idLabel, id, folderLabel, folders, problem, generate);
-    };
-    const generate = button('generate', () => {
-      const valid = value => /^[a-z0-9][a-z0-9_-]{0,47}$/.test(value);
-      const reader = id.value.trim();
-      const names = folders.value.split(',').map(name => name.trim());
-      const set = new Set(names);
-      const reject = (key, field) => {
-        problem.textContent = t(key);
-        problem.hidden = false;
-        field.focus();
-      };
-      if (!valid(reader)) return reject('idHelp', id);
-      if (!names.every(valid) || names.length > 32 || set.size !== names.length ||
-          (set.has('none') && names.length !== 1) ||
-          (set.has('starter') && (set.has('starter-world') || set.has('starter-rf')))) {
-        return reject('folderHelp', folders);
-      }
-      const bytes = crypto.getRandomValues(new Uint8Array(32));
-      const token = Array.from(bytes, c => c.toString(16).padStart(2, '0')).join('');
-      const yaml = '- id: "' + reader + '"\n  folders: "' + names.join(',') + '"\n  token: "' + token + '"';
-      const discard = button('hide', edit);
-      discard.id = 'discard';
-      area.replaceChildren(el('p', 'notice', t('generated')), el('p', '', t('snippet')), copyBox(yaml), discard);
-      discard.focus({preventScroll:true});
-    });
-    generate.id = 'generate';
-    edit();
-    admin.append(area);
-  }
-  const access = box('folders');
-  for (const f of data.folders) access.append(pair(f.name, f.cards));
-  return group('grid equal', group('stack', phone, access), admin);
+
+// Sessions and selected identities never go into local storage, URLs or labels.
+const personal = ['overview', 'library', 'model', 'feedback'];
+const isAdmin = () => info?.admin === true;
+const nameOf = () => selected?.name || report?.name || t(scope === 'demo' ? 'sample' : 'reader');
+const initial = name => Array.from(name)[0]?.toLocaleUpperCase() || '•';
+function folderStatus(folder) {
+  if (folder.issue) return t(({missing:'missing',invalid:'invalidFile'})[folder.issue] || 'unreadable');
+  return t('cards') + ' · ' + folder.count;
 }
-function select(name, focus = false) {
-  if (current === 'setup' && name !== current) $('discard')?.click();
-  current = name;
-  for (const tab of tabs) $(tab).hidden = current !== tab;
-  for (const btn of document.querySelectorAll('[data-tab]')) {
-    if (btn.dataset.tab === current) btn.setAttribute('aria-current', 'page');
-    else btn.removeAttribute('aria-current');
-  }
-  $('heading').textContent = t(current + 'Title');
-  if (report) {
-    const details = {
-      overview: t('days'),
-      library: t('fullLibrary'),
-      model: t('orderHelp'),
-      setup: t('adminSubtitle')
+function roster() {
+  const section = box('accounts');
+  section.querySelector('h2').append(el('span', 'count', studio.users.length));
+  const rows = el('div', 'people');
+  const none = el('p', 'caption', t('noMatches'));
+  none.hidden = true;
+  if (studio.users.length > 5) {
+    const find = el('input');
+    find.type = 'search';
+    find.autocomplete = 'off';
+    find.placeholder = t('search');
+    find.setAttribute('aria-label', t('search'));
+    find.oninput = () => {
+      const match = find.value.trim().normalize('NFKC').toLocaleLowerCase();
+      for (const [i,row] of Array.from(rows.children).entries())
+        row.hidden = !studio.users[i].name.toLocaleLowerCase().includes(match);
+      none.hidden = !!rows.querySelector('.person:not([hidden])');
     };
-    const name = report.mode === 'demo' ? t('demoState') : report.account;
-    $('subtitle').textContent = name + ' · ' + details[current];
+    section.append(group('find', icon('search'), find));
   }
-  if (focus) {
-    window.scrollTo(0, 0);
-    $('heading').focus({preventScroll:true});
+  for (const [index, user] of studio.users.entries()) {
+    const choose = el('button', 'choose');
+    choose.type = 'button';
+    choose.setAttribute('aria-pressed', String(user === selected));
+    const details = group('personDetails', el('strong','', user.name));
+    const grants = group('grants');
+    if (!user.hasPassword) grants.append(el('span', 'warn', t('noPassword')));
+    if (!user.folders.length) grants.append(el('span', 'warn', t('noAccess')));
+    for (const folder of user.folders) grants.append(el('span','',folder));
+    details.append(grants);
+    choose.append(el('span','avatar tint' + index % 5,initial(user.name)), details);
+    if (user === selected) choose.append(el('span','selectedMark', t('selected')));
+    choose.onclick = () => changeReader(user, user === selected ? invisible : true, false);
+    const edit = button('edit', () => editUser(user));
+    edit.prepend(icon('edit'));
+    edit.setAttribute('aria-label', t('edit') + ' · ' + user.name);
+    rows.append(group('person',choose,edit));
   }
+  if (!studio.users.length) {
+    const add = button('addUser', () => editUser());
+    add.prepend(icon('add'));
+    section.append(group('emptyUsers', icon('users'), el('h3','',t('noUsers')), el('p','',t('noUsersHelp')), add));
+  }
+  section.append(rows, none);
+  const stack = group('stack');
+  if (selected) {
+    const box = el('section','card readerSummary');
+    box.append(group('eyebrow', icon(invisible?'ghost':'eye'),el('span','',t('choose'))),
+      el('h2','',selected.name), el('p','', t(invisible?'invisibleNote':'visibleNote')));
+    if (selected.folders.length) box.append(action('detailUser','overview'));
+    else box.append(button('editAccess',()=>editUser(selected)));
+    stack.append(box);
+  }
+  const sources = box('collections');
+  sources.querySelector('h2').append(el('span', 'count', studio.folders.length));
+  for (const folder of studio.folders) {
+    const row = group('directory', icon('folder'), el('span','',folder.id),
+      el('small',folder.issue?'warn':'',folderStatus(folder)));
+    sources.append(row);
+  }
+  if (!studio.folders.length) sources.append(el('p','',t('noFolders')));
+  stack.append(sources);
+  $('users').replaceChildren(group('grid userGrid',section,stack));
 }
-function draw() {
-  const {library: l, preview, model, topTags} = report;
-  const name = report.mode === 'demo' ? t('sample') : report.account;
-  $('reader').textContent = name;
-  $('avatar').textContent = Array.from(name).slice(0, 1).join('').toUpperCase();
+function feedbackList(items) {
+  const notes = el('section','card notes');
+  if (!items.length) notes.append(group('emptyUsers',icon('mail'),el('p','',t('noNotes'))));
+  for (const item of items) {
+    const context = item.context || {};
+    const date = new Date(item.receivedAt).toLocaleString(document.documentElement.lang,
+      {dateStyle:'medium',timeStyle:'short'});
+    const line = el('article','noteItem');
+    line.append(group('noteMeta',icon('mail'),el('time','',date),
+      el('span','topic',context.topic || context.section || t('noteGeneral'))),
+      el('p','',item.text));
+    if (context.articleTitle) line.append(group('eyebrow',icon('book'),el('small','',context.articleTitle)));
+    notes.append(line);
+  }
+  return notes;
+}
+function drawReport() {
+  const {library:l, preview, model, topTags} = report;
   $('folderLinks').replaceChildren();
   for (const f of report.folders) {
     const link = el('button', 'folderLink');
@@ -413,42 +413,228 @@ function draw() {
   mix.append(barList(reasons));
   $('model').replaceChildren(group('grid', queue(preview, true),
     group('stack', learning, ...(reasons.length ? [mix] : []), box('signal', 'signalHelp'))));
-  $('setup').replaceChildren(setup(report));
+  $('feedback').replaceChildren(feedbackList(report.feedback || []));
+  $('shelf').hidden = !report.folders.length;
+}
+function banner(key = '', folder = '') {
+  issue = key;
+  issueFolder = folder;
+  const line = $('reportIssue');
+  line.hidden = !key;
+  line.replaceChildren();
+  if (key) {
+    line.append(el('span','',t(key) + (folder ? ' · ' + folder : '')));
+    if (selected) line.append(button('editAccess',()=>editUser(selected)));
+  }
+}
+function select(name, focus = false) {
+  if (name === 'users' && !studio || personal.includes(name) && !selected && !scope) return;
+  current = name;
+  for (const tab of tabs) $(tab).hidden = current !== tab;
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    const key = b.dataset.tab;
+    b.hidden = key === 'users' && !studio || key === 'feedback' && scope === 'demo';
+    b.disabled = personal.includes(key) && !selected && !scope;
+    if (key === current) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+  $('heading').textContent = t(current + 'Title');
+  const details = {overview:'days', library:'fullLibrary', model:'orderHelp', feedback:'feedbackHelp'};
+  $('subtitle').textContent = current === 'users' ? t('usersHelp') : current === 'setup' ? t('adminSubtitle') :
+    (scope === 'demo' ? t('demoState') : nameOf()) + ' · ' + t(details[current]);
+  $('addUser').hidden = current !== 'users';
+  $('reportIssue').hidden = !issue || !personal.includes(current);
+  if (focus) {
+    window.scrollTo(0,0);
+    $('heading').focus({preventScroll:true});
+  }
+  if (personal.includes(current) && !report && !request && !issue) loadReport(false);
+}
+function toolbar() {
+  const reading = !$('readerView').hidden;
+  $('closeReader').setAttribute('aria-pressed',String(!reading));
+  $('openReader').setAttribute('aria-pressed',String(reading));
+  $('openReader').disabled = !!request || !(selected?.folders.length || scope === 'linked');
+  $('identityControls').hidden = !selected;
+  $('invisible').setAttribute('aria-pressed',String(invisible));
+  $('visible').setAttribute('aria-pressed',String(!invisible));
+  document.documentElement.dataset.mode = invisible ? 'invisible' : 'visible';
+  document.documentElement.classList.toggle('hasReader', !!selected);
+  if (selected) $('readerSelect').selectedIndex = studio.users.indexOf(selected);
+  $('modeInfo').textContent = t(invisible?'invisibleNote':'visibleNote');
+  $('saveState').hidden = !reading;
+}
+function renderPanel() {
+  const title = selected || scope ? nameOf() : t('administrator');
+  $('reader').textContent = title;
+  $('roleLabel').textContent = t(selected?'choose':scope?'reader':'administrator');
+  $('avatar').textContent = initial(title);
+  $('version').textContent = 'Home Assistant · ' + info.version;
+  $('signout').hidden = !scope;
+  $('home').hidden = true;
+  $('report').hidden = false;
+  $('readerSelect').replaceChildren();
+  if (studio) {
+    for (const [i, user] of studio.users.entries()) $('readerSelect').add(new Option(user.name,String(i)));
+    roster();
+  }
+  if (report) drawReport();
+  toolbar();
   select(current);
-  $('status').textContent = t('updated') + ' ' + updatedAt.toLocaleTimeString(document.documentElement.lang);
+  if (updatedAt) $('status').textContent = t('updated') + ' ' + updatedAt.toLocaleTimeString(document.documentElement.lang);
 }
 function translate() {
   document.documentElement.lang = lang ? 'en' : 'cs';
   $('langName').textContent = lang ? 'CS' : 'EN';
   $('lang').title = lang ? 'Česky' : 'English';
+  $('lang').setAttribute('aria-label',$('lang').title);
   for (const node of document.querySelectorAll('[data-aria]')) {
     node.setAttribute('aria-label', t(node.dataset.aria));
     if (node.tagName === 'BUTTON') node.title = t(node.dataset.aria);
   }
   for (const label of document.querySelectorAll('[data-i]')) label.textContent = t(label.dataset.i);
-  const valid = Boolean(info?.haUserId);
-  $('linked').hidden = $('readLinked').hidden = !info?.linked;
-  $('openReader').hidden = !report || report.mode === 'demo';
-  $('auth').hidden = !valid || !window.isSecureContext;
-  $('token').disabled = $('auth').hidden;
-  $('secure').hidden = !info || (valid && window.isSecureContext);
-  $('secure').textContent = t(valid ? 'secure' : 'noIdentity');
-  $('identity').hidden = !valid;
-  $('ownId').replaceChildren(...(valid ? [copyBox(info.haUserId)] : []));
-  if (alertKey) $('error').textContent = t(alertKey) + alertSuffix;
-  if (report) draw();
+  $('accessInfo').textContent = t(info?.linked?'ownReader':'restricted');
+  if (studio || report) renderPanel();
+  if (issue) banner(issue,issueFolder);
+  if ($('error').dataset.error) $('error').textContent = t($('error').dataset.error);
 }
-function showError(key, suffix = '') {
-  alertKey = key;
-  alertSuffix = suffix;
-  $('error').hidden = !key;
-  $('error').textContent = key ? t(key) + suffix : '';
+
+function formIssue(key, focus) {
+  $('formIssue').hidden = !key;
+  $('formIssue').textContent = key ? t(key) : '';
+  focus?.focus();
 }
-function pending(active) {
-  for (const id of ['refresh','login','demo','linked','retry','openReader','readLinked']) $(id).disabled = active;
-  $('report').setAttribute('aria-busy', String(active));
-  if (active) $('status').textContent = t('loading');
+function dismissEditor() {
+  editor?.controller?.abort();
+  editor = null;
+  $('userForm').reset();
+  $('userName').value = $('userPassword').value = $('removeName').textContent = '';
+  $('folderOptions').replaceChildren();
+  $('userDialog').close();
+  formIssue();
 }
+function editUser(user) {
+  if (!studio || editor) return;
+  editor = {user};
+  $('userFields').hidden = false;
+  $('confirmRemove').hidden = true;
+  $('dialogTitle').textContent = t(user ? 'editUser' : 'addUser');
+  $('userName').disabled = $('userPassword').disabled = false;
+  $('userName').value = user?.name || '';
+  $('userPassword').value = '';
+  $('userPassword').required = !user;
+  $('passwordLabel').textContent = t(user && user.hasPassword ? 'newPassword' : 'password');
+  $('passwordHelp').textContent = [t('passwordHelp'),user?.hasPassword?t('optionalPassword'):'',
+    window.isSecureContext?'':t('httpWarning')].filter(Boolean).join(' ');
+  $('passwordHelp').classList.toggle('warn', !window.isSecureContext);
+  $('removeUser').hidden = !user;
+  $('folderOptions').replaceChildren();
+  // Keep missing grants visible and editable instead of silently revoking them.
+  const available = new Map(studio.folders.map(f=>[f.id,f]));
+  for (const id of user?.folders || []) if (!available.has(id)) available.set(id,{id,issue:'missing'});
+  const choices = new Map();
+  function grants(changed) {
+    if (changed?.checked) {
+      // The combined starter and its two subsets share card identities.
+      if (changed.value === 'starter') {
+        for (const id of ['starter-world','starter-rf']) if (choices.has(id)) choices.get(id).checked = false;
+      } else if (['starter-world','starter-rf'].includes(changed.value) && choices.has('starter'))
+        choices.get('starter').checked = false;
+    }
+    const count = Array.from(choices.values()).filter(input=>input.checked).length;
+    $('grantNote').textContent = t(!available.size?'noFolders':count?'folderChoice':'noAccessHelp');
+  }
+  for (const folder of available.values()) {
+    const input = el('input');
+    input.type = 'checkbox';
+    input.value = folder.id;
+    input.checked = !!user?.folders.includes(folder.id);
+    input.onchange = () => grants(input);
+    choices.set(folder.id,input);
+    const label = el('label','folderOption');
+    label.append(input,el('span','',folder.id),el('small',folder.issue?'warn':'',folderStatus(folder)));
+    $('folderOptions').append(label);
+  }
+  grants();
+  busyEditor(false);
+  $('userDialog').showModal();
+  $('userName').focus();
+}
+function busyEditor(saving) {
+  editor.saving = saving;
+  $('userForm').setAttribute('aria-busy',String(saving));
+  for (const field of $('userForm').querySelectorAll('input,button')) field.disabled = saving;
+  $('saveUser').textContent = t(saving?'saving':editor.remove?'remove':editor.user?'save':'create');
+}
+$('removeUser').onclick = () => {
+  if (!editor?.user || editor.saving) return;
+  formIssue();
+  editor.remove = true;
+  $('userPassword').value = '';
+  $('userFields').hidden = $('removeUser').hidden = true;
+  $('confirmRemove').hidden = false;
+  $('removeName').textContent = editor.user.name;
+  $('dialogTitle').textContent = t('confirmRemove');
+  $('saveUser').textContent = t('remove');
+  $('cancel').focus();
+};
+$('dismiss').onclick = $('cancel').onclick = () => dismissEditor();
+$('userDialog').oncancel = event => {
+  event.preventDefault();
+  if (!editor?.saving) dismissEditor();
+};
+$('userForm').noValidate = true;
+$('userForm').onsubmit = async event => {
+  event.preventDefault();
+  const state = editor;
+  if (!state || state.saving || !studio) return;
+  const {user,remove} = state;
+  const payload = {op:remove?'remove':user?'update':'create'};
+  if (user) payload.id = user.id;
+  let password = '';
+  if (!remove) {
+    payload.name = $('userName').value.normalize('NFKC').trim();
+    if (!payload.name || Array.from(payload.name).length > 64 || /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(payload.name))
+      return formIssue('badName',$('userName'));
+    payload.folders = Array.from($('folderOptions').querySelectorAll('input:checked'),f=>f.value);
+    if (payload.folders.length > 32) return formIssue('folderLimit');
+    password = $('userPassword').value.normalize('NFKC');
+    const size = Array.from(password).length;
+    if ((!user || size) && (size < 12 || size > 128)) return formIssue('passwordHelp',$('userPassword'));
+  }
+  $('userPassword').value = '';
+  formIssue();
+  busyEditor(true);
+  state.controller = new AbortController();
+  const limit = setTimeout(()=>state.controller.abort(),30000);
+  try {
+    if (password) {
+      payload.verifier = await window.knowledgePassword(password);
+      password = '';
+      if (!payload.verifier || typeof payload.verifier !== 'object') throw new Error('Invalid credentials');
+    }
+    if (state !== editor) return;
+    const updated = await call('studio/users', payload, state.controller.signal);
+    if (state !== editor) return;
+    const target = remove ? null : updated.users.find(u=>user ? u.id === user.id : u.name === payload.name);
+    dismissEditor();
+    clearAccount();
+    studio = updated;
+    selected = target || studio.users.find(u=>u.id===selected?.id) || studio.users[0];
+    invisible = true;
+    current = 'users';
+    updatedAt = new Date();
+    renderPanel();
+    $('status').textContent = t(remove?'removed':user?'modified':'created');
+    $('heading').focus({preventScroll:true});
+  } catch (error) {
+    if (state !== editor) return;
+    if ([401,403].includes(error.code)) return reset('changed');
+    busyEditor(false);
+    formIssue(({409:'duplicate',400:'badForm'})[error.code] || 'saveError',error.code===409?$('userName'):null);
+  } finally { clearTimeout(limit); }
+};
+
 async function call(endpoint, body, signal) {
   const opts = {cache:'no-store', credentials:'same-origin', redirect:'error', signal};
   if (body) Object.assign(opts, {method:'POST', headers:{'Content-Type':'application/json'},
@@ -458,128 +644,236 @@ async function call(endpoint, body, signal) {
   if (!response.ok) throw {code:response.status, data};
   return data;
 }
-let resume;
-function clearView() {
-  report = info = null;
-  for (const tab of tabs) $(tab).replaceChildren();
-  for (const id of ['avatar', 'folderLinks', 'reader', 'heading', 'subtitle', 'status']) $(id).replaceChildren();
-  $('token').value = '';
-  $('report').hidden = $('signout').hidden = true;
-  for (const detail of document.querySelectorAll('details')) detail.open = false;
-  showError();
-  translate();
+function logout(key) {
+  if (key) call('logout',{session:key}).catch(()=>{});
 }
-function closeReport(message, suffix = '', reload = true) {
-  window.knowledgeReader?.dispose();
-  request?.abort();
+function finishRequest(controller) {
+  if (request !== controller) return;
+  clearTimeout(controller.limit);
   request = null;
-  clearTimeout(timeout);
-  if (session) call('logout', {session}).catch(() => {});
-  session = expiry = resume = null;
-  current = 'overview';
-  clearView();
-  $('home').hidden = false;
-  pending(false);
-  if (reload && !document.hidden) load('status', null, message, suffix);
+  $('report').setAttribute('aria-busy','false');
+  $('refresh').disabled = $('linked').disabled = $('demo').disabled = false;
+  toolbar();
 }
-function suspend() {
-  // Hide personal fields immediately. Keep only the identity needed to check a return.
-  if (report) resume = {mode:session ? 'session' : report.mode, account:report.account, id:info.haUserId,
-    reading:window.knowledgeReader?.dispose()};
-  request?.abort();
-  request = null;
-  clearView();
-  $('home').hidden = true;
-}
-function restore() {
-  if (expiry && Date.now() >= expiry) return closeReport('expired');
-  load(resume?.mode || 'status');
-}
-async function load(mode, token, message, suffix, read = false) {
-  if (request) return;
+function startRequest() {
   const controller = new AbortController();
   request = controller;
-  const limit = setTimeout(() => controller.abort(), 20000);
-  const previous = resume || (info && {id:info.haUserId, account:report?.account});
-  pending(true);
+  controller.limit = setTimeout(()=>controller.abort(),20000);
+  $('report').setAttribute('aria-busy','true');
+  $('refresh').disabled = $('linked').disabled = $('demo').disabled = true;
+  $('status').textContent = t('loading');
+  toolbar();
+  return controller;
+}
+function clearAccount() {
+  window.knowledgeReader?.dispose();
+  window.knowledgeReader?.clearDraft();
+  if (request) {
+    request.abort();
+    finishRequest(request);
+  }
+  clearTimeout(timeout);
+  logout(session);
+  session = report = null;
+  banner();
+  for (const id of [...personal,'folderLinks','subtitle','status']) $(id).replaceChildren();
+  $('shelf').hidden = true;
+}
+function clearPanel() {
+  if (editor) dismissEditor();
+  clearAccount();
+  scope = '';
+  info = studio = selected = updatedAt = null;
+  current = 'users';
+  invisible = true;
+  for (const id of ['avatar','reader','users','readerSelect','heading','roleLabel','version']) $(id).replaceChildren();
+  $('home').hidden = $('report').hidden = $('loading').hidden = true;
+  $('linked').hidden = $('demo').hidden = $('retry').hidden = true;
   showError();
+  toolbar();
+}
+function showError(key) {
+  $('error').dataset.error = key || '';
+  $('error').hidden = !key;
+  $('error').textContent = key ? t(key) : '';
+}
+function reset(key) {
+  resume = null;
+  clearPanel();
+  $('home').hidden = $('retry').hidden = false;
+  $('accessInfo').hidden = true;
+  showError(key);
+}
+function reportFailure(error) {
+  const folder = ({missing:'missing',unreadable:'unreadable',invalid:'invalidFile'})[error.data?.issue];
+  const key = folder || ({401:'changed',403:'denied',429:'busy',503:'unavailable'})[error.code] || 'failed';
+  if (!studio) return reset(key);
+  if (error.code === 401 || error.code === 403) {
+    // Access to Studio itself may have been revoked. Recheck it before showing the user list.
+    return boot({...snapshot(), tab:'overview', invisible:true, reading:false, warning:key});
+  }
+  clearAccount();
+  invisible = true;
+  current = 'overview';
+  banner(key,folder && error.data.folder);
+  renderPanel();
+}
+function expired() {
+  if (!studio) return reset('expired');
+  clearAccount();
+  current = 'users';
+  invisible = true;
+  renderPanel();
+  $('status').textContent = t('expired');
+}
+async function loadReport(reading) {
+  if (request || document.hidden || !selected && !scope) return;
+  const controller = startRequest();
+  const {signal} = controller;
+  banner();
   try {
-    const status = await call('status', null, controller.signal);
-    if (request !== controller) return;
-    info = status;
-    $('version').textContent = 'Home Assistant · ' + info.version;
-    $('retry').hidden = true;
-    if (mode === 'status') {
-      $('home').hidden = false;
-      $('status').textContent = '';
-      translate();
-      showError(message, suffix);
-      return;
-    }
-    if (previous?.id !== info.haUserId || (mode === 'linked' && !info.linked)) {
-      return closeReport('changed');
-    }
-    const payload = {mode};
-    if (mode === 'token') payload.token = token;
-    if (mode === 'session') payload.session = session;
-    const result = await call('overview', payload, controller.signal);
-    if (request !== controller) return;
-    if (mode === 'token') {
+    if (selected && !session) {
+      const result = await call('studio/select',{account:selected.id, invisible},signal);
+      if (request !== controller) { logout(result.session); return; }
+      if (!result.session || result.account !== selected.id || result.invisible !== invisible ||
+          result.name !== selected.name || !(result.ttl > 0)) {
+        logout(result.session);
+        throw {code:401};
+      }
       session = result.session;
-      expiry = Date.now() + Math.min(900, result.ttl) * 1000;
-      timeout = setTimeout(() => closeReport('expired'), expiry - Date.now());
+      timeout = setTimeout(expired, result.ttl * 1000);
     }
-    // A login or a grant may have changed between the two requests.
-    if ((mode !== 'demo' && result.haUserId !== info.haUserId) ||
-        (previous?.account && previous.account !== result.account)) return closeReport('changed');
-    if (expiry && Date.now() >= expiry) return closeReport('expired');
-    delete result.session;
-    resume = null;
+    const result = await call('overview',session?{mode:'session',session}:{mode:scope},signal);
+    if (request !== controller) return;
+    if (scope === 'linked' && result.haUserId !== info.haUserId ||
+        selected && (result.mode !== 'session' || result.account !== selected.id || result.name !== selected.name || result.invisible !== invisible) ||
+        report && report.account !== result.account) throw {code:401};
     report = result;
     updatedAt = new Date();
-    translate();
-    $('home').hidden = true;
-    $('report').hidden = $('signout').hidden = false;
-    if (!previous?.account) window.scrollTo(0, 0);
-    if (read || previous?.reading) window.knowledgeReader?.open();
+    finishRequest(controller);
+    renderPanel();
+    if (reading || controller.reopen) window.knowledgeReader.open();
   } catch (error) {
+    if (request === controller) reportFailure(error);
+  } finally { finishRequest(controller); }
+}
+async function boot(saved) {
+  clearPanel();
+  if (document.hidden) return;
+  $('loading').hidden = false;
+  const controller = startRequest();
+  try {
+    const status = await call('status',null,controller.signal);
     if (request !== controller) return;
-    if (mode === 'status') {
-      closeReport(null, '', false);
-      $('demo').disabled = true;
-      $('retry').hidden = false;
-      showError('failed');
-      return;
+    info = status;
+    const same = saved && saved.ha === info.haUserId && saved.admin === isAdmin();
+    if (isAdmin()) {
+      const result = await call('studio',null,controller.signal);
+      if (request !== controller) return;
+      studio = result;
+      const previous = same && studio.users.find(u=>u.id===saved.id && u.name===saved.name);
+      selected = previous || studio.users[0];
+      if (previous) {
+        current = saved.tab;
+        invisible = saved.invisible;
+        if (saved.warning) banner(saved.warning);
+      }
+      updatedAt = new Date();
+      $('loading').hidden = false;
+      finishRequest(controller);
+      renderPanel();
+      if (previous && saved.reading && !request) loadReport(true);
+      else if (previous && saved.reading && request) {
+        // Restoration uses one overview request, even with a report tab underneath.
+        request.reopen = true;
+      }
+    } else {
+      $('accessInfo').hidden = false;
+      const linked = info.linked && !!info.haUserId;
+      $('linked').hidden = !linked;
+      $('demo').hidden = $('home').hidden = false;
+      $('loading').hidden = true;
+      $('accessInfo').textContent = t(linked?'ownReader':'restricted');
+      finishRequest(controller);
+      if (same && (saved.scope === 'demo' || linked && saved.scope === 'linked')) {
+        scope = saved.scope;
+        current = saved.tab;
+        invisible = scope === 'demo';
+        loadReport(saved.reading);
+      }
     }
-    const issue = {missing:'missing',unreadable:'unreadable',invalid:'invalidFile'}[error.data?.issue];
-    if (issue && error.data.folder) closeReport(issue, ' · ' + error.data.folder);
-    else closeReport(({401: mode === 'session' ? 'expired' : 'invalid', 403:'denied',
-      429:'busy', 503:'unavailable'})[error.code] || 'failed');
-  } finally {
-    clearTimeout(limit);
-    if (request === controller) {
-      request = null;
-      pending(false);
-    }
+  } catch (error) {
+    if (request === controller) reset(error.code===403?'notAdmin':'failed');
+  } finally { finishRequest(controller); }
+}
+function snapshot() {
+  return info && {ha:info.haUserId, admin:isAdmin(), id:selected?.id, name:selected?.name, scope,
+    tab:current,invisible,reading:!$('readerView').hidden};
+}
+function suspend() {
+  // A backgrounded tab may return under another Home Assistant administrator.
+  resume = info?.haUserId ? snapshot() : null;
+  clearPanel();
+}
+function restore() {
+  const previous = resume;
+  resume = null;
+  boot(previous);
+}
+function changeReader(user, silent, read) {
+  if (!studio || !user) return;
+  if (user === selected && silent === invisible) return;
+  clearAccount();
+  selected = user;
+  invisible = silent;
+  renderPanel();
+  if (read) {
+    if (request) request.reopen = true;
+    else loadReport(true);
   }
 }
-$('lang').onclick = () => { lang = 1 - lang; translate(); };
-$('auth').onsubmit = event => {
-  event.preventDefault();
-  const token = $('token').value.trim();
-  $('token').value = '';
-  if (window.isSecureContext && info?.haUserId) load('token', token);
+function closedReader() {
+  toolbar();
+  $('openReader').focus({preventScroll:true});
+  if (personal.includes(current) || scope) loadReport(false);
+}
+function leaveReader(next) {
+  if (!$('readerView').hidden) window.knowledgeReader.close(false,next);
+  else next();
+}
+$('readerSelect').onchange = () => {
+  const target = studio.users[$('readerSelect').selectedIndex];
+  const reading = !$('readerView').hidden;
+  toolbar();
+  leaveReader(()=>changeReader(target,true,reading));
 };
-$('demo').onclick = () => { $('token').value = ''; load('demo'); };
-$('linked').onclick = () => { $('token').value = ''; load('linked'); };
-$('readLinked').onclick = () => { $('token').value = ''; load('linked', null, null, '', true); };
-$('openReader').onclick = () => window.knowledgeReader.open();
-$('retry').onclick = () => load('status');
-$('signout').onclick = () => { closeReport(); window.scrollTo(0, 0); };
-$('refresh').onclick = () => load(session ? 'session' : report.mode);
-for (const btn of document.querySelectorAll('[data-tab]')) btn.onclick = () => select(btn.dataset.tab);
-window.addEventListener('pagehide', () => closeReport(null, '', false));
-document.addEventListener('visibilitychange', () => document.hidden ? suspend() : restore());
-window.addEventListener('pageshow', event => { if (event.persisted && !document.hidden) restore(); });
+for (const name of ['invisible','visible']) {
+  $(name).onclick = () => {
+    const silent = name === 'invisible';
+    if (!selected || silent === invisible) return;
+    const reading = !$('readerView').hidden;
+    leaveReader(()=>changeReader(selected,silent,reading));
+  };
+}
+$('lang').onclick = () => {
+  lang = 1 - lang;
+  translate();
+  window.knowledgeReader.language();
+};
+$('linked').onclick = () => { scope='linked'; current='overview'; invisible=false; loadReport(false); };
+$('demo').onclick = () => { scope='demo'; current='overview'; invisible=true; loadReport(false); };
+$('retry').onclick = $('signout').onclick = () => boot();
+$('addUser').onclick = () => editUser();
+$('refresh').onclick = () => boot(snapshot());
+$('openReader').onclick = () => {
+  if (!$('readerView').hidden) return;
+  if (report) window.knowledgeReader.open();
+  else loadReport(true);
+};
+$('closeReader').onclick = () => window.knowledgeReader.close();
+for (const btn of document.querySelectorAll('[data-tab]')) btn.onclick = () => select(btn.dataset.tab,true);
+window.addEventListener('pagehide',suspend);
+document.addEventListener('visibilitychange',()=>document.hidden?suspend():restore());
+window.addEventListener('pageshow', event=>{ if (event.persisted && !document.hidden) restore(); });
 translate();
-load('status');
+boot();

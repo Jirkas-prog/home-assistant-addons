@@ -184,7 +184,11 @@ small,.hint{color:var(--muted);font-size:13px;line-height:1.5}
 .labels span{max-width:100%;border-radius:8px;background:var(--highlight);font-size:12px;color:var(--link);padding:4px 9px;font-weight:600;overflow-wrap:anywhere}
 .analytics{overflow-wrap:anywhere}
 .analytics h3{margin:12px 0 6px}
-.analytics .identity{display:grid;gap:3px;margin:10px 0 7px}
+.identity{display:grid;gap:3px;margin:10px 0 7px;overflow-wrap:anywhere}
+#config .identity{border-radius:14px;background:var(--highlight);padding:13px 15px}
+#config .disclosure{font-size:13px;line-height:1.45}
+#config input[type=password]{letter-spacing:.04em}
+#config [data-act="saveFeed"]{width:100%}
 .identity b{color:var(--link);font-size:18px}
 .analytics .row{padding:10px 0;min-height:42px;font-size:14px}
 .analytics .row strong{flex-shrink:1;min-width:0;max-width:60%;text-align:right}
@@ -430,4 +434,47 @@ main.browse{--edge:17px;--gutter:13px;scroll-padding-top:62px;padding:0 0 30px}
 @media(max-width:355px){nav button{font-size:10.5px}}
 @media(orientation:landscape) and (max-width:510px) and (max-height:570px){
  nav button{flex-direction:column;gap:2px;font-size:10.5px;min-height:40px}
+}
+
+/* Feedback stays above the current screen, including an open question. */
+#head .mail,.sheetHead .mail{position:relative}
+.mail.hasDraft::after{content:"";position:absolute;top:8px;right:6px;border:2px solid var(--page);border-radius:50%;background:var(--active);width:7px;height:7px}
+.sheetHead .mail.hasDraft::after{border-color:var(--surface)}
+#feedbackDialog{position:fixed;inset:0;margin:auto;padding:0;width:min(460px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto;
+ background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:23px;box-shadow:0 12px 64px #0005;font:inherit;overscroll-behavior:contain}
+#feedbackDialog::backdrop{background:#07071399;backdrop-filter:blur(3px)}
+#feedbackDialog .sheetHead{padding:7px 8px 7px 20px}
+.noteBody{padding:16px 20px 20px}
+.notePath,.noteMeta{color:var(--muted);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.notePath{color:var(--link);font-weight:620}
+#noteArticle{font-weight:670;line-height:1.32;margin-top:5px;font-size:16px;overflow-wrap:anywhere}
+#noteText{display:block;color:var(--ink);width:100%;margin:16px 0 7px;border:1px solid var(--line);border-radius:14px;background:var(--control);font-size:16px;font-weight:450;padding:0 12px;height:50px}
+#noteText::placeholder{color:var(--muted);opacity:1}
+#noteText:focus{outline:2px solid var(--link);outline-offset:-2px}
+.noteMeta{display:flex;justify-content:space-between;gap:12px}
+#noteCount{flex:none;font-variant-numeric:tabular-nums}
+#noteStatus{font-size:13px;line-height:1.4;margin:12px 0;color:var(--error)}
+#feedbackDialog .inline{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:17px}
+#feedbackDialog .inline button{min-width:0;padding-inline:8px}
+@media(max-width:415px){
+ #head{padding-inline:10px 5px}
+ #head .round{width:42px}
+ #head .brand{gap:7px}
+ #head .brand b{font-size:clamp(15px,4.45vw,18px)}
+ #head .brandIcon{width:32px;height:32px}
+ .sheetHead{gap:2px;padding-inline:14px 5px}
+ .sheetHead .round,.sheetHead .format{width:42px}
+}
+@media(max-width:359px){
+ #head .brand b{white-space:normal;max-width:90px;font-size:14px;line-height:1.04}
+ #head .brandIcon{width:29px;height:29px}
+ #head .round{width:40px}
+ #feedbackDialog .sheetHead{padding-left:15px}
+ .noteBody{padding:14px}
+}
+@media(max-height:370px){
+ #feedbackDialog .sheetHead{padding-block:0}
+ .noteBody{padding-block:9px 12px}
+ #noteText{margin-block:9px 4px;height:44px}
+ #feedbackDialog .inline{margin-top:9px}
 }

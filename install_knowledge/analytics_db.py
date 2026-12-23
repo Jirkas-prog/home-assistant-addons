@@ -1,6 +1,8 @@
 """Account-scoped analytics. Never persist authentication credentials or installation keys."""
 from contextlib import closing
+from pathlib import Path
 import hashlib
+import json
 import re
 import sqlite3
 import time
@@ -8,6 +10,10 @@ import time
 RETENTION_MS = 90 * 86_400_000
 MAX_EVENTS = 50_000
 PAGE_SIZE = 250
+FEEDBACK_BYTES = 16 * 1024
+FEEDBACK_VIEWS = frozenset("main detail quiz answer format help topics end config confirm history why".split())
+FEEDBACK_LABELS = {"section": 128, "articleId": 96, "articleTitle": 200, "topic": 64}
+LINE_BREAKS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 SCOPE = re.compile(r"(?:account|bundled|[a-f0-9]{64})")
 UUID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
 KINDS = frozenset("visit time hold next back skip menu filter select detail source question "
@@ -26,6 +32,15 @@ CREATE TABLE IF NOT EXISTS events (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS retention ON events(ts);
 CREATE INDEX IF NOT EXISTS by_scope ON events(client,scope,article);
+
+-- Explicit submissions have a different lifetime from passive learning events.
+CREATE TABLE IF NOT EXISTS feedback (
+    client BLOB NOT NULL, uid TEXT NOT NULL, opened INTEGER NOT NULL,
+    received INTEGER NOT NULL, message TEXT NOT NULL, context TEXT NOT NULL,
+    protected_article TEXT NOT NULL, ha_user_id TEXT NOT NULL,
+    UNIQUE(client,uid)
+);
+CREATE INDEX IF NOT EXISTS feedback_recent ON feedback(client,received);
 """
 
 # Keep the metric names and units identical to the Android ledger.
@@ -44,6 +59,73 @@ def account_digest(account_id):
     if not isinstance(account_id, str) or not account_id.strip():
         raise ValueError("Missing account")
     return hashlib.sha256(account_id.encode("utf-8")).digest()
+
+
+def check_feedback(body, client):
+    """Validate a strict, credential-free snapshot from the sending client."""
+    if not isinstance(body, dict) or set(body) != {"id", "text", "openedAt", "context"}:
+        raise ValueError("Invalid feedback envelope")
+    ctx = body["context"]
+    if (not isinstance(ctx, dict)
+            or set(ctx) != {"client", "page", "view", "source", "position", *FEEDBACK_LABELS}):
+        raise ValueError("Invalid feedback context")
+    if (not isinstance(body["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", body["id"])
+            or type(body["openedAt"]) is not int or not 1 <= body["openedAt"] <= 2**53 - 1
+            or ctx["client"] != client or client not in ("android", "web")
+            or ctx["page"] not in ("browse", "feed", "library", "stats", "settings")
+            or not isinstance(ctx["view"], str) or ctx["view"] not in FEEDBACK_VIEWS
+            or ctx["source"] not in ("ha", "starter", "github", "smb")
+            or (client == "web" and ctx["source"] != "ha")
+            or type(ctx["position"]) is not int or not 0 <= ctx["position"] <= 1000):
+        raise ValueError("Invalid feedback fields")
+    for field, limit in (("text", 1000), *FEEDBACK_LABELS.items()):
+        value = body[field] if field == "text" else ctx[field]
+        if (not isinstance(value, str) or LINE_BREAKS.search(value)
+                or len(value.encode("utf-16-le")) > 2 * limit):
+            raise ValueError("Invalid feedback text")
+    if (not body["text"].strip()
+            or ctx["articleId"] and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", ctx["articleId"])
+            or not ctx["articleId"] and (ctx["articleTitle"] or ctx["topic"] or ctx["position"])):
+        raise ValueError("Invalid feedback article")
+    return ctx["articleId"] if ctx["source"] == "ha" else ""
+
+
+def save_feedback(db, client, body, ha_user_id, received):
+    # The transport validates the client and current article grant before this transaction.
+    ctx = body["context"]
+    protected = ctx["articleId"] if ctx["source"] == "ha" else ""
+    payload = (body["openedAt"], body["text"], json.dumps(ctx, sort_keys=True, ensure_ascii=False))
+    prior = db.execute("SELECT opened,message,context FROM feedback WHERE client=? AND uid=?",
+                       (client, body["id"])).fetchone()
+    if prior is not None:
+        if tuple(prior) != payload:
+            return None  # Conflict. Never reveal the earlier text or replace its receipt.
+    else:
+        db.execute("""INSERT INTO feedback(client,uid,opened,message,context,received,protected_article,ha_user_id)
+                      VALUES(?,?,?,?,?,?,?,?)""",
+                   (client, body["id"], *payload, received, protected, ha_user_id))
+    return {"ok": True, "id": body["id"]}
+
+
+def list_feedback(db, client, cards, limit, before=None):
+    # Apply current grants before LIMIT. No room for private HA identity in the public projection.
+    db.execute("CREATE TEMP TABLE visible(article TEXT PRIMARY KEY) WITHOUT ROWID")
+    db.executemany("INSERT INTO visible VALUES(?)", ((card["id"],) for card in cards))
+    rows = db.execute("""SELECT uid,opened,received,message,context FROM feedback
+                         WHERE client=? AND (protected_article='' OR protected_article IN (SELECT article FROM visible))
+                         AND (? IS NULL OR (received,rowid)<(
+                             SELECT received,rowid FROM feedback WHERE client=? AND uid=?))
+                         ORDER BY received DESC,rowid DESC LIMIT ?""", (client, before, client, before, limit))
+    return [{"id": row["uid"], "text": row["message"], "openedAt": row["opened"],
+             "receivedAt": row["received"], "context": json.loads(row["context"])} for row in rows]
+
+
+def studio_read(path, uid, cards, feedback=False):
+    """No pruning, schema changes or other persistent writes during a Studio preview."""
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        db.row_factory = sqlite3.Row
+        client = account_digest(uid)
+        return list_feedback(db, client, cards, 100) if feedback else summary(db, client, "account", cards)
 
 
 def history(db_path, account_id):
@@ -153,6 +235,17 @@ def transaction(path, operation, client=None, arg=None):
         if operation == "init":
             db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
+        if operation == "init" and arg is not None:
+            # Only the complete, validated account configuration can retire an author's submissions.
+            principals = [account_digest(name) for name in arg]
+            if not principals:
+                raise ValueError("Missing configured accounts")
+            placeholders = ",".join("?" for _ in principals)
+            db.execute(f"DELETE FROM feedback WHERE client NOT IN ({placeholders})", principals)
+        if operation == "feedback" and client is not None:
+            return save_feedback(db, client, *arg, now)
+        if operation == "feedback_list" and client is not None:
+            return list_feedback(db, client, *arg)
         db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
         if operation in ("init", "prune"):
             return

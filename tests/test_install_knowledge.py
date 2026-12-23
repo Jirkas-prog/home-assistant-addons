@@ -36,6 +36,14 @@ def event(kind="visit", **changes):
             "depth": 0, "position": 0, **changes}
 
 
+def feedback(**changes):
+    context = {"client": "android", "page": "feed", "view": "quiz", "section": "RF",
+               "source": "ha", "articleId": "test-1", "articleTitle": "Čísla", "topic": "Test",
+               "position": 1}
+    return {"id": uuid.uuid4().hex, "text": "Doplnit názorný graf.", "openedAt": 1_700_000_000_000,
+            "context": context, **changes}
+
+
 class ValidationTests(unittest.TestCase):
     def test_bad_documents(self):
         for data in [b"{}", b"null", b"{", b"\xff", b'{"version":1,"articles":[]}',
@@ -150,6 +158,122 @@ class HttpsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("no-store", r.headers["Cache-Control"])
             if status == 200:
                 return await r.json()
+
+    async def test_feedback_is_atomic_idempotent_and_independent_of_learning_events(self):
+        item = feedback()
+        start = time.time_ns() // 1_000_000
+        replies = await asyncio.gather(*(self.api("POST", "feedback", json=item) for _ in range(3)))
+        self.assertEqual(replies, [{"ok": True, "id": item["id"]}] * 3)
+        first = await self.api("GET", "feedback")
+        self.assertEqual(first["account"], "owner")
+        row, = first["feedback"]
+        self.assertLessEqual(start, row["receivedAt"])
+        self.assertLessEqual(row["receivedAt"], time.time_ns() // 1_000_000)
+        self.assertEqual(row, dict(item, account="owner", receivedAt=row["receivedAt"]))
+        # Reordering object keys is harmless, changing any submitted value is a conflict.
+        await self.api("POST", "feedback", json=dict(item, context=dict(reversed(item["context"].items()))))
+        for changes in ({"text": "Changed"}, {"openedAt": item["openedAt"] + 1},
+                        {"context": dict(item["context"], view="answer")}):
+            await self.api("POST", "feedback", 409, json=dict(item, **changes))
+        self.assertEqual((await self.api("GET", "summary?scope=account"))["count"], 0)
+        self.assertEqual(await self.api("GET", "events?after=0"), {"events": [], "next": 0})
+        self.assertEqual(await self.api("GET", "feed"), json.loads(feed()))
+        await self.api("DELETE", "events")
+        db = self.root / "analytics.sqlite3"
+        with patch.object(analytics_db, "RETENTION_MS", -1):
+            analytics_db.transaction(db, "prune")
+        analytics_db.transaction(db, "init", None, ["owner"])
+        self.assertEqual(await self.api("GET", "feedback"), first)
+        self.assertNotIn(self.auth["Authorization"][7:].encode(), db.read_bytes())
+
+    async def test_feedback_pages_survive_new_submissions(self):
+        items = [feedback() for _ in range(5)]
+        for item in items:
+            await self.api("POST", "feedback", json=item)
+        first = (await self.api("GET", "feedback?limit=2"))["feedback"]
+        self.assertEqual([x["id"] for x in first], [items[4]["id"], items[3]["id"]])
+        await self.api("POST", "feedback", json=feedback())
+        cursor = first[-1]["id"]
+        rest = (await self.api("GET", "feedback?before=" + cursor + "&limit=3"))["feedback"]
+        self.assertEqual([x["id"] for x in rest], [x["id"] for x in items[2::-1]])
+        self.assertEqual((await self.api("GET", "feedback?before=" + rest[-1]["id"]))["feedback"], [])
+        for bad in ["", "anything", cursor + "&before=" + cursor]:
+            await self.api("GET", "feedback?before=" + bad, 400)
+
+    async def test_feedback_limits_auth_and_exact_snapshot(self):
+        item = feedback()
+        ctx = item["context"]
+        for method in ["GET", "POST"]:
+            await self.api(method, "feedback", 401, auth={})
+            await self.api(method, "feedback", 401, auth={**self.auth, "X-Knowledge-Account": "other"})
+        await self.api("DELETE", "feedback", 405)
+        await self.api("POST", "feedback?limit=1", 400, json=item)
+        await self.api("POST", "feedback", 415, data=json.dumps(item))
+        await self.api("POST", "feedback", 415, json=item,
+                       auth={**self.auth, "Content-Encoding": "identity"})
+        for suffix in ["limit=0", "limit=-1", "limit=101", "limit=1&limit=2", "account=other", "limit=2.0"]:
+            await self.api("GET", "feedback?" + suffix, 400)
+        for bad in [[], {}, dict(item, account="other"), dict(item, session="extra"),
+                    dict(item, receivedAt=1), dict(item, id="a" * 31), dict(item, id="A" * 32),
+                    *(dict(item, openedAt=v) for v in [True, "1", 0, -1, 1.5, 2**53]),
+                    *(dict(item, text=v) for v in [None, "", "   ", "a\nb", "\r", "x\u2028y",
+                                                    "\x00x", "a" * 1001, "🍋" * 501]),
+                    dict(item, context=[]), dict(item, context={}),
+                    *(dict(item, context=dict(ctx, **fields)) for fields in [
+                        {"token": "extra"}, {"page": "bad"}, {"view": ["main"]}, {"client": "web"},
+                        {"position": False}, {"position": 1001}, {"position": -1}, {"source": "url"},
+                        {"articleId": "../bad"}, {"articleId": "a" * 97}, {"articleId": ""},
+                        {"articleTitle": "x" * 201}, {"topic": "x" * 65}, {"section": "x" * 129},
+                        {"section": "bad\nline"}, {"articleTitle": None}])]:
+            await self.api("POST", "feedback", 400, json=bad)
+        self.assertEqual((await self.api("GET", "feedback"))["feedback"], [])
+        headers = {**self.auth, "Content-Type": "application/json"}
+        raw = json.dumps(dict(item, text="🍋" * 500)).encode()
+        await self.api("POST", "feedback", 413, auth=headers, data=raw.ljust(analytics_db.FEEDBACK_BYTES + 1))
+        await self.api("POST", "feedback", auth=headers, data=raw.ljust(analytics_db.FEEDBACK_BYTES))
+        await self.api("POST", "feedback", json=feedback(context=dict(ctx, page="stats", view="history", position=0)))
+        self.assertEqual(len((await self.api("GET", "feedback"))["feedback"]), 2)
+
+    async def test_feedback_is_scoped_by_principal_and_current_visible_articles(self):
+        keys = {secrets.token_hex(32): name for name in ["alice", "bob", "alice", "no_grants"]}
+        a, b, rotated, none = [{"Authorization": "Bearer " + key} for key in keys]
+        revoked = set()
+
+        def provider(account, db):
+            if account == "no_grants":
+                raise PermissionError("No accessible collections")
+            return feed(dict(ARTICLE, id="replacement")) if account in revoked else feed()
+
+        await self.use_accounts(keys.get, provider)
+        item = feedback()
+        general = dict(item["context"], page="settings", view="main", section="", position=0,
+                       articleId="", articleTitle="", topic="")
+        other = feedback(context=general)
+        await self.api("POST", "feedback", auth=a, json=other)
+        await self.api("POST", "feedback", auth=a, json=item)
+        await self.api("POST", "feedback", auth=b, json=dict(item, text="Different author"))
+        await self.api("POST", "feedback", 403, auth=none, json=item)
+        await self.api("POST", "feedback", auth=none, json=other)
+        self.assertEqual([x["id"] for x in (await self.api("GET", "feedback", auth=rotated))["feedback"]],
+                         [item["id"], other["id"]])
+        self.assertEqual((await self.api("GET", "feedback", auth=b))["feedback"][0]["text"], "Different author")
+        self.assertEqual((await self.api("GET", "feedback?before=" + other["id"], auth=b))["feedback"], [])
+        revoked.add("alice")
+        await self.api("POST", "feedback", 403, auth=a, json=item)
+        got = await self.api("GET", "feedback?limit=1", auth=a)
+        self.assertEqual([x["id"] for x in got["feedback"]], [other["id"]])
+        for source in ["starter", "smb", "github"]:
+            await self.api("POST", "feedback", auth=none,
+                           json=feedback(context=dict(item["context"], source=source, view="why")))
+        self.assertEqual(len((await self.api("GET", "feedback", auth=none))["feedback"]), 4)
+        revoked.clear()
+        self.assertEqual(len((await self.api("GET", "feedback", auth=rotated))["feedback"]), 2)
+        # Reconfiguring grants hides cards. Explicit removal of a principal retires only their feedback.
+        db = self.root / "analytics.sqlite3"
+        analytics_db.transaction(db, "init", None, ["bob", "no_grants"])
+        self.assertEqual((await self.api("GET", "feedback", auth=a))["feedback"], [])
+        self.assertEqual(len((await self.api("GET", "feedback", auth=b))["feedback"]), 1)
+        self.assertFalse(any(token.encode() in db.read_bytes() for token in keys))
 
     async def test_validation_auth_atomicity(self):
         for method, path in [("GET", "summary?scope=account"), ("GET", "events?after=0"),
