@@ -1,6 +1,6 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.7.0** · [Android reader 0.7.0](https://github.com/Jirkas-prog/install-knowledge-android)
+**Home Assistant app 1.7.1** · [Android reader 0.7.2](https://github.com/Jirkas-prog/install-knowledge-android)
 
 Open **Read** to pick a section, or choose **Feed** to scroll through the entire collection. The built-in library contains 33 Czech cards across 18 subjects, including eight on advanced RF engineering.
 
@@ -18,7 +18,7 @@ Open **Install Knowledge → Read with Home Assistant** using a linked account. 
 
 The reader opens on **Read**, with rows such as **For you**, **New to read** and individual subjects. Browse the covers without marking the articles as read. Select a card to move vertically through just that row. The arrow beside the section name takes you back. **Feed**, the second icon in the bottom bar, opens the full collection in personalised order and keeps its own position while you explore other rows.
 
-Use a touchscreen, the mouse wheel or arrow keys to advance. Wait for **Saved** before closing so your activity reaches the account. Choose **Studio**, **Desk** or **Dock** in the top bar. The browser remembers its own appearance independently of Android.
+Use a touchscreen, the mouse wheel or arrow keys to advance. After **Show answer**, assess your response with **I got it wrong** on the left or **I got it right** on the right. Wait for **Saved** before closing so your activity reaches the account. Choose **Studio**, **Desk** or **Dock** in the top bar. The browser remembers its own appearance independently of Android.
 
 ## Reader dashboard
 
@@ -36,6 +36,6 @@ Each reader's model runs on your server and uses only their permitted cards. Rea
 
 **After a folder change**, refresh the feed and open **Insights → Server history**. In 1.4.0, activity on removed cards could still affect the phone’s totals even though the dashboard already excluded it. Version 1.4.1 restricts the Home Assistant summary to available cards and topics. Sessions and days count only if the reader visited an available card. Other sources and the phone’s offline queue are unchanged. Export and deletion still cover all retained events for this reader.
 
-[Setup, article format, privacy and troubleshooting](DOCS.md) · [Changes in 1.7.0](CHANGELOG.md)
+[Setup, article format, privacy and troubleshooting](DOCS.md) · [Changes in 1.7.1](CHANGELOG.md)
 
 The server supports 64-bit ARM and x86-64. The app reads `/share` and `/ssl` and writes only to its private data directory. It needs no Home Assistant API permissions. Use a trusted network or VPN.

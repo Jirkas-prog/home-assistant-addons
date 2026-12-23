@@ -20,7 +20,7 @@ function fixture(){
   const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
     '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
-    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.7.0','-B','/fixture.py'],
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.7.1','-B','/fixture.py'],
     {windowsHide:true,stdio:['pipe','pipe','inherit']});
   const pending=[];
   const stopped=once(proc,'exit');
@@ -44,6 +44,7 @@ function fixture(){
 async function scenario(browser,qa,device,width,height){
   const user={mobile:'alex',desktop:'sam',small:'kim'}[device];
   const mobile=width<600,failures=[],calls=[],feeds=[],summaries=[],panels=[];
+  const grade=device==='small'?'no':'yes',correct=grade==='yes'?1:0;
   const inspect=()=>qa.call({op:'inspect',user});
   const recalls=[];
   let lostAcknowledgement=false;
@@ -236,8 +237,8 @@ async function scenario(browser,qa,device,width,height){
       await outer('#report').waitFor();
       const progress=panels.at(-1).progress;
       assert.equal(progress.rated,1);assert.equal(progress.hearts,1);assert.equal(progress.attempts,1);
-      assert.equal(progress.correct,1);assert.ok(progress.opened>=2);
-      for(const [metric,value] of [['rated','1'],['saved','1'],['recall','100 %']])
+      assert.equal(progress.correct,correct);assert.ok(progress.opened>=2);
+      for(const [metric,value] of [['rated','1'],['saved','1'],['recall',correct?'100 %':'0 %']])
         await untilText(outer('#overview .metric.'+metric+' b'),value);
     }
     await page.goto(origin+'/_shell');
@@ -264,11 +265,23 @@ async function scenario(browser,qa,device,width,height){
     await title(second);await navigation('feed');
     await press('react:heart');await selected('react:heart');
     await press('react:np');await selected('react:np');
+    if(device==='small')await page.setViewportSize({width:320,height});
     await press('quiz');await untilText(inner('.question > p'),second.question);
     await press('answer');await untilText(inner('#solution .solution'),second.answer);await shot('quiz');
-    await press('grade:yes');await inner('#dueDate[role="status"]').waitFor();
+    const labels=mobile?['Neuhodl jsem','Uhodl jsem']:['I got it wrong','I got it right'];
+    await untilText(button('grade:no'),labels[0]);await untilText(button('grade:yes'),labels[1]);
+    const [left,right]=await inner('#solution button[data-act^="grade:"]').evaluateAll(buttons=>buttons.map(b=>{
+      const r=b.getBoundingClientRect();
+      return {action:b.dataset.act,x:r.left,y:r.top,end:r.right,fit:r.height>=44&&b.scrollWidth<=b.clientWidth+1&&
+        b.scrollHeight<=b.clientHeight+1&&r.right<=window.innerWidth};
+    }));
+    assert.deepEqual([left.action,right.action],['grade:no','grade:yes']);
+    assert.ok(left.fit&&right.fit&&left.x>=0&&left.end<right.x&&Math.abs(left.y-right.y)<1,
+      'Both grading buttons must fit side by side inside the reader frame');
+    await press('grade:'+grade);await inner('#dueDate[role="status"]').waitFor();
     await press('returnCard');
     if(device==='small'){
+      await page.setViewportSize({width,height});
       await outer('#readerRetry').waitFor();
       const pending=await inspect();assert.equal(pending.summary.rows[second.id].attempts,1);
       await outer('#readerRetry').click();await outer('#readerNotice').waitFor({state:'hidden'});
@@ -278,13 +291,13 @@ async function scenario(browser,qa,device,width,height){
     // The usual close must also flush recent responses before drawing the dashboard.
     await dashboard(true);await shot('progress');
     const saved=await inspect(),mark=saved.state.marks[second.id];
-    assert.equal(mark.heart,true);assert.equal(mark.vote,'np');assert.equal(mark.level,1);
+    assert.equal(mark.heart,true);assert.equal(mark.vote,'np');assert.equal(mark.level,correct);
     assert.ok(mark.due>Date.now());assert.equal(saved.state.last,second.id);
     assert.deepEqual(saved.history.filter(e=>e.kind==='visit').map(e=>e.article),[first.id,second.id]);
     assert.deepEqual(saved.history.filter(e=>e.kind!=='visit').map(e=>[e.article,e.kind,e.tag]),
-      [[second.id,'heart','on'],[second.id,'vote','np'],[second.id,'recall','yes']]);
+      [[second.id,'heart','on'],[second.id,'vote','np'],[second.id,'recall',grade]]);
     assert.equal(saved.summary.rows[second.id].attempts,1);
-    assert.equal(saved.summary.rows[second.id].correct,1);
+    assert.equal(saved.summary.rows[second.id].correct,correct);
     assert.ok(saved.summary.rows[second.id].visible>0,'Expected measured reading time');
 
     // A real reload discards all JavaScript state. The marks must come from SQLite.
@@ -309,7 +322,7 @@ async function scenario(browser,qa,device,width,height){
     await Promise.all([api('summary'),press('page:stats')]);
     await inner('.tiles').waitFor();await navigation('stats');
     const row=summaries.at(-1).rows[second.id];
-    assert.equal(row.correct,1);assert.equal(row.attempts,1);assert.ok(row.visits>=2);
+    assert.equal(row.correct,correct);assert.equal(row.attempts,1);assert.ok(row.visits>=2);
     await shelf(restored.articles,second);
     await press('page:library');await navigation('library');await press('filter:allCards');assert.equal(await inner('#list .entry').count(),total);
     await press('filter:saved');assert.equal(await inner('#list .entry').count(),1);

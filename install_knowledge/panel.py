@@ -116,7 +116,7 @@ def create_panel(accounts, db_path, fingerprint):
 
     async def status(request):
         ha_id = ha_identity(request)
-        return web.json_response({"version": "1.7.0", "haUserId": ha_id,
+        return web.json_response({"version": "1.7.1", "haUserId": ha_id,
                                   "linked": ha_id in accounts.linked, "pin": fingerprint})
 
     def calculate(uid):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- After revealing a quiz answer, choose **I got it wrong** on the left or **I got it right** on the right. The buttons stay side by side on narrow screens. Both choices keep the existing review schedule rules and event format.
+- When the collection refreshes, the reader drops cards that no longer belong to the open section. It keeps the other cards in that selection.
+
 ## 1.7.0
 
 - The web reader now opens on **Read**. Browse rows by subject or interest, expand a row with **See all** and open a card to read that section. Browsing covers leaves cards unread.

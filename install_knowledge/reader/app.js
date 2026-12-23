@@ -302,6 +302,19 @@ function rememberBrowse(){
  chipsLeft=$('#browseTopics')?.scrollLeft||0;
  for(const strip of main.querySelectorAll('.shelfStrip'))rowOffsets.set(rows[+strip.dataset.index].key,strip.scrollLeft);
 }
+const shelfTopics=new Map([
+   ['curious',['kuriozity','zajimavosti','curiosities','oddities']],
+   ['life',['ze zivota','kazdodenni zivot','prakticky zivot','everyday life','life skills']],
+   ['relations',['vztahy','mezilidske vztahy','partnerstvi','relationships','komunikace','relationships & communication']]
+ ]);
+function belongsToShelf(a,key){
+ if(key.startsWith('topic/'))return a.topic===key.slice(6);
+ const names=shelfTopics.get(key);
+ // The curated picks, unread and saved selections are snapshots of the row at opening.
+ if(!names)return true;
+ return names.includes(norm(a.topic.trim()))||
+   terms(a.tags,24,64).some(label=>names.includes(norm(label.trim())));
+}
 function homeRows(){
  const ranked=selection({mode:'personal',topic:'',query:''});
  const groups=[], topics=new Map();
@@ -318,15 +331,9 @@ function homeRows(){
  // source keeps its own ranking when no publication dates are available.
  if(!cfg.custom)other.reverse();
  add('new',t('freshReads'),other.length?[...other,...unread.filter(a=>picks.includes(a))]:unread);
- const categories=[
-   ['curious',['kuriozity','zajimavosti','curiosities','oddities']],
-   ['life',['ze zivota','kazdodenni zivot','prakticky zivot','everyday life','life skills']],
-   ['relations',['vztahy','mezilidske vztahy','partnerstvi','relationships','komunikace','relationships & communication']]
- ];
  const grouped=new Set();
- for(const [key,names] of categories){
-   const cards=ranked.filter(a=>names.includes(norm(a.topic.trim()))||
-     terms(a.tags,24,64).some(label=>names.includes(norm(label.trim()))));
+ for(const [key,names] of shelfTopics){
+   const cards=ranked.filter(a=>belongsToShelf(a,key));
    for(const topic of topics.keys())if(names.includes(norm(topic.trim())))grouped.add(topic);
    add(key,t(key),cards);
  }
@@ -507,14 +514,16 @@ function applyRefresh(){
  visibleList=[];
  marks=Object.assign(Object.create(null),JSON.parse(api.marks()));
  data=JSON.parse(api.feed()).articles;
- const ids=new Map(data.map(a=>[a.id,a]));
  const filter=readingFilter||{mode,topic,query};
- const fresh=selection(filter);
+ // A source can move an existing ID between topics or remove its last matching tag.
+ // Keep the original reading order while rechecking membership on the updated cards.
+ const available=filter.mode==='section'?data.filter(a=>belongsToShelf(a,shelfKey)):data;
+ const ids=new Map(available.map(a=>[a.id,a]));
  const ranked=serverFeed()&&['personal','allCards'].includes(filter.mode);
  const kept=ranked?deck.slice(0,pos+1):deck;
  const prefix=kept.map(a=>ids.get(a.id)).filter(Boolean);
  const listed=new Set(prefix.map(a=>a.id));
- deck=(filter.mode==='quick'||filter.mode==='section')?prefix:prefix.concat(fresh.filter(a=>!listed.has(a.id)));
+ deck=(filter.mode==='quick'||filter.mode==='section')?prefix:prefix.concat(selection(filter).filter(a=>!listed.has(a.id)));
  const i=deck.findIndex(a=>a.id===previous);
  pos=i>=0?i:Math.min(kept.slice(0,pos).filter(a=>ids.has(a.id)).length,Math.max(0,deck.length-1));
  return !!previous&&!ids.has(previous);
@@ -849,11 +858,12 @@ function synced(error){
  }
  if(autoSync){
    cfg=JSON.parse(api.status());pendingFeed=true;
-    if(serverFeed()||manual){
+    if(serverFeed()||manual||shelfKey){
      const previous=current()&&current().id;
      const allowed=JSON.parse(api.feed()).articles;
      const ids=new Set(allowed.map(a=>a.id));
-     if(data.some(a=>!ids.has(a.id))){
+     const moved=shelfKey&&previous&&!allowed.some(a=>a.id===previous&&belongsToShelf(a,shelfKey));
+     if(moved||data.some(a=>!ids.has(a.id))){
        finishTouch('cancel');tick(true);hide(false);applyRefresh();
        if(page==='home'){render();return}
      }else if(!modal&&page==='home'&&previous){

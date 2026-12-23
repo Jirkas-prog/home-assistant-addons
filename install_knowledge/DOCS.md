@@ -1,6 +1,6 @@
 # Private learning feeds on Home Assistant OS
 
-**Companion 1.7.0** · [Android reader 0.7.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Companion 1.7.1** · [Android reader 0.7.2](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
 
 Select Studio, Desk or Dock from the top bar. The selection is local to this browser and does not change phone settings or recommendations.
 
@@ -22,7 +22,8 @@ Open **Install Knowledge → Read with Home Assistant** using a linked account. 
 - **Feed**, the second icon in the bottom bar, opens all permitted cards in personalised order. It keeps its own place as you explore sections. After reopening the reader, select **Feed** to continue from the last available card in the account history.
 - Swipe up for the next card or down to return. You can also use the mouse wheel, arrow keys and on-screen controls. On longer cards, scroll to the end of the text and then swipe again.
 - **Library** searches only the folders assigned to this reader. Refresh the library for an updated ranking and reactions received from other clients.
-- Rate a card, save it with a heart or try its question. **Saved** confirms that the server acknowledged the events. Return to the dashboard with **Dashboard** at the top. A visit to the dashboard or sample alone records no reading activity.
+- Rate a card, save it with a heart or try its question. After **Show answer**, choose **I got it wrong** on the left or **I got it right** on the right. Your choice schedules the next review. The reader does not grade your answer automatically.
+- **Saved** confirms that the server acknowledged the events. Return to the dashboard with **Dashboard** at the top. A visit to the dashboard or sample alone records no reading activity.
 
 The reader rebuilds reactions, quiz dates and the last opened card from the account’s retained history, limited to 90 days and 50,000 events. The Android app keeps its own local favorites and review calendar. Browser feedback contributes to account history and recommendations. It does not overwrite that local calendar.
 
