@@ -14,3 +14,7 @@
 !panel.js
 !icon.png
 !dock.jpg
+!client.js
+!reader.py
+!reader/
+!reader/**

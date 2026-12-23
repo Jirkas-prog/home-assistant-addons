@@ -81,10 +81,10 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Czech This View Publisher in My Home Assistant"></a> &nbsp; <a href="reality_twins/README.md">Details</a>
 </td>
 <td width="50%" valign="top">
-<a href="install_knowledge/README.md"><img src="docs/catalog/images/install_knowledge.png" width="470" alt="Install Knowledge dashboard showing sample progress and suggested reading"></a><br>
-<img src="install_knowledge/icon.png" width="21" alt="" align="middle"> <strong><a href="install_knowledge/README.md">Install Knowledge the APP</a></strong> <code>v1.5.0</code><br>
+<a href="install_knowledge/README.md"><img src="docs/catalog/images/install_knowledge.png" width="470" alt="Install Knowledge web reader in Home Assistant with sample reading recommendations"></a><br>
+<img src="install_knowledge/icon.png" width="21" alt="" align="middle"> <strong><a href="install_knowledge/README.md">Install Knowledge the APP</a></strong> <code>v1.7.0</code><br>
 <sub>Home Assistant dashboard with sample data</sub>
-<p>Connect the <a href="https://github.com/Jirkas-prog/install-knowledge-android">Android app</a> and explore your reading history, missing prerequisites and recommendations in Home Assistant. Each reader sees only their allowed folders.</p>
+<p>Read directly in Home Assistant or connect the <a href="https://github.com/Jirkas-prog/install-knowledge-android">Android app</a>. Choose a recommended section or open Feed to browse all cards from your permitted folders.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Install Knowledge the APP in My Home Assistant"></a> &nbsp; <a href="install_knowledge/README.md">Details</a> · <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git">.git users</a>
 </td>
 </tr>

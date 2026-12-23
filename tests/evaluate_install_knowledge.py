@@ -35,7 +35,10 @@ def evaluate():
                    key=lambda c: c["folder"])
     first = rank(cards, [])
     order = {c["id"]: i for i, c in enumerate(first)}
-    assert len(order) == len(cards)
+    assert len(first) == len(order) == len(cards) and set(order) == {c["id"] for c in cards}
+    rf = sum(c["topic"] == "RF" for c in cards)
+    print(f"Starter collection: {len(cards)} cards, {len({c['topic'] for c in cards})} topics, "
+          f"{rf} RF and {len(cards) - rf} other cards")
     print("Topics in first 12", len({c["topic"] for c in first[:12]}))
     print("Longest topic run", max(len(list(g)) for _, g in groupby(first, key=lambda a: a["topic"])))
     correct_order, follow_up, foundation = 0, [], []

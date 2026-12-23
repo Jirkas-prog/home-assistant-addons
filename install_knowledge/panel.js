@@ -7,15 +7,25 @@ const strings = {
   missingConcepts: ['Chybějící', 'Missing'], selection: ['Důvody v tomto výběru', 'Reasons in this selection'],
   detail: ['Proč je karta ve výběru', 'Why this card was picked'],
   adminSubtitle: ['Telefon a přístup ke knihovně', 'Phone and library access'],
+  webRead: ['Číst', 'Read'],
+  linkedRead: ['Číst přes Home Assistant', 'Read with Home Assistant'],
+  toPanel: ['Přehled', 'Dashboard'],
+  reading: ['Čtečka článků', 'Article reader'],
+  saving: ['Ukládám…', 'Saving…'],
+  savedWeb: ['Uloženo', 'Saved'],
+  unsaved: ['Neuloženo', 'Unsaved'],
+  saveFailed: ['Změny ještě nejsou uložené. Zkontrolujte připojení a zkuste to znovu.', 'Your changes are still pending. Check the connection and try again.'],
+  loadFailed: ['Čtečku se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.', 'The reader could not load. Check the connection and try again.'],
+  discardReader: ['Zavřít bez uložení', 'Discard and close'],
   demoState: ['Ukázka bez historie čtení', 'Demo without reading history'],
   fullLibrary: ['Celá knihovna', 'Full library'], orderHelp: ['Pořadí podle vašich odpovědí a zájmů', 'Order based on your answers and interests'],
   intro: ['Osobní knihovna', 'Personal library'],
   welcome: ['Co si přečtete příště?', 'What will you read next?'],
-  description: ['Zjistěte, jak vaše odpovědi mění pořadí článků a které pojmy se vyplatí zopakovat.', 'See how your answers shape the reading list and which concepts are worth revisiting.'],
+  description: ['Čtěte karty, ověřujte si znalosti a sledujte, jak se podle vašich odpovědí mění další výběr.', 'Read cards, check your knowledge and see how your feedback shapes the next selection.'],
   demo: ['Otevřít ukázku', 'Explore demo'],
   signin: ['Můj přehled', 'My dashboard'],
   privacy: ['Uvidíte jen články a historii svého čtenářského účtu. Ukázku si můžete prohlédnout i bez něj.', 'Your dashboard shows only your own articles and history. Explore the demo without a reader account.'],
-  linked: ['Pokračovat přes Home Assistant', 'Continue with Home Assistant'],
+  linked: ['Otevřít přehled přes Home Assistant', 'Dashboard with Home Assistant'],
   tokenLabel: ['Osobní token čtenáře', 'Personal reader token'],
   hint: ['Použijte stejný token jako v telefonu. Přístup platí 15 minut.', 'Use the same token as on your phone. Access expires after 15 minutes.'],
   login: ['Otevřít můj přehled', 'Open my dashboard'],
@@ -52,13 +62,13 @@ const strings = {
   review: ['Opakování', 'Review'], advance: ['Navazující látka', 'Next step'], practice: ['Doplnění základů', 'Foundation'], discover: ['Nové téma', 'Discovery'],
   mixHelp: ['Výběr střídá témata dostupná v knihovně.', 'The feed balances topics in your library.'],
   interestHelp: ['Karta navazuje na obsah, který jste dříve označili jako přínosný.', 'The card relates to material you found useful.'],
-  reviewHelp: ['Tuto kartu už jste viděli. Termín opakování určuje telefon zvlášť.', 'You’ve seen this card before. Your phone schedules its review separately.'],
+  reviewHelp: ['Tuto kartu už jste viděli. Termín opakování se plánuje zvlášť.', 'You’ve seen this card before. Its review is scheduled separately.'],
   advanceHelp: ['Podle vašich reakcí už znáte některé základy pro tuto kartu.', 'Your feedback suggests you already know some of the foundations for this card.'],
   practiceHelp: ['Užitečný základ k otázce, která vám dříve dělala potíže.', 'A foundation for a question you previously struggled with.'],
   discoverHelp: ['Do výběru se dostává téma, které v něm dosud nebylo.', 'This topic has not yet appeared in this selection.'],
   learning: ['Jak se model učí', 'How the model learns'], intervals: ['Rozestupy mezi odpověďmi', 'Intervals between answers'],
   memoryHelp: ['Model sleduje, po jak dlouhé době si odpověď ještě vybavíte. Opravy s odstupem kratším než šest hodin sloučí do jednoho pokusu.', 'The model learns how long you remember each answer. It groups corrections less than six hours apart into one attempt.'],
-  startHelp: ['V telefonu si po delší pauze znovu odpovězte na stejnou otázku. Model potřebuje dvě časově oddělené odpovědi, aby získal první rozestup.', 'Try the same question on your phone after a break. The model needs two spaced answers to learn its first interval.'],
+  startHelp: ['Odpovězte po delší pauze na stejnou otázku. Model potřebuje dvě časově oddělené odpovědi.', 'Try the same question again after a break. The model needs two spaced answers.'],
   signal: ['Co ovlivňuje výběr', 'What shapes the feed'],
   signalHelp: ['Palce rozlišují znalost a přínos. Srdíčko posiluje zájem. Při neúspěšném vybavení může dostat přednost karta se základy. Délka čtení pořadí nemění.', 'Thumbs distinguish familiarity and usefulness. Hearts strengthen interest. A missed answer can bring a foundation card forward. Reading time does not affect the order.'],
   setupPhone: ['Android', 'Android'], step1: ['V aplikaci zvolte zdroj Home Assistant. Zadejte adresu svého serveru s HTTPS a portem pro telefon. Výchozí port je 8765.', 'Choose Home Assistant in the Android app. Enter your server’s HTTPS address and phone port. The default port is 8765.'],
@@ -417,7 +427,8 @@ function translate() {
   }
   for (const label of document.querySelectorAll('[data-i]')) label.textContent = t(label.dataset.i);
   const valid = Boolean(info?.haUserId);
-  $('linked').hidden = !info?.linked;
+  $('linked').hidden = $('readLinked').hidden = !info?.linked;
+  $('openReader').hidden = !report || report.mode === 'demo';
   $('auth').hidden = !valid || !window.isSecureContext;
   $('token').disabled = $('auth').hidden;
   $('secure').hidden = !info || (valid && window.isSecureContext);
@@ -434,14 +445,14 @@ function showError(key, suffix = '') {
   $('error').textContent = key ? t(key) + suffix : '';
 }
 function pending(active) {
-  for (const id of ['refresh','login','demo','linked','retry']) $(id).disabled = active;
+  for (const id of ['refresh','login','demo','linked','retry','openReader','readLinked']) $(id).disabled = active;
   $('report').setAttribute('aria-busy', String(active));
   if (active) $('status').textContent = t('loading');
 }
 async function call(endpoint, body, signal) {
   const opts = {cache:'no-store', credentials:'same-origin', redirect:'error', signal};
   if (body) Object.assign(opts, {method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body), keepalive:endpoint === 'logout'});
+    body:JSON.stringify(body), keepalive:endpoint === 'logout' || endpoint === 'events'});
   const response = await fetch('./api/' + endpoint, opts);
   const data = await response.json();
   if (!response.ok) throw {code:response.status, data};
@@ -459,6 +470,7 @@ function clearView() {
   translate();
 }
 function closeReport(message, suffix = '', reload = true) {
+  window.knowledgeReader?.dispose();
   request?.abort();
   request = null;
   clearTimeout(timeout);
@@ -472,7 +484,8 @@ function closeReport(message, suffix = '', reload = true) {
 }
 function suspend() {
   // Hide personal fields immediately. Keep only the identity needed to check a return.
-  if (report) resume = {mode:session ? 'session' : report.mode, account:report.account, id:info.haUserId};
+  if (report) resume = {mode:session ? 'session' : report.mode, account:report.account, id:info.haUserId,
+    reading:window.knowledgeReader?.dispose()};
   request?.abort();
   request = null;
   clearView();
@@ -482,7 +495,7 @@ function restore() {
   if (expiry && Date.now() >= expiry) return closeReport('expired');
   load(resume?.mode || 'status');
 }
-async function load(mode, token, message, suffix) {
+async function load(mode, token, message, suffix, read = false) {
   if (request) return;
   const controller = new AbortController();
   request = controller;
@@ -528,6 +541,7 @@ async function load(mode, token, message, suffix) {
     $('home').hidden = true;
     $('report').hidden = $('signout').hidden = false;
     if (!previous?.account) window.scrollTo(0, 0);
+    if (read || previous?.reading) window.knowledgeReader?.open();
   } catch (error) {
     if (request !== controller) return;
     if (mode === 'status') {
@@ -558,6 +572,8 @@ $('auth').onsubmit = event => {
 };
 $('demo').onclick = () => { $('token').value = ''; load('demo'); };
 $('linked').onclick = () => { $('token').value = ''; load('linked'); };
+$('readLinked').onclick = () => { $('token').value = ''; load('linked', null, null, '', true); };
+$('openReader').onclick = () => window.knowledgeReader.open();
 $('retry').onclick = () => load('status');
 $('signout').onclick = () => { closeReport(); window.scrollTo(0, 0); };
 $('refresh').onclick = () => load(session ? 'session' : report.mode);

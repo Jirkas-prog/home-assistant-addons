@@ -1,0 +1,354 @@
+// Test the packaged HA image using Playwright. Run "node tests/reader.cjs".
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const {randomUUID}=require('node:crypto');
+const {createServer}=require('node:http');
+const {createInterface}=require('node:readline');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const prefix='/api/hassio_ingress/QA_reader-01/';
+const folders=[['starter-rf',8],['starter-world',25]];
+const total=folders.reduce((sum,[,count])=>sum+count,0);
+const shell='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+
+  '<link rel="icon" href="data:,"><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style>'+
+  '<iframe id="ingress" src="'+prefix+'"></iframe>';
+
+// No Docker ports or external networking. Pass requests to the Python process
+// over pipes. The unmodified panel runs on 127.0.0.1 inside its network namespace.
+function fixture(){
+  const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
+    '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
+    '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.7.0','-B','/fixture.py'],
+    {windowsHide:true,stdio:['pipe','pipe','inherit']});
+  const pending=[];
+  const stopped=once(proc,'exit');
+  let ended=false;
+  const fail=e=>{ended=true;for(const p of pending.splice(0))p.reject(e)};
+  proc.on('error',fail);proc.stdin.on('error',fail);
+  proc.on('exit',code=>fail(Error('Local fixture exited ('+code+')')));
+  createInterface({input:proc.stdout}).on('line',line=>{
+    const task=pending.shift();
+    try{task.resolve(JSON.parse(line))}catch(e){task.reject(e)}
+  });
+  return {
+    call:payload=>new Promise((resolve,reject)=>{
+      if(ended)return reject(Error('Local fixture is unavailable'));
+      pending.push({resolve,reject});proc.stdin.write(JSON.stringify(payload)+'\n');
+    }),
+    close:async()=>{proc.stdin.end();const [code]=await stopped;assert.equal(code,0,'Fixture exit')}
+  };
+}
+
+async function scenario(browser,qa,device,width,height){
+  const user={mobile:'alex',desktop:'sam',small:'kim'}[device];
+  const mobile=width<600,failures=[],calls=[],feeds=[],summaries=[],panels=[];
+  const inspect=()=>qa.call({op:'inspect',user});
+  const recalls=[];
+  let lostAcknowledgement=false;
+  const empty=await inspect();assert.equal(empty.history.length,0);
+  assert.equal(empty.state.articles.length,total);
+  for(const [name,n] of folders)
+    assert.equal(empty.state.articles.filter(a=>a.folder===name).length,n);
+  const local=createServer(async(req,res)=>{
+    try{
+      assert.equal(req.headers.host,local.address().address+':'+local.address().port);
+      if(req.url==='/_shell'){
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(shell);return;
+      }
+      assert.ok(req.url.startsWith(prefix)&&!req.url.includes('?'),'Request outside Ingress path');
+      const path='/'+req.url.slice(prefix.length),body=[];
+      for await(const part of req)body.push(part);
+      const result=await qa.call({op:'request',user,method:req.method,path,headers:req.headers,
+        body:Buffer.concat(body).toString('base64')});
+      const data=Buffer.from(result.body,'base64');
+      calls.push(path);
+      if(result.status!==200)failures.push(path+' HTTP '+result.status);
+      const headers=result.headers;
+      assert.match(headers['cache-control'],/no-store/);
+      if(path==='/'||path==='/reader/index.html'){
+        const policy=headers['content-security-policy'];
+        assert.match(policy,/script-src 'self';/);assert.match(policy,/frame-ancestors 'self'/);
+        assert.match(policy,/connect-src 'self';/);
+      }
+      if(result.status===200){
+        if(path==='/api/reader')feeds.push(JSON.parse(data));
+        if(path==='/api/overview')panels.push(JSON.parse(data));
+        if(path==='/api/summary')summaries.push(JSON.parse(data));
+      }
+      if(path==='/api/events'&&device==='small'&&result.status===200){
+        const recall=JSON.parse(Buffer.concat(body)).events.find(e=>e.kind==='recall');
+        if(recall){
+          recalls.push(recall.uid);
+          if(!lostAcknowledgement){
+            // SQLite has already committed the recall. Drop the acknowledgement body.
+            lostAcknowledgement=true;
+            res.writeHead(200,headers);res.end();return;
+          }
+        }
+      }
+      res.writeHead(result.status,headers);res.end(data);
+    }catch(e){failures.push(e.message);res.writeHead(500);res.end()}
+  });
+  local.listen(0,'127.0.0.1');await once(local,'listening');
+  const origin='http://127.0.0.1:'+local.address().port;
+  const context=await browser.newContext({locale:mobile?'cs-CZ':'en-US',viewport:{width,height},isMobile:mobile,
+    hasTouch:mobile,serviceWorkers:'block'});
+  try{
+    await context.route('**/*',route=>{
+      const u=new URL(route.request().url());
+      if(u.origin===origin&&!u.search&&(u.pathname==='/_shell'||u.pathname.startsWith(prefix)))return route.continue();
+      failures.push('Request outside the local Ingress prefix');return route.abort();
+    });
+    await context.routeWebSocket('**/*',ws=>{failures.push('Unexpected WebSocket');return ws.close()});
+    const page=await context.newPage();page.setDefaultTimeout(7500);
+    page.on('pageerror',e=>failures.push(e.message));
+    page.on('console',m=>{if(m.type()==='error')failures.push(m.text().slice(0,200))});
+    page.on('dialog',d=>{failures.push('Unexpected dialog');return d.dismiss()});
+    await page.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>
+      console.error('CSP violation '+e.effectiveDirective)));
+    const panel=page.frameLocator('#ingress'),reader=panel.frameLocator('#readerFrame');
+    const outer=sel=>panel.locator(sel),inner=sel=>reader.locator(sel);
+    const button=act=>inner((act.startsWith('page:')?'#nav button':'')+'[data-act="'+act+'"]');
+    const press=act=>mobile?button(act).tap():button(act).click();
+    const selected=async act=>assert.equal(await button(act).getAttribute('aria-pressed'),'true',act);
+    const untilText=async(locator,text)=>{
+      await locator.filter({hasText:text}).waitFor();assert.equal((await locator.textContent()).trim(),text);
+    };
+    const title=art=>untilText(inner('#card #cardTitle'),art.title);
+    const api=endpoint=>page.waitForResponse(r=>r.url()===origin+prefix+'api/'+endpoint&&r.status()===200);
+    async function navigation(active,expectedLanguage){
+      const {lang,tabs}=await inner('#nav').evaluate(nav=>({
+        lang:nav.ownerDocument.documentElement.lang,
+        tabs:Array.from(nav.querySelectorAll('button'),b=>({
+          action:b.dataset.act,label:b.textContent.trim(),current:b.getAttribute('aria-current'),
+          x:b.getBoundingClientRect().left,visible:b.getBoundingClientRect().width>0&&getComputedStyle(b).visibility==='visible'
+        }))
+      }));
+      if(expectedLanguage)assert.equal(lang,expectedLanguage);
+      const labels={cs:['Čtení','Feed','Knihovna','Přehled','Nastavení'],en:['Read','Feed','Library','Insights','Settings']};
+      const order=['home','feed','library','stats','settings'];
+      assert.deepEqual(tabs.map(b=>b.action),order.map(key=>'page:'+key));
+      assert.deepEqual(tabs.map(b=>b.label),labels[lang]);
+      assert.ok(tabs.every((b,i)=>b.visible&&(!i||b.x>tabs[i-1].x)),'Five tabs in left-to-right order');
+      assert.deepEqual(tabs.map(b=>b.current),order.map(key=>key===active?'page':null));
+    }
+    const savedState=()=>outer('#saveState').filter({hasText:/^(Saved|Uloženo)$/}).waitFor();
+    async function browse(){
+      await inner('#main.browse .shelfCard').first().waitFor();
+      await navigation('home');
+      assert.equal(await inner('#cardTitle').count(),0,'The home page must not start reading');
+    }
+    async function enterFeed(){
+      await press('page:feed');
+      await inner('#card #cardTitle').waitFor();
+      await navigation('feed',mobile?'cs':'en');
+      assert.equal(await inner('html').getAttribute('data-reading-mode'),'scroll');
+    }
+    async function shelf(articles,feedArticle){
+      await press('page:home');
+      await browse();
+      for(const back of ['backShelf','page:home']){
+        const row=inner('#main.browse .shelf').first();
+        const section=(await row.locator('h2').textContent()).trim();
+        const tile=row.locator('.shelfCard').first();
+        const label=await tile.getAttribute('aria-label');
+        const article=articles.find(a=>label===a.title+' · '+a.topic);
+        assert.ok(article,'A shelf card must identify a real article from the reader response');
+        if(mobile)await tile.tap();else await tile.click();
+        await title(article);await navigation('home');
+        await untilText(inner('#head .sectionBack[data-act="backShelf"] span'),section);
+        await savedState();
+        const opened=await inspect();
+        assert.equal(opened.state.last,article.id);
+        assert.equal(opened.state.marks[article.id].seen,true);
+        await press(back);
+        await browse();
+        await savedState();
+        const returned=await inspect();
+        assert.deepEqual(returned.history,opened.history,'Returning to shelves should not start another visit');
+        assert.deepEqual(returned.state.marks,opened.state.marks);
+      }
+      await enterFeed();
+      await title(feedArticle);
+      assert.equal(await inner('.sectionBack').count(),0,'The full Feed keeps its own reading position');
+    }
+    async function login(token=false){
+      await outer('#linked').waitFor();
+      if(token){
+        await outer('#token').fill(await qa.call({op:'test_login',user}));
+        await outer('#login').click();
+      }else await outer('#linked').click();
+      await outer('#report').waitFor();
+      assert.equal(panels.at(-1).mode,token?'token':'linked');
+      assert.equal(await outer('#token').inputValue(),'');
+      assert.equal(await outer('#reader').textContent(),user);
+      assert.equal(panels.at(-1).library.cards,total);
+      assert.deepEqual(panels.at(-1).folders.map(f=>[f.name,f.cards]),folders);
+    }
+    async function open(direct=false){
+      const before=await inspect();
+      await Promise.all([api('reader'),outer(direct?'#readLinked':'#openReader').click()]);
+      await browse();
+      const f=feeds.at(-1);
+      assert.equal(f.account,user);assert.deepEqual(f.articles.map(a=>a.id).sort(),empty.state.articles.map(a=>a.id).sort());
+      const imgs=await inner('html').evaluate(async el=>{
+        await document.fonts.ready;
+        const images=Array.from(el.querySelectorAll('img'));
+        await Promise.all(images.map(i=>i.decode()));
+        return images.map(i=>i.naturalWidth);
+      });
+      assert.ok(imgs.length>0&&imgs.every(n=>n>0));
+      await savedState();
+      const after=await inspect();
+      assert.deepEqual(after.history,before.history,'Opening the reading homepage should not count a visit');
+      assert.deepEqual(after.state.marks,before.state.marks,'The reading homepage may not change marks');
+      assert.equal(after.state.last,before.state.last);
+      assert.deepEqual(await inner('html').evaluate(()=>JSON.parse(window.Reader.marks())),f.marks);
+      const overflow=await inner('html').evaluate(el=>Array.from(el.querySelectorAll('#shell,#main,#head,#card,#rail,#nav'))
+        .filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.id));
+      assert.deepEqual(overflow,[]);
+      assert.equal(await outer('#readerFrame').evaluate(e=>e.contentWindow.location.pathname),prefix+'reader/index.html');
+      return f;
+    }
+    async function touchNext(){
+      assert.equal(await inner('html').getAttribute('data-reading-mode'),'scroll');
+      const cdp=await context.newCDPSession(page);
+      const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,
+        touchPoints:x==null?[]:[{x:Math.round(x),y:Math.round(y),id:1}]});
+      for(let attempt=0;attempt<5;attempt++){
+        const card=inner('#card'),b=await card.boundingBox();
+        const edge=await card.evaluate(e=>e.scrollHeight-e.clientHeight-e.scrollTop<3);
+        assert.ok(b.y>=-1&&b.y+b.height<=height+1,'Reader cut off by an ancestor');
+        const x=b.x+.35*b.width,y=b.y+.8*b.height;
+        await touch('touchStart',x,y);
+        for(let i=1;i<=9;i++)await touch('touchMove',x,y-.55*b.height*i/9);
+        await page.waitForTimeout(140);
+        if(edge)await inner('.neighbour[aria-hidden="true"]').waitFor();
+        await touch('touchEnd');if(edge)return;
+      }
+      assert.fail('Could not scroll to the second card');
+    }
+    async function dashboard(fromButton){
+      await Promise.all([api('overview'),fromButton?outer('#closeReader').click():press('dashboard')]);
+      await outer('#readerFrame').waitFor({state:'hidden'});
+      await outer('#report').waitFor();
+      const progress=panels.at(-1).progress;
+      assert.equal(progress.rated,1);assert.equal(progress.hearts,1);assert.equal(progress.attempts,1);
+      assert.equal(progress.correct,1);assert.ok(progress.opened>=2);
+      for(const [metric,value] of [['rated','1'],['saved','1'],['recall','100 %']])
+        await untilText(outer('#overview .metric.'+metric+' b'),value);
+    }
+    await page.goto(origin+'/_shell');
+    await login(!mobile);assert.equal(panels[0].progress.opened,0);
+    const shot=async what=>{
+      if(what==='quiz')await inner('#toast').waitFor({state:'hidden'});
+      if(what==='quiz'||what==='reader')await savedState();
+      if(process.env.IK_SHOTS)await page.screenshot({path:path.join(process.env.IK_SHOTS,'ha-web-'+device+'-'+what+'.png'),animations:'disabled'});
+    };
+    if(!mobile)await outer('#lang').click();
+    await shot('dashboard');
+    const initial=await open();
+    const [first,second]=initial.articles;
+    await shot('home');
+    await enterFeed();
+    await title(first);await shot('reader');
+    if(mobile)await touchNext();
+    else{
+      const frame=await outer('#readerFrame').boundingBox(),card=await inner('#card').boundingBox();
+      const x=frame.x+frame.width-30,y=frame.y+frame.height*.45;
+      assert.ok(x>card.x+card.width,'Wheel input must be to the right of the centered card');
+      await page.mouse.move(x,y);await page.mouse.wheel(0,320);
+    }
+    await title(second);await navigation('feed');
+    await press('react:heart');await selected('react:heart');
+    await press('react:np');await selected('react:np');
+    await press('quiz');await untilText(inner('.question > p'),second.question);
+    await press('answer');await untilText(inner('#solution .solution'),second.answer);await shot('quiz');
+    await press('grade:yes');await inner('#dueDate[role="status"]').waitFor();
+    await press('returnCard');
+    if(device==='small'){
+      await outer('#readerRetry').waitFor();
+      const pending=await inspect();assert.equal(pending.summary.rows[second.id].attempts,1);
+      await outer('#readerRetry').click();await outer('#readerNotice').waitFor({state:'hidden'});
+      assert.ok(lostAcknowledgement);assert.equal(recalls.length,2);
+      assert.equal(recalls[0],recalls[1],'Retry must reuse the persisted UUID');
+    }
+    // The usual close must also flush recent responses before drawing the dashboard.
+    await dashboard(true);await shot('progress');
+    const saved=await inspect(),mark=saved.state.marks[second.id];
+    assert.equal(mark.heart,true);assert.equal(mark.vote,'np');assert.equal(mark.level,1);
+    assert.ok(mark.due>Date.now());assert.equal(saved.state.last,second.id);
+    assert.deepEqual(saved.history.filter(e=>e.kind==='visit').map(e=>e.article),[first.id,second.id]);
+    assert.deepEqual(saved.history.filter(e=>e.kind!=='visit').map(e=>[e.article,e.kind,e.tag]),
+      [[second.id,'heart','on'],[second.id,'vote','np'],[second.id,'recall','yes']]);
+    assert.equal(saved.summary.rows[second.id].attempts,1);
+    assert.equal(saved.summary.rows[second.id].correct,1);
+    assert.ok(saved.summary.rows[second.id].visible>0,'Expected measured reading time');
+
+    // A real reload discards all JavaScript state. The marks must come from SQLite.
+    await page.reload();
+    if(!mobile){await login();await untilText(outer('#overview .metric.saved b'),'1');await outer('#lang').click()}
+    const restored=await open(mobile);
+    assert.deepEqual(restored.marks[second.id],mark);
+    assert.equal(restored.last,second.id);assert.equal(restored.articles.length,total);
+    assert.equal(restored.articles[0].title,panels.at(-1).preview[0].title);
+    assert.notEqual(restored.articles[0].id,first.id,'Unseen articles should come first in the new feed');
+    await enterFeed();
+    await title(second);await selected('react:heart');await selected('react:np');
+    const edges=inner('#edgeControls button');
+    if(!mobile){
+      assert.equal(await edges.count(),2);assert.ok(await edges.first().isDisabled());
+      assert.ok(await edges.last().getAttribute('aria-label'));
+      await edges.last().click();await title(restored.articles.find(a=>a.id!==second.id));
+      await edges.first().click();await title(second);await selected('react:np');
+    }else assert.equal(await edges.last().isVisible(),false);
+    await press('quiz');await press('answer');assert.equal(await button('grade:yes').count(),0);
+    await press('close');
+    await Promise.all([api('summary'),press('page:stats')]);
+    await inner('.tiles').waitFor();await navigation('stats');
+    const row=summaries.at(-1).rows[second.id];
+    assert.equal(row.correct,1);assert.equal(row.attempts,1);assert.ok(row.visits>=2);
+    await shelf(restored.articles,second);
+    await press('page:library');await navigation('library');await press('filter:allCards');assert.equal(await inner('#list .entry').count(),total);
+    await press('filter:saved');assert.equal(await inner('#list .entry').count(),1);
+    await untilText(inner('#list .entry b'),second.title);
+    // Another linked client on the same isolated account changes the vote.
+    // The library refresh must replace both the ranked feed and the marks.
+    const extra={mode:'linked',account:user,events:[{uid:randomUUID(),session:randomUUID(),scope:'account',
+      ts:Date.now(),article:second.id,kind:'vote',tag:'kp',visible:0,active:0,held:0,depth:0,position:2}]};
+    const ack=await qa.call({op:'request',user,path:'/api/events',method:'POST',
+      headers:{'content-type':'application/json'},body:Buffer.from(JSON.stringify(extra)).toString('base64')});
+    assert.equal(ack.status,200);
+    await Promise.all([api('reader'),press('reload')]);
+    await inner('[data-act="reload"]:not([disabled])').waitFor();
+    assert.equal(feeds.at(-1).marks[second.id].vote,'kp');
+    await press('filter:saved');await press('open:0');await title(second);
+    await selected('react:kp');await selected('react:heart');
+    assert.equal(await button('react:np').getAttribute('aria-pressed'),'false');
+    await press('page:settings');await navigation('settings');
+    assert.equal(await inner('[data-act^="readingMode:"]').count(),0,'Feed no longer has a layout switch');
+    await dashboard(false);
+    await outer('#signout').click();await outer('#linked').waitFor();
+    assert.equal(await outer('#report').isVisible(),false);
+    assert.ok(calls.includes('/api/events')&&calls.includes('/reader/web.js')&&calls.includes('/reader/Inter.ttf'));
+    assert.deepEqual(failures,[]);
+    const mode=mobile?(device==='small'?'touch + retry after lost acknowledgement':'touch + direct login'):'token login + right-margin wheel + both arrows';
+    console.log(width+'x'+height+' OK: '+mode+', reading shelves, vertical Feed, 8 RF + 25 world, heart/vote/recall, SQLite time and marks, feed refresh, stats and sign out. No CSP or JS errors.');
+  }catch(e){
+    console.error(width+'x'+height+' FAILED',failures,'requests',calls.join(' '));
+    throw e;
+  }finally{await context.close();local.closeAllConnections();await new Promise(resolve=>local.close(resolve))}
+}
+
+async function main(){
+  const browser=await chromium.launch({headless:true,executablePath:process.env.QA_CHROME,
+    args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+  const qa=fixture();
+  try{
+    for(const [user,w,h] of [['mobile',390,844],['desktop',1400,900],['small',360,740]])
+      await scenario(browser,qa,user,w,h);
+  }finally{await browser.close();await qa.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

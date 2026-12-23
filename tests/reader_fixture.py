@@ -1,0 +1,84 @@
+"""Loopback-only backend for the nested Ingress browser test. No production config."""
+import asyncio
+import base64
+import json
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+
+import aiohttp
+from aiohttp import web
+
+sys.path.insert(0, "/opt/install_knowledge")
+import accounts
+import analytics_db
+import panel
+import reader
+import server
+
+
+USERS = {"alex": "a" * 32, "sam": "b" * 32, "kim": "c" * 32}
+PREFIX = "/api/hassio_ingress/QA_reader-01/"
+
+
+async def serve(temp):
+    # The proxy and the real add-on run in the same container with --network=none.
+    panel.SUPERVISOR_IP = "127.0.0.1"
+    db = temp / "qa.sqlite"
+    analytics_db.transaction(db, "init")
+    opts = {"accounts": [
+        {"id": uid, "token": secrets.token_hex(24), "folders": "starter-rf,starter-world", "ha_user_id": ha}
+        for uid, ha in USERS.items()
+    ]}
+    library = accounts.Accounts(opts, temp, server.DEFAULT_FEED, server.validate)
+    app = panel.create_panel(library, db, "d" * 64)
+    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        host, port = runner.addresses[0]
+        assert host == "127.0.0.1"
+        base = f"http://{host}:{port}"
+
+        async def handle(client, message):
+            uid = message["user"]
+            ha = USERS[uid]
+            if message["op"] == "test_login":
+                # Ephemeral test value for the local Playwright driver only.
+                return next(r["token"] for r in opts["accounts"] if r["id"] == uid)
+            if message["op"] == "inspect":
+                # This channel exists only on stdin. The browser has no endpoint for it.
+                state = reader.state(library, db, uid)
+                summary = analytics_db.transaction(db, "account_summary",
+                    analytics_db.account_digest(uid), state["articles"])
+                return {"state": state, "summary": summary, "history": analytics_db.history(db, uid)}
+            assert message["op"] == "request"
+            path = message["path"]
+            assert path.startswith("/") and not path.startswith("//") and "?" not in path
+            method = message["method"]
+            assert method in ("GET", "POST")
+            headers = {k: v for k, v in message["headers"].items() if k in (
+                "content-type", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "origin", "user-agent")}
+            headers.update({"X-Remote-User-Id": ha, "X-Ingress-Path": PREFIX.rstrip("/")})
+            async with client.request(method, base + path, headers=headers,
+                                      data=base64.b64decode(message["body"]) if method == "POST" else None,
+                                      allow_redirects=False) as response:
+                return {"status": response.status,
+                        "headers": {k.lower(): v for k, v in response.headers.items()
+                                    if k.lower() not in ("connection", "transfer-encoding", "content-length")},
+                        "body": base64.b64encode(await response.read()).decode("ascii")}
+
+        async with aiohttp.ClientSession(trust_env=False, cookie_jar=aiohttp.DummyCookieJar(),
+                                         timeout=aiohttp.ClientTimeout(total=10)) as client:
+            # One request per line keeps the ephemeral Python listener private.
+            while line := await asyncio.to_thread(sys.stdin.buffer.readline):
+                response = await handle(client, json.loads(line))
+                print(json.dumps(response, ensure_ascii=True, separators=(",", ":")), flush=True)
+    finally:
+        await runner.cleanup()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir="/tmp") as workdir:
+        asyncio.run(serve(Path(workdir)))

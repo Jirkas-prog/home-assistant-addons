@@ -1,8 +1,8 @@
 name: Install Knowledge the APP
-description: Serve personalized feeds over HTTPS and explore your reading history and recommendations in Home Assistant.
+description: Read personalized cards in Home Assistant and on Android, review questions and track your progress.
 url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/install_knowledge
 slug: install_knowledge
-version: "1.5.0"
+version: "1.7.0"
 arch:
   - aarch64
   - amd64

@@ -1,0 +1,33 @@
+/* Keep the reading surface edge-to-edge on phones. Give desktop users
+   a centered page and fit the actions above the keyboard navigation bar. */
+@media(min-width:800px) {
+  #shell {max-width:740px;border-inline:1px solid var(--line);background:var(--page)}
+  [data-theme=dock] #shell {background:none}
+  .hero {isolation:isolate}
+  .hero img.photo {object-position:50% 49%}
+  .story,[data-theme=dock] .story {padding:clamp(16px,3vh,32px) 28px 20px 34px;gap:35px}
+  .story h1 {font-size:clamp(26px,3.8vh,37px)}
+  .story article p {font-size:clamp(17px,2.4vh,20px)}
+  #card {cursor:grab}
+  #card:active {cursor:grabbing}
+  #head {padding-inline:19px}
+  .pager {padding-inline:24px}
+}
+@media(min-width:800px) and (max-height:665px){
+  [data-reading-mode=scroll] .feedCard {display:grid;grid-template-columns:30% auto}
+  [data-reading-mode=scroll] .feedCard .hero {height:100%;min-height:180px;max-height:none}
+  .coverTags {flex-wrap:wrap}
+  .why {max-width:100%}
+}
+@media(hover:hover) {
+  button:not(:disabled):hover {filter:brightness(1.13)}
+  #nav button:hover,.entry:hover {background:var(--control)}
+}
+@media(prefers-reduced-motion:reduce) { * {scroll-behavior:auto!important} }
+#edgeControls {display:none}
+@media(min-width:950px) and (min-height:570px) {
+  #edgeControls:not([hidden]) {display:grid;position:fixed;left:calc(50% + 396px);top:50%;transform:translateY(-50%);gap:13px}
+  #edgeControls button {width:50px;height:50px;border-radius:50%;background:var(--control);color:var(--ink)}
+  #edgeControls button:not(:disabled):hover {background:var(--highlight);color:var(--link)}
+  #edgeControls svg {transform:rotate(90deg)}
+}

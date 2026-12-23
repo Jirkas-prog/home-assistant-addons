@@ -7,6 +7,7 @@
   <title>Install Knowledge the APP</title>
   <link rel="stylesheet" href="./panel.css">
   <script defer src="./panel.js"></script>
+  <script defer src="./client.js"></script>
 </head>
 <body>
 <svg class="artdefs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -113,6 +114,7 @@
         <div class="access">
           <h2 data-i="signin"></h2>
           <p data-i="privacy"></p>
+          <button id="readLinked" type="button" data-i="linkedRead" hidden></button>
           <button id="linked" type="button" data-i="linked" hidden></button>
           <form id="auth" autocomplete="off" hidden>
             <label for="token" data-i="tokenLabel"></label>
@@ -155,6 +157,7 @@
         <div class="title">
           <div><h1 id="heading" tabindex="-1"></h1><p id="subtitle"></p></div>
           <div class="actions">
+            <button type="button" id="openReader" data-aria="reading" hidden><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i="webRead"></span></button>
             <button type="button" id="refresh" data-aria="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i="refresh"></span></button>
           </div>
         </div>
@@ -167,5 +170,20 @@
     <p id="status" role="status" aria-live="polite"></p>
     <noscript>Pro otevření přehledu zapněte JavaScript. Enable JavaScript to view the dashboard.</noscript>
   </main>
+  <section id="readerView" hidden aria-labelledby="readerName">
+    <div class="readerBar">
+      <button type="button" id="closeReader" data-aria="toPanel">
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg><span data-i="toPanel"></span>
+      </button>
+      <strong id="readerName"></strong>
+      <span id="saveState" role="status"></span>
+    </div>
+    <div id="readerNotice" role="alert" hidden>
+      <span id="readerMessage"></span>
+      <button id="readerRetry" type="button" data-i="retry"></button>
+      <button id="readerDiscard" type="button" data-i="discardReader" hidden></button>
+    </div>
+    <div id="readerHost"></div>
+  </section>
 </body>
 </html>

@@ -1032,6 +1032,361 @@
           "false positive"
         ]
       }
+    },
+    {
+      "id": "kuriozity-velvyslanci-lebka",
+      "topic": "Kuriozity",
+      "title": "Proč u Velvyslanců stojí za to ustoupit doprava?",
+      "summary": "Mezi botami dvou mužů na Holbeinově obraze se táhne světlá šmouha. V 19. století ji Ralph Wornum přirovnal k rybím kostem.",
+      "body": "Otevři si obraz z odkazu přes celou obrazovku. Přejdi k pravému okraji monitoru a podívej se na plochu hodně zešikma. V protáhlém tvaru se objeví oční důlky a zuby. Holbein do portrétu z roku 1533 namaloval lidskou lebku.\n\nTakovému zkreslení pro určitý pozorovací bod se říká anamorfóza. Pohled ze strany zkrátí dlouhý rozměr obrazu. Když londýnská National Gallery zkusila lebku v počítači prostě rovnoměrně stlačit, pořád vypadala divně. Přesvědčivý výsledek dala až perspektivní oprava, která počítala i s tím, že vzdálenější části obrazu vidíš pod menším úhlem.",
+      "question": "Na podlaze sálu má být z jediného místa u dveří vidět dokonale kruhové logo. Jak bys pomocí projektoru vyznačil jeho obrys a odkud bys výsledek zkontroloval?",
+      "answer": "Objektiv dej do předpokládané polohy oka u dveří. Promítni kruh šikmo na podlahu bez automatické korekce zkreslení a obtáhni ho. Výsledek posuzuj ze stejného místa a výšky. Při pohledu shora bude kresba protažená.",
+      "sources": [
+        {
+          "title": "National Gallery, Londýn · Hans Holbein mladší, The Ambassadors (1533), NG1314 · reprodukce obrazu",
+          "url": "https://www.nationalgallery.org.uk/paintings/hans-holbein-the-younger-the-ambassadors"
+        },
+        {
+          "title": "Susan Foister, National Gallery (2024) · The Ambassadors, NG1314 · lebka a perspektivní rekonstrukce, obr. 44 a 47–49",
+          "url": "https://www.nationalgallery.org.uk/paintings/catalogues/foister-2024/the-ambassadors"
+        }
+      ],
+      "tags": [
+        "anamorfóza",
+        "perspektiva",
+        "malba",
+        "geometrie",
+        "pozorovací úhel"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "design",
+        "concepts": [
+          "anamorfóza",
+          "perspektivní zkrácení"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "anamorphosis",
+          "Holbein",
+          "Velvyslanci",
+          "perspektivní klam"
+        ]
+      }
+    },
+    {
+      "id": "zivot-prani-dve-carky",
+      "topic": "Ze života",
+      "title": "Oba svetry snesou 40 °C. Mohou do stejného praní?",
+      "summary": "Na obou štítcích je vanička se čtyřicítkou. Jen u jednoho svetru jsou pod ní dvě krátké čárky. Právě ty mohou rozhodnout, jak plný necháš buben.",
+      "body": "Číslo ve vaničce udává nejvyšší dovolenou teplotu praní. Čárky pod ní určují, jak šetrně se smí prádlo v bubnu pohybovat. Jedna žádá šetrný postup, dvě zvlášť šetrný. Běžný program na 30 °C proto může být pro svetr se dvěma čárkami pořád příliš hrubý.\n\nU symbolu 40 °C se dvěma čárkami doporučuje organizace GINETEX naplnit buben nejvýš do třetiny. Pokud chceš prát oba svetry spolu, zvol program i náplň podle citlivějšího kusu. Než je přihodíš k sobě, zvaž ještě, zda jeden z nich nepouští barvu.",
+      "question": "Na štítku šály je vanička s číslem 30 a dvěma čárkami. Můžeš vybrat běžný cyklus na 20 °C s plným bubnem, nebo zvlášť šetrný na 30 °C s malou náplní. Který odpovídá symbolu a proč?",
+      "answer": "Zvlášť šetrný na 30 °C s malou náplní. Splní teplotní limit i požadavek na mírné mechanické působení. Samotné snížení teploty u běžného programu nestačí.",
+      "sources": [
+        {
+          "title": "GINETEX · Care symbols, oddíl Washing včetně symbolů 30 °C very mild fine wash a 40 °C very mild wash",
+          "url": "https://www.ginetex.net/GB/labelling/care-symbols.asp"
+        }
+      ],
+      "tags": [
+        "praní",
+        "symboly údržby",
+        "textil",
+        "teplota",
+        "domácnost"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "compare",
+        "concepts": [
+          "čtení symbolů praní",
+          "mechanické namáhání prádla"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "prací symboly",
+          "štítky na oblečení",
+          "care symbols",
+          "very mild wash"
+        ]
+      }
+    },
+    {
+      "id": "vztahy-sdileni-radosti",
+      "topic": "Vztahy",
+      "title": "„Vzali mi fotku na výstavu!“ Co řekneš dál?",
+      "summary": "„A kolik tě bude stát rám?“ je rozumná otázka. Jenže druhý člověk se s tebou možná právě přišel radovat.",
+      "body": "„To je skvělý! Kterou vybrali? Tu z nádraží?“ Takovou odpovědí dáš najevo radost a necháš druhého vyprávět, co se povedlo. Psychologové jí říkají aktivně konstruktivní. Všímají si přitom i toho, jak odezvu vnímá ten, kdo zprávu přinesl.\n\nV jedné studii vědci natočili 79 párů při rozhovorech o dobrých i špatných událostech. Reakce na dobré zprávy souvisely s tím, jak se párům dařilo o dva měsíce později, těsněji než reakce na špatné zprávy. Z jediné věty ale osud vztahu nevyčteš. Praktické otázky klidně přijdou na řadu za chvíli.",
+      "question": "Partnerka hlásí, že poprvé sama vedla zkoušku sboru a má z ní radost. Jak bys jednou nebo dvěma větami dal najevo, že její radost sdílíš, a nechal ji zážitek rozvinout?",
+      "answer": "Třeba „To mám radost, tolik ses na to těšila! Který moment si chceš zapamatovat?“ Důležité je ocenit právě její úspěch a dát jí prostor vyprávět podle sebe.",
+      "sources": [
+        {
+          "title": "Gable, Reis, Impett a Asher (2004) · What Do You Do When Things Go Right? · studie 2, rozlišení čtyř typů reakcí",
+          "url": "https://www.sas.rochester.edu/psy/people/faculty/reis_harry/assets/pdf/GableReisImpettAsher_2004.pdf"
+        },
+        {
+          "title": "Gable, Gonzaga a Strachman (2006) · Will you be there for me when things go right? · abstrakt, 79 párů, PMID 17059309",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/17059309/"
+        }
+      ],
+      "tags": [
+        "sdílení radosti",
+        "partnerská komunikace",
+        "rozhovor",
+        "naslouchání",
+        "pozorování"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "design",
+        "concepts": [
+          "aktivně konstruktivní reakce",
+          "sdílení radosti"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "active constructive responding",
+          "capitalization",
+          "dobré zprávy"
+        ]
+      }
+    },
+    {
+      "id": "kuriozity-chobotnice-snuska",
+      "topic": "Kuriozity",
+      "title": "Jak poznali, že čtyři roky hlídá vejce tatáž chobotnice?",
+      "summary": "V hloubce 1 397 metrů u Kalifornie našli výzkumníci samici chobotnice přitisknutou ke skále. Když se k ní po letech vrátili, pořád objímala vajíčka.",
+      "body": "V podmořském kaňonu Monterey se na stejném místě rozmnožuje víc samic. Vědcům proto samotná poloha nestačila. Na záběrech z dálkově ovládané ponorky porovnali nápadnou jizvu na bláně mezi dvěma rameny. Podle ní poznávali konkrétní samici po celých 53 měsíců sledování.\n\nZbývala druhá otázka. Co když už mezitím hlídala jinou snůšku? Vědci na snímcích měřili vajíčka na okraji skupiny. Jejich velikost plynule rostla, což podpořilo vysvětlení s jedinou snůškou. Výzkumníci se na místo vraceli při jednotlivých ponorech. Co samice dělala mezi nimi, ze záznamů nevyčteš.",
+      "question": "Fotopast zachytí v dubnu a v červnu na stejném místě rysa. Na obou záběrech se shoduje výrazná kresba skvrn na levém boku. Co tím můžeš doložit a na jaké tvrzení o pobytu rysa snímky nestačí?",
+      "answer": "Shoda kresby podporuje závěr, že jde o téhož jedince ve dvou různých dnech. Ze dvou záběrů nepoznáš, jestli tu po celé mezidobí zůstal, nebo odešel a vrátil se.",
+      "sources": [
+        {
+          "title": "Robison, Seibel a Drazen (2014) · Deep-Sea Octopus (Graneledone boreopacifica) · úvod a obr. 2–3, PLOS ONE e103437",
+          "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0103437"
+        }
+      ],
+      "tags": [
+        "chobotnice",
+        "terénní průzkum",
+        "pozorování",
+        "čas",
+        "interpretace dat",
+        "měření"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "interpret",
+        "concepts": [
+          "rozpoznávání jedinců podle znaků",
+          "meze opakovaných pozorování"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "Graneledone boreopacifica",
+          "fotografická identifikace",
+          "photo identification",
+          "hluboké moře"
+        ]
+      }
+    },
+    {
+      "id": "zivot-dortova-forma",
+      "topic": "Ze života",
+      "title": "O čtyři centimetry širší forma. Kolik přidat těsta?",
+      "summary": "Recept počítá s kulatou formou o průměru 20 cm. Doma máš jen čtyřiadvacítku. Když přidáš pětinu těsta, korpus bude pořád nižší.",
+      "body": "Zkus si představit, že na dno obou forem naliješ centimetr vody. Kolik jí budeš potřebovat, určí plocha dna. U kruhu roste s druhou mocninou průměru. Větší forma tedy na stejně vysokou vrstvu potřebuje (24 ÷ 20)² = 1,44 původní dávky.\n\nPokud máš podle receptu připravit 500 g těsta, přepočítej suroviny na 720 g. Počítáme s rovnými stěnami a stejným těstem. U formy se středovým komínkem už vnější průměr nestačí. A i když trefíš výšku syrového těsta přesně, čas pečení se může změnit.",
+      "question": "Na kulatou formu o vnitřním průměru 24 cm máš recept na 800 g těsta. Kolik gramů téhož těsta dáš do kulaté formy o průměru 18 cm pro stejnou výšku vrstvy? Obě formy mají svislé stěny a plné dno.",
+      "answer": "450 g. Poměr průměrů je 18 ÷ 24 = 0,75. Poměr ploch je 0,75² = 0,5625, takže potřebuješ 800 × 0,5625 = 450 g.",
+      "sources": [
+        {
+          "title": "PJ Hamel, King Arthur Baking (2019) · The essential alternative baking pan sizes · oddíly Determining a pan’s capacity a The simplest substitute",
+          "url": "https://www.kingarthurbaking.com/blog/2019/04/23/the-essential-alternative-baking-pan-sizes"
+        }
+      ],
+      "tags": [
+        "pečení",
+        "geometrie",
+        "plocha kruhu",
+        "poměry",
+        "domácnost"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "přepočet množství podle plochy",
+          "poměr ploch kruhů"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "změna velikosti formy",
+          "přepočet receptu",
+          "baking pan substitution"
+        ]
+      }
+    },
+    {
+      "id": "vztahy-konec-rozhovoru",
+      "topic": "Vztahy",
+      "title": "Proč u dveří pořád mluvíme, když už oba chceme jít?",
+      "summary": "Jeden ještě přihodí historku, aby nepůsobil nezdvořile. Druhý se ze stejného důvodu doptá. A oba mají kabát už dávno na sobě.",
+      "body": "V laboratoři si spolu povídalo 126 dvojic lidí, kteří se předtím neznali. Po skončení každý zvlášť řekl, kdy by byl nejraději skončil, a odhadl, jak to měl jeho protějšek. Ve zhruba 47 % rozhovorů chtěli oba skončit dřív. Asi v 10 % by naopak oba rádi pokračovali.\n\nPočet dalších otázek tedy nemusí spolehlivě ukazovat, kolik času chce druhý věnovat hovoru. Doma u dveří můžeš nabídnout cestu ven. „Mám ještě jednu historku. Dáme ji teď, nebo si ji necháme na příště?“ Výzkum měřil přání účastníků zpětně. Účinek téhle konkrétní věty netestoval.",
+      "question": "Po videohovoru už potřebuješ odejít, ale kamarád právě načal zajímavé téma. Jak rozhovor uzavřeš, aby bylo jasné, že ti na tématu záleží, a abys za kamaráda nehádal, kdy má čas?",
+      "answer": "Třeba „Teď už musím běžet, ale zajímá mě, jak ten konkurz dopadl. Kdy by se ti hodilo na to navázat?“ Říkáš vlastní časovou hranici, pojmenuješ téma a volbu dalšího termínu necháváš otevřenou.",
+      "sources": [
+        {
+          "title": "Mastroianni a kol. (2021) · Do conversations end when people want them to? · studie 2, metoda na s. 4 a výsledky na s. 7, PNAS e2011809118",
+          "url": "https://dtg.sites.fas.harvard.edu/MASTROIANNI2021.pdf"
+        }
+      ],
+      "tags": [
+        "rozhovor",
+        "komunikace",
+        "odhad přání druhých",
+        "čas",
+        "experiment"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "design",
+        "concepts": [
+          "ukončení rozhovoru",
+          "odhad přání druhých"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "conversation ending",
+          "komunikační hranice",
+          "loučení"
+        ]
+      }
+    },
+    {
+      "id": "kuriozity-vaha-na-iss",
+      "topic": "Kuriozity",
+      "title": "Jak se zvážit, když se vznášíš nad váhou?",
+      "summary": "Na Mezinárodní vesmírné stanici se astronaut připoutal k pohyblivému rameni. Zatáhly za něj dvě pružiny a počítač z pohybu určil jeho hmotnost.",
+      "body": "Běžná osobní váha měří, jak silně tlačíš na podložku. Při společném volném pádu se stanicí bys na ni skoro netlačil. Stále ale záleží na tom, kolik síly je potřeba, aby ses rozjel. Při stejném tahu získá člověk s větší hmotností menší zrychlení.\n\nPřístroj SLAMMD na stanici opticky sledoval polohu ramene v čase. Z ní vypočítal zrychlení. V jednoduchém modelu vydělíš výslednou sílu zrychlením a dostaneš hmotnost. Do pohybu se ale dá i část přístroje. Proto má smysl kontrolní jízda se závažím o známé hmotnosti.",
+      "question": "Na vozík s nákladem působí výsledná vodorovná síla 12 N a vozík má zrychlení 0,4 m/s². Prázdný vozík má hmotnost 8 kg. Jakou hmotnost má samotný náklad?",
+      "answer": "22 kg. Síla urychluje vozík i náklad, dohromady tedy 12 ÷ 0,4 = 30 kg. Po odečtení 8 kg za vozík zbývá 22 kg.",
+      "sources": [
+        {
+          "title": "NASA · ISS Daily Summary Report, 8. dubna 2013 · SLAMMD, pružiny a optické měření dráhy",
+          "url": "https://www.nasa.gov/blogs/stationreport/2013/04/08/iss-daily-summary-report-04-08-13/"
+        },
+        {
+          "title": "NASA · ISS Daily Summary Report, 26. ledna 2018 · SLAMMD Hardware Setup and Control Run",
+          "url": "https://www.nasa.gov/blogs/stationreport/2018/01/26/iss-daily-summary-report-1-26-2018/"
+        },
+        {
+          "title": "NASA · What Is Microgravity? · oddíl Why Do Objects Float in Orbit?",
+          "url": "https://www.nasa.gov/learning-resources/for-kids-and-students/what-is-microgravity-2/"
+        }
+      ],
+      "tags": [
+        "měření",
+        "setrvačnost",
+        "hmotnost",
+        "zrychlení",
+        "kalibrace",
+        "vesmírná stanice"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "měření setrvačné hmotnosti",
+          "druhý Newtonův zákon"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "SLAMMD",
+          "ISS",
+          "inertial mass",
+          "stav beztíže"
+        ]
+      }
+    },
+    {
+      "id": "zivot-kalendar-casove-pasmo",
+      "topic": "Ze života",
+      "title": "Proč se pravidelná schůzka v kalendáři posunula o hodinu?",
+      "summary": "Každé úterý v devět ráno newyorského času. V jednom týdnu začne stejná porada ve 13 hodin světového času UTC, v dalším až ve 14.",
+      "body": "V dokumentaci ke kalendářovému formátu iCalendar najdeš příklad deseti úterních schůzek v New Yorku. V říjnu 1997 se mezi dvěma z nich změnil místní čas z UTC−4 na UTC−5. Pro účastníky v zasedačce zůstalo na hodinách devět. Kdo si hlídal začátek podle UTC, musel přičíst hodinu.\n\nNež nastavíš opakování, dohodni se, které hodiny mají rozhodovat. Pro výuku v jedné učebně zvol místní čas s časovým pásmem školy. Pro společný úkon vždy ve stejný okamžik podle UTC zvol pevný čas UTC. Údaj bez pásma může kalendář vyložit každému účastníkovi v jeho vlastním místním čase.",
+      "question": "Online kurz má začínat vždy v 18 hodin ve městě pořadatele. Jeho čas se změní z UTC+1 na UTC+2. Ty jsi po celou dobu v pásmu UTC+3. V kolik místního času se připojíš před změnou a v kolik po ní?",
+      "answer": "Nejdřív ve 20 hodin, potom v 19 hodin. Pořadatelových 18 hodin odpovídá postupně 17 a 16 hodinám UTC. K oběma časům přičteš své tři hodiny.",
+      "sources": [
+        {
+          "title": "IETF · RFC 5545, § 3.8.5.3 Recurrence Rule · příklad Weekly for 10 occurrences, s. 124",
+          "url": "https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3"
+        },
+        {
+          "title": "IETF · RFC 5545, § 3.3.5 Date-Time · místní čas bez pásma, UTC a čas s vazbou na pásmo",
+          "url": "https://www.rfc-editor.org/rfc/rfc5545.html#section-3.3.5"
+        }
+      ],
+      "tags": [
+        "čas",
+        "časová pásma",
+        "kalendář",
+        "letní čas",
+        "plánování"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "převod mezi časovými pásmy",
+          "opakování události v místním čase"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "iCalendar",
+          "TZID",
+          "UTC offset",
+          "plovoucí čas"
+        ]
+      }
+    },
+    {
+      "id": "vztahy-podekovani-vdecnost",
+      "topic": "Vztahy",
+      "title": "Bude mu to poděkování připadat trapné?",
+      "summary": "Už potřetí přepisuješ zprávu pro člověka, který ti kdysi pomohl. Vlastní rozpaky ti přitom mohou špatně napovídat, jak se bude cítit on.",
+      "body": "V jednom experimentu napsalo sto lidí děkovný dopis a odhadlo, jak na něj adresát zareaguje. Výzkumníci pak rozeslali 92 dotazníků příjemcům. Odpovědělo jich 58. V těchto dvojicích pisatelé v průměru nadhodnotili rozpaky příjemců a podhodnotili, jak dobře se budou po přečtení cítit.\n\nPředstav si, že děkuješ bývalému kolegovi. „Když jsi se mnou po směně prošel ten výkres, druhý den jsem poprvé zvládl zakázku sám.“ Tak můžeš popsat konkrétní pomoc i to, co změnila. Jak ji dnes vnímá právě tvůj kolega, z průměru studie nepoznáš. A od části oslovených odpověď chyběla.",
+      "question": "Děkovný dopis bývalému trenérovi ti připadá trochu trapný. Znamená to, že bude stejně trapný i jemu? Vysvětli, v čem se pisatelé dopisů při odhadu pocitů adresátů v průměru mýlili a kde má takový závěr hranici.",
+      "answer": "Vlastní rozpaky nejsou spolehlivým měřítkem jeho reakce. Pisatelé v průměru čekali u adresátů víc rozpaků a méně radosti, než adresáti popsali. Jde o průměr mezi lidmi, kteří odpověděli. Konkrétní reakce trenéra může být jiná.",
+      "sources": [
+        {
+          "title": "Kumar a Epley (2018) · Undervaluing Gratitude, Psychological Science · abstrakt, DOI 10.1177/0956797618772506",
+          "url": "https://journals.sagepub.com/doi/10.1177/0956797618772506"
+        },
+        {
+          "title": "Kumar a Epley (2018) · Undervaluing Gratitude · experiment 2, oddíly Participants a Results, obr. 2",
+          "url": "https://assets-global.website-files.com/5c484e0f4aa6f839dc553c45/5c9a38dff7d06d3980dad2df_KumarEpley2018.pdf"
+        }
+      ],
+      "tags": [
+        "vděčnost",
+        "poděkování",
+        "komunikace",
+        "odhad emocí druhých",
+        "experiment"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "interpret",
+        "concepts": [
+          "vyjádření vděčnosti",
+          "odhad emocí druhých"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "gratitude letter",
+          "děkovný dopis",
+          "vyjádření díků"
+        ]
+      }
     }
   ]
 }

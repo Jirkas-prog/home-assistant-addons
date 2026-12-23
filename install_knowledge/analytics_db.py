@@ -112,7 +112,7 @@ def summary(db, client, scope, cards=None):
             AND (article IN (SELECT article FROM allowed)
                  OR (article='' AND kind IN ('menu','filter','search','select','open','resume','end','sync')))
             AND (kind NOT IN ('menu','filter')
-                 OR tag IN ('home','library','stats','settings','topics','all','allCards',
+                 OR tag IN ('home','feed','library','stats','settings','topics','picks','new','curious','life','relations','all','allCards',
                             'personal','saved','newCards','due','quick')
                  OR tag IN (SELECT 'topic/' || topic FROM allowed)
                  OR tag IN (SELECT topic FROM allowed))

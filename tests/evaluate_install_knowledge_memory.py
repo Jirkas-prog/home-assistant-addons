@@ -5,6 +5,10 @@ ranking.py and leave its metadata.py beside it. With no arguments this runs
 only the installed candidate. Its probability forecasts are scored separately
 against the untrained model. No accounts, network, or event database are used.
 
+For the historical 24-card benchmark pass its archived default-feed.json with
+--feed. Compare ranks and losses only on the same feed hash. Both policies
+always see identical cards, regardless of which release supplied the feed.
+
 Example: python -B tests/evaluate_install_knowledge_memory.py --baseline ../previous/ranking.py
 """
 import argparse
@@ -36,8 +40,8 @@ def starter(raw):
     for card in cards:
         card["folder"] = "starter"
         card["id"] = "starter." + sha256(card["id"].encode()).hexdigest()[:32]
-    if len(cards) != 24 or len({c["id"] for c in cards}) != 24:
-        raise ValueError("This benchmark requires 24 distinct starter cards")
+    if len(cards) < 24 or len({c["id"] for c in cards}) != len(cards):
+        raise ValueError("This benchmark requires at least 24 cards and unique IDs")
     return cards
 
 
@@ -77,7 +81,7 @@ def cold_start(cards, order):
 
 
 def memory(ids, order):
-    # Each card takes a turn as the only visited item. The other 23 are unseen.
+    # Each card takes a turn as the only visited item. All others are unseen.
     # A third consecutive success follows gaps of one and three days. Its next
     # scheduled review is seven days away, so two days is a negative control.
     scenarios = {
@@ -95,7 +99,7 @@ def memory(ids, order):
                       for event in response(target, NOW - age, answer)]
             positions.append(1 + order(events).index(target))
         scores[label + " / median rank"] = median(positions)
-        scores[label + " / top 5 (of 24)"] = sum(p <= 5 for p in positions)
+        scores[f"{label} / top 5 (of {len(ids)})"] = sum(p <= 5 for p in positions)
 
     # Roll a six-card window through the starter order. Each card appears in
     # each slot once, alternating between one- and two-day-old failures.
@@ -105,8 +109,9 @@ def memory(ids, order):
         events = [e for j, target in enumerate(failed)
                   for e in response(target, NOW - (1 + j % 2) * DAY - j * MINUTE, "no")]
         reviews.append(len(set(order(events)[:6]) & set(failed)))
-    scores["6 misses, 18 unseen / mean misses in first 6"] = mean(reviews)
-    scores["6 misses, 18 unseen / mean unseen in first 6"] = 6 - mean(reviews)
+    mixed = f"6 misses, {len(ids) - 6} unseen"
+    scores[mixed + " / mean misses in first 6"] = mean(reviews)
+    scores[mixed + " / mean unseen in first 6"] = 6 - mean(reviews)
     return scores
 
 
@@ -127,7 +132,7 @@ def earlier_history(ids, order):
                 history.extend(response(target, NOW - days * DAY, "yes"))
                 history.append(action(other, NOW - 5 * MINUTE))
                 hits += target in order(history)[:5]
-            label = f"Older {earlier} on other card / target top 5 at {24 * days} h (of 24)"
+            label = f"Older {earlier} on other card / target top 5 at {24 * days} h (of {len(ids)})"
             scores[label] = hits
     return scores
 
@@ -139,8 +144,8 @@ def full_deck(ids, order):
     positions = [1 + order(history + [action(i, NOW - 5 * MINUTE)]).index(i) for i in ids]
     scores = {
         "Revisited 5 min ago / median rank": median(positions),
-        "Revisited 5 min ago / immediately first (of 24)": positions.count(1),
-        "Revisited 5 min ago / top 5 (of 24)": sum(p <= 5 for p in positions),
+        f"Revisited 5 min ago / immediately first (of {len(ids)})": positions.count(1),
+        f"Revisited 5 min ago / top 5 (of {len(ids)})": sum(p <= 5 for p in positions),
     }
 
     # Closed loop: follow the first suggestion, read it for two minutes and
@@ -240,8 +245,8 @@ def forecast_check(cards):
         groups[card["topic"]].append(card["id"])
     # Two cards per topic with replicated articles. Avoid over-sampling RF.
     groups = {topic: ids[:2] for topic, ids in sorted(groups.items()) if len(ids) >= 2}
-    if len(groups) != 3:
-        raise ValueError("Expected three starter topics with at least two cards")
+    if len(groups) < 3:
+        raise ValueError("Expected at least three starter topics with two or more cards each")
     rng = Random(SEED)
     results = {}
     for label, days in (("short", (1, 1, 1)), ("medium", (3, 3, 3)),
@@ -274,13 +279,15 @@ def forecast_check(cards):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--feed", type=Path, default=APP / "default-feed.json",
+                        help="Use one shared starter feed for all policies and forecasts")
     parser.add_argument("--baseline", type=Path, help="Trusted 1.2.0 ranking.py")
     parser.add_argument("--baseline-only", action="store_true", help="Run without the candidate")
     parser.add_argument("--json", action="store_true", help="Print machine-readable metrics")
     opts = parser.parse_args()
     if opts.baseline_only and not opts.baseline:
         parser.error("--baseline-only requires --baseline")
-    raw = (APP / "default-feed.json").read_bytes()
+    raw = opts.feed.read_bytes()
     cards = starter(raw)
     runs = {}
     if opts.baseline:
@@ -293,7 +300,9 @@ def main():
                for name, (path, _) in runs.items()}
     metrics = {name: evaluate(path, cards, timed) for name, (path, timed) in runs.items()}
     forecasts = None if opts.baseline_only else forecast_check(cards)
-    note = "Synthetic histories on 24 starter cards. No estimate of user satisfaction or learning gains."
+    rf = sum(card["topic"] == "RF" for card in cards)
+    note = (f"Synthetic histories on {len(cards)} starter cards ({rf} RF, {len(cards) - rf} other). "
+            "No estimate of user satisfaction or learning gains.")
     if opts.json:
         print(json.dumps(dict(note=note, now_ms=NOW, feed_sha256=sha256(raw).hexdigest(),
                               ranking_sha256=digests, helper_sha256=helpers, metrics=metrics,

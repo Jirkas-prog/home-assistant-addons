@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.5.0",
+      "version": "1.7.0",
       "kind": "ha-addon",
-      "description": "Sleduj historii čtení, povolené složky a doporučení ve Studiu, na Pracovním stole nebo v Doku. Každý čtenář má vlastní účet a historii v Home Assistantu.",
+      "description": "Čti přímo v Home Assistantu nebo na Androidu. Otevři výběr v záložce Čtení nebo projdi celý Feed. Každý čtenář má vlastní historii, doporučení a přístup jen k povoleným složkám.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "See reading history, allowed folders and recommendations in Studio, Desk or Dock. Each reader has a separate account and history on Home Assistant."
+      "descriptionEn": "Read in Home Assistant or on Android. Pick a section in Read or browse the full Feed. Each reader has separate progress and recommendations based on the folders they can access."
     },
     {
       "id": "workflow-fastshare-ha",

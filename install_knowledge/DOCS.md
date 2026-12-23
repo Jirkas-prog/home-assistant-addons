@@ -1,6 +1,6 @@
 # Private learning feeds on Home Assistant OS
 
-**Companion 1.5.0** · [Android reader 0.5.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Companion 1.7.0** · [Android reader 0.7.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
 
 Select Studio, Desk or Dock from the top bar. The selection is local to this browser and does not change phone settings or recommendations.
 
@@ -14,14 +14,28 @@ Select Studio, Desk or Dock from the top bar. The selection is local to this bro
 
 For a local development install, copy the complete `install_knowledge` folder into `/local_apps` (formerly `/addons`), check for updates and install it under Local apps. See the [official instructions](https://contributors.home-assistant.io/apps/first-app/).
 
+## Reading in the browser
+
+Open **Install Knowledge → Read with Home Assistant** using a linked account. With a personal reader token, choose **Open my dashboard → Read** over HTTPS. The reader runs inside [Home Assistant Ingress](https://contributors.home-assistant.io/apps/guides/ingress/). For remote use, open Home Assistant through your existing secure connection. Keep the Ingress port private.
+
+- **Read** opens first. Browse the rows sideways or choose **See all** to expand a section. Try **For you**, **New to read**, **Curiosities**, **Everyday life** or **Relationships**. Browsing covers does not register article visits. Open a card to move through that section only. Select the arrow beside the section name or **Read** to return.
+- **Feed**, the second icon in the bottom bar, opens all permitted cards in personalised order. It keeps its own place as you explore sections. After reopening the reader, select **Feed** to continue from the last available card in the account history.
+- Swipe up for the next card or down to return. You can also use the mouse wheel, arrow keys and on-screen controls. On longer cards, scroll to the end of the text and then swipe again.
+- **Library** searches only the folders assigned to this reader. Refresh the library for an updated ranking and reactions received from other clients.
+- Rate a card, save it with a heart or try its question. **Saved** confirms that the server acknowledged the events. Return to the dashboard with **Dashboard** at the top. A visit to the dashboard or sample alone records no reading activity.
+
+The reader rebuilds reactions, quiz dates and the last opened card from the account’s retained history, limited to 90 days and 50,000 events. The Android app keeps its own local favorites and review calendar. Browser feedback contributes to account history and recommendations. It does not overwrite that local calendar.
+
+Only display preferences persist in browser storage. The current feed, pending events and temporary session stay in memory. A failed save can be retried with the same event IDs. Wait for **Saved** before closing or switching away. Unsaved changes can be lost when the page closes, goes into the background or the session expires. The reader rechecks access when you return.
+
 ## Optional reader dashboard in Home Assistant
 
-Open **Install Knowledge the APP → Open web UI** in Home Assistant. The panel runs through Ingress. It adds no host port and makes no changes to the Android API on HTTPS port `8765`. Give each person a separate Home Assistant login and a separate reader account. An administrator manages tokens, folder grants and links in the app’s **Configuration → Reader accounts**. The panel only reads data.
+Open **Install Knowledge the APP → Open web UI** in Home Assistant. The panel runs through Ingress. It adds no host port and makes no changes to the Android API on HTTPS port `8765`. Give each person a separate Home Assistant login and a separate reader account. An administrator manages tokens, folder grants and links in the app’s **Configuration → Reader accounts**. The signed-in web reader records visits and menu choices independently of the measurement setting on Android. Viewing the dashboard or demo records no reading activity.
 
 ### Choose how to open the dashboard
 
 - **Explore demo.** Anyone who can open the panel in Home Assistant can explore the bundled `starter` collection without signing in to a reader account. The demo reads no private folders or account history and records no activity. Its progress starts at zero.
-- **Link your Home Assistant login.** On the panel’s sign-in screen, expand **How do I link my Home Assistant account?** and copy **your own** Home Assistant user ID. The administrator verifies the owner, enters the 32 lowercase hexadecimal characters in the optional `ha_user_id` field on your reader account, saves and restarts the app. Each Home Assistant ID can appear on at most one reader account. Reopen the panel under that same login and choose **Continue with Home Assistant**. Leave the field empty for shared logins. Android still requires the reader token.
+- **Link your Home Assistant login.** On the panel’s sign-in screen, expand **How do I link my Home Assistant account?** and copy **your own** Home Assistant user ID. The administrator verifies the owner, enters the 32 lowercase hexadecimal characters in the optional `ha_user_id` field on your reader account, saves and restarts the app. Each Home Assistant ID can appear on at most one reader account. Reopen the panel under that same login and choose **Read with Home Assistant** or **Dashboard with Home Assistant**. Leave the field empty for shared logins. Android still requires the reader token.
 - **Use your reader token.** Open Home Assistant over HTTPS in a secure browser context. Enter your personal reader token and choose **Open my dashboard**. Never enter a Home Assistant password or long-lived access token. The panel keeps a temporary session in memory for up to 15 minutes, tied to the current Home Assistant login. Using **Refresh** in the panel leaves the original expiry unchanged. Reloading the page requires signing in again. Sign out when finished, especially on a shared device.
 
 Signing out of the panel leaves your Home Assistant login and any configured link in place. To remove the link, the administrator clears `ha_user_id`, saves and restarts the app. A restart also ends all temporary panel sessions. Keep the reader ID unchanged to preserve its history.
@@ -57,9 +71,9 @@ Each account has a unique ID, unique secret token and comma-separated list of fo
 
 | Allowed folders | What the reader can open and search |
 | --- | --- |
-| `starter` | All included cards |
-| `starter-rf` | Advanced RF cards from the starter collection |
-| `starter-world` | Other starter topics |
+| `starter` | All 33 Czech cards across 18 subjects |
+| `starter-rf` | The 8 advanced RF cards |
+| `starter-world` | The other 25 cards |
 | `root` | Your original `/share/install_knowledge/feed.json` |
 | `science,arts` | Only `science/feed.json` and `arts/feed.json` under `/share/install_knowledge/` |
 | `starter-rf,science` | Included RF cards plus your science folder |
@@ -128,7 +142,7 @@ From the repository root, run `python -B tests/evaluate_install_knowledge.py`. T
 
 In the 24-card collection for 1.3.0, the first twelve positions cover nine subjects. Across five linked pairs, all five follow-ups after a success and all five foundations after a miss were in the first three positions. These checks cover known relationships in the sample. Evaluating usefulness for real readers needs independent feedback.
 
-Run `python -B tests/evaluate_install_knowledge_memory.py` for timed scenarios with the same cards in a single starter folder. For a comparison, pass `--baseline` followed by a trusted copy of the previous release's `ranking.py` with its dependencies alongside it. Each of the 24 cards had a turn as the only missed question. After 24 hours it moved from position 24 in 1.2.0 to position 3 in 1.3.0. After five minutes it stayed out of the first five places. In a separate fully visited collection, taking the first suggestion and refreshing every two minutes produced 12 distinct cards in 12 selections. These simulations check behavior. Real retention and usefulness are unmeasured.
+Run `python -B tests/evaluate_install_knowledge_memory.py` for timed scenarios with the same cards in a single starter folder. For a comparison, pass `--baseline` followed by a trusted copy of the previous release's `ranking.py` with its dependencies alongside it. In the original 1.3.0 test, each of the 24 cards had a turn as the only missed question. After 24 hours it moved from position 24 in 1.2.0 to position 3 in 1.3.0. After five minutes it stayed out of the first five places. In a separate fully visited collection, taking the first suggestion and refreshing every two minutes produced 12 distinct cards in 12 selections. These simulations check behavior. Real retention and usefulness are unmeasured.
 
 The same script also scores each forecast **before** learning the corresponding answer. It compares a fixed half-life with an adaptive one on the same simulated histories for 240 readers. The histories follow an independent hyperbolic forgetting curve. A lower mean squared error (Brier score) is better.
 

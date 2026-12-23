@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.0
+
+- The web reader now opens on **Read**. Browse rows by subject or interest, expand a row with **See all** and open a card to read that section. Browsing covers leaves cards unread.
+- **Feed**, the second tab, opens the full ranked collection and keeps its position while you explore a section. Swipe vertically, use the mouse wheel or press the arrow keys to advance one card at a time.
+- Expanded the starter collection to 33 Czech cards across 18 subjects, with eight advanced RF cards and 25 other articles. The same starter collection and navigation are available in Android 0.7.0.
+
+## 1.6.1
+
+- Added **Feed** as the second tab in the reader. Switch between vertical scrolling and **Read** on the same card without adding a visit or losing the reading position.
+- Record Feed tab selections in the account's menu statistics.
+
+## 1.6.0
+
+- Added an Ingress reader with vertical swiping, mouse wheel and keyboard navigation. Linked users can start reading directly from the sign-in screen. Personal reader tokens also work over HTTPS.
+- The web reader uses the account's ranked feed, permitted folders and SQLite history. Reactions, reading time, holds and quiz outcomes appear in the dashboard. The demo remains isolated.
+- Restores the most recent card and reactions from retained history. Unsaved events remain in memory. A failed upload can be retried without double counting.
+- Kept the Android API, accounts, folder grants and existing port settings unchanged.
+
 ## 1.5.0
 
 - Redesigned the Home Assistant panel with three locally selectable appearances, Studio, Desk and Dock. The panel and the Android app use the new two-tone swallow icon.

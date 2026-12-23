@@ -1,4 +1,4 @@
-"""Run with python -B tests/test_install_knowledge_insights.py."""
+"""Run with python -B -m unittest -v test_insights from home-assistant."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -42,6 +42,13 @@ class InsightTests(unittest.TestCase):
                                          "folders": "starter-rf,starter-world"}]},
                          ADDON, ADDON / "default-feed.json", json.loads)
         before = users.cards("reader")
+        # Both grants must partition the entire current starter deck, including new topics.
+        users.grants["reader"] = ["starter"]
+        full = users.cards("reader")
+        self.assertCountEqual([c["id"] for c in before], [c["id"] for c in full])
+        for folder, rf in (("starter-rf", True), ("starter-world", False)):
+            self.assertCountEqual([c["id"] for c in before if c["folder"] == folder],
+                                  [c["id"] for c in full if (c["topic"] == "RF") == rf])
         removed = next(c["id"] for c in before if c["folder"] == "starter-world")
         users.grants["reader"] = ["starter-rf"]
         allowed = users.cards("reader")
