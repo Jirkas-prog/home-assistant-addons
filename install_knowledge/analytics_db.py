@@ -1,0 +1,153 @@
+"""Account-scoped analytics. Never persist authentication credentials or installation keys."""
+from contextlib import closing
+import hashlib
+import re
+import sqlite3
+import time
+
+RETENTION_MS = 90 * 86_400_000
+MAX_EVENTS = 50_000
+PAGE_SIZE = 250
+SCOPE = re.compile(r"(?:account|bundled|[a-f0-9]{64})")
+UUID = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+KINDS = frozenset("visit time hold next back skip menu filter select detail source question "
+                  "answer recall vote heart end search open sync resume".split())
+FIELDS = ("uid", "ts", "scope", "session", "article", "kind", "tag",
+          "visible", "active", "held", "depth", "position")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+    client BLOB NOT NULL, seq INTEGER NOT NULL,
+    uid TEXT NOT NULL, ts INTEGER NOT NULL, scope TEXT NOT NULL, session TEXT NOT NULL,
+    article TEXT NOT NULL, kind TEXT NOT NULL, tag TEXT NOT NULL,
+    visible INTEGER NOT NULL, active INTEGER NOT NULL, held INTEGER NOT NULL,
+    depth INTEGER NOT NULL, position INTEGER NOT NULL,
+    PRIMARY KEY (client,seq), UNIQUE(client,uid)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS retention ON events(ts);
+CREATE INDEX IF NOT EXISTS by_scope ON events(client,scope,article);
+"""
+
+# Keep the metric names and units identical to the Android ledger.
+ROWS = """
+SELECT article, SUM(kind='visit') AS visits, SUM(visible) AS visible,
+       SUM(active) AS active, SUM(held) AS held, SUM(kind='hold') AS holds,
+       SUM(kind='hold' AND tag='next') AS ready, SUM(kind='skip') AS skips,
+       SUM(CASE WHEN kind='hold' AND tag='next' THEN held ELSE 0 END) AS readyTime,
+       SUM(kind='source') AS sources, MAX(depth) AS depth, SUM(kind='detail') AS details,
+       SUM(kind='recall') AS attempts, SUM(kind='recall' AND tag='yes') AS correct,
+       MAX(ts) AS last
+FROM events WHERE client=? AND scope=? AND article<>'' GROUP BY article
+"""
+
+
+def account_digest(account_id):
+    if not isinstance(account_id, str) or not account_id.strip():
+        raise ValueError("Missing account")
+    return hashlib.sha256(account_id.encode("utf-8")).digest()
+
+
+def history(db_path, account_id):
+    """Return one account's recent learning signals. Filter by allowed articles before ranking."""
+    client = account_digest(account_id)
+    cutoff = time.time_ns() // 1_000_000 - RETENTION_MS
+    with closing(sqlite3.connect(db_path, timeout=5)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("SELECT seq," + ",".join(FIELDS) + " FROM events "
+                          "WHERE client=? AND ts>=? AND kind IN ('vote','heart','visit','recall') "
+                          "ORDER BY ts,seq", (client, cutoff))
+        return [dict(row) for row in rows]
+
+
+def check_batch(body):
+    if not isinstance(body, dict) or set(body) != {"events"}:
+        raise ValueError("Invalid envelope")
+    batch = body["events"]
+    if not isinstance(batch, list) or len(batch) > 100:
+        raise ValueError("Invalid batch")
+    for event in batch:
+        if not isinstance(event, dict) or event.keys() != set(FIELDS):
+            raise ValueError("Unexpected event fields")
+        for field in ("uid", "scope", "session", "article", "kind", "tag"):
+            if not isinstance(event[field], str):
+                raise ValueError("Invalid field type")
+        if (not UUID.fullmatch(event["uid"]) or event["uid"][14] != "4"
+                or event["uid"][19] not in "89ab" or not UUID.fullmatch(event["session"])
+                or not SCOPE.fullmatch(event["scope"]) or event["kind"] not in KINDS
+                or not re.fullmatch(r"[A-Za-z0-9._-]{0,96}", event["article"])
+                or len(event["tag"].encode("utf-16-le")) > 320):
+            raise ValueError("Invalid event")
+        for field, limit in (("visible", 86400000), ("active", 86400000), ("held", 86400000),
+                             ("depth", 100), ("position", 1000), ("ts", 2**63 - 1)):
+            if type(event[field]) is not int or not 0 <= event[field] <= limit:
+                raise ValueError("Invalid metric")
+    return batch
+
+
+def append(db, client, batch, cutoff):
+    start = db.execute("SELECT COALESCE(MAX(seq),0)+1 FROM events WHERE client=?",
+                       (client,)).fetchone()[0]
+    # Offline queues can include expired rows. Acknowledge and skip those rows.
+    fresh = (event for event in batch if event["ts"] >= cutoff)
+    rows = ((client, start + i, *(event[k] for k in FIELDS)) for i, event in enumerate(fresh))
+    db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                   "ON CONFLICT(client,uid) DO NOTHING", rows)
+    db.execute("""DELETE FROM events WHERE client=? AND seq <= (
+        SELECT seq FROM events WHERE client=? ORDER BY seq DESC LIMIT 1 OFFSET ?
+    )""", (client, client, MAX_EVENTS))
+    return {"ok": True}
+
+
+def summary(db, client, scope):
+    args = (client, scope)
+    rows = {}
+    for row in db.execute(ROWS, args):
+        value = dict(row)
+        rows[value.pop("article")] = value
+    sessions, days = db.execute("""
+        SELECT COUNT(DISTINCT session), COUNT(DISTINCT date(ts/1000,'unixepoch','localtime'))
+        FROM events WHERE client=? AND scope=? AND kind='visit'""", args).fetchone()
+    menus = [list(row) for row in db.execute("""
+        SELECT kind,tag,COUNT(*) FROM events WHERE client=? AND scope=? AND kind IN ('menu','filter')
+        GROUP BY kind,tag ORDER BY COUNT(*) DESC,kind,tag LIMIT 20""", args)]
+    count = db.execute("SELECT COUNT(*) FROM events WHERE client=?", (client,)).fetchone()[0]
+    return {"rows": rows, "sessions": sessions, "days": days, "menus": menus, "count": count}
+
+
+def export_page(db, client, after):
+    page = [dict(row) for row in db.execute(
+        "SELECT seq," + ",".join(FIELDS) + " FROM events "
+        "WHERE client=? AND seq>? ORDER BY seq LIMIT ?", (client, after, PAGE_SIZE + 1))]
+    next_cursor = page[PAGE_SIZE - 1]["seq"] if len(page) > PAGE_SIZE else 0
+    return {"events": page[:PAGE_SIZE], "next": next_cursor}
+
+
+def transaction(path, operation, client=None, arg=None):
+    """Serialize pruning and the requested operation. Return only after a successful commit."""
+    now = time.time_ns() // 1_000_000
+    cutoff = now - RETENTION_MS
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA secure_delete=ON")
+        if operation == "init":
+            db.executescript(SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
+        if operation in ("init", "prune"):
+            return
+        if client is None:
+            raise ValueError("Missing account")
+        if operation == "append":
+            # Never keep future-dated data past the retention period.
+            for event in arg:
+                if event["ts"] > now:
+                    event["ts"] = now
+            return append(db, client, arg, cutoff)
+        if operation == "summary":
+            return summary(db, client, arg)
+        if operation == "export":
+            return export_page(db, client, arg)
+        if operation == "erase":
+            db.execute("DELETE FROM events WHERE client=?", (client,))
+            return {"ok": True}
+        raise ValueError("Unknown operation")

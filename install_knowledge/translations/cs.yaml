@@ -1,0 +1,25 @@
+configuration:
+  accounts:
+    name: Účty čtenářů
+    description: Každému člověku vytvořte jeden účet. Při výměně tokenu zachovejte stejné ID.
+    fields:
+      id:
+        name: ID účtu
+        description: Zadejte 1 až 48 malých písmen bez diakritiky, číslic, podtržítek nebo pomlček. Začněte písmenem nebo číslicí.
+      token:
+        name: Osobní přístupový token
+        description: Vygenerujte 32 až 128 náhodných znaků z písmen bez diakritiky, číslic, podtržítek a pomlček.
+      folders:
+        name: Povolené složky
+        description: Zadejte starter pro vestavěný obsah, názvy složek oddělené čárkami nebo none pro zákaz všech článků.
+  token:
+    name: Původní přístupový token
+    description: U nové instalace nechte prázdné. Při nastavení alespoň jednoho účtu se toto pole nepoužívá.
+  certfile:
+    name: Certifikát v /ssl
+    description: Název souboru PEM s řetězcem certifikátů. Obě pole TLS nechte prázdná pro automatický certifikát.
+  keyfile:
+    name: Soukromý klíč v /ssl
+    description: Název souboru PEM s klíčem k uvedenému certifikátu.
+network:
+  8765/tcp: Install Knowledge the APP – články a statistiky čtení přes HTTPS

@@ -1,0 +1,28 @@
+name: Install Knowledge the APP
+description: Host a private feed and reading analytics for Install Knowledge the APP over HTTPS.
+url: https://github.com/Jirkas-prog/home-assistant-addons/tree/main/install_knowledge
+slug: install_knowledge
+version: "1.1.0"
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+ports:
+  8765/tcp: 8765
+map:
+  - type: share
+    read_only: true
+  - type: ssl
+    read_only: true
+options:
+  accounts: []
+schema:
+  accounts:
+    - id: "str(1,48)"
+      token: "password(32,128)"
+      folders: str
+  token: "password(32,128)?"
+  certfile: "str?"
+  keyfile: "str?"

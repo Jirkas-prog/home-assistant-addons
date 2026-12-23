@@ -226,6 +226,20 @@
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/knowledge-atlas-dev-ha/preview.jpg"
     },
     {
+      "id": "install-knowledge-ha",
+      "name": "Install Knowledge the APP",
+      "category": "homeassistant",
+      "version": "1.1.0",
+      "kind": "ha-addon",
+      "description": "Sdílejte vlastní články s aplikací pro Android přes HTTPS. Pro každý účet zvolte složky, které může číst a prohledávat. Po spárování zařízení najdete statistiky čtení na svém serveru. Instalaci a aktualizace zajišťuje Home Assistant.",
+      "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
+      "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
+      "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
+      "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
+      "nameEn": "Install Knowledge the APP",
+      "descriptionEn": "Share your articles with the Android app over HTTPS. Choose which folders each account can read and search. Pair devices to keep reading statistics on your own server. Home Assistant manages installation and updates."
+    },
+    {
       "id": "workflow-fastshare-ha",
       "name": "WorkFlow FastShare · Legacy",
       "category": "homeassistant",

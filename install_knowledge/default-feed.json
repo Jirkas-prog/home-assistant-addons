@@ -1,0 +1,521 @@
+{
+  "version": 1,
+  "articles": [
+    {
+      "id": "rf-smer-svazku",
+      "topic": "RF",
+      "title": "Proč paprsek uhne, když přeladíš?",
+      "summary": "Pole míří na 10 GHz přesně na 30°. Po přeladění na 9 GHz se maximum posune zhruba na 34°, i když se žádný fázový posuvník nepohnul.",
+      "body": "Uvažuj lineární pole. Úhel v rovině skenování měř od kolmice k ose pole. Pro stejný směr musí zůstat stálé časové zpoždění mezi sousedními prvky. Pevný fázový posuv ho vystihne jen na návrhovém kmitočtu.\n\nPro hlavní maximum platí sin θ = (f₀/f) · sin θ₀. V našem příkladu vyjde arcsin(10/9 × 0,5) ≈ 33,75°. U širokopásmové antény proto zkontroluj směrový diagram také na obou krajích pásma. Pomoci může skutečné časové zpoždění v jednotlivých větvích.",
+      "question": "U lineárního anténního pole nastavíš pevné fázové posuny pro směr 30° od kolmice k ose pole na 10 GHz. Kam se posune hlavní maximum na 11 GHz? Co by se při témže přeladění stalo při původním směru 0°?",
+      "answer": "Na 11 GHz vyjde asi 27°. Při směrování na 0° je přírůstek fáze mezi sousedy nulový a tento mechanismus odchylku nezpůsobí.",
+      "sources": [
+        {
+          "title": "Analog Devices · Phased Array Antenna Patterns, Part 2",
+          "url": "https://www.analog.com/en/resources/analog-dialogue/articles/phased-array-antenna-patterns-part2.html"
+        },
+        {
+          "title": "Analog Devices · Over-the-Air Pattern Measurements for a 32-Element Hybrid Beamforming Phased Array",
+          "url": "https://www.analog.com/en/resources/technical-articles/over-the-air-pattern-measurements-for-hybrid-beamforming-phased-array.html"
+        }
+      ],
+      "tags": [
+        "anténní pole",
+        "fázový posuv",
+        "širokopásmové systémy"
+      ]
+    },
+    {
+      "id": "ekonomie-cenova-hladina",
+      "topic": "Ekonomie",
+      "title": "Zdražování zpomalilo. Proč účet dál roste?",
+      "summary": "Nákup stál 1 000 Kč. Po dvou letech s inflací 10 % a 2 % stojí stejný modelový koš 1 122 Kč. Co přesně tedy kleslo?",
+      "body": "Inflace popisuje tempo změny cenové hladiny. Po prvním roce stojí koš 1 100 Kč, ve druhém roce se dvě procenta počítají už z této částky. Tempo růstu kleslo o osm procentních bodů.\n\nVlastní účtenka se může od indexu lišit i při správném výpočtu. Domácnosti vydávají různé části rozpočtu za dopravu, bydlení a jídlo. Zkus nejprve porovnat váhy těchto tří skupin.",
+      "question": "O kolik procent by po zdražení z 1 000 na 1 100 Kč musel koš zlevnit, aby se vrátil na původní cenu?",
+      "answer": "Přibližně o 9,09 %. Stokorunový rozdíl se dělí novou cenou 1 100 Kč. Pokles o 10 % by vedl až na 990 Kč.",
+      "sources": [
+        {
+          "title": "Česká národní banka · Co to je inflace?",
+          "url": "https://www.cnb.cz/cs/casto-kladene-dotazy/Co-to-je-inflace/"
+        }
+      ],
+      "tags": [
+        "inflace",
+        "indexy",
+        "interpretace dat"
+      ]
+    },
+    {
+      "id": "uceni-vybaveni",
+      "topic": "Učení",
+      "title": "Pět minut po čtení může vyhrát jiná metoda než za týden",
+      "summary": "Ve dvou pokusech se studenti učili z krátkých textů. Výsledek souboje opakovaného čtení a vybavování zpaměti závisel na tom, kdy přišel závěrečný test.",
+      "body": "Roediger a Karpicke zjistili, že při testu po pěti minutách pomohlo více opakované čtení. Po dvou dnech a po týdnu si vedli lépe studenti, kteří si text předtím zkoušeli vybavit. Znovu čtoucí přitom své paměti více věřili.\n\nPo další kartě zavři text a jednou větou vysvětli mechanismus. Až pak se podívej, co chybělo. Původní pokusy zkoumaly vybavení textů, takže dovednost na přístroji ověř také skutečným úkolem.",
+      "question": "Jak bys férově porovnal opakované čtení a vybavování textu zpaměti při přípravě na zkoušku za týden? Jak ověříš, co v paměti zůstalo?",
+      "answer": "Dopřej oběma srovnatelný čas a podobně obtížné učivo. Po týdnu zkus bez podkladů jiné, stejně náročné otázky. Samotný pocit jistoty hned po učení nestačí.",
+      "sources": [
+        {
+          "title": "Washington University · Experimenty s vybavováním textu, plný text",
+          "url": "https://psychnet.wustl.edu/memory/wp-content/uploads/2018/04/Roediger-Karpicke-2006_PsychSci.pdf#page=1"
+        },
+        {
+          "title": "Roediger a Karpicke (2006) · Test-enhanced learning",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+        }
+      ],
+      "tags": [
+        "paměť",
+        "vybavování",
+        "experiment"
+      ]
+    },
+    {
+      "id": "rf-im3-dva-tony",
+      "topic": "RF",
+      "title": "Jak odhalit falešný signál mezi dvěma tóny",
+      "summary": "Na vstup přivedeš 915 a 916 MHz. Na výstupu přibudou čáry na 914 a 917 MHz. Sniž výkon obou tónů a sleduj, o kolik se čáry pohnou ve svislé ose.",
+      "body": "Kombinace 2f₁ − f₂ a 2f₂ − f₁ odpovídají intermodulaci třetího řádu. V oblasti, kde převládá kubický člen a nedochází ke kompresi, klesne při zeslabení obou vstupů o 2 dB každý základní tón asi o 2 dB, ale produkty IM3 přibližně o 6 dB.\n\nZkus změnit také vstupní útlum analyzátoru při stejném výkonu ze zkoušeného obvodu. Část zkreslení může vytvářet sám přístroj. Podle polohy čar původce neurčíš.",
+      "question": "Při dvoutónové zkoušce zesilovače mimo kompresi má každý hlavní tón na výstupu −8 dBm a sousední produkt IM3 −58 dBm. Jaký je odhad OIP3?",
+      "answer": "Odstup je 50 dB. Přičti jeho polovinu k výkonu jednoho tónu, tedy −8 + 25 = +17 dBm. Jde o průsečík extrapolovaných přímek, skutečný výstup může být dávno v kompresi.",
+      "sources": [
+        {
+          "title": "Analog Devices · Understand Wireless Data Sheet Specifications, Part 1",
+          "url": "https://www.analog.com/en/resources/technical-articles/understand-wireless-data-sheet-specifications--part-1.html"
+        },
+        {
+          "title": "Rohde & Schwarz · Interaction of Intermodulation Products between DUT and Spectrum Analyzer",
+          "url": "https://www.rohde-schwarz.com/fi/file/1MA219_2e_IM_Distortion.pdf#page=14"
+        }
+      ],
+      "tags": [
+        "nelinearita",
+        "měření",
+        "spektrální analýza"
+      ]
+    },
+    {
+      "id": "umeni-vlna",
+      "topic": "Umění",
+      "title": "Najdi na Velké vlně nejvyšší horu Japonska",
+      "summary": "Hokusai zařadil slavný dřevořez do cyklu pohledů na horu Fudži. Na první pohled ji ale snadno přehlédneš.",
+      "body": "Otevři reprodukci v katalogu Metropolitního muzea. V prohlubni pod hřebenem vlny uvidíš malý zasněžený trojúhelník. Vzdálená Fudži a blízká voda mají ve výjevu převrácený poměr velikostí oproti tomu, co o nich víš.\n\nZkus zakrýt čluny. Jak se promění tvůj odhad velikosti vlny? To je pokus s vlastním vnímáním. Zobrazenou výšku vlny v metrech z něj spolehlivě neurčíš.",
+      "question": "Na Hokusaiově dřevořezu Velká vlna u Kanagawy vypadá hora Fudži mnohem menší než vlna. Jak tento dojem vzniká a co lze z výjevu vyvodit o skutečných výškách obou objektů?",
+      "answer": "Do promítnuté velikosti vstupuje i vzdálenost a autorova volba kompozice. Malá Fudži dává vlně monumentální měřítko, aniž bychom z obrazu mohli odečíst jejich skutečný výškový poměr.",
+      "sources": [
+        {
+          "title": "The Metropolitan Museum of Art · Under the Wave off Kanagawa",
+          "url": "https://www.metmuseum.org/art/collection/search/45434"
+        }
+      ],
+      "tags": [
+        "perspektiva",
+        "Japonsko",
+        "grafika"
+      ]
+    },
+    {
+      "id": "statistika-interval",
+      "topic": "Statistika",
+      "title": "Kam patří těch 95 procent?",
+      "summary": "Z výroby vybereš několik součástek a spočítáš 95% interval spolehlivosti pro průměrný rozměr. Kolik jednotlivých součástek do něj má spadnout?",
+      "body": "Klasický interval pro průměr popisuje nejistotu odhadu průměru celé výroby. Představ si opakované náhodné výběry ze stejného stabilního procesu. Při splnění předpokladů metody zhruba 95 % takto sestavených intervalů dlouhodobě pokryje skutečný průměr.\n\nO rozptylu jednotlivých kusů vypovídá jiná veličina. Se vzrůstajícím počtem měření může být odhad průměru velmi přesný, i když se kusy mezi sebou pořád výrazně liší.",
+      "question": "Počet nezávislých měření ve velkém náhodném výběru zvýšíš na čtyřnásobek. Směrodatná odchylka zůstane podobná. Jak se přibližně změní šířka 95% intervalu spolehlivosti pro průměr?",
+      "answer": "Klesne přibližně na polovinu. Standardní chyba obsahuje dělení odmocninou z počtu pozorování. Variabilita jednotlivých výrobků se tím sama nezmění.",
+      "sources": [
+        {
+          "title": "NIST · Confidence Limits for the Mean",
+          "url": "https://itl.nist.gov/div898/handbook/eda/section3/eda352.htm"
+        }
+      ],
+      "tags": [
+        "nejistota",
+        "interpretace dat",
+        "experiment"
+      ]
+    },
+    {
+      "id": "rf-zpozdeni-vna",
+      "topic": "RF",
+      "title": "Záporné zpoždění obyčejného kabelu",
+      "summary": "Na kabelu s dobou průchodu 100 ns změříš při kroku 6 MHz zdánlivě záporné skupinové zpoždění. Než začneš zkoumat kabel, přepočítej změnu fáze mezi body.",
+      "body": "Fáze přenosu ideálního zpoždění se mezi body změní o −360° × Δf × τ. Výsledek −216° vypadá po zabalení fáze stejně jako +144°. Přístroj proto může zvolit chybnou větev při odhadu sklonu.\n\nZmenši kmitočtový krok, dokud je absolutní změna bezpečně pod 180°. Potom zkontroluj ještě aperturu výpočtu. Širší interval zmenší citlivost na šum, ale může skrýt úzkou změnu skupinového zpoždění.",
+      "question": "Na VNA měříš přenos ideálního kabelu se zpožděním 100 ns. Jaký je mezní kmitočtový krok pro jednoznačné rozbalení fáze ze sousedních bodů bez znalosti délky kabelu? O kolik stupňů se fáze změní při kroku 2 MHz?",
+      "answer": "Hranice je 1/(2τ) = 5 MHz. Zvol krok menší než 5 MHz. Při 2 MHz vyjde −72°, takže u tohoto ideálního kabelu je sousední rozdíl jednoznačný.",
+      "sources": [
+        {
+          "title": "Keysight · Group Delay Format",
+          "url": "https://helpfiles.keysight.com/csg/FieldFoxOnlineSupplementalHelp/Concepts/Group_Delay_Format.htm"
+        }
+      ],
+      "tags": [
+        "VNA",
+        "měření",
+        "fázový posuv"
+      ]
+    },
+    {
+      "id": "historie-rosetta",
+      "topic": "Historie",
+      "title": "K čemu sloužila Rosettská deska původně?",
+      "summary": "Dnes ji známe jako pomůcku k rozluštění hieroglyfů. Když roku 196 př. n. l. vznikal její text, kněží řešili úplně jiný úkol.",
+      "body": "Rada kněží v Memfidě vyzdvihla v dekretu skutky panovníka Ptolemaia V. a popsala pocty, které mu náležely. Závěr nařizoval text vytesat a umístit v chrámech. Dochovaly se i další kopie dekretu.\n\nTři podoby zápisu na jednom kameni, hieroglyfická, démotická a řecká, o staletí později umožnily srovnání. Zkus si u historického pramene vždy oddělit původní publikum od lidí, kteří jej studují dnes.",
+      "question": "Která část dekretu z roku 196 př. n. l. na Rosettské desce dokládá, že jeho obsah měl být dostupný na více místech? Jaký další nález tento výklad podporuje?",
+      "answer": "Sám dekret nařizuje vytesání a vystavení v chrámech. Výklad navíc podporují nalezené kopie. Pozdější využití při čtení hieroglyfů původní účel nevysvětluje.",
+      "sources": [
+        {
+          "title": "British Museum · Hieroglyphs, The Rosetta Stone, s. 22–23",
+          "url": "https://www.britishmuseum.org/sites/default/files/2022-10/Hieroglyphs_unlocking_ancient_Egypt_large_print_guide_The_British_Museum.pdf#page=22"
+        }
+      ],
+      "tags": [
+        "Egypt",
+        "jazyk",
+        "prameny"
+      ]
+    },
+    {
+      "id": "zeme-magnitudo",
+      "topic": "Země",
+      "title": "Kolik menších otřesů vydá za jeden velký?",
+      "summary": "Rozdíl mezi magnitudem 5 a 7 vypadá na papíře nenápadně. V hrubém energetickém srovnání se ale blížíme poměru tisíc ku jedné.",
+      "body": "Pro rychlý odhad poměru vyzářených energií se používá 10 na mocninu 1,5 × rozdíl magnitud. Jeden stupeň tedy znamená zhruba 32násobek, dva stupně asi tisícinásobek. Jde o přibližný převod, konkrétní zemětřesení se liší.\n\nTento poměr popisuje zdroj. Jak silně se zachvěje konkrétní budova, závisí také na vzdálenosti od zlomu a místním podloží. Energetický poměr proto nelze převést přímo na škody.",
+      "question": "Magnituda dvou zemětřesení se liší o 0,4. Kolikrát větší energii přibližně vyzářil silnější otřes podle běžného logaritmického přepočtu? Co z toho lze usoudit o poměru škod?",
+      "answer": "Přibližně čtyřnásobek. Exponent je 1,5 × 0,4 = 0,6 a 10 na 0,6 je asi 3,98. O poměru škod to samo nic určitého neříká.",
+      "sources": [
+        {
+          "title": "USGS · How Much Bigger? Srovnání zemětřesení",
+          "url": "https://earthquake.usgs.gov/education/how_much_bigger.php"
+        },
+        {
+          "title": "USGS · Magnitudo a místní intenzita otřesů",
+          "url": "https://www.usgs.gov/faqs/how-are-earthquakes-recorded-how-are-earthquakes-measured-how-magnitude-earthquake-determined"
+        }
+      ],
+      "tags": [
+        "energie",
+        "logaritmická stupnice",
+        "seismologie"
+      ]
+    },
+    {
+      "id": "rf-iq-zrcadlo",
+      "topic": "RF",
+      "title": "Zrcadlo a průsak nosné potřebují jinou korekci",
+      "summary": "Do I/Q modulátoru pustíš jediný komplexní tón +2 MHz. Vedle požadované čáry na LO + 2 MHz vidíš také čáru na LO a slabší obraz na LO − 2 MHz.",
+      "body": "Při správné kvadratuře se nežádoucí postranní pásmo vyruší. Rozdílný zisk nebo odchylka fáze mezi I a Q nechá část obrazu projít. Složku přímo na kmitočtu lokálního oscilátoru (LO) může naopak vytvářet stejnosměrný posun v základním pásmu nebo přímá vazba LO.\n\nZaznamenej si úrovně obou nežádoucích čar odděleně. Změň stejnosměrnou korekci a potom vyvážení zisku a fáze. Nakonec kontrolu zopakuj pro jiný odstup tónu od nosné.",
+      "question": "I/Q modulátor má vysílat jediný tón na LO + 2 MHz. Po stejnosměrné korekci zmizí čára na kmitočtu lokálního oscilátoru (LO), ale zrcadlo na LO − 2 MHz zůstane. Které dva parametry bys dál zkontroloval?",
+      "answer": "Na relativní zisk a fázovou odchylku větví I a Q. Potlačení samotné nosné ještě neověřuje přesnost kvadratury.",
+      "sources": [
+        {
+          "title": "Analog Devices · AN-1039, Correcting Imperfections in IQ Modulators",
+          "url": "https://www.analog.com/en/resources/app-notes/an-1039.html"
+        }
+      ],
+      "tags": [
+        "I/Q",
+        "směšování",
+        "kalibrace"
+      ]
+    },
+    {
+      "id": "data-testovaci-sada",
+      "topic": "Data",
+      "title": "Model uspěl i na náhodných datech. Kde se prozradil výsledek?",
+      "summary": "Ze spousty náhodných sloupců vybereš ty, které nejlépe souvisejí s cílem. Teprve potom řádky rozdělíš na trénovací a testovací. Právě tím vznikl problém.",
+      "body": "Při výběru sloupců ses díval i na správné odpovědi v budoucím testu. Některé sloupce se s nimi shodou okolností sešly. Model proto začíná s výhodou, kterou na budoucích datech mít nebude.\n\nRozděl řádky před výběrem příznaků. V každém kole křížové validace nech výběr proběhnout pouze v trénovací části. V dokumentaci scikit-learn si zkus vedle sebe obě varianty experimentu s náhodnými daty.",
+      "question": "Model má předpovídat výsledky u dosud neviděných dat. Lze pro škálování spočítat průměr a směrodatnou odchylku z trénovacích i testovacích řádků dohromady, pokud nepoužiješ cílové hodnoty? Jak bys postupoval?",
+      "answer": "Při hodnocení na dosud neviděných datech bys tím použil informaci o jejich rozdělení. Parametry škálování odhadni v trénovací části a beze změny aplikuj na testovací část.",
+      "sources": [
+        {
+          "title": "scikit-learn · Common pitfalls, Data leakage",
+          "url": "https://scikit-learn.org/stable/common_pitfalls"
+        }
+      ],
+      "tags": [
+        "strojové učení",
+        "validace",
+        "experiment"
+      ]
+    },
+    {
+      "id": "vesmir-paralaxa",
+      "topic": "Vesmír",
+      "title": "Jak se při měření vzdálenosti hvězdy splést přesně dvakrát",
+      "summary": "Na dvou snímcích pořízených s odstupem půl roku se blízká hvězda proti pozadí posunula o 0,2 úhlové sekundy. Za příznivé geometrie jí odpovídá vzdálenost deset parseků.",
+      "body": "Předpaž a střídavě zavírej oči. Posun palce vůči vzdálené zdi připomíná změnu směru pohledu ze dvou protilehlých míst zemské dráhy.\n\nUvažuj dvě krajní polohy ročního paralaktického pohybu po odečtení vlastního pohybu hvězdy. Naměřený rozkmit je dvojnásobek paralaxy p, tady tedy p = 0,1″. Pro přesně změřenou paralaxu v úhlových sekundách dostaneš vzdálenost v parsecích jako 1/p.",
+      "question": "Katalog uvádí roční paralaxu hvězdy 25 milivteřin oblouku s malou nejistotou. Jak daleko je hvězda v parsecích? Kdy bys při práci se dvěma snímky potřeboval naměřený úhel půlit?",
+      "answer": "Ne. Katalog udává přímo p = 0,025″, takže přibližná vzdálenost je 40 pc. Půlí se pouze celý rozkmit mezi krajními polohami.",
+      "sources": [
+        {
+          "title": "ESA · Charting the heavens with Gaia",
+          "url": "https://blogs.esa.int/rocketscience/2013/06/19/charting-the-heavens-with-gaia/"
+        }
+      ],
+      "tags": [
+        "geometrie",
+        "měření",
+        "nejistota"
+      ]
+    },
+    {
+      "id": "rf-jitter-adc",
+      "topic": "RF",
+      "title": "Který kmitočet dosadíš do rozpočtu jitteru?",
+      "summary": "Vzorkuješ sinusový signál o kmitočtu 1 GHz rychlostí 249 MS/s. Jeho obraz leží na 4 MHz, ale pro chybu způsobenou jitterem pořád rozhoduje sklon původní vysokofrekvenční vlny.",
+      "body": "Časová odchylka vzorku se promítá do amplitudy podle toho, jak rychle se vstup mění. Pro sinus a malé náhodné časové chyby vyjde samotný limit SNR ≈ −20 log₁₀(2π fᵢₙ σₜ). Pro 1 GHz a celkový efektivní jitter 100 fs je to přibližně 64 dB.\n\nNekorelované příspěvky hodin a apertury převodníku skládej přes odmocninu ze součtu čtverců. Při porovnání hodin si ohlídej také pásmo, ve kterém výrobce integroval fázový šum. Další zdroje šumu výsledný odstup sníží.",
+      "question": "Vzorkovací hodiny mají efektivní jitter 80 fs a apertura převodníku 60 fs. Oba příspěvky jsou nekorelované. Jaké bude omezení SNR způsobené výhradně jitterem pro sinusový vstup 2 GHz a o kolik se liší od výsledku pro 1 GHz?",
+      "answer": "Celkem vyjde √(80² + 60²) = 100 fs. Zdvojnásobení vstupního kmitočtu ubere přibližně 6 dB, takže limit je asi 58 dB.",
+      "sources": [
+        {
+          "title": "Analog Devices · MT-007, Aperture Time, Aperture Jitter, Aperture Delay Time",
+          "url": "https://www.analog.com/media/en/training-seminars/tutorials/mt-007.pdf#page=4"
+        },
+        {
+          "title": "Texas Instruments · ADC clock jitter considerations, snímek 28",
+          "url": "https://www.ti.com/lit/ml/slyp171/slyp171.pdf#page=28"
+        }
+      ],
+      "tags": [
+        "vzorkování",
+        "fázový šum",
+        "čas"
+      ]
+    },
+    {
+      "id": "rizeni-little",
+      "topic": "Projekty",
+      "title": "Proč ani rychlá dílna nemusí dodávat včas",
+      "summary": "Dílna dokončuje průměrně šest zakázek týdně a uvnitř procesu jich má průměrně osmnáct. Jedna zakázka tam v průměru stráví tři týdny, i když obrábění zabere jen několik hodin.",
+      "body": "Littleův zákon spojuje průměrnou rozpracovanost, průtok a dobu průchodu. Vymez proces třeba od přijetí zakázky po její předání. V dlouhodobě ustáleném provozu vydělíš počet rozpracovaných zakázek počtem dokončených za týden.\n\nPočítej i čekání na materiál a schválení, pokud leží uvnitř hranic procesu. Jednorázová fotografie fronty může klamat. Zkus si několik týdnů zaznamenávat její velikost vždy ve stejný čas.",
+      "question": "Dílna v ustáleném provozu dokončuje šest zakázek týdně. Kolik jich může být průměrně rozpracováno, má-li od přijetí po předání uplynout v průměru dva týdny při stejném průtoku?",
+      "answer": "Dvanáct. Platí 6 zakázek za týden × 2 týdny. Samotné omezení rozpracovanosti ještě nezaručí, že dílna stejný průtok udrží.",
+      "sources": [
+        {
+          "title": "MIT OpenCourseWare · Lean Thinking II, Little’s Law, snímek 13",
+          "url": "https://ocw.mit.edu/courses/16-660j-introduction-to-lean-six-sigma-methods-january-iap-2012/f044431285fe865dd395b27f5d3c83ce_MIT16_660JIAP12_1-3part2.pdf#page=13"
+        }
+      ],
+      "tags": [
+        "fronty",
+        "kapacita",
+        "modelování"
+      ]
+    },
+    {
+      "id": "klima-albedo",
+      "topic": "Klima",
+      "title": "Proč záleží na tom, kdy z moře zmizí led",
+      "summary": "Stejný úbytek plochy mořského ledu má v létě a za polární noci rozdílný přímý dopad na množství pohlceného slunečního záření.",
+      "body": "Světlý led obvykle odráží větší část dopadajícího slunečního záření než odkrytá voda. Úbytek ledu tak za slunečného období zvyšuje množství energie, které povrch pohltí. To může podpořit další tání.\n\nPředstav si modelový přechod od odrazivosti 0,6 k hodnotě 0,1. Při dopadajícím toku 200 W/m² vzroste lokálně pohlcený tok o 100 W/m². Jde o výpočet pro dané místo a okamžik. Celoroční bilance zahrnuje i další přenosy tepla.",
+      "question": "Za polární noci se po úbytku mořského ledu změní odrazivost povrchu z 0,6 na 0,1. Na místo nedopadá sluneční záření. O kolik W/m² se změní přímo pohlcený sluneční tok a jak jinak může led ovlivnit tepelnou bilanci?",
+      "answer": "Rozdíl je v tomto členu nulový. Odrazivost násobíš nulovým dopadajícím tokem. Led dál ovlivňuje například přenos tepla mezi vodou a vzduchem.",
+      "sources": [
+        {
+          "title": "NASA Earth Observatory · Sea Ice",
+          "url": "https://science.nasa.gov/earth/earth-observatory/sea-ice/"
+        }
+      ],
+      "tags": [
+        "zpětná vazba",
+        "energie",
+        "modelování"
+      ]
+    },
+    {
+      "id": "rf-dosah-vna",
+      "topic": "RF",
+      "title": "Dva odrazy na kabelu, nebo jeden odraz dvakrát?",
+      "summary": "Časová odezva dopočtená ze stejně vzdálených bodů měření VNA se periodicky opakuje. Vzdálená závada tak může vypadat jako blízký vadný konektor.",
+      "body": "Při rozteči kmitočtů Δf se odezva opakuje po 1/Δf. U odrazu urazí signál cestu tam i zpět. Pro rychlost šíření 2 × 10⁸ m/s a krok 2 MHz proto délka jednoho jednoznačného úseku vyjde přibližně 50 m.\n\nPři stejném celkovém rozpětí přidej měřicí body. Zmenšíš rozteč a zvětšíš dosah. Schopnost oddělit dvě těsně sousedící odezvy souvisí hlavně s celkovým rozpětím, režimem transformace a zvoleným oknem.",
+      "question": "VNA měří odraz od závady vzdálené 62 m. Signál se kabelem šíří rychlostí 2 × 10⁸ m/s. Kde se odraz ukáže v prvním časovém intervalu od nuly při rovnoměrném kmitočtovém kroku 2 MHz a kde při kroku 1 MHz? Uveď vzdálenosti v metrech.",
+      "answer": "V intervalu od nuly se může promítnout přibližně na 12 m. Krok 1 MHz prodlouží jednoznačný úsek na 100 m, takže by se měla ukázat na 62 m, pokud odraz převyšuje šum.",
+      "sources": [
+        {
+          "title": "Keysight · Time Domain, Alias Responses and Range Formula",
+          "url": "https://helpfiles.keysight.com/csg/e5055a/Time/TimeDomain.htm"
+        }
+      ],
+      "tags": [
+        "VNA",
+        "měření",
+        "širokopásmové systémy"
+      ]
+    },
+    {
+      "id": "uceni-rozestupy",
+      "topic": "Učení",
+      "title": "Kdy se vrátit k látce, kterou chceš znát za půl roku?",
+      "summary": "V experimentu s více než 1 350 účastníky závisel nejvýhodnější odstup mezi učením a opakováním na tom, kdy měl přijít závěrečný test.",
+      "body": "Cepeda a kolegové nechali účastníky učit se fakta, po různě dlouhé mezeře je zopakovat a později absolvovat závěrečný test. Při delším čekání na test se zpravidla vyplatil delší odstup mezi prvním učením a opakováním. Příliš dlouhá mezera mohla výkon zase zhoršit.\n\nZkus u deseti karet zaznamenat, co bez nápovědy vysvětlíš za týden. U další desítky změň pouze odstup opakování. Je to malý osobní pokus, jeho výsledek ber jako vodítko.",
+      "question": "Spolužák tvrdí, že při učení jakékoli látky má druhé studium vždy přijít přesně za tři dny. Na které dvě věci se ho zeptáš, než takový plán přijmeš?",
+      "answer": "Kdy má znalost použít a podle jakého úkolu pozná, že ji stále umí? Výsledek pokusu s vybavením faktů nelze bez dalšího přenést na každou dovednost.",
+      "sources": [
+        {
+          "title": "UC San Diego · Experiment s odstupem učení, plný text",
+          "url": "https://laplab.ucsd.edu/articles/Cepeda%20et%20al%202008_psychsci.pdf#page=1"
+        },
+        {
+          "title": "Cepeda a kol. (2008) · Spacing effects in learning",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/19076480/"
+        }
+      ],
+      "tags": [
+        "paměť",
+        "vybavování",
+        "intervaly"
+      ]
+    },
+    {
+      "id": "mapy-mercator",
+      "topic": "Mapy",
+      "title": "Kdy je na mapě užitečná rovná čára?",
+      "summary": "Na Mercatorově mapě světa můžeš spojit dva body přímkou a odečíst stálý kurz. Při plánování nejkratší cesty tě stejná čára může svést.",
+      "body": "Mercatorovo zobrazení zachovává místní úhly. Křivka, která protíná poledníky pod stejným úhlem, se v něm zobrazí jako přímka. Námořníkům tahle vlastnost usnadnila práci s kurzem.\n\nMěřítko ovšem roste se zeměpisnou šířkou. Chceš-li porovnávat, jak velkou plochu zabírají lesy ve Skandinávii a v rovníkové oblasti, hledej plochojevnou mapu. Při volbě projekce si předem urči, co budeš z obrázku odečítat.",
+      "question": "Na globu spoj dvě severně položená města na stejné rovnoběžce napnutou nití. Povede nejkratší povrchová trasa přesně po této rovnoběžce?",
+      "answer": "Obecně ne. Na kouli sleduje nejkratší spojení kratší oblouk hlavní kružnice. Mezi těmito body se stáčí k severu, kdežto rovnoběžka na Mercatorově mapě je vodorovná přímka.",
+      "sources": [
+        {
+          "title": "USGS · Map Projections",
+          "url": "https://pubs.usgs.gov/gip/70047422/report.pdf?loclr=blogmap#page=2"
+        }
+      ],
+      "tags": [
+        "geometrie",
+        "navigace",
+        "projekce"
+      ]
+    },
+    {
+      "id": "rf-filtr-lna",
+      "topic": "RF",
+      "title": "Kolik citlivosti stojí filtr před zesilovačem?",
+      "summary": "Filtr s vložným útlumem 2 dB a nízkošumový zesilovač se ziskem 20 dB dávají v obou pořadích stejný celkový zisk. Šumové číslo se ale výrazně liší.",
+      "body": "Předpokládej přizpůsobené stupně, filtr při 290 K a zesilovač se šumovým číslem 1 dB. Filtr na vstupu zvýší šumové číslo dvojice na 3 dB. Za zesilovačem je jeho příspěvek podle Friisova vztahu potlačen předchozím výkonovým ziskem.\n\nV lineárních veličinách pro druhé pořadí vyjde F = 10^0,1 + (10^0,2 − 1)/100. Po přepočtu dostaneš asi 1,02 dB. Před rozhodnutím o pořadí ještě prověř nejsilnější signál mimo přijímané pásmo a rezervu zesilovače do komprese.",
+      "question": "V přijímači rozhoduješ, zda zařadit ztrátový pásmový filtr před nízkošumový zesilovač, nebo za něj. V jaké situaci může být první uspořádání výhodnější i přes horší šumové číslo a proč?",
+      "answer": "Dostatečně potlačí-li silný rušivý signál, může zabránit kompresi nebo vzniku intermodulace už v prvním zesilovači. Pozdější filtr zpracovává signál, který mohl být zkreslen dříve.",
+      "sources": [
+        {
+          "title": "Analog Devices · System Noise-Figure Analysis for Modern Radio Receivers",
+          "url": "https://www.analog.com/en/resources/technical-articles/system-noisefigure-analysis-for-modern-radio-receivers.html"
+        },
+        {
+          "title": "Keysight · Noise Figure Measurement Accuracy, oddíl 3.10.2",
+          "url": "https://www.keysight.com/us/en/assets/7018-06829/application-notes/5952-3706.pdf"
+        },
+        {
+          "title": "Analog Devices · Understand Wireless Data Sheet Specifications, Part 1",
+          "url": "https://www.analog.com/en/resources/technical-articles/understand-wireless-data-sheet-specifications--part-1.html"
+        }
+      ],
+      "tags": [
+        "šumové číslo",
+        "citlivost",
+        "filtrace"
+      ]
+    },
+    {
+      "id": "cas-prestupna-sekunda",
+      "topic": "Čas",
+      "title": "Které hodiny ukazovaly 23 h 59 min 60 s?",
+      "summary": "Zvláštní časový údaj při kladné přestupné sekundě vzniká kvůli rozdílu mezi atomovým časem a otáčením Země.",
+      "body": "Atomové hodiny umožňují odměřovat velmi rovnoměrné sekundy. Astronomická stupnice UT1 sleduje rotaci Země, jejíž rychlost se mírně mění. Historicky se proto do občanského času UTC vkládaly korekce po celé sekundě.\n\nPři čtení starého časového záznamu si zjisti, kterou stupnici přístroj ukládal a jak zacházel s přestupnou sekundou. Dvě sousední půlnoci v UTC nemusely být od sebe přesně 86 400 sekund.",
+      "question": "Kolik sekund uplynulo mezi začátkem a koncem dne UTC s jednou vloženou kladnou přestupnou sekundou? A co tím bylo korigováno?",
+      "answer": "86 401 sekund. Korekce držela UTC poblíž času odvozeného z rotace Země. Délka atomové sekundy zůstala stejná.",
+      "sources": [
+        {
+          "title": "NIST · Leap Seconds FAQs",
+          "url": "https://www.nist.gov/pml/time-and-frequency-division/leap-seconds-faqs"
+        }
+      ],
+      "tags": [
+        "čas",
+        "rotace Země",
+        "měření"
+      ]
+    },
+    {
+      "id": "hudba-razy",
+      "topic": "Hudba",
+      "title": "Z rozladěné struny uslyšíš chybu. Poznáš i její směr?",
+      "summary": "K referenčnímu tónu 440 Hz přidáš blízký tón a uslyšíš tři zesílení za sekundu. To odpovídá dvěma možným frekvencím.",
+      "body": "Dvě blízké sinusovky se střídavě zesilují a zeslabují. Četnost těchto rázů odpovídá absolutní hodnotě rozdílu frekvencí. U tří rázů za sekundu proto může mít druhý tón 437 i 443 Hz.\n\nK určení směru stačí malý kontrolovaný zásah. Opatrně zvyš druhý tón a poslouchej, jestli se rázy zpomalí, nebo zrychlí. U skutečných strun si hlídej, že porovnáváš odpovídající složky zvuku.",
+      "question": "Vedle referenčního tónu 440 Hz zní druhý sinusový tón. Slyšíš tři rázy za sekundu. Po zvýšení druhého tónu o 1 Hz slyšíš dva rázy za sekundu. Jakou frekvenci měl druhý tón původně?",
+      "answer": "437 Hz. Posun na 438 Hz zmenšil rozdíl vůči 440 Hz. U původních 443 Hz by stejný zásah rázy zrychlil.",
+      "sources": [
+        {
+          "title": "Harvard University · Beats",
+          "url": "https://sciencedemonstrations.fas.harvard.edu/presentations/beats"
+        },
+        {
+          "title": "Exploratorium · Tone Memory",
+          "url": "https://annex.exploratorium.edu/xref/exhibits/tone_memory.html"
+        }
+      ],
+      "tags": [
+        "interference",
+        "frekvence",
+        "sluch"
+      ]
+    },
+    {
+      "id": "rf-reciprocni-smisovani",
+      "topic": "RF",
+      "title": "Silný soused zvedá šum, i když zesílení drží",
+      "summary": "Slabý kanál při zapnutí blízkého vysílače zmizí. Zisk přijímače se přitom téměř nezmění. Podezřelým je i fázový šum lokálního oscilátoru.",
+      "body": "Silná rušivá nosná se ve směšovači potká s šumem lokálního oscilátoru v odstupu mezi kanály. Část výkonu tak po konverzi skončí jako šum v užitečném pásmu. Tento jev se označuje jako reciproké směšování.\n\nPro úzkou rušivou nosnou −25 dBm na vstupu směšovače, přibližně plochý jednostranný fázový šum −140 dBc/Hz v daném odstupu a ekvivalentní šířku 100 kHz vyjde odhad vztažený ke vstupu −25 − 140 + 50 = −115 dBm. Jde pouze o tento příspěvek.",
+      "question": "Na vstupu směšovače je rušivá nosná −25 dBm. Jednostranný fázový šum lokálního oscilátoru je v příslušném odstupu přibližně plochý, −140 dBc/Hz. Na jakou úroveň vztaženou ke vstupu se dostane šum z reciprokého směšování po zúžení pásma ze 100 na 10 kHz? Jak oddělíš vliv šumu generátoru rušení?",
+      "answer": "Při stejné hustotě klesne na −125 dBm. Pro kontrolu použij spektrálně čistší zdroj rušení nebo vhodný úzký filtr za generátorem a zachovej stejnou úroveň rušivé nosné u směšovače.",
+      "sources": [
+        {
+          "title": "Analog Devices · Specifications and Measurement of Local Oscillator Noise in Integrated Circuit Base Station Mixers",
+          "url": "https://www.analog.com/en/resources/technical-articles/specifications-and-measurement-of-local-oscillator-noise-in-integrated-circuit-base-station-mixers.html"
+        }
+      ],
+      "tags": [
+        "fázový šum",
+        "směšování",
+        "citlivost"
+      ]
+    },
+    {
+      "id": "algoritmy-astar",
+      "topic": "Algoritmy",
+      "title": "Jediný diagonální krok změní pravidla pro A*",
+      "summary": "Robot se může pohybovat po čtvercové síti. Když povolíš i diagonály, původní odhad zbývající cesty může překročit skutečnou cenu nejkratší trasy.",
+      "body": "Při jednotkové ceně kroku ve čtyřech směrech dává součet vodorovné a svislé vzdálenosti dolní mez. Do sousedního políčka šikmo je to takto za dvě jednotky. Pokud přidáš diagonální krok za √2, stejný odhad už cenu nadhodnocuje.\n\nPro osm směrů a uvedené ceny na prázdné síti využij co nejvíc diagonál a zbývající rozdíl dojdi rovně. Pokud překážky pouze odebírají možné kroky, získáš tím dolní mez i na mapě s překážkami.",
+      "question": "Robot se na volné čtvercové síti může pohybovat v osmi směrech. Přímý krok stojí 1 a diagonální √2. Cíl leží o pět polí vpravo a o tři nahoru. Jaká je nejnižší cena cesty a jak by ji odhadla manhattanská vzdálenost?",
+      "answer": "Tři diagonály a dva přímé kroky dají 3√2 + 2 ≈ 6,24. Součet 5 + 3 by na volné mapě cenu nadhodnotil.",
+      "sources": [
+        {
+          "title": "Amit Patel · Heuristics for grid maps",
+          "url": "https://theory.stanford.edu/~amitp/GameProgramming/Heuristics.html"
+        }
+      ],
+      "tags": [
+        "vyhledávání",
+        "heuristika",
+        "geometrie"
+      ]
+    },
+    {
+      "id": "statistika-falesny-poplach",
+      "topic": "Statistika",
+      "title": "Kontrola pozná 99 % vad. Proč vyřazuje tolik dobrých kusů?",
+      "summary": "V modelové sérii je vadný jeden výrobek z tisíce. Kontrola zachytí 99 % vad, ale omylem vyřadí i 1 % dobrých kusů. Kolik z vyřazených je skutečně vadných?",
+      "body": "Představ si 100 000 výrobků. Ze 100 vadných kontrola zachytí přibližně 99. Z 99 900 dobrých vyřadí omylem asi 999. Mezi všemi 1 098 vyřazenými kusy tak čekej jen zhruba 9 % skutečných vad.\n\nPokaždé, když slyšíš procento úspěšnosti, zeptej se, co je ve jmenovateli. Kontrolora může zajímat podíl zachycených vad. Pracovníka u oprav zajímá podíl skutečných vad v přepravce, která mu právě přišla.",
+      "question": "Kontrola zachytí 99 % vadných výrobků a omylem vyřadí 1 % dobrých. Podíl vad ve výrobě vzroste z 0,1 % na 1 %. Jaký podíl z vyřazených kusů bude po změně skutečně vadný? Počítej se sérií 100 000 kusů.",
+      "answer": "Stoupne na 50 %. Ze 100 000 výrobků kontrola zachytí asi 990 vadných a omylem vyřadí 990 dobrých. Změnila se výchozí četnost vad v sérii.",
+      "sources": [
+        {
+          "title": "MIT OpenCourseWare · Probability, Bayes’ Theorem, příklad 11",
+          "url": "https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/mit18_05_s22_probability.pdf#page=25"
+        }
+      ],
+      "tags": [
+        "pravděpodobnost",
+        "interpretace dat",
+        "klasifikace"
+      ]
+    }
+  ]
+}

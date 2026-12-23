@@ -4,7 +4,7 @@
 
 [Jirkas-prog](https://github.com/Jirkas-prog)
 
-Browse 16 apps for home automation, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
+Browse 17 apps for home automation, reading, media, work and system maintenance. The original [WorkFlow FastShare](#legacy) is also available for existing installations.
 
 [![Add this repository to My Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons)
 
@@ -73,12 +73,19 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="reality_twins/README.md"><img src="docs/catalog/images/reality_twins.png" width="470" alt="App preview of Czech This View Publisher"></a></td>
 <td width="50%" valign="top">
+<a href="reality_twins/README.md"><img src="docs/catalog/images/reality_twins.png" width="470" alt="App preview of Czech This View Publisher"></a><br>
 <img src="docs/catalog/images/reality_twins-icon.svg" width="21" alt="" align="middle"> <strong><a href="reality_twins/README.md">Czech This View Publisher</a></strong> <code>v0.6.7</code><br>
 <sub>App preview with sample data</sub>
 <p>Schedule Instagram posts from a photo queue using Home Assistant calendar events.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_reality_twins&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Czech This View Publisher in My Home Assistant"></a> &nbsp; <a href="reality_twins/README.md">Details</a>
+</td>
+<td width="50%" valign="top">
+<a href="install_knowledge/README.md"><img src="docs/catalog/images/install_knowledge.png" width="470" alt="The Android library and reading statistics from Home Assistant"></a><br>
+<img src="install_knowledge/icon.png" width="21" alt="" align="middle"> <strong><a href="install_knowledge/README.md">Install Knowledge the APP</a></strong> <code>v1.1.0</code><br>
+<sub>Android client screenshots with sample data</sub>
+<p>Choose which folders each account can browse and search. Share articles with the <a href="https://github.com/Jirkas-prog/install-knowledge-android">Android app</a> and keep reading statistics on your own server.</p>
+<a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Install Knowledge the APP in My Home Assistant"></a> &nbsp; <a href="install_knowledge/README.md">Details</a> · <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git">.git users</a>
 </td>
 </tr>
 </table>
