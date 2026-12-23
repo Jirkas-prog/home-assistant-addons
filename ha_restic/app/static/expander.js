@@ -46,7 +46,7 @@ const storageName=()=>t('Správce disků','Drive manager');
 const planName=()=>t('Správa záloh','Manage backups');
 const scheduleName=()=>t('Plán a uchování verzí','Schedule and retention');
 const maintenanceName=()=>t('Kontroly a upozornění','Checks & alerts');
-const disconnected=()=>t('Disk není připojen','Drive disconnected');
+const disconnected=()=>t('Disk není dostupný','Drive unavailable');
 const amount=value=>Number.isFinite(value)?new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value):'—';
 function bytes(value) {
   if(!Number.isFinite(value)||value<0)return '—';
@@ -106,7 +106,9 @@ const messages = {
   "Invalid SMART settings file.": "Soubor s nastavením SMART není platný.",
   "Testing sample restore": "Zkouším obnovu vzorku souborů.",
   "Checking SMART sensors": "Načítám stav ze senzorů SMART.",
-  "SMART check complete": "Kontrola SMART je dokončená.",
+  "SMART sensor query finished.": "Dotaz na senzory SMART skončil.",
+  "SMART data incomplete.": "Údaje SMART jsou dostupné jen pro část disků.",
+  "SMART data unavailable.": "Stav disků se ze senzorů SMART nepodařilo zjistit.",
   "SMART reported a drive problem.": "SMART hlásí problém s diskem.",
   "Restore test complete": "Zkušební obnova je dokončená.",
   "A backup or maintenance job is running.": "Právě běží záloha nebo kontrola. Počkejte na její dokončení.",
@@ -263,7 +265,7 @@ const messages = {
   "Backup schedule paused after recovery. Review the drives and re-enable it under Manage backups → Edit schedule.": "Po obnově je plán zálohování pozastavený. Zkontrolujte disky a plán znovu zapněte přes Správa záloh → Upravit plán.",
   "Previous job was interrupted.": "Předchozí úloha byla přerušena.",
   "Direct restore requires an empty disk.": "Pro přímou obnovu je potřeba prázdný disk.",
-  "Backup disk unavailable. Mount it as a writable Share.": "Zálohovací disk není dostupný. Připojte ho jako Sdílení s povoleným zápisem.",
+  "Backup disk unavailable or read-only.": "Cíl zálohy není dostupný nebo na něj nelze zapisovat.",
   "Source disk is not mounted.": "Datový disk není připojen.",
   "Source and destination must be different drives.": "Zdroj a cíl musí být dva různé disky.",
   "Setup complete": "Nastavení je hotové.",
@@ -356,8 +358,12 @@ const prefixes = {
   "Rotation blocked. Damaged backup metadata: ": "Mazání starších záloh je pozastaveno kvůli poškozeným údajům zálohy · "
 };
 const partialCounts=/^(Scanning rescue sources|Rescuing readable files): (\d+) (?:items|files), (\d+) bytes, (\d+) skipped$/;
+// Older job logs survive an upgrade. Retire the obsolete instructions in both languages.
+const legacyTargetError='Backup disk unavailable. Mount it as a writable Share.';
+const targetError='Backup disk unavailable or read-only.';
 function localized(message) {
   if (!message) return message;
+  message=message.replaceAll(legacyTargetError,targetError).replaceAll('SMART check complete','SMART sensor query finished.');
   if(Object.hasOwn(partialBackupMessages,message))return t(...partialBackupMessages[message]);
   const rescue=message.match(partialCounts);
   if(rescue){
@@ -708,8 +714,11 @@ function jobBand(){
   if(restorePlan())return planBand();
   if(live)return liveBackupPanel(j);
   if(j.running&&['restore','check'].includes(j.action))return operationPanel(j);
+  if(j.action==='check-smart'&&!j.running)return smartJobBand(j);
+  const unavailable=unavailableTargets();
+  if(!j.running&&!error&&j.status==='idle'&&!last&&(unavailable.length||state.warning))return '';
   const actions={rescue:rescueName(),'test-restore':t('Zkušební obnova','Restore test'),'check-smart':t('Kontrola SMART','SMART check'),manage:t('Ověřuji disky','Checking drives'),setup:t('Připravuji složky záloh','Preparing backup folders'),backup:t('Zálohování','Backup'),check:t('Kontrola záloh','Verification'),restore:t('Obnova dat','Restore'),'plan-restore':t('Kontroluji náhradní disk','Checking replacement drive')};
-  const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),'check-smart':t('Kontrola SMART dokončena','SMART check complete'),manage:t('Nastavení záloh uloženo','Backup settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
+  const done={'test-restore':t('Zkušební obnova dokončena','Restore test complete'),manage:t('Nastavení záloh uloženo','Backup settings saved'),setup:t('Nastavení záloh dokončeno','Backup setup complete'),backup:t('Záloha dokončena','Backup complete'),check:t('Kontrola dokončena','Verification complete'),restore:t('Obnova dokončena','Restore complete')};
   const heading=j.running?actions[j.action]:changeReview()?t('Záloha čeká na potvrzení','Backup needs confirmation'):
     error&&j.action==='rescue'&&j.rescue?t('Neúplná záloha','Incomplete backup'):
     error?t('Úloha se nezdařila','Job failed'):j.status==='success'&&done[j.action]?done[j.action]:
@@ -719,14 +728,17 @@ function jobBand(){
   const failures=readFailures();
   if(error&&failures.length&&(!j.phases?.data||failures.some(r=>r.target!==j.target)))
     subtitle+=`<br>${esc(readErrorNotice(failures))}`;
+  if(error&&!failures.length&&!state.replacement&&targetWarningCovered(j.message,unavailable))
+    subtitle=[actions[j.action],j.finished&&date(j.finished)].filter(Boolean).join(' · ');
+  if(!error&&!last&&unavailable.length)subtitle=j.finished?date(j.finished):t('Historie není dostupná.','History unavailable.');
   if(j.status==='success'&&j.action==='backup'&&Number.isFinite(j.elapsed_seconds))subtitle+=' · '+t('Doba běhu','Duration')+' '+duration(j.elapsed_seconds);
-  if(j.status==='success'&&['restore','test-restore','check-smart'].includes(j.action))subtitle=esc(localized(j.message));
-  return `<div class="success-band ${error?'danger':j.running?'running':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
+  if(j.status==='success'&&['restore','test-restore'].includes(j.action))subtitle=esc(localized(j.message));
+  return `<div class="success-band ${error?'danger':j.running?'running':unavailable.length?'past-job':''}"><div class="seal">${icon(error?'info':j.running?'clock':'shield',26)}</div>
     <div class="grow"><h2>${heading}</h2>${j.running?jobProgress():`<p>${subtitle}</p>${error?backupPhases():''}`}</div>
     ${btn('logs',null,t('Protokol úlohy','Job log'),'soft')}${btn('logs','right','','narrow',t('Protokol úlohy','Job log'))}</div>`;
 }
 function driveSection(){
-  return `<div class="section-head"><h2>${t('Připojené disky','Connected drives')}</h2>${btn('drives','hdd',storageName(),'plain')}</div>
+  return `<div class="section-head"><h2>${t('Disky pro zálohování','Backup drives')}</h2>${btn('drives','hdd',storageName(),'plain')}</div>
     ${driveCards()}
     <button class="schedule-band" data-go="plan">${icon('calendar',22)}<span><b>${t('Další záloha','Next backup')}</b> ${nextRun()}</span><span class="push">${retention()}</span>${icon('right',17)}</button>`;
 }
@@ -735,8 +747,7 @@ function recent(){
   if(!full&&state.job.running&&['restore','check'].includes(state.job.action))return operationPage(state.job.action==='restore');
   if(!full&&!needsFileConsent()&&(!state.config.accepted||state.setup==='pending'))return intro();
   return `<div class="section-head primary-head"><h1>${full?historyName():t('Přehled záloh','Backup overview')}</h1>${btn('backup','cloud',backupName(),'primary','',!canBackUp())}</div>
-    ${state.warning?report(localized(state.warning),'danger'):''}
-    ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
+    ${storageNotices()}
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
     ${changeReviewPanel()}
     ${rescueOffer()}${rescueResult()}
@@ -747,6 +758,31 @@ function recent(){
       ${btn('check','verify',verifyName(),'plain','',!canCheck())}</div>
     ${historyRows(full)}
     ${full||state.history.length<=3?'':`<div class="center">${btn('history','history',t('Celá historie','View full history'),'plain')}</div>`}`;
+}
+function unavailableTargets(){
+  return pathsBy('target').filter(path=>!mount(path)?.writable);
+}
+function targetNotice(path){
+  const usb=state.direct?.[path]?.transport==='usb';
+  const title=mount(path)?t('Na cíl nelze zapisovat','Destination is read-only'):t('Cíl zálohy není dostupný','Backup destination unavailable');
+  const impact=t('Drive Backup sem nemůže ukládat zálohy ani načíst historii tohoto disku.','Drive Backup cannot save backups here or load this drive’s history.');
+  const next=usb?
+    t('Archiv se automaticky nepřesměruje na SSD. V Nastavení → Systém → Úložiště ponechte USB disk s účelem Zálohy. Ověřte také druhé připojení téhož disku pro zápis pod uvedenou cestou.',
+      'There is no automatic SSD fallback. In Settings → System → Storage, keep the USB drive assigned to Backup. Also check that the same drive has a second writable mount at the path above.'):
+    t('V Nastavení → Systém → Úložiště zkontrolujte připojení původního disku a oprávnění k zápisu.','In Settings → System → Storage, check the original drive’s connection and write access.');
+  return `<div class="notice danger target-notice" role="status">${icon('info',19)}
+    <div><strong>${title} · <bdi>${esc(path)}</bdi></strong>${impact} ${next}</div></div>`;
+}
+function targetWarningCovered(message,paths){
+  if(!message||!paths.length)return false;
+  const text=message.replaceAll(legacyTargetError,targetError);
+  return text===targetError||paths.some(path=>text===path+': '+targetError);
+}
+function storageNotices(){
+  const paths=state.replacement?[]:unavailableTargets();
+  const warning=state.warning&&!targetWarningCovered(state.warning,paths)?report(localized(state.warning),'danger'):'';
+  return paths.map(targetNotice).join('')+warning+
+    (!paths.length&&!warning&&!state.replacement&&state.setup==='offline'?offlineNotice():'');
 }
 function offlineNotice(){
   if(state.changed_sources?.length)return report(localized('Source drive changed. Check the drive assignments.')+' '+state.changed_sources.join(', '),'warn');
@@ -759,7 +795,8 @@ function offlineNotice(){
 function historyRows(full){
   const q=normalized(query);
   const matches=q?state.history.filter(r=>matchesBackup(r,q)):state.history;
-  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):t('Zatím zde nejsou žádné úplné zálohy','No complete backups yet')}</h2></div>`;
+  if(!matches.length)return `<div class="empty">${icon('history',30)}<h2>${query?t('Žádná odpovídající záloha','No matching backup'):
+    unavailableTargets().length||state.warning?t('Žádné dostupné verze','No versions available'):t('Zatím zde nejsou žádné úplné zálohy','No complete backups yet')}</h2></div>`;
   return `<div class="list-rows">${(full?matches:matches.slice(0,3)).map(r=>`
     <div class="history-line">
     <button class="row-detail" data-go="open-${esc(r.id)}">

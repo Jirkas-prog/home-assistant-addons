@@ -178,8 +178,7 @@ const historyView = (() => {
         <h1 id="hbx-title">${historyName()}</h1>
         ${rows.length?`<div class="hbx-summary">${summary.join('')}</div>`:''}
       </div>
-      ${state.warning?report(localized(state.warning),'danger'):''}
-      ${state.setup==='offline'&&!state.warning&&!state.replacement?offlineNotice():''}
+      ${storageNotices()}
       ${state.job.running||state.job.status==='error'?jobBand():''}
       ${changeReviewPanel()}${rescueOffer()}
       ${!state.job.running&&['check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}

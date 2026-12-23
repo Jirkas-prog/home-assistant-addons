@@ -291,10 +291,18 @@ class Controller:
 
     def _smart(self):
         disks = self.health.check(list_mounts())
-        states = [v["status"] for v in disks.values() if v["entity"]]
+        # A finished poll is not proof of health. Include offline and unmapped
+        # drives in the coverage, but never count local folders as extra disks.
+        paths = {p for j in job_list(self.engine.config) for p in (j["source"], j["target"])
+                 if p and p not in localfolders.ROOTS}
+        paths.update(p for p, item in disks.items() if item["entity"])
+        paths.add("system")
+        states = {disks.get(p, {}).get("status", "unknown") for p in paths}
         if "problem" in states:
             return "problem"
-        return "ok" if states and all(s == "ok" for s in states) else "unknown"
+        if states == {"ok"}:
+            return "ok"
+        return "partial" if "ok" in states else "unknown"
 
     def _daily_smart(self):
         try:
@@ -324,7 +332,8 @@ class Controller:
                 smart = self._smart()
                 if smart == "problem":
                     raise RuntimeError("SMART reported a drive problem.")
-                self.log("SMART check complete", 100)
+                self.log({"ok": "SMART check complete", "partial": "SMART data incomplete.",
+                          "unknown": "SMART data unavailable."}[smart], 100)
             elif action == "rescue":
                 self.log("Saving readable files outside backup history")
                 result = self.engine.rescue(payload["target"])
@@ -342,6 +351,8 @@ class Controller:
             status = "error"
             self.log(str(error)[:512] or type(error).__name__)
         with self.lock:
+            if action == "check-smart":
+                self.job["smart"] = smart or "error"
             if action == "rescue" and result:
                 # Preserve the route as it was at launch, even if assignments change later.
                 if self.job.get("sources"):

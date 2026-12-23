@@ -57,7 +57,7 @@ const expanded = new Set();
 let tab = hash(), language = browserLanguage(), packs = {}, state, diskDraft, prefsDraft;
 let choice, historyFilter = "", historyQuery = "", historyMode = "each", pageSize = 25;
 let working = false, recovering = false, disconnected = false, revision = 0, pending = false;
-let message = "", settingsQuery = "", linkApproval = null;
+let message = "", settingsQuery = "", linkApproval = null, mirrorApproval = null;
 let startupDraft = null, startupChoice = "";
 function button(label, fn, cls = "", symbol) {
   const b = create("button", cls, symbol ? icon(symbol) : null, label ? text(label) : null);
@@ -84,10 +84,10 @@ function picker(id, key, values, value, fn) {
   return select;
 }
 function resultType(key) {
-  if (["clean","repaired","mirror_repaired","deep_clean","links_repaired"].includes(key)) return "ok";
+  if (["clean","repaired","mirror_repaired","mirror_restored","deep_clean","links_repaired"].includes(key)) return "ok";
   if (key==="deep_running" || key==="links_running") return "running";
   if (["in_use","offline","never"].includes(key)) return "muted";
-  if (["dirty","hibernated","mirror_difference","busy","deep_incomplete","deep_interrupted","links_changed"].includes(key)) return "warn";
+  if (["dirty","hibernated","mirror_difference","mirror_extended","busy","deep_incomplete","deep_interrupted","links_changed"].includes(key)) return "warn";
   return "bad";
 }
 function result(key) {
@@ -115,7 +115,8 @@ function syncStatus() {
   notice.hidden = !key;
   if (!key) return;
   const wait = working || disconnected || ["sync","deep_started","links_started"].includes(key);
-  const actionResult = ["clean","in_use","offline","dirty","repaired","mirror_repaired","mirror_difference","identity","check_error","repair_error","access","hibernated"].includes(key);
+  const actionResult = ["clean","in_use","offline","dirty","repaired","mirror_repaired","mirror_difference",
+    "mirror_extended","mirror_unsafe","mirror_restored","mirror_interrupted","identity","check_error","repair_error","access","hibernated"].includes(key);
   const tone = key==="saved"?"ok":["busy","conflict","stale"].includes(key)||disconnected?"warn":key==="error"?"bad":"";
   notice.className = "notice " + tone;
   notice.replaceChildren(actionResult ? result(key) : span("line",icon(wait?"refresh":tone==="ok"?"clean":"error"),text(key)));
@@ -250,7 +251,7 @@ function diskPage() {
     ...(required.size?[create("p","note",text("requiredDisk"))]:[]),create("p","note",text("changed")),bar];
 }
 function confirmRepair(disk) {
-  linkApproval=null;
+  linkApproval=mirrorApproval=null;
   const cancel = button("cancel",()=>dialog.close(),"secondary");
   cancel.id = "cancel";
   const yes = button("repair",()=>{
@@ -284,6 +285,7 @@ function canRepairLinks(disk,report) {
 }
 function confirmLinks(disk,report) {
   if (!canRepairLinks(disk,report)) return status("stale");
+  mirrorApproval=null;
   linkApproval={disk,report};
   const title=create("h2","",text("linksConfirm")), warning=create("p","",text("linksWarning"));
   title.id="dialog-title"; warning.id="warning";
@@ -310,6 +312,84 @@ function confirmLinks(disk,report) {
     box("buttons end",cancel,write));
   dialog.showModal();
   cancel.focus();
+}
+function canSetMirror(disk,enabled,expected) {
+  if (tab!=="actions" || !expected || expected!==state.revision || state.busy || state.deep?.running ||
+      state.restarting || working || disconnected || !disk.device || !disk.uuid) return false;
+  const matches=selected().filter(row=>keyOf(row)===keyOf(disk));
+  const current=matches[0];
+  if (matches.length!==1 || current.device!==disk.device || current.uuid!==disk.uuid ||
+      current.online!==disk.online || current.mirror_auto!==disk.mirror_auto || current.mirror_auto===enabled) return false;
+  if (!current.online) return !enabled;
+  return Boolean(sameConnection(disk) && disk.generation &&
+    state.disks.filter(row=>row.online && row.device===disk.device).length===1);
+}
+function setMirror(disk,enabled,expected,confirmation="") {
+  if (!canSetMirror(disk,enabled,expected) || (enabled && confirmation!==disk.uuid)) return status("stale");
+  transact("mirror",{device:disk.device,uuid:disk.uuid,enabled,confirmation,risk:enabled},
+    disk.online?disk.generation:undefined);
+}
+function confirmMirror(disk,expected) {
+  if (!canSetMirror(disk,true,expected)) return status("stale");
+  linkApproval=null;
+  const approval=mirrorApproval={disk,expected};
+  const title=create("h2","",text("mirrorConfirm")), warning=create("p","",text("mirrorWarning"));
+  title.id="dialog-title"; warning.id="warning";
+  const risk=create("input"), confirmation=create("input");
+  risk.type="checkbox"; risk.id="mirror-risk";
+  confirmation.type="text"; confirmation.id="mirror-uuid"; confirmation.autocomplete="off";
+  confirmation.spellcheck=false;
+  const cancel=button("cancel",()=>dialog.close(),"secondary");
+  cancel.id="cancel";
+  const allow=button("mirrorEnable",()=>{
+    if (!dialog.open || mirrorApproval!==approval || !risk.checked || confirmation.value!==disk.uuid) return;
+    dialog.close();
+    setMirror(disk,true,expected,confirmation.value);
+  },"danger","auto");
+  allow.id="confirm-mirror";
+  allow.disabled=true;
+  risk.onchange=confirmation.oninput=()=>{
+    allow.disabled=!risk.checked || confirmation.value!==disk.uuid || !canSetMirror(disk,true,expected);
+  };
+  dialog.replaceChildren(icon("error"),title,box("confirm-volume",create("strong","",nameOf(disk)),
+    small(disk.uuid),small(disk.device)),warning,
+    create("label","line links-backup",risk,text("mirrorRisk")),field("mirrorUuid",confirmation),
+    box("buttons end",cancel,allow));
+  dialog.showModal();
+  cancel.focus();
+}
+function mirrorOption(disk) {
+  if (!disk || typeof disk.mirror_auto!=="boolean") return [];
+  const expected=state.revision, enabled=disk.mirror_auto;
+  const toggle=create("input","switch");
+  toggle.id="mirror-auto"; toggle.type="checkbox"; toggle.checked=enabled;
+  toggle.setAttribute("role","switch");
+  toggle.setAttribute("aria-label",text("mirrorTitle")+" · "+disk.uuid);
+  toggle.setAttribute("aria-describedby","mirror-info");
+  toggle.disabled=!canSetMirror(disk,!enabled,expected);
+  toggle.onchange=()=>{
+    // Keep the switch on the saved setting until a fresh state confirms it.
+    toggle.checked=enabled;
+    if (enabled) setMirror(disk,false,expected);
+    else confirmMirror(disk,expected);
+  };
+  const info=box("",small(text("mirrorScope")));
+  info.id="mirror-info";
+  if (!disk.generation || !expected) info.append(create("small","warn",text("mirrorUnverified")));
+  else info.append(create("small",state.settings.auto?"warn":"",text(state.settings.auto?"mirrorImmediate":"mirrorPaused")));
+  return [box("operation mirror-option",box("grow",create("strong","",text("mirrorTitle")),info),
+    create("label","line",text(enabled?"mirrorOn":"mirrorOff"),toggle))];
+}
+function offlineMirrors() {
+  const disks=selected().filter(d=>!d.online && d.mirror_auto===true);
+  if (!disks.length) return [];
+  const expected=state.revision;
+  return [section("mirrorOffline"),...disks.map((disk,i)=>{
+    const disable=button("mirrorDisable",()=>setMirror(disk,false,expected),"secondary");
+    disable.id="mirror-disable-"+i;
+    disable.disabled=!canSetMirror(disk,false,expected);
+    return box("operation",box("grow",create("strong","",nameOf(disk)),small(disk.uuid),small(disk.device)),disable);
+  })];
 }
 function runAction(action,disk,extra={}) {
   if (state.busy || state.deep?.running || state.restarting || working || disconnected) return status("busy");
@@ -376,7 +456,7 @@ function deepReport(disk) {
 }
 function manual() {
   const disks = usable(), headingRow = heading("actions","manualIntro",tool("refresh",()=>refresh(true)));
-  if (!disks.length) return [headingRow,...deepReport(),box("empty",icon("disks"),text("noVolume"),
+  if (!disks.length) return [headingRow,...deepReport(),...offlineMirrors(),box("empty",icon("disks"),text("noVolume"),
     button("manage",()=>choose("disks"),"primary"))];
   if (choice===undefined) choice = keyOf(state.deep?.running ? state.deep : disks[0]);
   const disk = currentDisk();
@@ -398,8 +478,10 @@ function manual() {
   check.disabled = !disk || state.busy || state.deep?.running || working || disconnected;
   deep.disabled = repair.disabled = check.disabled || !disk?.generation;
   const operation = (key,info,btn)=>box("operation",box("grow",create("strong","",text(key)),small(text(info))),btn);
-  return [headingRow,...deepReport(disk),panel,box("advice",icon("error"),span("",text(!disk?"stale":state.busy?"busyInfo":"manualHelp"))),
+  return [headingRow,...deepReport(disk),panel,...mirrorOption(disk),
+    box("advice",icon("error"),span("",text(!disk?"stale":state.busy?"busyInfo":"manualHelp"))),
     operation("readOnly","readInfo",check),operation("deepRead","deepInfo",deep),operation("repair","writeInfo",repair),
+    ...offlineMirrors(),
     section("recent",button("all",()=>choose("history"),"link","history")),
     historyTable(diskEvents(disk).slice(0,3))];
 }
@@ -623,7 +705,8 @@ function help() {
     fold("busy","in_use",text("in_use"),text("busyLead"),paragraph("busyBody")),
     fold("deep-help","search",text("deep"),text("deepInfo"),paragraph("deepScope"),paragraph("deepAdvice"),
       paragraph("deepRetention"),button("openActions",()=>choose("actions"),"secondary","actions")),
-    fold("limits","auto",text("recovery"),text("repairLead"),paragraph("repairBody"),paragraph("warning")),
+    fold("limits","auto",text("recovery"),text("repairLead"),paragraph("repairBody"),paragraph("warning"),
+      create("strong","",text("mirrorTitle")),paragraph("mirrorScope"),paragraph("mirrorWarning")),
     fold("access","offline",text("access"),text("accessLead"),paragraph("accessBody")),
     fold("results","history",text("result"),text("checkHelp"),...[
       ["clean","checkHelp"],["dirty","repairAdvice"],["mirror_repaired","repairBody"],["in_use","busyBody"],
@@ -665,6 +748,7 @@ function search() {
   const query=normalized(find.value), matches=$("#matches");
   const links = tabs.map(k=>[k,text(k),"",()=>choose(k)]);
   links.push(["auto",text("auto"),text("settings"),()=>openSection("settings","auto")],
+    ["auto",text("mirrorTitle"),text("actions"),()=>choose("actions")],
     ["search",text("deep"),text("actions"),()=>choose("actions")],
     ["language",text("language"),text("settings"),()=>openSection("settings","language")]);
   for (const disk of state.disks)
@@ -679,7 +763,7 @@ function search() {
   matches.hidden=false;
 }
 function shell() {
-  dialog.onclose=()=>{if (!dialog.open) linkApproval=null;};
+  dialog.onclose=()=>{if (!dialog.open) linkApproval=mirrorApproval=null;};
   $("#menu").replaceChildren(icon("menu"));
   $("#menu").onclick=()=>menu($("#shade").hidden);
   $("#shade").onclick=()=>menu(false);
@@ -745,7 +829,7 @@ async function request(path, data, generation) {
   if (data!==undefined) {
     const headers={"Content-Type":"application/json","X-NTFS-UI":"1"};
     if (path!=="action" && state.revision) headers["X-NTFS-Revision"]=state.revision;
-    if (path==="action" && ["repair","deep","repair_links"].includes(data.action))
+    if ((path==="action" && ["repair","deep","repair_links"].includes(data.action)) || (path==="mirror" && generation))
       headers["X-NTFS-Generation"]=generation;
     Object.assign(options,{method:"POST",headers,body:JSON.stringify(data)});
   }
@@ -774,6 +858,7 @@ async function refresh(force=false) {
     }
     state=next;
     if (dialog.open && (state.busy || state.restarting || !sameConnection(oldTarget) ||
+      (mirrorApproval && !canSetMirror(mirrorApproval.disk,true,mirrorApproval.expected)) ||
       (linkApproval && !canRepairLinks(linkApproval.disk,linkApproval.report)))) {
       dialog.close(); status("stale");
     }

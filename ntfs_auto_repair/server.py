@@ -13,6 +13,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request as incoming, send_from_directory
 from waitress import serve
 
+import mirror
 from deep import DeepChecks
 from disks import inspect_volume, inventory
 from startup import API_ERRORS, SUCCESS, Startup, api, connection, identity
@@ -31,7 +32,7 @@ INTERRUPTED = {"deep": "deep_interrupted", "repair_links": "links_interrupted"}
 STARTED = {"deep": "deep_started", "repair_links": "links_started"}
 # No metadata verdict or write in these cases. Preserve any earlier failure.
 NO_VERDICT = {"in_use", "identity", "offline", "access", "dirty", "hibernated",
-              "mirror_difference", "check_error"}
+              "mirror_difference", "mirror_extended", "mirror_unsafe", "mirror_interrupted", "check_error"}
 
 
 @contextmanager
@@ -48,10 +49,13 @@ def setup():
     with database() as db:
         db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER, label TEXT, device TEXT, action TEXT, result TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS mirror_auto (disk TEXT PRIMARY KEY, size INTEGER NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS mirror_guard (disk TEXT PRIMARY KEY, archive TEXT NOT NULL)")
         # Persist only a negative gate. A NULL result marks unfinished work.
         db.execute("CREATE TABLE IF NOT EXISTS deep_guard (disk TEXT PRIMARY KEY, "
                    "generation TEXT NOT NULL, action TEXT NOT NULL, result TEXT)")
         selected = {disk_key(row): row for row in selection}
+        prune_grants(db, selected)
         for disk, action in db.execute("SELECT disk,action FROM deep_guard WHERE result IS NULL").fetchall():
             result = INTERRUPTED[action]
             event(selected.get(disk, {"device": "", "uuid": ""}), action, result, db=db)
@@ -64,9 +68,20 @@ def settings():
         return {"auto": True, "language": "auto"} | {key: json.loads(value) for key, value in db.execute("SELECT key,value FROM prefs")}
 
 
+def prune_grants(db, selected):
+    for (key,) in db.execute("SELECT disk FROM mirror_auto").fetchall():
+        if key not in selected:
+            db.execute("DELETE FROM mirror_auto WHERE disk=?", (key,))
+
+
+def grants():
+    with database() as db:
+        return dict(db.execute("SELECT disk,size FROM mirror_auto"))
+
+
 def revision(prefs):
     """Call under selection_lock. Ignore polling, hardware discovery and events."""
-    snapshot = [prefs, sorted(map(identity, selection)), startup.config()]
+    snapshot = [prefs, sorted(map(identity, selection)), startup.config(), grants()]
     return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
 
 
@@ -91,6 +106,8 @@ def disk_key(row):
 def blocked_result(row):
     """A basic check cannot clear a failed or interrupted metadata check."""
     with database() as db:
+        if db.execute("SELECT 1 FROM mirror_guard WHERE disk=?", (disk_key(row),)).fetchone():
+            return "mirror_interrupted"
         saved = db.execute("SELECT result,action FROM deep_guard WHERE disk=? AND generation=?",
                            (disk_key(row), row["generation"])).fetchone()
     return (saved["result"] or INTERRUPTED[saved["action"]]) if saved else None
@@ -102,6 +119,8 @@ def finish_deep(row, action, result, previous):
     try:
         with database() as db:
             event(row, action, result, db=db)
+            if result == "deep_clean":
+                db.execute("DELETE FROM mirror_guard WHERE disk=?", (disk_key(row),))
             if clean or not blocked:
                 db.execute("DELETE FROM deep_guard WHERE disk=?", (disk_key(row),))
             else:
@@ -132,14 +151,35 @@ def run_deep(row, action, previous):
         operation.release()
 
 
+def mirror_allowed(row):
+    return (not restarting and settings()["auto"] and identity(row) in set(map(identity, selection))
+            and row.get("size", 0) > 0 and grants().get(disk_key(row)) == row["size"]
+            and not blocked_result(row))
+
+
+def mark_mirror(row, archive):
+    with selection_lock:
+        if not mirror_allowed(row):
+            raise ValueError("Approval expired")
+        with database() as db:
+            db.execute("INSERT INTO mirror_guard VALUES(?,?)", (disk_key(row), archive))
+
+
 def perform(row, action):
     key = connection(row)
     startup.checks.pop(key, None)
     try:
+        if action != "check" and blocked_result(row) == "mirror_interrupted":
+            return "mirror_interrupted"
         result = inspect_volume(row, action != "check")
-    except (OSError, ValueError, subprocess.SubprocessError):
+        if result == "mirror_extended" and action == "auto" and mirror_allowed(row):
+            result = mirror.recover(row, DATA, lambda archive: mark_mirror(row, archive))
+            if result == "mirror_restored":
+                with database() as db:
+                    db.execute("DELETE FROM mirror_guard WHERE disk=?", (disk_key(row),))
+    except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
         logging.exception("Disk operation failed")
-        result = "check_error"
+        result = blocked_result(row) or "check_error"
     event(row, action, result)
     startup.checks[key] = blocked_result(row) or result
     return result
@@ -161,6 +201,8 @@ def scan():
                 blocked = blocked_result(row)
                 if blocked:
                     startup.checks[key] = blocked
+                    if blocked == "mirror_interrupted":
+                        event(row, "auto", blocked)
                 else:
                     perform(row, "auto")
 
@@ -226,6 +268,7 @@ def state():
         chosen = {identity(row): dict(row) for row in selection}
         prefs = settings()
         token = revision(prefs)
+        approvals = grants()
         refresh_apps = startup.ui_until < time.monotonic()
         handoff = startup.snapshot()
         report = deep.snapshot()
@@ -235,6 +278,10 @@ def state():
     present = {identity(row) for row in rows}
     disks = [row | {"online": True, "selected": identity(row) in chosen} for row in rows]
     disks += [row | {"device": key[0], "online": False, "selected": True} for key, row in chosen.items() if key not in present]
+    for row in disks:
+        key = disk_key(row)
+        row["mirror_auto"] = row["selected"] and key in approvals and (
+            not row["online"] or approvals[key] == row.get("size"))
     with database() as db:
         history = [dict(result) for result in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 250")]
     return jsonify(disks=disks, events=history, settings=prefs, revision=token, startup=handoff,
@@ -248,11 +295,57 @@ def update_prefs():
         abort(400)
     with dispatch, selection_lock:
         check_revision()
+        if operation.locked() and data["auto"] != settings()["auto"]:
+            abort(409)
         with database() as db:
             db.executemany("INSERT OR REPLACE INTO prefs VALUES(?,?)", [(k, json.dumps(data[k])) for k in ("auto", "language")])
         startup.poll_at = 0
         poll_requested.set()
     return jsonify(saved=True)
+
+
+@app.post("/api/mirror")
+def update_mirror():
+    data = incoming.get_json()
+    if (not isinstance(data, dict) or set(data) != {"device", "uuid", "enabled", "risk", "confirmation"}
+            or not all(isinstance(data[k], str) and data[k] for k in ("device", "uuid"))
+            or type(data["enabled"]) is not bool or data["risk"] is not data["enabled"]
+            or data["confirmation"] != (data["uuid"] if data["enabled"] else "")):
+        abort(400)
+    if not operation.acquire(blocking=False):
+        abort(409)
+    try:
+        with selection_lock:
+            if not incoming.headers.get("X-NTFS-Revision"):
+                abort(412)
+            check_revision()
+            key = identity(data)
+            selected = [s for s in selection if identity(s) == key]
+            if restarting or key != (data["device"], data["uuid"]) or len(selected) != 1:
+                abort(409)
+            rows = [r for r in inventory() if r["device"] == data["device"]]
+            generation = incoming.headers.get("X-NTFS-Generation")
+            if rows or data["enabled"] or generation:
+                if (len(rows) != 1 or identity(rows[0]) != key
+                        or not generation or rows[0].get("generation") != generation):
+                    abort(409)
+            disk = disk_key(selected[0])
+            if data["enabled"]:
+                row = rows[0]
+                if (row.get("size", 0) <= 0 or not row["device"].startswith("/dev/disk/by-id/")
+                        or blocked_result(row) or grants().get(disk) == row["size"]):
+                    abort(409)
+                with database() as db:
+                    db.execute("INSERT OR REPLACE INTO mirror_auto VALUES(?,?)", (disk, row["size"]))
+                startup.checks.pop(connection(row), None)
+            else:
+                with database() as db:
+                    db.execute("DELETE FROM mirror_auto WHERE disk=?", (disk,))
+            startup.poll_at = 0
+            poll_requested.set()
+        return jsonify(saved=True)
+    finally:
+        operation.release()
 
 
 @app.post("/api/startup")
@@ -305,6 +398,8 @@ def update_selection():
                 logging.exception("Supervisor could not save the selected devices")
                 abort(503)
             selection = options
+            with database() as db:
+                prune_grants(db, {disk_key(row) for row in selection})
             restarting = True
             threading.Timer(1, restart).start()
             return jsonify(restarting=True)
@@ -339,6 +434,8 @@ def action():
             row = matches[0]
             generation = incoming.headers.get("X-NTFS-Generation")
             if name != "check" and (not generation or generation != row.get("generation")):
+                abort(409)
+            if name in ("repair", "repair_links") and blocked_result(row) == "mirror_interrupted":
                 abort(409)
             if name in STARTED:
                 blocked = blocked_result(row)

@@ -57,7 +57,7 @@ function diskViewPage(){
   const available=state.mounts.flatMap((d,i)=>assigned.has(d.path)?[]:[volumeRow(d,i)]);
   return `<div class="section-head primary-head"><h1>${storageName()}</h1>${btn('rescan','scan',t('Načíst znovu','Rescan'),'plain','',busy())}</div>
     ${state.job.running?jobBand():''}
-    ${state.warning?report(localized(state.warning),'danger'):''}
+    ${storageNotices()}
     ${diskViewCards(drives)}
     ${available.length?`<div class="section-head"><h2>${t('Volné disky','Unused drives')} <small> · ${available.length}</small></h2></div>
       <section class="drive-table">${available.join('')}</section>`:''}

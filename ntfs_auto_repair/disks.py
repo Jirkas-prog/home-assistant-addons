@@ -6,6 +6,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from mirror import tool
+
 SYS = Path("/sys/class/block")
 UDEV = Path("/run/udev/data")
 BY_ID = Path("/dev/disk/by-id")
@@ -43,32 +45,17 @@ def command(*args):
     return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=180)
 
 
-def device_access_error(item, *, write=True):
-    path = item["device"]
-    try:
-        # Check the kernel device number before opening. Recheck identity before repair.
-        st = os.stat(path)
-        if not stat.S_ISBLK(st.st_mode) or f"{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}" != item["number"]:
-            return "identity"
-        fd = os.open(path, (os.O_RDWR if write else os.O_RDONLY) | os.O_EXCL | os.O_NONBLOCK)
-        os.close(fd)
-    except OSError as exc:
-        if exc.errno == errno.EBUSY:
-            return "in_use"
-        if exc.errno in (errno.ENOENT, errno.ENODEV):
-            return "offline"
-        return "access"
-    return None
-
-
 MIRROR_MESSAGE = "$MFTMirr does not match $MFT (record 3)."
+EXTENDED_MESSAGE = "$MFTMirr does not match $MFT (record 0)."
 
 
-def confirmed_mirror_difference(path, probe):
-    """Only recognize a readable primary and a simulated correction to mirror record 3."""
-    if (probe.stdout + probe.stderr).strip() != MIRROR_MESSAGE:
+def confirmed_mirror_difference(path, probe, *, extended=False, preview=None):
+    """Require the exact read-only transcript, including the list of affected records."""
+    message = EXTENDED_MESSAGE if extended else MIRROR_MESSAGE
+    if (probe.stdout + probe.stderr).strip() != message:
         return False
-    preview = command("ntfsfix", "-n", path)
+    if preview is None:
+        preview = command("ntfsfix", "-n", path)
     # libntfs logs progress and diagnostics on separate streams. With -n the
     # correction is simulated, so trying to reopen sees the original mismatch.
     expected = [
@@ -78,53 +65,68 @@ def confirmed_mirror_difference(path, probe):
         "Processing of $MFT and $MFTMirr completed successfully.",
         "Setting required flags on partition... OK", "Going to empty the journal ($LogFile)... OK",
     ]
+    if extended:
+        expected.insert(6, "Correcting differences in $MFTMirr record 0...OK")
     progress = [line.strip() for line in preview.stdout.splitlines()]
     errors = preview.stderr.strip().splitlines()
-    return (preview.returncode == 1 and progress == expected and errors[:2] == [MIRROR_MESSAGE] * 2
+    return (preview.returncode == 1 and progress == expected and errors[:2] == [message] * 2
             and errors[2:] in (["Remount failed: I/O error"], ["Remount failed: Input/output error"]))
 
 
-def volume_flags(path):
-    details = command("ntfsinfo", "-m", path)
+def parse_flags(details):
     flags = re.search(r"Volume Flags:\s*(0x[0-9a-f]+)", details.stdout, re.I)
     return int(flags[1], 16) if details.returncode == 0 and flags else None
 
 
-def inspect_volume(item, allow_repair):
-    """The NTFS library also takes an exclusive block-device open during repair."""
-    path = item["device"]
-    error = device_access_error(item, write=allow_repair)
-    if error:
-        return error
-    info = command("blkid", "-p", "-o", "export", path)
-    props = dict(line.split("=", 1) for line in info.stdout.splitlines() if "=" in line)
-    if info.returncode or props.get("TYPE") != "ntfs" or props.get("UUID", "").upper() != item["uuid"]:
-        return "identity"
-    probe = command("ntfs-3g.probe", "--readwrite", path)
-    condition = "dirty"
+def _classify(fd):
+    probe = tool(fd, "ntfs-3g.probe", "--readwrite")
     if probe.returncode == 0:
-        flags = volume_flags(path)
+        flags = parse_flags(tool(fd, "ntfsinfo", "-m"))
         if flags is None:
             return "check_error"
-        if not flags & 1:
-            return "clean"
-    elif probe.returncode == 13 and confirmed_mirror_difference(path, probe):
-        condition = "mirror_difference"
-    elif probe.returncode != 15:
-        return {14: "hibernated", 16: "in_use", 19: "access"}.get(probe.returncode, "check_error")
-    if not allow_repair:
-        return condition
-    if not any(all(row[k] == item[k] for k in ("device", "uuid", "generation", "number")) for row in inventory()):
-        return "identity"
-    error = device_access_error(item)
-    if error:
-        return error
-    fixed = command("ntfsfix", "-d", path)
-    if fixed.returncode:
-        return "repair_error"
-    if command("ntfs-3g.probe", "--readwrite", path).returncode != 0:
-        return "repair_error"
-    flags = volume_flags(path)
-    if flags is None or flags & 1:
-        return "repair_error"
-    return "mirror_repaired" if condition == "mirror_difference" else "repaired"
+        return "dirty" if flags & 1 else "clean"
+    if probe.returncode == 13:
+        message = (probe.stdout + probe.stderr).strip()
+        if message in (MIRROR_MESSAGE, EXTENDED_MESSAGE):
+            extended = message == EXTENDED_MESSAGE
+            preview = tool(fd, "ntfsfix", "-n")
+            if confirmed_mirror_difference(None, probe, extended=extended, preview=preview):
+                return "mirror_extended" if extended else "mirror_difference"
+            return "mirror_unsafe" if extended else "check_error"
+    return {14: "hibernated", 15: "dirty", 16: "in_use", 19: "access"}.get(probe.returncode, "check_error")
+
+
+def inspect_volume(item, allow_repair):
+    """Keep the same exclusive reservation from diagnosis through final checks."""
+    from deep import _exclusive, _verified
+
+    writing = False
+    try:
+        # Reject a stale link before opening. The reservation also validates
+        # the opened block device, filesystem UUID and current USB generation.
+        st = os.stat(item["device"])
+        if not stat.S_ISBLK(st.st_mode) or f"{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}" != item["number"]:
+            return "identity"
+        with _exclusive(item, allow_repair) as fd:
+            condition = _classify(fd)
+            if not _verified(fd, item):
+                return "identity"
+            # Record 0 always requires the separate, explicitly approved recovery.
+            if not allow_repair or condition not in ("dirty", "mirror_difference"):
+                return condition
+            writing = True
+            result = tool(fd, "ntfsfix", "-d")
+            os.fsync(fd)
+            if result.returncode or tool(fd, "ntfs-3g.probe", "--readwrite").returncode:
+                return "repair_error"
+            flags = parse_flags(tool(fd, "ntfsinfo", "-m"))
+            if flags is None or flags & 1 or not _verified(fd, item):
+                return "repair_error"
+            return "mirror_repaired" if condition == "mirror_difference" else "repaired"
+    except OSError as exc:
+        if writing:
+            return "repair_error"
+        return {errno.EBUSY: "in_use", errno.ENOENT: "offline", errno.ENODEV: "identity",
+                errno.EACCES: "access", errno.EPERM: "access", errno.EROFS: "access"}.get(exc.errno, "check_error")
+    except subprocess.SubprocessError:
+        return "repair_error" if writing else "check_error"

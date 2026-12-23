@@ -223,6 +223,27 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(c.maintenance.last["smart"]["status"], "problem")
         self.assertIn("check-smart", c.maintenance.outbox)
 
+    def test_smart_job_describes_coverage_across_assigned_physical_drives(self):
+        c = server.Controller(self.base)
+        target = "/share/backup"
+        c.engine.config.update(jobs=[dict(source=s, target=target, enabled=True)
+                                     for s in ("/media", "/share", "/media/data")])
+        healthy = dict(entity="binary_sensor.disk", status="ok")
+        offline = dict(entity="binary_sensor.disk", status="unknown", reason="offline")
+        source = {"/media/data": healthy}
+        for disks, expected in ((source, "partial"), ({"system": offline}, "unknown"),
+                                ({**source, "system": healthy, target: offline}, "partial"),
+                                ({**source, "system": healthy, target: healthy}, "ok"),
+                                ({target: dict(healthy, status="problem")}, "problem")):
+            with self.subTest(expected=expected), patch.object(c.health, "check", return_value=disks):
+                c._work("check-smart", {})
+                self.assertEqual(c.job["smart"], expected)
+                self.assertEqual(c.maintenance.last["smart"]["status"], expected)
+                self.assertEqual(c.job["message"] == "SMART check complete", expected == "ok")
+        with patch.object(c.health, "check", side_effect=RuntimeError("unavailable")):
+            c._work("check-smart", {})
+        self.assertEqual(c.job["smart"], "error")
+
     def test_request_guard(self):
         c = server.Controller(self.base)
         c.engine.config = dict(c.engine.config, accepted=True, source="/media/test", target="/share/backup")

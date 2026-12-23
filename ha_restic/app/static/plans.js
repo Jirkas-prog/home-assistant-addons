@@ -164,11 +164,11 @@ function planPage(){
   const add=btn('pair-add','plus',addDriveName(),'soft','',settingsLocked());
   return `<div class="qb-page">
     <div class="section-head primary-head"><h1>${planName()}</h1>${btn('drives','hdd',storageName(),'plain')}</div>
-    ${state.warning?report(localized(state.warning),'danger'):''}
+    ${storageNotices()}
     ${state.job.running&&!state.replacement?`<div class="plan-progress">
       <p>${t('Zálohování můžete upravit po dokončení úlohy.','You can edit backups once the current job finishes.')}</p>
       ${btn('home','clock',t('Zobrazit průběh','View progress'),'plain')}</div>`:''}
-    ${state.job.action==='manage'&&state.job.status==='error'?report(localized(state.job.message),'danger'):''}
+    ${state.job.action==='manage'&&state.job.status==='error'&&!targetWarningCovered(state.job.message,unavailableTargets())?report(localized(state.job.message),'danger'):''}
     ${targets.map(planTarget).join('')}
     ${waiting.length?`<article class="qb-card plan-waiting"><header class="qb-header">
       <div class="qb-copy"><h2>${t('Zdroje bez cíle','Sources without a destination')}</h2>

@@ -49,6 +49,7 @@ const driveIdentity=d=>d&&JSON.stringify([d.dev,d.total,d.filesystem,d.writable]
 const driveListKey=data=>JSON.stringify([...(data?.mounts||[]),...(data?.local_folders||[])].map(d=>[d.path,driveIdentity(d)]));
 function detectedPartitions(){
   const rows=[];
+  const missingTarget=unavailableTargets().length>0;
   if(state.discovery?.status!=='ok')return rows;
   for(const drive of state.discovery.drives){
     const partitions=drive.partitions.length?drive.partitions:[{status:'empty'}];
@@ -58,8 +59,8 @@ function detectedPartitions(){
       const title=[drive.model||t('Disk','Drive'),drive.size?bytes(drive.size):'',drive.bus].filter(Boolean).join(' · ');
       const detail=[part.name,part.filesystem,partitions.length>1&&part.size?bytes(part.size):'',part.path].filter(Boolean).join(' · ');
       const status={
-        unmounted:t('Připojte oddíl jako Sdílení se zápisem.','Mount this partition as a writable Share.'),
-        media:t('Média slouží pouze jako zdroj. Pro cíl použijte Sdílení.','Media can only be a source. Use Share for a destination.'),
+        unmounted:missingTarget?t('Nepřipojený oddíl.','Unmounted partition.'):t('Připojte oddíl jako Sdílení se zápisem.','Mount this partition as a writable Share.'),
+        media:t('Média lze použít pouze jako zdroj.','Media can only be a source.'),
         readonly:t('Pouze pro čtení. Zkontrolujte oprávnění a stav disku.','Read only. Check the drive health and write permissions.'),
         writable:t('Čekám na zpřístupnění disku v doplňku.','Waiting for the drive to appear in the app.'),
         in_use:t('Oddíl se již používá jinde. Zkontrolujte jeho využití v Úložišti.','Already in use elsewhere. Check its usage in Storage.'),
@@ -73,8 +74,10 @@ function detectedPartitions(){
   }
   return rows;
 }
-function storageGuide(){
+function storageGuide(showNotice=false){
   const label=t('Otevřít Úložiště v Home Assistantu','Open Home Assistant storage');
+  if(unavailableTargets().length)return (showNotice?storageNotices():'')+
+    `<a class="open-storage" href="/config/storage" target="_blank" rel="noopener noreferrer">${icon('openStorage',17)}${label}</a>`;
   return `<ol class="mount-steps">
     <li>${t('V Home Assistantu otevřete <b>Nastavení → Systém → Úložiště → Přidat úložiště → Místní disk</b>.','In Home Assistant, go to <b>Settings → System → Storage → Add storage → Local disk</b>.')}</li>
     <li>${t('Podle modelu a velikosti ověřte správný disk. Vyberte jeho existující oddíl a zadejte název, třeba <b>Backup</b>.','Check the model and capacity. Select the existing partition and enter a name such as <b>Backup</b>.')}</li>
@@ -89,10 +92,10 @@ function discoveryRows(hasTarget){
   const status=state.discovery?.status;
   const hint=status==='pending'?t('Vyhledávám připojené disky…','Looking for connected drives…'):
     status==='unavailable'?t('Přehled hardwaru není dostupný. Připojené svazky můžete dál vybírat.','Hardware inventory is unavailable. You can still select mounted volumes.'):
-    !hasTarget?t('Chybí zapisovatelný cíl v /share. Připojte další místní disk jako Sdílení.','No writable destination in /share. Mount a separate local drive as a Share.'):'';
+    !hasTarget&&!unavailableTargets().length?t('Chybí zapisovatelný cíl v /share. Připojte další místní disk jako Sdílení.','No writable destination in /share. Mount a separate local drive as a Share.'):'';
   return `${hint?`<div class="discovery-hint">${icon('info',17)}<span>${hint}</span></div>`:''}
     ${rows.map(r=>`<div class="found-drive">${icon('hdd',20)}<div><b>${esc(r.title)}</b>${r.detail?`<small>${esc(r.detail)}</small>`:''}<span>${r.reason}</span>
-      ${r.token?`<button type="button" class="soft" data-mount="${esc(r.token)}" ${busy()?'disabled':''}>${icon('plus',17)}${t('Připojit jako Sdílení','Mount as Share')}</button>`:''}</div></div>`).join('')}`;
+      ${r.token?`<button type="button" class="soft" data-mount="${esc(r.token)}" ${busy()?'disabled':''}>${icon('plus',17)}${unavailableTargets().length?t('Přidat nový disk','Add a new drive'):t('Připojit jako Sdílení','Mount as Share')}</button>`:''}</div></div>`).join('')}`;
 }
 function discoveryPanel(hasTarget){
   return `<section class="drive-discovery">
@@ -206,7 +209,8 @@ function driveNotice(j){
   if(state.changed_sources?.includes(j.source))return [t('Jiný zdrojový disk','Source changed'),'bad'];
   if(needsFileConsent())return [awaitingConsent(),'wait'];
   if(isLocalFolder(j.source)&&!folderAvailable(j.source))return [t('Složka nedostupná','Folder unavailable'),'bad'];
-  if(!mount(j.source)||j.target&&!mount(j.target))return [disconnected(),'bad'];
+  if(!mount(j.source))return [t('Zdroj není dostupný','Source unavailable'),'bad'];
+  if(j.target&&!mount(j.target)?.writable)return [t('Cíl není dostupný pro zápis','Destination not writable'),'bad'];
   if(!j.target)return [waitName(),'wait'];
   if(state.targets[j.target]==='offline')return [t('Zkontrolujte připojení disků','Check drive connections'),'bad'];
   if(state.targets[j.target]==='pending')return [t('Ověřit cíl','Verify target'),'wait'];
@@ -229,7 +233,7 @@ function volumeRow(d,i){
     ${btn('pair-volume-'+i,'plus',volumeAction(d.path),'plain','',settingsLocked())}</div>`;
 }
 function driveHelp(){
-  modal(t('Připojení disků','Connecting drives'),`${storageGuide()}
+  modal(t('Připojení disků','Connecting drives'),`${storageGuide(true)}
     <p>${t('Pro další záložní disk přidejte stejný zdroj s jiným cílem. Každý zdroj má vlastní složku. Zdroje se společným cílem sdílejí jeden systémový archiv. Odebráním dvojice data nesmažete.','For a second backup drive, add the same source with a different destination. Each source gets its own folder. Sources sharing a destination use one system archive. Removing a pair leaves the data in place.')}</p>
     <p>${t('Automatické zálohy zapnete ve Správě záloh v části Plán a uchování verzí. Rezerva se počítá pro každý cíl zvlášť.','Enable automatic backups under Manage backups → Schedule and retention. The reserve applies separately to each destination.')}</p>`,
     btn('plan','layers',planName(),'primary'));

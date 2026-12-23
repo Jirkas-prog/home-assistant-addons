@@ -192,6 +192,8 @@ dd {min-width:0}
 select {width:100%;background:#1c2330;border:1px solid #354052;border-radius:12px;padding:10px 12px;min-height:46px;font-weight:400}
 .operation {margin-bottom:14px}
 .operation button {flex:none}
+.mirror-option {margin-top:14px;background:var(--panel)}
+.mirror-option label {cursor:pointer;font-size:.94rem}
 .deep-report {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;background:var(--panel);margin-bottom:16px}
 .deep-report h2 {font-size:1.04rem;font-weight:600}
 .deep-report .note {margin:0}
@@ -206,8 +208,8 @@ select {width:100%;background:#1c2330;border:1px solid #354052;border-radius:12p
 .links-action {display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid var(--edge);padding-top:14px}
 .links-action small {flex:1 1 270px}
 .links-backup {cursor:pointer;margin-block:16px}
-#links-backup {flex:none;width:19px;height:19px;accent-color:var(--blue)}
-#links-uuid {width:100%;background:#1c2330;border:1px solid #53677d;border-radius:10px;padding:10px 12px;font-family:monospace}
+#links-backup,#mirror-risk {flex:none;width:19px;height:19px;accent-color:var(--blue)}
+#links-uuid,#mirror-uuid {width:100%;background:#1c2330;border:1px solid #53677d;border-radius:10px;padding:10px 12px;font-family:monospace}
 dialog .field {margin-bottom:20px}
 .advice,.notice {display:flex;align-items:center;gap:12px;background:#211b11;color:var(--yellow);padding:14px 18px;border:1px solid #49371d;border-radius:14px;margin:16px 0}
 .notice {background:#121923;border-color:var(--edge);margin:0 0 16px;justify-content:space-between;padding:11px 16px;position:sticky;top:calc(var(--bar) + 6px);z-index:2;box-shadow:0 3px 12px #0006}

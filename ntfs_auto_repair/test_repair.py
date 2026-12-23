@@ -1,5 +1,7 @@
+import errno
 import json
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,57 +99,107 @@ class InterfaceTest(unittest.TestCase):
 
 
 class DiskTest(unittest.TestCase):
-    @patch("disks.os.open")
-    @patch("disks.os.stat")
-    @patch("disks.command")
-    def test_busy_never_writes(self, command, metadata, open_device):
-        import errno, stat
-        metadata.return_value = Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(8,1))
-        open_device.side_effect = OSError(errno.EBUSY, "in use")
-        self.assertEqual(disks.inspect_volume(row(1), True), "in_use")
-        command.assert_not_called()
+    def setUp(self):
+        # Exercise the real _exclusive, _verified and tool wrappers. No real
+        # device, inventory or subprocess is involved in these tests.
+        self.item = row(1)
+        self.fd = 41
+        self.commands = []
+        self.answers = []
+        self.inventory = self.enterContext(patch("deep.inventory", return_value=[self.item]))
+        self.proc = self.enterContext(patch("subprocess.run", side_effect=self.invoke))
+        self.open = self.enterContext(patch("os.open", return_value=self.fd))
+        self.close = self.enterContext(patch("os.close"))
+        self.sync = self.enterContext(patch("os.fsync"))
+        metadata = Mock(st_mode=stat.S_IFBLK, st_rdev=1234)
+        self.enterContext(patch("os.stat", return_value=metadata))
+        self.fstat = self.enterContext(patch("os.fstat", return_value=metadata))
+        self.enterContext(patch("os.major", return_value=8, create=True))
+        self.enterContext(patch("os.minor", return_value=1, create=True))
+        self.enterContext(patch("os.O_NONBLOCK", 2048, create=True))
 
-    @patch("disks.inventory", return_value=[row(1)])
-    @patch("disks.os.close")
-    @patch("disks.os.open", return_value=4)
-    @patch("disks.os.stat")
-    def test_repair_only_on_confirmed_dirty_ntfs(self, metadata, opened, closed, inventory):
-        import stat
-        metadata.return_value = Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(8,1))
-        for probe, write, outcome, expected in [(14, True, "hibernated", False),
-                 (15, False, "dirty", False), (15, True, "repaired", True), (13, True, "check_error", False)]:
-            responses = [Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1"),
-                         Mock(returncode=probe, stdout="", stderr="")]
-            responses.extend([Mock(returncode=0), Mock(returncode=0), Mock(returncode=0, stdout="Volume Flags: 0x0000")])
-            with patch("disks.command", side_effect=responses) as cmd:
-                self.assertEqual(disks.inspect_volume(row(1), write), outcome)
-                self.assertEqual(any(c.args[0] == "ntfsfix" for c in cmd.call_args_list), expected)
+    def invoke(self, args, **kwargs):
+        self.open.assert_called_once()
+        self.close.assert_not_called()
+        self.assertEqual(kwargs["pass_fds"], (self.fd,))
+        self.assertEqual(args[-1], f"/proc/self/fd/{self.fd}")
+        if args[0] == "blkid":
+            return Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1")
+        self.commands.append(args[:-1])
+        return self.answers.pop(0)
 
-    @patch("disks.inventory", return_value=[row(1)])
-    @patch("disks.device_access_error", return_value=None)
-    def test_isolated_volume_mirror_recovery(self, access, inventory):
-        probe = Mock(returncode=13, stdout="", stderr=disks.MIRROR_MESSAGE)
+    def inspect(self, write, answers, outcome, *, writes=False):
+        self.open.reset_mock()
+        self.close.reset_mock()
+        self.sync.reset_mock()
+        self.answers = list(answers)
+        self.commands.clear()
+        self.assertEqual(disks.inspect_volume(self.item, write), outcome)
+        flags = (os.O_RDWR if write else os.O_RDONLY) | os.O_EXCL | os.O_NONBLOCK
+        self.open.assert_called_once_with(self.item["device"], flags)
+        self.close.assert_called_once_with(self.fd)
+        self.assertFalse(self.answers)
+        self.assertEqual(self.commands.count(["ntfsfix", "-d"]), int(writes))
+        if writes:
+            self.sync.assert_called_once_with(self.fd)
+        else:
+            self.sync.assert_not_called()
+
+    def test_busy_never_writes(self):
+        self.open.side_effect = OSError(errno.EBUSY, "in use")
+        self.assertEqual(disks.inspect_volume(self.item, True), "in_use")
+        self.proc.assert_not_called()
+        self.close.assert_not_called()
+
+    def test_repair_only_on_confirmed_dirty_ntfs(self):
+        clean = [Mock(returncode=0), Mock(returncode=0, stdout="Volume Flags: 0x0000")]
+        dirty = [Mock(returncode=0), Mock(returncode=0, stdout="Volume Flags: 0x0001")]
+        for code, result in [(14, "hibernated"), (13, "check_error"), (16, "in_use"), (19, "access")]:
+            with self.subTest(probe=code):
+                self.inspect(True, [Mock(returncode=code, stdout="", stderr="")], result)
+        self.inspect(True, clean, "clean")
+        for diagnosis in (dirty, [Mock(returncode=15)]):
+            self.inspect(False, diagnosis, "dirty")
+            self.inspect(True, [*diagnosis, Mock(returncode=0), *clean], "repaired", writes=True)
+            self.inspect(True, [*diagnosis, Mock(returncode=1)], "repair_error", writes=True)
+            self.inspect(True, [*diagnosis, Mock(returncode=0), *dirty], "repair_error", writes=True)
+
+    def test_device_changes_before_and_after_the_write(self):
+        current = [self.item]
+        replacement = [dict(self.item, generation="10")]
+        self.inventory.side_effect = [replacement]
+        self.inspect(True, [], "identity")
+        self.inventory.side_effect = [current, replacement]
+        self.inspect(True, [Mock(returncode=15)], "identity")
+        self.inventory.side_effect = [current, current, replacement]
+        self.inspect(True, [Mock(returncode=15), Mock(returncode=0), Mock(returncode=0),
+                            Mock(returncode=0, stdout="Volume Flags: 0x0000")], "repair_error", writes=True)
+
+    def test_isolated_volume_mirror_recovery(self):
         preview = ("Mounting volume... FAILED\nAttempting to correct errors... \nProcessing $MFT and $MFTMirr...\n"
                    "Reading $MFT... OK\nReading $MFTMirr... OK\nComparing $MFTMirr to $MFT... FAILED\n"
                    "Correcting differences in $MFTMirr record 3...OK\n"
                    "Processing of $MFT and $MFTMirr completed successfully.\n"
                    "Setting required flags on partition... OK\nGoing to empty the journal ($LogFile)... OK\n")
-        errors = "\n".join([disks.MIRROR_MESSAGE] * 2 + ["Remount failed: I/O error"])
-        cases = [(False, "", None, 0, "mirror_difference", False),
-                 (True, "", None, 0, "mirror_repaired", True),
-                 (True, "", "in_use", 0, "in_use", False),
-                 (True, "\nFailed to read block", None, 0, "check_error", False),
-                 (True, "", None, 1, "repair_error", True)]
-        for repair, extra, busy, flags, expected, writes in cases:
-            with self.subTest(expected=expected):
-                access.side_effect = [None, busy]
-                responses = [Mock(returncode=0, stdout="TYPE=ntfs\nUUID=TEST1"), probe,
-                             Mock(returncode=1, stdout=preview + extra, stderr=errors),
-                             Mock(returncode=0), Mock(returncode=0),
-                             Mock(returncode=0, stdout=f"Volume Flags: {flags:#x}")]
-                with patch("disks.command", side_effect=responses) as cmd:
-                    self.assertEqual(disks.inspect_volume(row(1), repair), expected)
-                    self.assertEqual(any(c.args[:2] == ("ntfsfix", "-d") for c in cmd.call_args_list), writes)
+        extended = preview.replace("record 3...OK", "record 0...OK\nCorrecting differences in $MFTMirr record 3...OK")
+
+        def transcript(message, output):
+            errors = "\n".join([message] * 2 + ["Remount failed: I/O error"])
+            return [Mock(returncode=13, stdout="", stderr=message),
+                    Mock(returncode=1, stdout=output, stderr=errors)]
+
+        basic = transcript(disks.MIRROR_MESSAGE, preview)
+        self.inspect(False, basic, "mirror_difference")
+        self.inspect(True, transcript(disks.MIRROR_MESSAGE, preview + "\nFailed to read block"), "check_error")
+        self.inspect(True, transcript(disks.MIRROR_MESSAGE, extended), "check_error")
+        for flags, result in ((0, "mirror_repaired"), (1, "repair_error")):
+            self.inspect(True, [*basic, Mock(returncode=0), Mock(returncode=0),
+                                Mock(returncode=0, stdout=f"Volume Flags: {flags:#x}")], result, writes=True)
+        for write in (False, True):
+            self.inspect(write, transcript(disks.EXTENDED_MESSAGE, extended), "mirror_extended")
+            self.assertEqual(self.commands, [["ntfs-3g.probe", "--readwrite"], ["ntfsfix", "-n"]])
+            self.inspect(write, transcript(disks.EXTENDED_MESSAGE, preview), "mirror_unsafe")
+            self.inspect(write, transcript(disks.EXTENDED_MESSAGE, extended + "\nUnexpected"), "mirror_unsafe")
 
 
 if __name__ == "__main__":

@@ -10,12 +10,35 @@ const canTestRestore=()=>!settingsLocked()&&state.jobs.some(j=>
   j.enabled&&j.target&&mount(j.target)&&(versionsFor(j.source,j.target).length||storedRescueTargets().includes(j.target)));
 let smartEditor;
 
+// A successful request alone says nothing about the health of the drives.
+function smartJobBand(job){
+  const result=job.smart||(job.message==='SMART reported a drive problem.'?'problem':
+    job.status==='error'?'error':job.message==='SMART data incomplete.'?'partial':'unknown');
+  const [title,detail]=({
+    __proto__:null,
+    ok:[t('SMART · bez hlášených problémů','SMART · no problems reported'),
+      t('Zkontrolovaly se pouze senzory disků. Obsah záloh se neověřoval.','Only drive sensors were checked. Backup contents were not verified.')],
+    partial:[t('SMART · neúplné údaje','SMART · incomplete readings'),
+      t('U části disků se nepodařilo zjistit stav. Podrobnosti najdete v přehledu senzorů.','Some drives have no reliable health reading. See the sensor list for details.')],
+    problem:[t('SMART · problém s diskem','SMART · drive problem reported'),
+      t('V přehledu senzorů zkontrolujte aktuální stav jednotlivých disků.','Check the sensor list for the current health of each drive.')],
+    error:[t('Kontrola SMART se nezdařila','SMART check failed'),localized(job.message)]
+  })[result]||[t('SMART · stav disků není známý','SMART · drive health unknown'),
+    t('Z výsledku této kontroly nelze potvrdit stav disků. Zkontrolujte přiřazení a dostupnost senzorů.','This check could not confirm drive health. Check sensor assignments and availability.')];
+  const tone=['error','problem'].includes(result)?'danger':result==='ok'?'':'warn';
+  return `<section class="notice smart-summary ${tone}" role="status">${icon('activity',20)}
+    <div class="grow"><h2>${title}</h2><p>${esc(detail)}</p>${job.finished?`<small>${date(job.finished)}</small>`:''}</div>
+    <div class="smart-links">${page==='maintenance'?'':btn('maintenance','activity',t('Stav senzorů','Sensor readings'),'plain')}
+      ${btn('logs','history',t('Protokol úlohy','Job log'),'plain')}</div></section>`;
+}
+
 function maintenanceResult(key){
   const last=state.maintenance.last?.[key], notify=key==='notify';
   const label=notify?t('Poslední upozornění','Last alert'):t('Poslední kontrola','Last check');
   if(!last)return `<small>${notify?t('Zatím žádné upozornění','No alerts yet'):t('Zatím bez výsledku','No results yet')}</small>`;
-  const status=last.status, tag=status==='ok'?'on':['problem','error'].includes(status)?'bad':'';
-  const text=status==='ok'?(notify?t('Odesláno','Sent'):t('V pořádku','Passed')):
+  const status=last.status, tag=status==='ok'&&key!=='smart'?'on':['problem','error'].includes(status)?'bad':'';
+  const text=status==='ok'?(notify?t('Odesláno','Sent'):key==='smart'?t('Bez hlášených problémů','No problems reported'):t('V pořádku','Passed')):
+    status==='partial'?t('Neúplné údaje','Incomplete readings'):
     status==='problem'?t('Problém','Problem'):status==='error'?t('Chyba','Failed'):t('Neznámý stav','Unknown');
   const counts=[];
   if(Number.isSafeInteger(last.files)&&last.files>=0)counts.push(t('Souborů','Files')+' · '+amount(last.files));
@@ -39,7 +62,7 @@ function smartReason(reason){
   const reasons={
     not_configured:t('Entita není přiřazená.','No entity assigned.'),
     pending:t('Čeká na první kontrolu.','Waiting for the first check.'),
-    offline:t('Disk je odpojený.','Drive disconnected.'),
+    offline:t('Disk není v doplňku dostupný.','Drive unavailable in the app.'),
     drive_changed:t('Disk se změnil. Zkontrolujte přiřazení entity.','The drive changed. Check its entity assignment.'),
     missing:t('Home Assistant tuto entitu nenašel.','Home Assistant could not find this entity.'),
     unavailable:t('Entita neposkytuje stav.','The entity has no available state.'),
@@ -57,13 +80,15 @@ function smartDrives(){
       ${btn('check-smart','scan',t('Aktualizovat stav','Refresh status'),'plain','',busy())}</div>
     <div class="smart-drives">${rows.map(([path,row],i)=>{
       // Only a reading from an assigned entity can establish drive health.
-      const status=row.entity&&!row.reason?row.status:'unknown';
+      const reason=!online?'api_error':path!=='system'&&!mount(path)?'offline':
+        state.changed_sources?.includes(path)?'drive_changed':row.reason;
+      const status=row.entity&&!reason?row.status:'unknown';
       const good=status==='ok',problem=status==='problem';
       const label=good?t('V pořádku','Healthy'):problem?t('Problém','Problem'):t('Neznámý stav','Unknown');
       return `<div class="smart-row">${icon(path==='system'?'server':'hdd',22)}
         <div><bdi>${esc(smartPath(path))}</bdi>${row.entity?`<small><bdi>${esc(row.entity)}</bdi></small>`:''}</div>
         <div><span class="status ${good?'on':problem?'bad':''}">${label}</span>
-          ${!good&&!problem?`<small>${smartReason(row.reason)}</small>`:''}
+          ${!good&&!problem?`<small>${smartReason(reason)}</small>`:''}
           ${row.checked?`<small>${t('Kontrola','Checked')} · ${date(row.checked)}</small>`:''}</div>
         ${btn('smart-edit-'+i,'tune',row.entity?t('Upravit entitu','Edit entity'):t('Přiřadit entitu','Assign entity'),'soft','',busy()||!row.entity&&!smartConnected(path))}</div>`;
     }).join('')||report(t('Zatím nejsou nastavené žádné disky.','No drives are configured yet.'))}</div>
@@ -77,6 +102,7 @@ function maintenancePage(options=false){
     btn('rescan','history',t('Načíst znovu','Retry'),'soft');
   const job=state.job;
   return title+`<div class="maintenance">
+    ${options?'':storageNotices()}
     ${!options&&(job.running||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action))?jobBand():''}
     <p class="checks-intro">${t('Měsíční kontroly mohou proběhnout i při vypnutém plánu zálohování. Změny přepínačů se ukládají ihned.','Monthly checks can run even when scheduled backups are off. Switch changes are saved immediately.')}</p>
     ${rescueCheckNotice()}
@@ -92,7 +118,7 @@ function maintenancePage(options=false){
       ${maintenanceCard('notify','bell',t('Upozornění','Alerts'),t('V Home Assistantu','In Home Assistant'),
         t('Při potížích se zálohováním, kontrolou nebo stavem disku zobrazí upozornění v Home Assistantu.','Shows an alert in Home Assistant if a backup or check fails or a drive reports a problem.'))}
     </div>
-    ${!state.history.length&&!storedRescueTargets().length?report(t('Kontroly budou dostupné po dokončení první zálohy, i když některé položky vynechá.','Checks become available after the first backup finishes, even if some items were skipped.')):''}
+    ${!state.history.length&&!storedRescueTargets().length&&!state.warning&&!unavailableTargets().length?report(t('Kontroly budou dostupné po dokončení první zálohy, i když některé položky vynechá.','Checks become available after the first backup finishes, even if some items were skipped.')):''}
     ${smartDrives()}
   </div>`;
 }

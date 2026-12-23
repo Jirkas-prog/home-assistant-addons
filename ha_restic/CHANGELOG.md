@@ -1,3 +1,8 @@
+# 0.15.4 · Backup availability and SMART results
+
+- Keep an unavailable destination visible even after a SMART poll finishes. Separate missing or partial readings from healthy drives and reported drive problems.
+- Show the affected path and explain how to check the existing destination. Direct USB backups no longer suggest changing the disk's usage to Share. Older messages are translated too.
+
 # 0.15.3 · Offline backup drives
 
 - Resume a paused source in a manual plan while the original backup disk is disconnected. The app verifies the connected source and keeps the existing destination identity. Connecting a new destination or enabling the schedule still requires the backup disk.

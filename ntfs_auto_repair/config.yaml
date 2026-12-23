@@ -1,5 +1,5 @@
 name: Automatic NTFS Repair
-version: "1.4.0"
+version: "1.5.0"
 slug: ntfs_auto_repair
 description: Check and recover selected USB NTFS volumes before network shares start.
 arch: [aarch64, amd64]

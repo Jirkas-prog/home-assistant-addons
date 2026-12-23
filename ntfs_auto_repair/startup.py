@@ -9,7 +9,7 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib import request
 
-SUCCESS = {"clean", "repaired", "mirror_repaired"}
+SUCCESS = {"clean", "repaired", "mirror_repaired", "mirror_restored"}
 SLUG = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}")
 API_ERRORS = (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError)
 

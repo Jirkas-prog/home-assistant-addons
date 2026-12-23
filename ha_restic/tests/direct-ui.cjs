@@ -14,7 +14,7 @@ function fixture() {
     format:'files',file_backup_ready:true,jobs, config:{source,target,jobs,accepted:true,enabled:false,schedule:'01:00',reserve_gb:50},
     targets:{[target]:'ready'},direct:{[target]:local},history:[],setup:'ready',ready:true,
     mounts:[{path:source,total:4e12,free:1e12,dev:1,writable:false},{path:target,total:6e12,free:5e12,dev:2,writable:true}],
-    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.15.3',
+    system:{total:1e12,free:2e11},now:'2026-12-19T13:00:00Z',version:'0.15.4',
     job:{running:false,action:'idle',status:'idle',logs:[]},discovery:{status:'ok',drives:[]}
   };
 }
@@ -22,6 +22,84 @@ async function fits(page) {
   const overflow = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('dialog[open], #workspace, .rule-row[data-kind=archive], .backup-phases, .backup-phase')]
     .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => [el.tagName,el.scrollWidth,el.clientWidth]));
   assert.deepEqual(overflow, []);
+}
+async function smartAndStorage(p, state, cs) {
+  const legacy='Backup disk unavailable. Mount it as a writable Share.';
+  const targetError='Backup disk unavailable or read-only.';
+  const healthy={entity:'binary_sensor.drive',status:'ok',reason:'',checked:state.now};
+  const noShare=/jako Sdílení|jako zapisovatelné Sdílení|zvolte Sdílení|as a writable Share|as a Share|choose Share/i;
+  const workspace=p.locator('#workspace');
+  const refresh=()=>p.evaluate(()=>refresh(true));
+  const open=name=>p.evaluate(name=>navigate(name),name);
+  const reset=fixture();
+  for(const key of Object.keys(state))delete state[key];
+  Object.assign(state,reset,{setup:'offline',ready:false,warning:target+': '+legacy,
+    maintenance:{config:{smart:true,integrity:true,sample:true,notify:true},last:{smart:{status:'partial',time:reset.now}},
+      disks:{system:healthy,[source]:healthy,[target]:{...healthy,reason:'offline',status:'unknown'}}},
+    job:{action:'check-smart',status:'success',running:false,message:'SMART check complete',logs:['SMART check complete']}});
+  const disk=state.mounts.pop();
+  state.targets[target]='offline';
+  Object.assign(state.direct[target],{mode:'direct',location:'Backup',transport:'usb'});
+  await refresh();
+  await open('home');
+  const summary=workspace.locator('.smart-summary');
+  const notice=workspace.locator('.target-notice');
+  assert.equal(await notice.count(),1);
+  assert.match(await notice.innerText(),/\/share\/Backup/);
+  assert.match(await notice.innerText(),cs?/na SSD.*účelem Zálohy.*druhé připojení/:/SSD fallback.*assigned to Backup.*second writable mount/);
+  assert.match(await summary.innerText(),cs?/stav disků není známý/:/drive health unknown/);
+  assert.doesNotMatch(await workspace.innerText(),/SMART check complete|SMART dokončena|Zatím zde nejsou|No complete backups yet/);
+  assert.equal(await workspace.locator('.success-band').count(),0);
+  assert.equal(await workspace.locator('[data-go=backup]').isDisabled(),true);
+  await fits(p);
+  await summary.locator('[data-go=logs]').click();
+  assert.match(await p.locator('#job-log').innerText(),cs?/Dotaz na senzory SMART skončil/:/SMART sensor query finished/);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  state.warning=target+': '+targetError;
+  state.job.smart='partial';
+  state.job.message='SMART data incomplete.';
+  await refresh();
+  assert.match(await summary.innerText(),cs?/neúplné údaje/:/incomplete readings/);
+  await summary.locator('[data-go=maintenance]').click();
+  assert.match(await workspace.locator('[data-check=smart] .status').innerText(),cs?/Neúplné údaje/:/Incomplete readings/);
+  assert.equal(await workspace.locator('.smart-row').last().locator('.status.on').count(),0);
+  for(const section of ['maintenance','drives','plan','recover','history','home']){
+    await open(section);
+    assert.equal(await notice.count(),1,section);
+    assert.doesNotMatch(await workspace.innerText(),noShare,section);
+    await fits(p);
+  }
+  // An old successful SMART query can coexist with a current storage outage.
+  state.job.smart='ok';
+  state.job.message='SMART check complete';
+  state.warning='';
+  await refresh();
+  assert.equal(await notice.count(),1);
+  assert.equal(await workspace.locator('.success-band').count(),0);
+  assert.match(await summary.innerText(),cs?/Obsah záloh se neověřoval/:/Backup contents were not verified/);
+  state.job.smart='problem';
+  state.job.status='error';
+  state.job.message='SMART reported a drive problem.';
+  await refresh();
+  assert.equal(await workspace.locator('.smart-summary.danger').count(),1);
+  assert.match(await summary.innerText(),cs?/problém s diskem/:/drive problem/);
+  state.job={action:'check',running:false,status:'error',message:target+': '+legacy,logs:[target+': '+legacy]};
+  state.warning=target+': '+targetError;
+  state.direct[target]={mode:'local'};
+  state.mounts.push({...disk,writable:false});
+  await refresh();
+  assert.match(await notice.innerText(),cs?/Na cíl nelze zapisovat/:/Destination is read-only/);
+  assert.doesNotMatch(await workspace.innerText(),/USB|SSD fallback/);
+  assert.doesNotMatch(await workspace.innerText(),noShare);
+  await workspace.locator('[data-go=logs]:visible').first().click();
+  assert.doesNotMatch(await p.locator('#job-log').innerText(),noShare);
+  assert.match(await p.locator('#job-log').innerText(),cs?/na něj nelze zapisovat/:/unavailable or read-only/);
+  await p.locator('dialog .modal-head [data-go=close]').click();
+  state.mounts[1].writable=true;
+  state.warning='Wrong backup disk or key. No operation was performed.';
+  await refresh();
+  assert.equal(await notice.count(),0);
+  assert.match(await workspace.innerText(),cs?/Nesprávný zálohovací disk/:/Wrong backup disk/);
 }
 async function run(browser, locale, width) {
   const p = await browser.newPage({locale, offline:true, viewport:{width, height:760}});
@@ -354,6 +432,7 @@ async function run(browser, locale, width) {
   await p.evaluate(()=>navigate('guide'));
   await checkScope(p.locator('.pane.guide'));
   await fits(p);
+  await smartAndStorage(p,state,cs);
   assert.deepEqual(errors,[]);
   await p.close();
   console.log(locale,width,'OK');

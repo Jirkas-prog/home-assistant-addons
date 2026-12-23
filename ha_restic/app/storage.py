@@ -202,7 +202,7 @@ def validate_pair(mounts, source, target, *, allow_missing_source=False):
     if not isinstance(source, str) or not isinstance(target, str):
         raise ValueError("Invalid storage paths")
     if target not in mounts or not mounts[target]["writable"]:
-        raise RuntimeError("Backup disk unavailable. Mount it as a writable Share.")
+        raise RuntimeError("Backup disk unavailable or read-only.")
     if source not in mounts:
         if allow_missing_source:
             return

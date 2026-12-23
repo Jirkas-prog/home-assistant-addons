@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0
+
+- Add [optional automatic mirror repair](DOCS.md#automatic-mirror-repair) for an outdated `$MFTMirr` after MFT growth. Require an exact mismatch in records 0 and 3, an empty journal and independent layout checks on an unmounted volume.
+- Keep this permission off by default. In **Actions**, confirm the full UUID and accept the write risk separately for each device ID, UUID and partition size. Permission can also be revoked offline.
+- Warn that automatic repair can start immediately. Save the original boot sector and table headers in `/data/mirror-recovery/` before invoking `ntfsfix -d`, which can empty the journal and change volume flags. Keep a separate full image for recovery.
+- Verify the result before allowing dependent apps to start. Block further automatic writes and the affected startup rules after an unverified attempt. Show the outcome in English and Czech.
+
 ## 1.4.0
 
 - Add a manual deep NTFS check using ntfsprogs-plus 1.0.0. Review directory and MFT sequence mismatches, affected paths and progress in English or Czech.

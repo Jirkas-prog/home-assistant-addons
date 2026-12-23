@@ -19,7 +19,7 @@ COPY --from=checker /source.tar.gz /build/COPYING /build/COPYING.LIB /usr/share/
 COPY checker/ /usr/share/ntfsck/changes/
 COPY Dockerfile /usr/share/ntfsck/
 WORKDIR /opt/ntfs
-COPY disks.py server.py startup.py deep.py ./
+COPY disks.py server.py startup.py deep.py mirror.py ./
 COPY web ./web
 COPY icon.png ./web/icon.png
 ENV PYTHONUNBUFFERED=1

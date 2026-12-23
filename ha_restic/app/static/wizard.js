@@ -37,7 +37,7 @@ function navSteps(){
 function intro(){
   const waiting=state.jobs.length>0;
   return `<div class="section-head primary-head"><h1>${t('Přehled záloh','Backup overview')}</h1></div>
-    ${state.warning?report(localized(state.warning),'danger'):''}
+    ${storageNotices()}
     ${state.job.running||state.job.status==='error'?jobBand():''}
     ${state.job.running?'':`<div class="pane"><h2>${waiting?t('Dokončete nastavení záloh','Finish setting up backups'):t('Nejdřív nastavte zálohování','Set up your backups first')}</h2>
       <p>${waiting?t('Ve Správě záloh vyberte pro zdroj cíl a potvrďte nastavení.','In Manage backups, choose a destination for the source and confirm your settings.'):t('Vyberte zdroj, zálohovací disk a čas zálohy.','Choose a source, a backup drive and a backup time.')}</p>
@@ -65,7 +65,7 @@ function drivePick(i,choices){
   const name=i===1?'source':'target',d=mount(draft[name]);
   return `<section class="pick disk${i}">
     <div class="row"><div class="grow"><h3><label for="${name}">${i===1?t('Datový disk','Data drive'):t('Zálohovací disk','Backup drive')}</label></h3>
-      <small>${i===1?t('Zdroj · Média nebo Sdílení','Source · Media or Share'):t('Cíl · Sdílení se zápisem','Target · Writable Share')}</small></div>${diskPicture(i)}</div>
+      <small>${i===1?t('Zdroj · Média nebo Sdílení','Source · Media or Share'):t('Cíl · zápis do /share','Target · writable path under /share')}</small></div>${diskPicture(i)}</div>
     <select required id="${name}" ${i===1&&state.config.jobs?.length?'disabled':''}>${options(choices,draft[name])}</select>
     ${i===1&&state.config.jobs?.length?`<small>${t('Zdroj změníte ve Správě záloh.','Edit this source in Manage backups.')}</small>`:''}
     ${d?`${meter(d,24)}<small>${t('Volné místo','Free space')} · ${bytes(d.free)}</small>`:`<small>${t('Vyberte připojený disk.','Select a mounted drive.')}</small>`}</section>`;
@@ -86,7 +86,8 @@ function stageDisks(){
       ${Object.keys(wizardFolders).map(p=>`<div class="field"><label for="wizard-${p.slice(1)}">${sourceLabel(p)}<small>${p} → ${esc(draft.target)}</small></label>
         <input type="checkbox" id="wizard-${p.slice(1)}" data-local-source="${p}" ${wizardFolders[p]?'checked':''}></div>`).join('')}</section>`}
     ${sourceOnly()?report(t('Uloží se pouze výběr zdroje. Zálohování zůstane vypnuté. Cíl později vyberete ve Správě záloh.','Only the source selection will be saved. Backups will stay off. Choose a destination later in Manage backups.')):
-      !pairValid()?report(newSource()?t('Vyberte zdroj. Můžete ho uložit i bez cíle.','Select a source. You can save it without a destination.'):t('Potřebujete místní zdroj a samostatný cíl připojený jako Sdílení s právem zápisu.','Choose a local source and a separate writable Share as the destination.'),'warn'):''}
+      !pairValid()&&unavailableTargets().length?storageNotices():
+      !pairValid()?report(newSource()?t('Vyberte zdroj. Můžete ho uložit i bez cíle.','Select a source. You can save it without a destination.'):t('Vyberte místní zdroj a samostatný cíl s právem zápisu.','Choose a local source and a separate writable destination.'),'warn'):''}
     ${discoveryPanel(diskChoices().length)}`;
 }
 function planFields(config){

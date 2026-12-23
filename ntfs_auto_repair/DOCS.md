@@ -7,6 +7,43 @@
 5. In **App settings**, expand **Language** or **Automatic repair**, then save. Preferences, selected volumes and results persist across upgrades. Enabling automatic repair can start a check immediately.
 6. Open **Help** for setup instructions and common results. The app runs independently of Immich Expander.
 
+## Automatic mirror repair
+
+Version 1.5.0 adds a separate permission for one specific mismatch between the master file table (`$MFT`) and its mirror (`$MFTMirr`). It is **off by default** for every volume, including previously selected volumes. The [existing basic repair](#startup-and-recovery) still handles an isolated difference in record 3. An ordinary basic repair does not grant permission to repair records 0 and 3 together.
+
+**A write can start immediately after the check.** Save readable data and make a verified image of the entire partition on a separate physical drive first. The app asks you to accept the risk and cannot verify that you have an image. Without one, a failed or interrupted repair can leave you with no way to recover the original volume. If the disk disconnects or reports hardware errors, leave the option off and arrange imaging or professional recovery.
+
+### Grant or revoke permission
+
+1. If you want time to review the setup, pause **App settings → Automatic repair** first. This also pauses startup through **After checks**. Stop transfers, unmount the volume in its storage manager and keep the USB device connected. The app skips mounted or busy volumes and never forces an unmount.
+2. In **Actions**, select the saved, connected partition. Check its device path, UUID and capacity. Permission applies only to the selected device's `/dev/disk/by-id/` path, NTFS volume UUID and partition size. A label alone cannot identify the volume.
+3. Switch on **Automatic `$MFT` and `$MFTMirr` repair**. Read the warning, explicitly accept the risk of metadata changes, journal clearing and data loss, then type the complete UUID exactly as shown. Choose **Allow repair**. A change to the selected connection or saved settings invalidates the confirmation.
+4. If **Automatic repair** is already on, the app can check the volume and write immediately. If paused, the same can happen when you turn it back on. Review the result in **History** before allowing other software to use the drive.
+5. To revoke permission, switch the option off in **Actions**. For a disconnected volume, use **Disable repair** under the disconnected volumes list. Revoking permission prevents future automatic repairs of this mismatch. It cannot undo a write or change the separate basic repair policy.
+
+### What the app checks and changes
+
+The app requires an exact read-only diagnostic from `ntfs-3g.probe` and `ntfsfix -n`. Under exclusive access it checks the device identity, both boot sectors and the first four records in each table. The supported NTFS 3.1 layout has 512-byte sectors, 4 KiB clusters and 1 KiB file records. Only records **0 and 3** may differ.
+
+- Record 0 must show that the primary MFT grew and the mirror still describes its earlier layout. The app checks allocation maps, cluster ranges and live record headers in the extension.
+- Record 3 must differ only in the dirty flag. The primary flags must be `0x0001` or `0x0081`.
+- The NTFS transaction journal (`$LogFile`) must already be empty. Every byte must be `0xff`. The app does not replay pending transactions.
+
+Before the first possible write, the app saves a JSON file in its private `/data/mirror-recovery/` directory and reads it back. It contains the device identity, size, offsets, the original 512-byte boot sector and the first 4 KiB from each table. **These blocks cannot replace a full image.** They contain no backup of your file contents or full journal and provide no automatic rollback.
+
+The installed `ntfsfix -d` performs the write. It can update the mirror, empty `$LogFile` and clear volume flags, including the dirty bit. The additional `0x0080` flag may also be cleared. The app rechecks the device, both tables, boot sector, allocation layout, empty journal and read/write mountability. It accepts only matching records with final volume flags `0x0000` or `0x0080`. Success cannot guarantee directory integrity, file contents or hardware health.
+
+### Interpreting the result
+
+| History result | What to do |
+| --- | --- |
+| Records 0 and 3 differ (`mirror_extended`) | The diagnostic matches. Review the volume and protect the data before deciding whether to grant permission. The full safety checks still have to pass. |
+| Correct copy uncertain (`mirror_unsafe`) | The app declined the automatic write. Preserve the volume and seek independent recovery advice. |
+| Repaired and verified (`mirror_restored`) | The post-repair checks passed. Check the files you depend on and keep the independent image. |
+| Result unverified (`mirror_interrupted`) | Changes may already be on disk. Further automatic writes and startup of dependent apps through **After checks** are blocked. Stop writes, preserve the volume and metadata copy, and arrange independent verification before attempting recovery. |
+
+The app records a safety block before the first possible write and removes it when verification succeeds (`mirror_restored`). If the result is unverified, the block survives app restarts and USB reconnection. A basic check cannot clear it. After independent repair, keep the volume unmounted and run a new read-only [Deep NTFS check](#deep-ntfs-check). A clean result (`deep_clean`) clears the block. The app also refuses manual basic and reference repairs while this block is active.
+
 ## Deep NTFS check
 
 1. Protect readable files on another physical device first. If the disk disconnects repeatedly or reports physical I/O errors, avoid repeated scans and arrange a sector image or professional recovery.
@@ -22,7 +59,7 @@ The app compares a new scan with the original plan under an exclusive lock. For 
 
 After writing, the app repeats the scan and basic check. An interrupted or failed write can leave some changes applied. Stop further writes, preserve the disk and inspect the backup before retrying. If repair is unavailable, do not force the sequence number. Consider a separate recovery image or [Windows disk checking](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/chkdsk) after securing data.
 
-The current report, paths and one-use plan are held in memory. Only the result and normal volume details appear in history. An unsuccessful or interrupted deep operation prevents automatic repair and dependent app startup for that connection until a successful deep check or verified repair. Reconnecting starts the normal basic-check workflow. A basic pass is not proof of directory integrity.
+The current report, paths and one-use plan are held in memory. Only the result and normal volume details appear in history. An unsuccessful or interrupted deep operation prevents automatic repair and dependent app startup for that connection until a successful deep check or verified repair. Reconnecting normally starts the basic-check workflow again. The separate [safety block after an unverified mirror repair](#interpreting-the-result) persists across reconnection. A basic pass is not proof of directory integrity.
 
 ### Checker source
 
@@ -30,7 +67,7 @@ The image includes the original ntfsprogs-plus 1.0.0 source archive, license fil
 
 ## Startup and recovery
 
-With Start on boot enabled, the app starts in the Supervisor initialization phase. It runs one check for each selected, connected volume and checks reconnected devices. It verifies the device identity, filesystem type and UUID before a repair. Mounted partitions, hibernated volumes and disks containing a Home Assistant OS partition are excluded from repair. Device access is limited to the configured partition paths.
+With **Start on boot** enabled, the app starts in the Supervisor initialization phase. With **Automatic repair** on, it checks each selected, connected volume and checks reconnected devices. Granting [automatic mirror repair](#automatic-mirror-repair) can trigger another check. It verifies the device identity, filesystem type and UUID before a repair. Mounted partitions, hibernated volumes and disks containing a Home Assistant OS partition are excluded from repair. Device access is limited to the configured partition paths.
 
 An unclean NTFS shutdown or a dirty flag can trigger `ntfsfix -d`. This may reset the NTFS journal. The app checks read/write mountability again and records the result. Hardware faults and extensive filesystem corruption may require Windows disk checking or recovery. A successful basic check cannot verify the contents of every file.
 

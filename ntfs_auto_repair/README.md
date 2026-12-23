@@ -18,6 +18,10 @@ Automatic NTFS Repair is a standalone Home Assistant app. Use the sidebar to sel
 
 On the overview, each card shows the USB connection, capacity when available and the last recorded result. Open **History** to filter up to 250 events. In **App settings**, expand **Automatic repair** or **Language** to review and save your preferences.
 
+Version 1.5.0 adds [automatic mirror repair](DOCS.md#automatic-mirror-repair) for a specific case where `$MFTMirr` is out of date after the master file table grows. The option is **off by default**. In **Actions**, each selected volume needs separate permission for a mismatch in records 0 and 3. Mounted volumes are skipped.
+
+**Protect your data first.** With automatic repair on, granting permission can trigger an immediate check and write. The repair can overwrite NTFS metadata, clear the journal and change volume flags. Make a verified image on a separate drive before granting permission. The app saves only a few metadata blocks. Recovery is never guaranteed.
+
 Use **Actions → Deep NTFS check** to inspect directory indexes and master file table (MFT) references on an unmounted volume. This manual check uses a read-only build of [ntfsck from ntfsprogs-plus](https://github.com/ntfsprogs-plus/ntfsprogs-plus). The separate [verified reference repair](DOCS.md#deep-ntfs-check) requires an independent backup and explicit confirmation. Both operations are excluded from automatic maintenance.
 
 Install **Automatic NTFS Repair** from this repository in the Home Assistant app store, enable **Start on boot**, then open the web UI. The initial selection is empty. See [the operating guide](DOCS.md) for setup and recovery behavior.
