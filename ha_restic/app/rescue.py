@@ -13,7 +13,7 @@ import tempfile
 import time
 import unicodedata
 
-from filecopy import _BLOCK, _Tree, _digest, _meta, _safe_name
+from filecopy import _BLOCK, _Tree, _digest, _meta, _safe_name, _set_mtime
 from metrics import PhaseProgress
 from storage import sync_dir
 
@@ -249,7 +249,7 @@ class Rescue:
                     self.in_flight += len(block)
                     self._measure()
                 out.flush()
-                os.utime(out.fileno(), ns=(meta[2], meta[2]))
+                _set_mtime(out.fileno(), meta[2])
                 written = os.fstat(out.fileno())
             try:
                 stable = (_meta(os.fstat(inp.fileno())) == meta and _meta(source.info(path)) == meta)

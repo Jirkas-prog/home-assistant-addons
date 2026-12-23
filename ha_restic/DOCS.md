@@ -1,4 +1,4 @@
-# Drive Backup 0.15.1 · Experimental
+# Drive Backup 0.15.2 · Experimental
 
 A successful run pairs a native Home Assistant system archive with ordinary files from every source enabled for one destination. Each destination has its own history. You can copy individual files with a file manager, restore one complete source at a chosen date, or recover Home Assistant separately. Drive Backup runs its own file copy engine. It does not include Restic. Its interface is available in English and Czech.
 

@@ -1,3 +1,8 @@
+# 0.15.2 · File dates outside the catalog's integer range
+
+- Preserve original modification and change times to the nanosecond in the backup catalog, including dates outside the signed 64-bit nanosecond range. Existing catalogs remain readable.
+- Try the original modification time when copying or restoring a file. If the destination rejects an out-of-range timestamp, retry with the nearest signed 64-bit nanosecond value. Other write errors still stop the copy.
+
 # 0.15.1 · Preserve legacy file names
 
 - Preserve Unicode characters U+0080 through U+009F in file and folder names during backup, verification and restore. An otherwise valid name containing one of these characters could stop a backup before copying began.

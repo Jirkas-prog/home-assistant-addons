@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import filecopy
 from filecopy import FileCopy, _Tree
 
 
@@ -68,6 +69,81 @@ class FileCopyTests(unittest.TestCase):
         out.mkdir()
         self.fresh().restore(run_id(n), out)
         return out
+
+    def test_catalog_time_boundaries_and_malformed_values(self):
+        low, high = -(1 << 63), (1 << 63) - 1
+        for ns in (low - 1, low, -1, 0, high, high + 1):
+            with self.subTest(ns=ns):
+                encoded = filecopy._db_time(ns)
+                self.assertEqual(encoded, ns if low <= ns <= high else f"ns:{ns}")
+                self.assertIs(type(filecopy._read_time(encoded)), int)
+                self.assertEqual(filecopy._read_time(encoded), ns)
+        for bad in (None, True, 1.5, str(high + 1), f"ms:{high + 1}", "ns:abc", "ns:1",
+                    f"ns:0{high + 1}", f"ns:{low - 1}\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                filecopy._read_time(bad)
+
+    def test_wide_time_retries_only_on_range_errors(self):
+        low, high = -(1 << 63), (1 << 63) - 1
+        for ns, limit, error in ((low - 1, low, OverflowError()),
+                                 (high + 1, high, OSError(errno.EOVERFLOW, "range")),
+                                 (low - 1, low, OSError(errno.EINVAL, "range"))):
+            with self.subTest(error=error), patch("filecopy.os.utime", side_effect=[error, None]) as write:
+                filecopy._set_mtime(42, ns)
+                self.assertEqual([c.kwargs["ns"] for c in write.call_args_list],
+                                 [(ns, ns), (limit, limit)])
+        for ns, code in ((high + 1, errno.EIO), (high, errno.EINVAL)):
+            with self.subTest(code=code), patch("filecopy.os.utime", side_effect=OSError(code, "failed")) as write:
+                with self.assertRaises(OSError):
+                    filecopy._set_mtime(42, ns)
+                write.assert_called_once()
+
+    def test_wide_source_times_are_exact_through_rescan_history_and_restore(self):
+        path = self.put("photos/item", b"data")
+        future = 15_021_158_400_000_000_000  # 2446-01-01 UTC
+        past = -11_644_473_600_000_000_000  # 1601-01-01 UTC
+        inode = path.stat().st_ino
+        mtimes = {inode: future, path.parent.stat().st_ino: future + 17}
+        original_meta = filecopy._meta
+
+        def wide_meta(st):
+            meta = original_meta(st)
+            if st.st_ino in mtimes:
+                return (*meta[:2], mtimes[st.st_ino], past, *meta[4:])
+            return meta
+
+        # The test filesystem need not support these dates. Only the source
+        # reports them, and the backup keeps its real destination fingerprint.
+        with patch("filecopy._meta", wide_meta), patch("filecopy.os.utime") as write:
+            self.backup.prepare(run_id(1), stamp(1))
+            self.backup.preflight_read()
+            self.backup.apply()
+            self.commit(1)
+            self.assertEqual(write.call_args.kwargs["ns"], (future, future))
+            self.assertEqual(self.save(2)["unchanged"], 1)
+            self.backup.prepare(run_id(3), stamp(3))
+            mtimes[inode] += 1
+            with self.assertRaisesRegex(RuntimeError, "Source changed"):
+                self.backup.preflight_read()
+            self.fresh().recover(self.committed)
+            self.assertEqual(self.save(3)["changed"], 1)
+
+        self.source.rename(self.base / "offline")
+        for n, file_time in ((1, future), (2, future), (3, future + 1)):
+            reader = self.fresh()
+            reader.verify(run_id(n))
+            with reader._open(run_id(n)) as (db, seq):
+                rows = {r["path"]: r for r in reader._rows(db, seq)}
+                for name, ns in (("photos", future + 17), ("photos/item", file_time)):
+                    row = rows[name]
+                    self.assertEqual((row["mtime"], row["ctime"]), (f"ns:{ns}", f"ns:{past}"))
+                    self.assertEqual(filecopy._row_meta(row)[2:4], (ns, past))
+            with patch("filecopy._SAMPLE_DIR", self.base), patch("filecopy.os.utime") as write:
+                self.assertEqual(reader.sample(run_id(n)), {"files": 1, "bytes": 4})
+                out = self.restored(n)
+                self.assertEqual((out / "photos/item").read_bytes(), b"data")
+                self.assertEqual([c.kwargs["ns"] for c in write.call_args_list],
+                                 [(file_time, file_time)] * 2 + [(future + 17, future + 17)])
 
     def test_legacy_c1_names_round_trip_without_rewriting(self):
         names = [f"Legacy\u009b/{chr(i)}-item.bin" for i in range(0x80, 0xa0)]

@@ -93,6 +93,44 @@ def _meta(st):
             st.st_mode & 0o777, str(st.st_ino))
 
 
+def _db_time(ns):
+    # SQLite's INTEGER affinity rounds unprefixed oversized decimals to REAL.
+    return ns if -(1 << 63) <= ns < 1 << 63 else f"ns:{ns}"
+
+
+def _read_time(value):
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"ns:-?[0-9]{1,30}", value):
+        ns = int(value[3:])
+        if _db_time(ns) == value:
+            return ns
+    raise ValueError("Invalid catalog timestamp.")
+
+
+def _catalog_meta(meta):
+    kind, size, mtime, ctime, mode, inode = meta
+    return kind, size, _db_time(mtime), _db_time(ctime), mode, inode
+
+
+def _row_meta(row):
+    return (row["kind"], row["size"], _read_time(row["mtime"]), _read_time(row["ctime"]),
+            row["mode"], row["inode"])
+
+
+def _set_mtime(fd, ns):
+    """Keep the original in the catalog even if the destination has a narrower range."""
+    try:
+        os.utime(fd, ns=(ns, ns))
+    except (OverflowError, OSError) as exc:
+        if isinstance(exc, OSError) and exc.errno not in (errno.EOVERFLOW, errno.EINVAL):
+            raise
+        bounded = max(-(1 << 63), min(ns, (1 << 63) - 1))
+        if bounded == ns:
+            raise
+        os.utime(fd, ns=(bounded, bounded))
+
+
 def _payload(meta):
     """Fingerprint the actual destination, including inode and change time."""
     return f"{meta[5]}:{meta[2]}:{meta[3]}"
@@ -505,7 +543,8 @@ class FileCopy:
                 for index, (path, meta) in enumerate(source.walk(ignored), 1):
                     self._tick()
                     try:
-                        db.execute(insert, (path, unicodedata.normalize("NFC", path).casefold(), *meta))
+                        folded = unicodedata.normalize("NFC", path).casefold()
+                        db.execute(insert, (path, folded, *_catalog_meta(meta)))
                     except sqlite3.IntegrityError as exc:
                         raise RuntimeError(f"Case or Unicode filename collision: {path}") from exc
                     if index % 10000 == 0:
@@ -603,7 +642,7 @@ class FileCopy:
                     if out.tell() != before.st_size:
                         raise OSError(errno.EIO, "Incomplete file read", str(source.path / src))
                     out.flush()
-                    os.utime(out.fileno(), ns=(meta[2], meta[2]))
+                    _set_mtime(out.fileno(), meta[2])
                     written = _meta(os.fstat(out.fileno()))
                 _require(_meta(os.fstat(inp.fileno())) == _meta(before), f"File changed: {src}")
         actual = digest.hexdigest()
@@ -632,7 +671,7 @@ class FileCopy:
         for rel, meta in source.walk(self._ignored):
             self._tick()
             prior = db.execute("SELECT " + _COLUMNS + " FROM scan WHERE path=?", (rel,)).fetchone()
-            _require(prior is not None and tuple(prior) == meta, f"Source changed: {rel}")
+            _require(prior is not None and _row_meta(prior) == meta, f"Source changed: {rel}")
             count += 1
         _require(count == self._stats["items"], "Source changed during backup.")
 
@@ -650,7 +689,7 @@ class FileCopy:
             for row in db.execute("SELECT * FROM scan WHERE dirty=1 AND kind=1 ORDER BY slot"):
                 self._tick()
                 path = row["path"]
-                meta = tuple(row[k] for k in _COLUMNS.split(","))
+                meta = _row_meta(row)
                 try:
                     with source.file(path, source=True) as stream:
                         _require(_meta(os.fstat(stream.fileno())) == meta, f"Source changed: {path}")
@@ -710,7 +749,7 @@ class FileCopy:
             for row in db.execute("SELECT * FROM scan WHERE dirty=1 AND kind=1 ORDER BY slot"):
                 self._tick()
                 digest, payload = self._copy(source, row["path"], self.tree, self._stage(w, row["slot"]),
-                                             tuple(row[k] for k in _COLUMNS.split(",")), progress=progress)
+                                             _row_meta(row), progress=progress)
                 db.execute("UPDATE versions SET digest=?,payload=? WHERE path=? AND first=?",
                            (digest, payload, row["path"], seq))
                 # Count a file only after independent read-back, even when it
@@ -1041,7 +1080,7 @@ class FileCopy:
             with tempfile.TemporaryFile(dir=_SAMPLE_DIR, buffering=0) as stream:
                 _require(os.fstat(stream.fileno()).st_nlink == 0, "Unsafe test restore workspace.")
                 self._copy(self.tree, self._location(row), _SampleTarget(stream), "sample",
-                           tuple(row[k] for k in _COLUMNS.split(",")), expected=row["digest"])
+                           _row_meta(row), expected=row["digest"])
             total += row["size"]
         self._tick(True)
         return dict(files=len(selected), bytes=total)
@@ -1080,7 +1119,7 @@ class FileCopy:
                 path = row["path"]
                 if row["kind"]:
                     self._copy(self.tree, self._location(row), target, path,
-                               tuple(row[k] for k in _COLUMNS.split(",")), expected=row["digest"],
+                               _row_meta(row), expected=row["digest"],
                                progress=progress.advance if progress else None,
                                readback=progress.readback if progress else None)
                     if progress:
@@ -1092,6 +1131,6 @@ class FileCopy:
                     first<=? AND (end IS NULL OR end>?) ORDER BY path DESC""", (seq, seq)):
                 self._tick()
                 with target.directory(row["path"]) as fd:
-                    os.utime(fd, ns=(row["mtime"], row["mtime"]))
+                    _set_mtime(fd, _read_time(row["mtime"]))
                     os.fchmod(fd, row["mode"])
             target.flush()

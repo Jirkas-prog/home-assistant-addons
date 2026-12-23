@@ -113,6 +113,28 @@ class RescueTests(unittest.TestCase):
         self.assertEqual(previous.read_bytes(), b"ordinary data")
         self.assertEqual((photos / "ok.jpg").read_bytes(), b"readable")
 
+    def test_wide_date_kept_in_report_and_copy_verified(self):
+        source = self.source / "future.bin"
+        source.write_bytes(b"readable")
+        original = source.stat()
+        future = 15_021_158_400_000_000_017
+        meta = rescue._meta
+
+        def wide(st):
+            values = meta(st)
+            if os.path.samestat(st, original):
+                return (*values[:2], future, *values[3:])
+            return values
+
+        with patch("rescue._meta", wide):
+            result = self.engine.rescue(self.target)
+        directory = Path(result["folder"])
+        self.assertEqual(result["skipped"], 0)
+        self.assertEqual(json.loads((directory / "Soubory.jsonl").read_bytes())["mtime_ns"], future)
+        self.assertEqual(source.stat().st_mtime_ns, original.st_mtime_ns)
+        self.engine.check()
+        self.assertEqual(self.engine.test_restore(), dict(targets=1, files=1, bytes=8))
+
     def test_rescue_only_checks_survive_source_loss_and_never_create_history(self):
         (self.source / "good.txt").write_bytes(b"readable")
         (self.source / "bad:name").write_bytes(b"bad")
