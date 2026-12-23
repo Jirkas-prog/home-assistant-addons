@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Fixed a discrepancy after folder access changed. The Android request `GET /v1/summary?scope=account` could still count the reader’s own activity on removed cards that the Ingress dashboard already excluded. The summary now uses current card permissions for article totals, sessions and days, and filters topic choices against the current library.
+- Kept other source summaries and offline uploads unchanged. Export and deletion still cover the reader’s entire retained history across sources and devices, including events for removed cards.
+- Refreshed the Ingress sign-in options on return and after an authentication error so changes to the Home Assistant user link take effect in the panel.
+
 ## 1.4.0
 
 - Added an optional read-only dashboard through Home Assistant Ingress. The demo uses the bundled starter cards without a reader login, private data or reading history writes.

@@ -73,6 +73,7 @@ const strings = {
   snippet: ['Vložte tuto jednu položku pod accounts. Před uložením zkontrolujte jedinečnost ID a oprávnění ke složkám. Ostatní účty zachovejte.', 'Add this single entry under accounts. Check that the ID is unique and the folders are correct before saving. Keep the existing readers.'], generated: ['Návrh uložte do správce hesel. Začne platit až po uložení v konfiguraci a restartu doplňku. Při zavření nebo obnovení panelu se ztratí.', 'Save this draft in a password manager. It takes effect after saving the configuration and restarting the app. Closing or refreshing the dashboard discards it.'],
   hide: ['Zahodit návrh', 'Discard draft'], loading: ['Načítám přehled…', 'Loading dashboard…'],
   updated: ['Aktualizováno', 'Updated'], expired: ['Přístup vypršel. Přihlaste se znovu.', 'Access expired. Sign in again.'],
+  changed: ['Přihlášení nebo propojení účtu se změnilo. Vyberte, jak chcete pokračovat.', 'Your login or reader link changed. Choose how to continue.'],
   invalid: ['Přihlášení se nezdařilo. Zkontrolujte čtenářský token nebo propojení účtu.', 'Unable to sign in. Check your reader token or account link.'],
   denied: ['Tento účet nemá přístup ke kartám. Správce může zkontrolovat pole folders.', 'This reader has no accessible cards. Ask the administrator to check folders.'],
   busy: ['Server právě počítá další přehledy. Zkuste to za chvíli.', 'The server is preparing other reports. Try again shortly.'],
@@ -328,39 +329,63 @@ async function call(endpoint, body, signal) {
   if (!response.ok) throw {code:response.status, data};
   return data;
 }
-function closeReport(message) {
+let resume;
+function clearView() {
+  report = info = null;
+  for (const tab of tabs) $(tab).replaceChildren();
+  $('reader').textContent = $('heading').textContent = $('token').value = $('status').textContent = '';
+  $('report').hidden = $('signout').hidden = true;
+  for (const detail of document.querySelectorAll('details')) detail.open = false;
+  showError();
+  translate();
+}
+function closeReport(message, suffix = '', reload = true) {
   request?.abort();
   request = null;
   clearTimeout(timeout);
   if (session) call('logout', {session}).catch(() => {});
-  report = session = expiry = null;
+  session = expiry = resume = null;
   current = 'overview';
-  for (const tab of tabs) $(tab).replaceChildren();
-  $('reader').textContent = $('heading').textContent = $('token').value = $('status').textContent = '';
+  clearView();
   $('home').hidden = false;
-  $('report').hidden = $('signout').hidden = true;
-  for (const detail of document.querySelectorAll('details')) detail.open = false;
   pending(false);
-  showError(message);
+  if (reload && !document.hidden) load('status', null, message, suffix);
 }
-function expire() {
-  if (expiry && Date.now() >= expiry) closeReport('expired');
+function suspend() {
+  // Hide personal fields immediately. Keep only the identity needed to check a return.
+  if (report) resume = {mode:session ? 'session' : report.mode, account:report.account, id:info.haUserId};
+  request?.abort();
+  request = null;
+  clearView();
+  $('home').hidden = true;
 }
-async function load(mode, token) {
+function restore() {
+  if (expiry && Date.now() >= expiry) return closeReport('expired');
+  load(resume?.mode || 'status');
+}
+async function load(mode, token, message, suffix) {
   if (request) return;
   const controller = new AbortController();
   request = controller;
   const limit = setTimeout(() => controller.abort(), 20000);
+  const previous = resume || (info && {id:info.haUserId, account:report?.account});
   pending(true);
   showError();
   try {
+    const status = await call('status', null, controller.signal);
+    if (request !== controller) return;
+    info = status;
+    $('version').textContent = 'Home Assistant · ' + info.version;
+    $('retry').hidden = true;
     if (mode === 'status') {
-      info = await call('status', null, controller.signal);
-      $('version').textContent = 'Home Assistant · ' + info.version;
-      $('retry').hidden = true;
+      $('home').hidden = false;
       $('status').textContent = '';
       translate();
+      showError(message, suffix);
       return;
+    }
+    if (previous?.id !== info.haUserId || (mode === 'linked' && !info.linked)) {
+      return closeReport('changed');
     }
     const payload = {mode};
     if (mode === 'token') payload.token = token;
@@ -372,20 +397,30 @@ async function load(mode, token) {
       expiry = Date.now() + Math.min(900, result.ttl) * 1000;
       timeout = setTimeout(() => closeReport('expired'), expiry - Date.now());
     }
+    // A login or a grant may have changed between the two requests.
+    if ((mode !== 'demo' && result.haUserId !== info.haUserId) ||
+        (previous?.account && previous.account !== result.account)) return closeReport('changed');
+    if (expiry && Date.now() >= expiry) return closeReport('expired');
     delete result.session;
+    resume = null;
     report = result;
     updatedAt = new Date();
-    draw();
+    translate();
     $('home').hidden = true;
     $('report').hidden = $('signout').hidden = false;
-    if (mode !== 'session') window.scrollTo(0, 0);
+    if (!previous?.account) window.scrollTo(0, 0);
   } catch (error) {
     if (request !== controller) return;
-    closeReport();
-    if (mode === 'status') $('retry').hidden = false;
+    if (mode === 'status') {
+      closeReport(null, '', false);
+      $('demo').disabled = true;
+      $('retry').hidden = false;
+      showError('failed');
+      return;
+    }
     const issue = {missing:'missing',unreadable:'unreadable',invalid:'invalidFile'}[error.data?.issue];
-    if (issue && error.data.folder) showError(issue, ' · ' + error.data.folder);
-    else showError(({401: mode === 'session' ? 'expired' : 'invalid', 403:'denied',
+    if (issue && error.data.folder) closeReport(issue, ' · ' + error.data.folder);
+    else closeReport(({401: mode === 'session' ? 'expired' : 'invalid', 403:'denied',
       429:'busy', 503:'unavailable'})[error.code] || 'failed');
   } finally {
     clearTimeout(limit);
@@ -408,8 +443,8 @@ $('retry').onclick = () => load('status');
 $('signout').onclick = () => { closeReport(); window.scrollTo(0, 0); };
 $('refresh').onclick = () => load(session ? 'session' : report.mode);
 for (const btn of document.querySelectorAll('[data-tab]')) btn.onclick = () => select(btn.dataset.tab);
-window.addEventListener('pagehide', () => closeReport());
-document.addEventListener('visibilitychange', expire);
-window.addEventListener('pageshow', event => { if (event.persisted) load('status'); });
+window.addEventListener('pagehide', () => closeReport(null, '', false));
+document.addEventListener('visibilitychange', () => document.hidden ? suspend() : restore());
+window.addEventListener('pageshow', event => { if (event.persisted && !document.hidden) restore(); });
 translate();
 load('status');

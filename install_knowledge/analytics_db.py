@@ -37,7 +37,6 @@ SELECT article, SUM(kind='visit') AS visits, SUM(visible) AS visible,
        SUM(kind='source') AS sources, MAX(depth) AS depth, SUM(kind='detail') AS details,
        SUM(kind='recall') AS attempts, SUM(kind='recall' AND tag='yes') AS correct,
        MAX(ts) AS last
-FROM events WHERE client=? AND scope=? AND article<>'' GROUP BY article
 """
 
 
@@ -98,19 +97,41 @@ def append(db, client, batch, cutoff):
     return {"ok": True}
 
 
-def summary(db, client, scope):
+def summary(db, client, scope, cards=None):
     args = (client, scope)
+    source = " FROM events WHERE client=? AND scope=?"
+    if cards is not None:
+        # One connection per transaction. Insert one pair at a time so a 1,000-card
+        # library works even on SQLite builds limited to 999 bound parameters.
+        db.execute("CREATE TEMP TABLE allowed(article TEXT PRIMARY KEY, topic TEXT) WITHOUT ROWID")
+        db.executemany("INSERT INTO allowed VALUES(?, ?)",
+                       ((card["id"], card["topic"]) for card in cards))
+        # Apply the same visibility rule before aggregation and the top-20 limit.
+        # Android sends navigation without a card ID and topics as topic/<name>.
+        source += """
+            AND (article IN (SELECT article FROM allowed)
+                 OR (article='' AND kind IN ('menu','filter','search','select','open','resume','end','sync')))
+            AND (kind NOT IN ('menu','filter')
+                 OR tag IN ('home','library','stats','settings','topics','all','allCards',
+                            'personal','saved','newCards','due','quick')
+                 OR tag IN (SELECT 'topic/' || topic FROM allowed)
+                 OR tag IN (SELECT topic FROM allowed))
+        """
     rows = {}
-    for row in db.execute(ROWS, args):
+    for row in db.execute(ROWS + source + " AND article<>'' GROUP BY article", args):
         value = dict(row)
         rows[value.pop("article")] = value
     sessions, days = db.execute("""
         SELECT COUNT(DISTINCT session), COUNT(DISTINCT date(ts/1000,'unixepoch','localtime'))
-        FROM events WHERE client=? AND scope=? AND kind='visit'""", args).fetchone()
-    menus = [list(row) for row in db.execute("""
-        SELECT kind,tag,COUNT(*) FROM events WHERE client=? AND scope=? AND kind IN ('menu','filter')
+        """ + source + " AND kind='visit'", args).fetchone()
+    menus = [list(row) for row in db.execute("SELECT kind,tag,COUNT(*)" + source + """
+        AND kind IN ('menu','filter')
         GROUP BY kind,tag ORDER BY COUNT(*) DESC,kind,tag LIMIT 20""", args)]
-    count = db.execute("SELECT COUNT(*) FROM events WHERE client=?", (client,)).fetchone()[0]
+    if cards is None:
+        # Older summary clients expect a total across all sources.
+        count = db.execute("SELECT COUNT(*) FROM events WHERE client=?", (client,)).fetchone()[0]
+    else:
+        count = db.execute("SELECT COUNT(*)" + source, args).fetchone()[0]
     return {"rows": rows, "sessions": sessions, "days": days, "menus": menus, "count": count}
 
 
@@ -145,6 +166,8 @@ def transaction(path, operation, client=None, arg=None):
             return append(db, client, arg, cutoff)
         if operation == "summary":
             return summary(db, client, arg)
+        if operation == "account_summary":
+            return summary(db, client, "account", arg)
         if operation == "export":
             return export_page(db, client, arg)
         if operation == "erase":

@@ -116,7 +116,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         for user, linked in [(None, False), (OTHER_USER, False), (USER, True)]:
             result = await self.request("GET", "/api/status", user=user)
-            self.assertEqual(result, {"version": "1.4.0", "haUserId": user or "",
+            self.assertEqual(result, {"version": "1.4.1", "haUserId": user or "",
                                       "linked": linked, "pin": PIN})
 
     async def test_ingress_and_mobile_routes_are_separate(self):
@@ -162,6 +162,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         self.append("colleague", [event(b, "visit"), event(b, "heart", "on")])
         result = await self.overview("linked")
         self.assertEqual((result["account"], result["mode"]), ("student", "linked"))
+        self.assertEqual(result["haUserId"], USER)
         self.assertFalse(result.get("session"))
         self.assertEqual(result["progress"], {"opened": 1, "rated": 1, "hearts": 1,
                                              "correct": 1, "attempts": 2})
@@ -250,6 +251,8 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         await self.overview("session", 401, client=fresh, session=session)
         restored = await self.overview("session", session=session)
         self.assertEqual(restored["account"], "colleague")
+        self.assertEqual(result["haUserId"], USER)
+        self.assertEqual(restored["haUserId"], USER)
         await self.request("POST", "/api/logout", json={"session": session})
         await self.overview("session", 401, session=session)
 

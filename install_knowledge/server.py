@@ -160,7 +160,7 @@ def search_feed(body, query):
 
 
 def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
-               resolve=None, feed_provider=None):
+               resolve=None, feed_provider=None, summary_cards=None):
     if resolve is None:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
             raise ValueError("Set a 32–128 character token (letters, digits, _ or -)")
@@ -270,7 +270,23 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
             scope = request.query["scope"]
             if not analytics_db.SCOPE.fullmatch(scope):
                 return web.Response(status=400)
-            result = await execute("summary", client, scope)
+            if scope == "account" and summary_cards is not None:
+                # Re-read the current grants and library even when the phone has
+                # an old snapshot. Never fall back to unfiltered history on error.
+                try:
+                    async with read_lock:
+                        cards = await asyncio.to_thread(summary_cards, request["account_id"])
+                except PermissionError as exc:
+                    if exc.errno is not None:  # Filesystem access failed.
+                        return web.json_response({"error": "feed_unavailable"}, status=503)
+                    return web.json_response({"error": "access_denied"}, status=403)
+                except (OSError, ValueError, TypeError, KeyError, RecursionError):
+                    return web.json_response({"error": "feed_unavailable"}, status=503)
+                if not cards:
+                    return web.json_response({"error": "access_denied"}, status=403)
+                result = await execute("account_summary", client, cards)
+            else:
+                result = await execute("summary", client, scope)
         elif request.method == "GET" and request.path == "/v1/events" and list(request.query) == ["after"]:
             cursor = request.query["after"]
             if not re.fullmatch(r"[0-9]{1,19}", cursor) or int(cursor) > 2**63 - 1:
@@ -302,7 +318,8 @@ if __name__ == "__main__":
     os.umask(0o077)
     options = json.loads((DATA / "options.json").read_text(encoding="utf-8"))
     accounts = Accounts(options, FEED.parent, DEFAULT_FEED, validate)
-    app = create_app(None, resolve=accounts.resolve, feed_provider=accounts.feed)
+    app = create_app(None, resolve=accounts.resolve, feed_provider=accounts.feed,
+                     summary_cards=accounts.cards)
     context, fingerprint = tls_context(options)
     app.cleanup_ctx.append(ingress_context(accounts, DATA / "analytics.sqlite3", fingerprint))
     print("Install Knowledge the APP • HTTPS 8765 • feed and analytics ready")

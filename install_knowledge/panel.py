@@ -93,7 +93,7 @@ def create_panel(accounts, db_path, fingerprint):
 
     async def status(request):
         ha_id = ha_identity(request)
-        return web.json_response({"version": "1.4.0", "haUserId": ha_id,
+        return web.json_response({"version": "1.4.1", "haUserId": ha_id,
                                   "linked": ha_id in accounts.linked, "pin": fingerprint})
 
     def calculate(uid):
@@ -149,6 +149,8 @@ def create_panel(accounts, db_path, fingerprint):
                 issue = await asyncio.to_thread(diagnose, accounts, uid) if uid else {}
                 return fail(503, **issue)
         result.update(account=uid or "demo", mode="token" if mode == "session" else mode)
+        if uid:
+            result["haUserId"] = ha_id
         if mode == "token":
             if len(sessions) >= 128:
                 del sessions[next(iter(sessions))]

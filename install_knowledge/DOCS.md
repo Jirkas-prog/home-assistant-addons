@@ -1,6 +1,6 @@
 # Private learning feeds on Home Assistant OS
 
-**Companion 1.4.0** · [Android reader 0.4.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Companion 1.4.1** · [Android reader 0.4.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
 
 ## First connection
 
@@ -24,6 +24,8 @@ Open **Install Knowledge the APP → Open web UI** in Home Assistant. The panel 
 
 Signing out of the panel leaves your Home Assistant login and any configured link in place. To remove the link, the administrator clears `ha_user_id`, saves and restarts the app. A restart also ends all temporary panel sessions. Keep the reader ID unchanged to preserve its history.
 
+When you return to the panel or a sign-in attempt fails, the panel checks your Home Assistant login and account link again. If the login or linked reader changed, choose how to continue on the sign-in screen.
+
 ### Read the report
 
 | Area | What to look for |
@@ -37,9 +39,13 @@ The personal report uses only this reader’s currently permitted Home Assistant
 
 In a secure browser context, open **Connection**, enter the new reader ID and folders and choose **Create draft and token**. This creates a single local YAML entry for `accounts` after validating the ID format and folder list. Save the token in a password manager before leaving this tab. The administrator must confirm the ID is unique and the grants are appropriate, then append the entry without replacing other readers. To rotate a token, change only `token` under the original ID and update the reader’s devices. The change takes effect after saving the options and restarting the app.
 
-## Upgrading from 1.1.0–1.3.0
+## Upgrading from 1.1.0–1.4.0
 
 Update the companion in place, keep account IDs, tokens, folder grants and article IDs, then refresh the Android feed. The database, event format and version 1 feeds remain compatible. Linking a Home Assistant user is optional. Android 0.2.0 receives the order, Android 0.3.0 adds study details and explanations, and Android 0.4.0 also shows a reason on the card. A 1.1.0 server omits those details.
+
+**After a folder change**, refresh the Home Assistant collection on Android and open **Insights → Server history**. In 1.4.0 the Ingress dashboard excluded cards from a revoked folder, but the mobile summary (`GET /v1/summary?scope=account`) could still count that reader’s earlier activity on them. Version 1.4.1 uses current permissions in both places. Only permitted cards contribute to article statistics. A session or day counts when it includes a visit to a permitted card. A topic can still appear in **Menu choices** if another available card uses it.
+
+Revoking folder access leaves the reader’s retained events intact. The phone’s offline upload queue and summaries for the bundled collection, GitHub and NAS are unchanged. Export and deletion still cover the reader’s entire retained history, including events for cards that are no longer available.
 
 Choosing Home Assistant as an article source also pairs analytics. To keep the current starter, GitHub or NAS collection on your phone, use **Settings → Connect analytics** instead. Pairing requires an account with a readable collection. Analytics covers all sources when enabled. Changing your phone's article source leaves the analytics connection in place.
 
@@ -57,7 +63,7 @@ Each account has a unique ID, unique secret token and comma-separated list of fo
 | `starter-rf,science` | Included RF cards plus your science folder |
 | `none` | All article access revoked |
 
-Do not combine `starter` with its subsets. Avoid duplicate folder names. Save and restart after changing accounts, tokens or access. The server rechecks permissions on every feed and search request. Revocation cannot recall copies already downloaded or exported. Losing a phone calls for a new token under the **same ID**. Remove obsolete legacy tokens to prevent reactivation when the account list becomes empty.
+Do not combine `starter` with its subsets. Avoid duplicate folder names. Save and restart after changing accounts, tokens or access. The server rechecks permissions for each feed, search and Home Assistant summary request. Revocation cannot recall copies already downloaded or exported. Losing a phone calls for a new token under the **same ID**. Remove obsolete legacy tokens to prevent reactivation when the account list becomes empty.
 
 The account ID determines ownership of the history. Changing it starts a separate history. Never reuse an ID for a different person. If necessary, erase the original user’s history from a signed-in device before removing that account. A legacy single token is accepted only when the account list is empty, with the original `root` folder and account ID `owner`.
 
@@ -148,10 +154,10 @@ For a certificate trusted by Android, configure both PEM filenames under `/ssl`,
 | Symptom | Check |
 | --- | --- |
 | 401 | Token, account ID and saved configuration. After token rotation, reconnect the correct account. |
-| 403 | No accessible collection. Verify the reader’s folder grants. |
+| 403 | No accessible collection. Check the reader’s folder grants. An account summary also requires at least one accessible card. |
 | 404 | Host, mapped port and base URL. Android adds the route. |
 | 429 in the panel | Other reports are being prepared. Wait a moment and retry. |
-| 503 | Readability of all granted files, valid JSON, limits and free space in the private data directory. |
+| 503 | Check all granted files, JSON, size limits and free space in the private data directory. If the library cannot be verified, the server withholds the Home Assistant summary. |
 | Certificate error | Server name, device clock and fingerprint. Keep TLS verification enabled. |
 | Only the demo works | Open the panel from your own Home Assistant login. Both personal sign-in methods require Ingress to supply a valid user ID. Using a reader token does not require saving a link in `ha_user_id`. |
 | Token field unavailable | Open Home Assistant over trusted HTTPS or ask the administrator to link your own Home Assistant ID. The Android service certificate alone cannot secure the Home Assistant web page. |

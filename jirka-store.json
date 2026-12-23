@@ -229,7 +229,7 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "kind": "ha-addon",
       "description": "V Home Assistantu uvidíte, co jste četli, proč vám model nabízí další články a které základy v knihovně chybí. Každý čtenář má vlastní historii a přístup jen k povoleným složkám.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
