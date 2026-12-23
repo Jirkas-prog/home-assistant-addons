@@ -16,12 +16,22 @@ CHOICES = {
 }
 
 
-def state(accounts, db_path, uid):
+def state(accounts, db_path, uid, *, save_plan=False):
     """Rebuild only the marks the reader may currently see, in timestamp and sequence order."""
-    data = json.loads(accounts.feed(uid, db_path))
+    if accounts.persistent:
+        from personal_feed import build_feed
+        data = json.loads(build_feed(accounts, uid, db_path, save=save_plan))
+    else:
+        data = json.loads(accounts.feed(uid, db_path))
     cards = data["articles"]
     marks = {card["id"]: {"heart": False, "vote": "", "seen": False, "level": 0, "due": 0}
              for card in cards}
+    if "personalization" in data:
+        plan = data["personalization"]
+        for cid, count in plan["counts"].items():
+            marks[cid].update(seen=True, visits=count)
+        for cid in plan["favorites"]:
+            marks[cid]["heart"] = True
     last = ""
     history = analytics_db.history(db_path, uid)
     now = time.time_ns() // 1_000_000
@@ -44,7 +54,10 @@ def state(accounts, db_path, uid):
                 mark["seen"] = True
                 level = min(5, mark["level"] + 1) if tag == "yes" else 0
                 mark.update(level=level, due=event["ts"] + INTERVALS[level] * DAY)
-    return {"account": uid, "articles": cards, "marks": marks, "last": last}
+    result = {"account": uid, "articles": cards, "marks": marks, "last": last}
+    if "personalization" in data:
+        result["personalization"] = data["personalization"]
+    return result
 
 
 def check_batch(events):

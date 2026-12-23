@@ -206,6 +206,29 @@ window.knowledgeReader = (() => {
       systemNight:matchMedia('(prefers-color-scheme: dark)').matches,
       theme:document.documentElement.dataset.skin,
       size:preference('size',['normal','large','extra']), readingMode:preference('readingMode',['scroll','cards'])};
+    async function savePlan(raw) {
+      if (s !== active || s.revoked || s.invisible || !s.auth?.session || s.savingPlan) return;
+      s.savingPlan = true;
+      let error = '';
+      try {
+        const settings = JSON.parse(raw);
+        await flush(s);
+        if (active !== s) return;
+        await send(s,'preferences',{settings});
+        const data = await send(s,'reader');
+        if (active !== s) return;
+        if (data.account !== s.auth.account || !data.articles?.length || !data.personalization) throw {code:401};
+        s.feed = data;
+        config.last = data.last;
+        config.updated = Date.now();
+      } catch (err) {
+        if (denied(s,err)) return;
+        error = [400,409,413].includes(err.code) ? 'CONFIG' : err.code >= 500 ? 'SERVER' : 'NETWORK';
+      } finally {
+        s.savingPlan = false;
+      }
+      if (active === s) win.onPlanSaved(error);
+    }
     async function refresh(stats) {
       let error = '';
       try {
@@ -249,7 +272,12 @@ window.knowledgeReader = (() => {
         });
         return true;
       },
-      feed:() => JSON.stringify({version:1,articles:s.feed?.articles || []}),
+      savePlan(raw) {
+        if (active !== s || s.revoked || s.invisible || !s.auth?.session || s.savingPlan) return false;
+        savePlan(raw);
+        return true;
+      },
+      feed:() => JSON.stringify({version:1,articles:s.feed?.articles || [],personalization:s.feed?.personalization}),
       marks:() => JSON.stringify(s.feed?.marks || {}),
       summary:() => JSON.stringify(s.summary),
       mark(id, raw) { if (s === active && Object.hasOwn(s.feed.marks,id)) s.feed.marks[id] = JSON.parse(raw); },

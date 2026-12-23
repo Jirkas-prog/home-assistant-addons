@@ -24,7 +24,7 @@ function accountPanel(settingsPage){
     btn('dashboard',icon('stats',17)+webText('Zpět do panelu','Back to dashboard'),'soft')+'</section>';
 }
 function settings(){
-  main.innerHTML='<div class="pad"><h1>'+t('settings')+'</h1><section class="look">'+appearance()+'</section>'+
+  main.innerHTML='<div class="pad"><h1>'+t('settings')+'</h1><section class="look">'+appearance()+'</section>'+(typeof planPanel==='function'?planPanel():'')+
     '<h3>Home Assistant</h3>'+accountPanel(true)+
     '<h3>'+t('lang')+'</h3><div class="seg">'+
     ['cs','en'].map(l=>btn('lang:'+l,l==='cs'?'Čeština':'English',lang===l?'chosen':'','aria-pressed="'+(lang===l)+'"')).join('')+

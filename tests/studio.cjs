@@ -26,7 +26,7 @@ async function check(browser,width,admin=true) {
   const faults = [], calls = [], writes = [], issued = new Map(), revoked = [];
   const directory = {version:'test',users:structuredClone(users),folders:[
     {id:'starter',count:33},{id:'starter-rf',count:8},{id:'starter-world',count:25},
-    {id:'eseje',count:22},{id:'unavailable',count:0,issue:'missing'}]};
+    {id:'eseje',count:22},{id:'qa-study',name:'Pokusné otázky',count:0,kind:'study',editable:true,parent:'',revision:1},{id:'unavailable',count:0,issue:'missing'}]};
   let n=0, release, delay=false;
   await context.route('**/*',async route=>{
     const req=route.request(), url=new URL(req.url()), raw=req.postData()||'';
@@ -37,13 +37,14 @@ async function check(browser,width,admin=true) {
     const asset=url.pathname.slice(prefix.length);
     if(asset==='password.js')return route.fulfill({contentType:'text/javascript',
       body:'window.knowledgePassword=async value=>{ if(value!=='+JSON.stringify(pass)+')throw Error("Normalization");return {fixture:true} }'});
-    if (['','client.js','panel.js','panel.css','dock.jpg'].includes(asset) || /^reader\/[\w.-]+$/.test(asset))
+    if (['','client.js','panel.js','editor.js','panel.css','dock.jpg'].includes(asset) || /^reader\/[\w.-]+$/.test(asset))
       return route.fulfill({path:path.join(root,asset||'panel.html')});
     const body=JSON.parse(raw||'{}');
     calls.push(asset);
     if (asset==='api/status') return ok(admin?{version:'test',admin:true,pin:'b'.repeat(64)}:{version:'test',linked:true,haUserId:identity});
     if (!admin && asset.startsWith('api/studio')) {faults.push('Unauthorized admin request');return ok({},403);}
     if (asset==='api/studio') return ok(directory);
+    if (asset==='api/studio/cards' && body.op==='list') return ok({folder:body.folder,cards:[],revision:1});
     if (asset==='api/studio/users') {
       writes.push(body);
       if (body.op==='create') {
@@ -127,6 +128,17 @@ async function check(browser,width,admin=true) {
       await show('#'+name+' > :first-child');
       await layout();
     }
+    if (width===320) {
+      await tab('content');await show('#newCard');await layout();
+      await click('#importCards');await click('#promptBuilder summary');
+      await el('#promptTopic').fill('Optika <i data-fault>pokus</i>');
+      const before=calls.length;
+      await click('#makePrompt');await click('#copyPrompt');
+      assert.ok(await el('#promptText').evaluate(node=>node.value.length>200 &&
+        node.selectionStart===0 && node.selectionEnd===node.value.length),'Fallback selects text for manual copy');
+      assert.equal(calls.length,before,'Preparing a prompt must not trigger any network request');
+      await click('#toolCancel');await tab('users');
+    }
     assert.equal(await el('[data-fault]').count(),0);
     await click('#openReader');await ready(users[0].name);
     assert.equal(await inside('[data-act=feedback]').count(),0);
@@ -173,9 +185,18 @@ async function check(browser,width,admin=true) {
     await el('#userName').fill('  Ｋlára  ');
     await el('#userPassword').fill('short');await click('#saveUser');await show('#formIssue');
     await el('#userPassword').fill(pass);
-    await el('#folderOptions [value=starter]').check();
-    await el('#folderOptions [value=starter-rf]').check();
-    assert.equal(await el('#folderOptions [value=starter]').isChecked(),false);
+    const rootGrant=el('#folderOptions [value=starter]'), rf=el('#folderOptions [value=starter-rf]'), world=el('#folderOptions [value=starter-world]');
+    await rf.check();await rootGrant.check();
+    for(const child of [rf,world]) {
+      assert.equal(await child.isChecked(),true);
+      assert.equal(await child.isDisabled(),true);
+      assert.ok((await child.boundingBox()).x>(await rootGrant.boundingBox()).x);
+    }
+    await rootGrant.uncheck();
+    assert.equal(await world.isChecked(),false);
+    assert.equal(await rf.isChecked(),true);
+    assert.equal(await world.isEnabled(),true);
+    assert.equal(await rf.isEnabled(),true);
     await click('#saveUser');await el('#userDialog').waitFor({state:'hidden'});
     assert.deepEqual(writes.at(-1),{op:'create',name:'Klára',folders:['starter-rf'],verifier:{fixture:true}});
     await el('.person').last().locator('.soft').click();

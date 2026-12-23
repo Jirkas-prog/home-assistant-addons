@@ -7,6 +7,7 @@ import re
 import stat
 
 import analytics_db
+import authoring
 from identity import Directory, NAME, TOKEN, legacy_entries, option_folders
 from metadata import metadata
 from ranking import recommend
@@ -101,35 +102,61 @@ class Accounts(Directory):
                 raise ValueError("Expected regular file")
             return stream.read(MAX_BYTES+1)
 
+    def folders_for(self, uid):
+        if self.persistent:
+            return authoring.visible(self, uid)[0]
+        return authoring.expand(self.grants.get(uid, ()), {})
+
     def cards(self, uid):
-        folders = self.grants.get(uid, ())
+        if self.persistent:
+            folders, managed = authoring.visible(self, uid, documents=True)
+        else:
+            folders = [authoring.external(f) for f in self.grants.get(uid, ())]
+            managed = {}
         if not folders:
             raise PermissionError("No accessible collections")
         result = []
-        size = 0
-        for folder in folders:
-            raw = self.read(folder)
-            size += len(raw)
-            if size > 2 * MAX_BYTES:
-                raise ValueError("Reduce the configured library size")
-            self.validate(raw)
-            for original in json.loads(raw)["articles"]:
+        size, default = 0, None
+        for info in folders:
+            folder = info["id"]
+            if folder in DEFAULTS and default is not None:
+                originals = default
+            else:
+                if folder in managed:
+                    raw = managed[folder]
+                    self.validate(raw, managed=True)
+                else:
+                    raw = self.read(folder)
+                    self.validate(raw)
+                size += len(raw)
+                if size > 2 * MAX_BYTES:
+                    raise ValueError("Reduce the configured library size")
+                originals = json.loads(raw)["articles"]
+                if folder in DEFAULTS:
+                    default = originals
+            for original in originals:
                 if folder in ("starter-rf","starter-world") and (original["topic"] == "RF") != (folder=="starter-rf"):
                     continue
                 a = {field: original[field] for field in FIELDS}
                 a["sources"] = [{"url":s["url"], "title":s["title"]} for s in original["sources"]]
                 a.update(metadata(original))
                 a["folder"] = folder
+                if folder in managed:
+                    a["type"] = "study" if info["kind"] == "study" else "article"
+                    a["createdAt"] = original["createdAt"]
                 namespace = "starter" if folder in DEFAULTS else folder
                 a["id"] = namespace + "." + hashlib.sha256(original["id"].encode()).hexdigest()[:32]
                 result.append(a)
                 if len(result)>1000:
                     raise ValueError("Too many articles")
-        if not result:
+        if not result and not self.persistent:
             raise PermissionError("No accessible articles")
         return result
 
     def feed(self, uid, db_path):
+        if self.persistent:
+            from personal_feed import build_feed
+            return build_feed(self, uid, db_path)
         cards = self.cards(uid)
         events = analytics_db.history(db_path,uid)
         ordered = recommend(cards, events)

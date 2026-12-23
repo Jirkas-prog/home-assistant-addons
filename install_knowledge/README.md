@@ -1,6 +1,6 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.9.0** · [Android reader 0.9.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
+**Home Assistant app 1.10.0** · [Android reader 0.10.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
 ## Open Studio
 
@@ -16,9 +16,31 @@ Choose the reader in the top bar and switch to **Reader**. **Invisible** opens t
 
 **Read** opens sections. Pick a category for a feed limited to that section. **Feed** scrolls through the full personalized list. The envelope opens a single-line suggestion with its original screen and article context. Close to keep the draft, cancel to discard it or send to save it. A submitted title or topic can disclose a private article. Give only trusted people administrator access.
 
+## Write and import cards
+
+Studio stores new folders and their articles privately in `/data/accounts.sqlite3`. The built-in collections and shared JSON files stay read-only. Add a folder, choose regular articles or study cards and optionally choose a parent. In a user’s folder list a checked parent grants access to all descendants, including future children. Inherited boxes are checked and disabled. Clearing the parent restores separately selected descendants. A child grant alone gives no access to a sibling.
+
+For a new study card enter a question and an answer. For a regular post add a topic, title, summary, body, question and answer. You may attach up to five HTTPS sources. Use the existing card editor for corrections so the card keeps its identity. Move, rename and delete only your own folders. Only an empty, unassigned folder without children can be removed.
+
+Use **Import** in a study folder to select a file or paste UTF-8 text. From NotebookLM, [download the flashcards as CSV](https://support.google.com/gemininotebook/answer/16958963?hl=en-GB). Other tools can export CSV or tab-separated text. Put the question first and the answer second. An optional first row such as `Question,Answer` or `Front,Back` is supported. Quote commas and multiline fields in CSV. Review the preview and duplicate count, then confirm. A conflicting question or a change to the destination requires a new preview. The input limit is 2 MiB and 1,000 cards. The final phone feed has a separate 4 MiB limit.
+
+For AI-assisted drafting, prepare a prompt with the desired topic, level and count. Copy the prompt into your chosen chat. Check citations and answers before importing the generated JSON. The app does not send your materials or credentials to an external model. A minimal study deck looks like this.
+
+```json
+{"version":1,"articles":[{"question":"What unit measures frequency?","answer":"Hertz (Hz)."}]}
+```
+
+## Feed and learning
+
+In **Settings → Feed and learning**, assign each available folder to **Fun**, **Study** or **Skip**. Enable study and choose 1–50 regular posts before each lesson. For example, 3 gives three articles, one question, then three more articles. A study-only selection works on its own. If the study deck runs out, regular reading continues. Unused lessons remain accessible in the library. On study cards, reveal the answer when ready and grade it yourself.
+
+Choose **Unlimited** or a maximum of 1–100 visits per card. This is a cumulative limit. Opening a card manually also counts, browsing a shelf does not. Raising 1 to 2 lets a once-opened card return. Favorites can be exempt. The limit controls spontaneous recommendations, so you can still find the card yourself. With measurement off the server cannot count unsent visits. The phone can apply its own local history.
+
+With Home Assistant as the source, the server prepares a separate order for each account at a configurable local time (03:00 by default). Changing settings or asking Studio to recalculate takes effect immediately. Refresh the phone to get the latest choices. Time zone, next run and the last calculation belong to that reader’s server profile. The initial counter uses only visits still present during the upgrade. Totals and the last favorite choice survive expiry of individual events. Clearing server history clears them and invalidates the learned order.
+
 ## Accounts, migration and access
 
-Back up the app before upgrading. Sync pending phone activity first. On first startup Studio imports legacy names and grants once. Check access and set each reader's first password in Studio. The previous phone credentials stop working. Upgrading the phone can clear the old server connection, downloaded private feed, pending events and draft. Keep a copy of anything still needed before upgrading.
+Existing 1.9.0 accounts, passwords and permissions carry over. Back up before upgrading. When upgrading a legacy token-based installation, check the imported accounts and set their first passwords in Studio.
 
 Account data lives in `/data/accounts.sqlite3`. Legacy import fields are ignored after initialization and can be cleared after verification. Manage readers only in Studio. Renaming a reader retains their history. Resetting a password or removing access revokes the relevant sessions. Removing an account does not transfer its history or suggestions to a new account with the same name. To suspend a reader, clear their folder selection. Offline copies may remain on disconnected phones until they reconnect.
 

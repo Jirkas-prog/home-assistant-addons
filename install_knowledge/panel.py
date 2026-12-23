@@ -14,13 +14,14 @@ from aiohttp import web
 import analytics_db
 import insights
 import reader
+import personal_feed
 from studio import Studio, VERSION, administrator
 
 SUPERVISOR_IP = "172.30.32.2"
 SESSION_SECONDS = 900
 EVENT_BYTES = 256 * 1024
 FEEDBACK_PATH = "/api/reader/feedback"
-READER_API = frozenset(("/api/reader", "/api/summary", "/api/events", FEEDBACK_PATH))
+READER_API = frozenset(("/api/reader", "/api/summary", "/api/events", "/api/preferences", FEEDBACK_PATH))
 READER_FILES = {
     "text/html": ("index.html",),
     "text/javascript": ("web.js", "app.js", "design.js", "i18n.js"),
@@ -87,7 +88,14 @@ def demo(accounts):
 
 
 def diagnose(accounts, uid):
-    for folder in accounts.grants[uid]:
+    local = set()
+    if accounts.persistent:
+        import authoring
+        with accounts.connect() as db:
+            local = set(authoring.local_folders(db))
+    for folder in accounts.grants.get(uid, ()):
+        if folder in local:
+            continue
         try:
             accounts.validate(accounts.read(folder))
         except FileNotFoundError:
@@ -107,7 +115,7 @@ def create_panel(accounts, db_path, fingerprint):
     sessions = {}
     production = accounts.persistent
     if production:
-        Studio(accounts, sessions).register(app)
+        Studio(accounts, sessions, db_path).register(app)
     workers = asyncio.Semaphore(2)
 
     def asset(filename, mime):
@@ -131,10 +139,17 @@ def create_panel(accounts, db_path, fingerprint):
                                   "linked": ha_id in accounts.linked, "pin": fingerprint})
 
     def calculate(uid):
-        cards = accounts.cards(uid) if uid else demo(accounts)
+        if production:
+            plan, cards = personal_feed.snapshot(accounts, db_path, uid)
+        else:
+            cards = accounts.cards(uid) if uid else demo(accounts)
         history = analytics_db.history(db_path, uid) if uid else []
         view = insights.build(cards, history, time.time_ns() // 1_000_000)
         if production and uid:
+            allowed = {c["id"]: c for c in cards}
+            view["preview"] = [dict(title=allowed[k]["title"], topic=allowed[k]["topic"],
+                                    folder=allowed[k]["folder"], **allowed[k]["recommendation"])
+                               for k in plan["order"][:insights.LIMIT]]
             view["feedback"] = analytics_db.studio_read(db_path, uid, cards, feedback=True)
         return view
 
@@ -142,12 +157,15 @@ def create_panel(accounts, db_path, fingerprint):
         personal = request.path in READER_API
         writing = request.path == "/api/events"
         submitting = request.path == FEEDBACK_PATH
+        planning = request.path == "/api/preferences"
+        if planning and not production:
+            return fail(403)
         if production and not administrator(request):
             return fail(403)
         # Leave the small request cap on login, status and reader lookups.
-        payload = "events" if writing else "feedback" if submitting else None
+        payload = "settings" if planning else "events" if writing else "feedback" if submitting else None
         if payload:
-            limit = EVENT_BYTES if writing else analytics_db.FEEDBACK_BYTES
+            limit = 65536 if planning else EVENT_BYTES if writing else analytics_db.FEEDBACK_BYTES
             request = request.clone(client_max_size=limit + 1)
         raw = await request.read()
         if payload and len(raw) > limit:
@@ -216,8 +234,17 @@ def create_panel(accounts, db_path, fingerprint):
             return fail(429)
         async with workers:
             try:
-                if request.path == "/api/reader":
-                    result = await asyncio.to_thread(reader.state, accounts, db_path, uid)
+                if planning:
+                    if not isinstance(data["settings"], dict):
+                        return fail(400)
+                    try:
+                        result = await asyncio.to_thread(personal_feed.get_plan, accounts, db_path, uid,
+                                                         settings=data["settings"])
+                    except ValueError:
+                        return fail(400)
+                elif request.path == "/api/reader":
+                    result = await asyncio.to_thread(reader.state, accounts, db_path, uid,
+                                                     save_plan=production and not session[3])
                 elif production and request.path == "/api/summary":
                     cards = await asyncio.to_thread(accounts.cards, uid)
                     result = await asyncio.to_thread(analytics_db.studio_read, db_path, uid, cards)
@@ -269,6 +296,7 @@ def create_panel(accounts, db_path, fingerprint):
     app.router.add_get("/", asset(root / "panel.html", "text/html"))
     app.router.add_get("/panel.css", asset(root / "panel.css", "text/css"))
     app.router.add_get("/dock.jpg", asset(root / "dock.jpg", "image/jpeg"))
+    app.router.add_get("/editor.js", asset(root / "editor.js", "text/javascript"))
     app.router.add_get("/password.js", asset(root / "password.js", "text/javascript"))
     app.router.add_get("/panel.js", asset(root / "panel.js", "text/javascript"))
     app.router.add_get("/client.js", asset(root / "client.js", "text/javascript"))

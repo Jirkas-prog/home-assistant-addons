@@ -43,14 +43,124 @@ function measureCard(){
  const el=$('#card');if(el)el.classList.toggle('long',el.scrollHeight>el.clientHeight+2);
 }
 function systemTheme(dark){cfg.systemNight=dark;applyStyle()}
+// The library is the full authorised snapshot. Suggestions are a separate view.
+let plan, planBusy=false, planDraft=null, lastPlanRefresh=0;
+const studyCard=a=>a?.type==='study';
+const front=a=>studyCard(a)?a.question:a.title;
+const localGroup=a=>a.folder?'f:'+a.folder:'t:'+a.topic;
+const safeCount=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+const hasRole=(obj,id)=>Object.prototype.hasOwnProperty.call(obj,id);
+const roleTypes=['fun','study','off'];
+function loadCollection(){
+ const feed=JSON.parse(api.feed());
+ data=feed.articles;
+ const remote=serverFeed()&&!cfg.demoPlan;
+ const meta=remote?feed.personalization:null;
+ const folders=new Map();
+ if(remote){
+   for(const f of Array.isArray(meta?.folders)?meta.folders:[]){
+     if(!f||typeof f.id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(f.id))continue;
+     folders.set(f.id,{id:f.id,name:term(f.name,128)||f.id,parent:f.parent,kind:f.kind==='study'?'study':'fun',count:0});
+   }
+   for(const a of data){const f=folders.get(a.folder);if(f)f.count++}
+ }else for(const a of data){
+   const id=localGroup(a);
+   if(!folders.has(id))folders.set(id,{id,name:a.folder||a.topic,kind:'study',count:0});
+   const group=folders.get(id);
+   if(!studyCard(a))group.kind='fun';
+   group.count++;
+ }
+ const raw=(remote?meta?.settings:cfg.localPlan)||{};
+ const roles=Object.create(null);
+ for(const f of folders.values()){
+   const value=raw.roles&&hasRole(raw.roles,f.id)?raw.roles[f.id]:null;
+   roles[f.id]=roleTypes.includes(value)?value:f.kind;
+ }
+ const settings={
+   learning:raw.learning===true,
+   interval:Number.isInteger(raw.interval)&&raw.interval>=1&&raw.interval<=50?raw.interval:3,
+   limit:Number.isInteger(raw.limit)&&raw.limit>=0&&raw.limit<=100?raw.limit:0,
+   keepFavorites:raw.keepFavorites!==false,
+   time:typeof raw.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.time)?raw.time:'03:00',
+   roles
+ };
+ const order=remote&&meta?Array.from(new Set(Array.isArray(meta.order)?meta.order:[])):null;
+ plan={remote,legacy:remote&&!meta,settings,folders,order,counts:meta?.counts||{},
+   favorites:Array.isArray(meta?.favorites)?new Set(meta.favorites):null,
+   zone:term(meta?.timezone,80),updatedAt:safeCount(meta?.updatedAt),nextAt:safeCount(meta?.nextAt)};
+ if(!remote)plan.day=planDay();
+}
+function seenCount(a){
+ const m=marks[a.id];
+ return Math.max(safeCount(plan.counts[a.id]),safeCount(m?.visits),m?.seen?1:0);
+}
+// Reading a remote heart must not turn it into a permanent local override.
+function isFavorite(a){
+ return marks[a.id]?.heart??plan.favorites?.has(a.id)??false;
+}
+function allowedByLimit(a){
+ const s=plan.settings;
+ // An ID above the server limit can only have been allowed by the server's
+ // current favourite override. A subsequent local removal cancels the override.
+ const heart=plan.favorites?isFavorite(a):marks[a.id]?.heart??(plan.remote&&safeCount(plan.counts[a.id])>=s.limit);
+ return !s.limit||s.keepFavorites&&heart||seenCount(a)<s.limit;
+}
+function planDay(){
+ // Calendar dates keep the chosen local time through daylight saving changes.
+ const today=new Date(), [hour,minute]=plan.settings.time.split(':').map(Number);
+ if(today.getHours()*60+today.getMinutes()<hour*60+minute)today.setDate(today.getDate()-1);
+ return Math.floor(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())/86400000);
+}
+function mixLocal(items){
+ const {learning,interval,roles}=plan.settings;
+ const regular=[],study=[];
+ for(const a of items){
+   const role=roles[localGroup(a)];
+   if(role==='off'||!allowedByLimit(a))continue;
+   if(role==='study'){if(learning)study.push(a)}
+   else regular.push(a);
+ }
+ if(!study.length)return regular;
+ if(!regular.length)return study;
+ const result=[];
+ let i=0,j=0;
+ while(i<regular.length&&j<study.length){
+   result.push(...regular.slice(i,i+interval));i+=interval;
+   if(i<=regular.length)result.push(study[j++]);
+ }
+ return result.concat(regular.slice(i));
+}
+function suggestions(items){
+ if(plan.remote){
+   if(plan.legacy)return items;
+   const byId=new Map(items.map(a=>[a.id,a]));
+   return plan.order.map(id=>byId.get(id)).filter(a=>a&&allowedByLimit(a));
+ }
+ return mixLocal(items);
+}
+function personalCards(){
+ return selection({mode:'personal',topic:'',query:''});
+}
+function isFeed(){
+ return !shelfKey&&!libraryReturn&&mode==='allCards'&&!topic&&!query;
+}
+function planEmpty(back=false){
+ const canEdit=!cfg.invisible&&!plan.legacy;
+ const key=!data.length?'planNoCards':plan.settings.limit?'planExhausted':'planExcluded';
+ return '<div class="empty planEmpty">'+icon('stack',38)+'<h1>'+t(data.length?'planEmpty':'planNotYet')+
+   '</h1><p>'+t(key)+'</p>'+(canEdit?btn('editPlan',t('planEdit'),'primary'):'')+
+   btn('fullLibrary',t('planLibrary'),'soft')+
+   (back?btn('prev',icon('left',18)+t('backCard'),'soft endBack'):'')+'</div>';
+}
+
 function readState(){
  rows=[];shelfKey=shelfTitle=browseFilter='';browseTop=chipsLeft=0;browseLimit=18;rowOffsets.clear();
  libraryReturn=null;visibleList=[];recentSet.clear();
  cfg=JSON.parse(api.status()); lang=cfg.lang||'cs';previousVisit=null;pendingFeed=false;readingFilter=null;
- data=JSON.parse(api.feed()).articles; marks=Object.assign(Object.create(null),JSON.parse(api.marks()));
- feedCursor=cfg.last||'';feedTrail=[];
- mode='allCards';topic='';query='';deck=data.slice();
- pos=Math.max(0,deck.findIndex(a=>a.id===cfg.last));
+ marks=Object.assign(Object.create(null),JSON.parse(api.marks()));loadCollection();
+ feedCursor=plan.remote&&!plan.legacy?'':cfg.last||'';feedTrail=[];lastPlanRefresh=0;
+ mode='allCards';topic='';query='';deck=personalCards();
+ pos=Math.max(0,deck.findIndex(a=>a.id===feedCursor));
  // Resume the current card without stranding the reader behind new suggestions.
  if(serverFeed()&&pos>0){deck.unshift(deck.splice(pos,1)[0]);pos=0}
  applyStyle();
@@ -73,13 +183,17 @@ function start(){
  const a=current(), now=performance.now();
  const resume=previousVisit && previousVisit.id===a.id;
  visit={id:a.id,active:now,checkpoint:now,depth:0,total:resume?previousVisit.total:0,action:resume?previousVisit.action:false};
- if(!resume)log('visit',mode);
- if(!shelfKey){
-   if(libraryReturn||mode!=='allCards'||topic||query)feedTrail=[];
+ if(!resume){
+   log('visit',mode);
+   if(!cfg.invisible){
+     const m=mark(a);m.visits=seenCount(a)+1;m.seen=true;save(a);
+   }
+ }
+ if(isFeed()||!shelfKey&&!plan.order&&!cfg.localPlan){
+   if(!isFeed())feedTrail=[];
    feedCursor=a.id;
    api.pref('last',a.id);
  }
- if(!mark(a).seen){mark(a).seen=true;save(a)}
 }
 function tick(stop=false){
  if(!visit)return;
@@ -339,19 +453,19 @@ function homeRows(){
    for(const topic of topics.keys())if(names.includes(norm(topic.trim())))grouped.add(topic);
    add(key,t(key),cards);
  }
- add('saved',t('saved'),ranked.filter(a=>marks[a.id]?.heart));
+ add('saved',t('saved'),data.filter(isFavorite));
  for(const [topic,cards] of topics)if(!grouped.has(topic))add('topic/'+topic,topic,cards);
  return groups;
 }
 function shelfCard(a,i,n){
- const minutes=Math.max(1,Math.ceil((a.body+' '+a.summary).split(/\s+/).length/200));
- const saved=marks[a.id]?.heart;
+ const minutes=studyCard(a)?1:Math.max(1,Math.ceil((a.body+' '+a.summary).split(/\s+/).length/200));
+ const saved=isFavorite(a);
  return btn('shelf:'+i+'.'+n,
    '<span class="poster">'+plate(a)+'<span class="minutes">'+minutes+' min</span>'+
      (saved?'<span class="kept">'+icon('heart',15,true)+'</span>':'')+'</span>'+
-   '<span class="shelfTitle">'+prose(a.title)+'</span>'+
+   '<span class="shelfTitle">'+prose(front(a))+'</span>'+
    '<span class="byline">'+esc(a.topic)+(a.learning?.level?' · '+t('level')+' '+esc(a.learning.level):'')+'</span>',
-   'shelfCard','aria-label="'+esc(a.title+' · '+a.topic)+'"');
+   'shelfCard','aria-label="'+esc(front(a)+' · '+a.topic)+'"');
 }
 function browse(){
  rows=homeRows();
@@ -370,9 +484,9 @@ function browse(){
      (single&&count<r.cards.length?btn('moreBrowse',t('more'),'soft moreBrowse'):'')+'</section>';
  };
  main.innerHTML='<div id="browseTopics">'+chip(t('browseAll'),-1)+rows.map((r,i)=>['picks','new'].includes(r.key)?'':chip(r.title,i)).join('')+'</div>'+
+   (!single&&!rows.some(r=>r.key==='picks')?planEmpty():'')+
    (single?drawRow(rows[selected],selected):rows.slice(0,browseLimit).map(drawRow).join(''))+
-   (!single&&rows.length>browseLimit?btn('moreBrowse',t('more'),'soft moreBrowse'):'')+
-   (!rows.length?'<div class="empty"><p>'+t('empty')+'</p></div>':'');
+   (!single&&rows.length>browseLimit?btn('moreBrowse',t('more'),'soft moreBrowse'):'');
  for(const strip of main.querySelectorAll('.shelfStrip'))strip.scrollLeft=rowOffsets.get(rows[+strip.dataset.index].key)||0;
  $('#browseTopics').scrollLeft=chipsLeft;
  main.scrollTop=browseTop;
@@ -452,7 +566,7 @@ function noteLine(value){
 function noteContext(){
  const card=modal==='history'?historyArticle:page==='home'?current():null;
  const view=modal==='quiz'&&$('#solution .solution')?'answer':
-   modal==='connect'?'config':modal||(page==='home'&&!card?'end':'main');
+   ['connect','plan'].includes(modal)?'config':modal||(page==='home'&&!card?'end':'main');
  const origin=page==='browse'?rows.find(r=>r.key===browseFilter)?.title:
    page==='home'&&shelfKey?shelfTitle:page==='library'||page==='home'?
      [mode==='quick'?t('quickTitle'):t(mode),topic,query?t('noteSearch'):''].filter(Boolean).join(' · '):'';
@@ -604,26 +718,31 @@ function render(){
 function slideMarkup(index,preview=false){
  const a=deck[index];
  if(!a){
+   if(!deck.length&&(isFeed()||mode==='personal'||mode==='quick'))return planEmpty();
+   if(isFeed()&&plan.settings.limit&&!personalCards().length)
+     return planEmpty(true);
    const review=mode==='due',quick=mode==='quick',next=upcoming(),remaining=review&&data.some(isDue);
    return `<div class="empty">${icon('check',48)}<h1>${t(review&&!remaining?'readyDone':quick?'quickEnd':deck.length?'end':'empty')}</h1>
    ${review&&!remaining&&next?`<p>${t('nextDue')} · ${stamp(next)}</p>`:''}
    ${shelfKey?btn('backShelf',t('backToHome'),'primary')+(deck.length?btn('again',t('again'),'soft'):''):review?(remaining?btn('filter:due',t('reviewAll'),'primary'):''):quick?btn('quick',t('another'),'primary'):btn('again',t(deck.length?'again':'reset'),'primary')}
    ${deck.length?btn('prev',icon('left',18)+t('backCard'),'soft endBack'):''}${shelfKey?'':btn('page:library',t('library'),'soft')+btn('topics',t('topics'),'soft')}</div>`;
  }
- const min=Math.max(1,Math.ceil((a.body+' '+a.summary).split(/\s+/).length/200));
+ const flash=studyCard(a);
+ const min=flash?1:Math.max(1,Math.ceil((a.body+' '+a.summary).split(/\s+/).length/200));
  const study=learningOf(a),serverReason=recommendation(a)?a.recommendation.reason:'';
  const why=serverReason?btn('why',icon('spark',16)+'<span>'+t('short_'+serverReason)+'</span>','why'):'';
  return `<section class="feedCard" ${preview?'':'id="card" aria-labelledby="cardTitle"'}>
    <div class="hero">${plate(a)}<div class="coverTags">${shelfKey?'<span class="tag">'+esc(a.topic)+'</span>':btn('topics','<span>'+esc(topic||a.topic)+'</span>'+icon('down',16),'tag','aria-label="'+t('selectTopic')+' · '+esc(topic||a.topic)+'"')}${why}</div></div>
    <div class="story">
     <article>
-     <div class="meta">${icon('timer',15)} ${min} min
+     <div class="meta">${flash?icon('stack',15)+' '+t('studyLabel'):icon('timer',15)+' '+min+' min'}
        ${study?`<i></i><span class="levelDots" aria-hidden="true">${[1,2,3].map(n=>'<b class="'+(n<=study.level?'filled':'')+'"></b>').join('')}</span>${t('level')} ${study.level}`:''}
      </div>
-     <h1 ${preview?'':'id="cardTitle"'}>${prose(a.title)}</h1>
-     <p>${prose(a.summary)}</p>
-     <div class="actions">${btn('detail',t('read')+icon('right',18),'primary')}
-     ${btn('quiz',icon(isDue(a)?'timer':'stack',18)+t('testNow'),'soft quizBtn'+(isDue(a)?' dueNow':''))}</div>
+     <h1 ${preview?'':'id="cardTitle"'}>${prose(front(a))}</h1>
+     ${flash?'':'<p>'+prose(a.summary)+'</p>'}
+     <div class="actions">${flash?btn('turnStudy',t('check')+icon('right',18),'primary'):
+       btn('detail',t('read')+icon('right',18),'primary')+
+       btn('quiz',icon(isDue(a)?'timer':'stack',18)+t('testNow'),'soft quizBtn'+(isDue(a)?' dueNow':''))}</div>
     </article>
     <aside class="rail" ${preview?'':'id="rail"'}>${railMarkup(a)}</aside>
    </div>
@@ -634,8 +753,6 @@ function renderCard(){
  if(touch&&touch.swipe)finishTouch('cancel');
  main.innerHTML=`<div id="frame"><div id="track"><div class="slide">${slideMarkup(pos)}</div></div></div>`+
  (current()?`<div class="pager">${symbol('prev','left',t('prev'),'prev',pos===0?'disabled':'')}
-    <div class="position" aria-live="polite">${String(pos+1).padStart(2,'0')} <span>/ ${String(deck.length).padStart(2,'0')}</span></div>
-    <div class="progress" role="progressbar" aria-label="${t('reading')}" aria-valuenow="${pos+1}" aria-valuemin="1" aria-valuemax="${deck.length}"><i style="width:${100*(pos+1)/deck.length}%"></i></div>
     ${btn('next',t(pos===deck.length-1?'done':'next')+icon('right',18),'next')}
    </div>`:'');
  measureCard();
@@ -643,12 +760,12 @@ function renderCard(){
 function reactionStrip(){
  const m=mark(current());
  const b=(v,k,cl,on)=>btn('rate:'+v,icon(k,20,on),cl+(on?' selected':''),`aria-label="${t(v)}" aria-pressed="${!!on}"`);
- return `<footer id="rateBar" aria-label="${t('rating')}">${b('heart','heart','love',!!m.heart)}${['known','novel'].map((name,i)=>`<div class="${name}"><small>${t(name)}</small>${votes.slice(2*i,2*i+2).map(v=>b(v,'thumb',v[1]==='n'?'reverse':'',m.vote===v)).join('')}</div>`).join('')}</footer>`;
+ return `<footer id="rateBar" aria-label="${t('rating')}">${b('heart','heart','love',isFavorite(current()))}${['known','novel'].map((name,i)=>`<div class="${name}"><small>${t(name)}</small>${votes.slice(2*i,2*i+2).map(v=>b(v,'thumb',v[1]==='n'?'reverse':'',m.vote===v)).join('')}</div>`).join('')}</footer>`;
 }
 function railMarkup(a){
  const m=marks[a.id]||{};
  const b=(v,k,cl,on)=>btn('react:'+v,icon(k,22,on),cl+(on?' selected':''),`aria-label="${t(v)}" aria-pressed="${!!on}"`);
- return b('heart','heart','love',!!m.heart)+
+ return b('heart','heart','love',isFavorite(a))+
   ['known','novel'].map((name,i)=>`<div class="pair ${name}"><small>${t(name)}</small>${votes.slice(2*i,2*i+2).map(v=>b(v,'thumb',v[1]==='n'?'reverse':'',m.vote===v)).join('')}</div>`).join('');
 }
 function rail(){
@@ -656,7 +773,7 @@ function rail(){
 }
 function react(v){
  const a=current(),m=mark(a);visit&&(visit.action=true);
- if(v==='heart'){m.heart=!m.heart;log('heart',m.heart?'on':'off');notice(m.heart?'like':'unlike')}
+ if(v==='heart'){m.heart=!isFavorite(a);log('heart',m.heart?'on':'off');notice(m.heart?'like':'unlike')}
  else{m.vote=m.vote===v?'':v;log('vote',m.vote||'undo');notice(m.vote||'undo')}
  const active=document.activeElement&&document.activeElement.dataset.act;
  save(a);rail();
@@ -668,19 +785,24 @@ function applyRefresh(){
  if(!pendingFeed||modal)return;
  pendingFeed=false;
  const previous=current()&&current().id;
+ if(plan.remote&&!plan.legacy){feedCursor='';feedTrail=[]}
  visibleList=[];
  marks=Object.assign(Object.create(null),JSON.parse(api.marks()));
- data=JSON.parse(api.feed()).articles;
+ loadCollection();
  const filter=readingFilter||{mode,topic,query};
  // A source can move an existing ID between topics or remove its last matching tag.
  // Keep the original reading order while rechecking membership on the updated cards.
- const available=filter.mode==='section'?data.filter(a=>belongsToShelf(a,shelfKey)):data;
+ const autoList=filter.mode==='personal'&&!filter.query||filter.mode==='quick'||
+   filter.mode==='section'&&shelfKey!=='saved'||filter.mode==='allCards'&&!libraryReturn&&!filter.topic&&!filter.query;
+ const pool=autoList?personalCards().filter(a=>!filter.topic||a.topic===filter.topic):data;
+ const available=filter.mode==='section'?pool.filter(a=>belongsToShelf(a,shelfKey)):pool;
  const ids=new Map(available.map(a=>[a.id,a]));
- const ranked=serverFeed()&&['personal','allCards'].includes(filter.mode);
+ const ranked=autoList&&['personal','allCards'].includes(filter.mode);
  const kept=ranked?deck.slice(0,pos+1):deck;
  const prefix=kept.map(a=>ids.get(a.id)).filter(Boolean);
  const listed=new Set(prefix.map(a=>a.id));
- deck=(filter.mode==='quick'||filter.mode==='section')?prefix:prefix.concat(selection(filter).filter(a=>!listed.has(a.id)));
+ const tail=filter.mode==='quick'||filter.mode==='section'?[]:ranked?available:selection(filter);
+ deck=prefix.concat(tail.filter(a=>!listed.has(a.id)));
  const i=deck.findIndex(a=>a.id===previous);
  pos=i>=0?i:Math.min(kept.slice(0,pos).filter(a=>ids.has(a.id)).length,Math.max(0,deck.length-1));
  return !!previous&&!ids.has(previous);
@@ -731,7 +853,7 @@ function show(kind,title,html){
  $('#sheet [data-act="close"]').focus({preventScroll:true});start();depth();
 }
 function hide(resume=true){
- if(!modal)return;
+ if(!modal||modal==='plan'&&planBusy)return;
  modal='';historyArticle=null;layer.hidden=true;layer.innerHTML='';$('#shell').removeAttribute('inert');
  if(focusBefore && focusBefore.isConnected)focusBefore.focus({preventScroll:true});
  if(resume)start();
@@ -796,15 +918,16 @@ function recommendation(a){
 function searchText(a){
  const info=learningOf(a);
  const extra=info?[...info.concepts,...info.prerequisites,...info.aliases]:[];
- return [a.title,a.summary,a.body,a.topic,...labels(a),...extra].join(' ');
+ return [front(a),...(studyCard(a)?[]:[a.summary,a.body]),a.topic,...labels(a),...extra].join(' ');
 }
 function detail(){
- const a=current(); if(visit)visit.action=true;log('detail');
+ const a=current();if(studyCard(a)){askRecall();return}
+ if(visit)visit.action=true;log('detail');
  const tags=labels(a),panel=learningPanel(learningOf(a));
  const meta=tags.length?'<div class="labels">'+tags.map(s=>'<span>'+esc(s)+'</span>').join('')+'</div>':'';
  show('detail',a.topic,`<h1>${prose(a.title)}</h1>${panel||meta}${recommendation(a)}<p class="lead">${prose(a.summary)}</p>
  <p class="bodyText">${prose(a.body)}</p>${panel?meta:''}
- ${question(a)}<h3>${t('sources')}</h3>${a.sources.map((s,i)=>btn('link:'+i,`<span>${esc(s.title)}<small>${esc(new URL(s.url).hostname)}</small></span>${icon('ext',19)}`,'sourceLink')).join('')}`);
+ ${question(a)}${a.sources.length?'<h3>'+t('sources')+'</h3>':''}${a.sources.map((s,i)=>btn('link:'+i,`<span>${esc(s.title)}<small>${esc(new URL(s.url).hostname)}</small></span>${icon('ext',19)}`,'sourceLink')).join('')}`);
 }
 function askRecall(){
  if(visit)visit.action=true;
@@ -846,9 +969,12 @@ function selection(filter={mode,topic,query}){
  const active=filter.mode,q=norm(filter.query.trim());
  const items=data.filter(a=>(!filter.topic||a.topic===filter.topic)&&(!q||norm(searchText(a)).includes(q)));
  if(active==='due')return items.filter(isDue).sort((a,b)=>mark(a).due-mark(b).due);
- if(active==='saved')return items.filter(a=>mark(a).heart);
+ if(active==='saved')return items.filter(isFavorite);
  if(active==='newCards')return items.filter(a=>!mark(a).seen);
- if(active!=='personal'||serverFeed())return items;
+ if(active!=='personal'||q)return items;
+ if(plan.remote)return suggestions(items);
+ // Change the starting point among equally ranked cards once per local calendar day.
+ if(cfg.localPlan&&items.length)items.push(...items.splice(0,planDay()%items.length));
  const weights=new Map();
  for(const a of data){
    const m=mark(a);
@@ -865,14 +991,15 @@ function selection(filter={mode,topic,query}){
    if(!choice)choice=sorted.find(a=>!out.length||a.topic!==out[out.length-1].topic)||sorted[0];
    remaining.delete(choice);out.push(choice);sorted.splice(sorted.indexOf(choice),1);
  }
- return out;
+ return suggestions(out);
 }
 function startQuick(){
- const ranked=selection({mode:'personal',topic:'',query:''});
- const due=selection({mode:'due',topic:'',query:''});
+ const ranked=personalCards();
+ const allowed=new Set(ranked);
+ const due=selection({mode:'due',topic:'',query:''}).filter(a=>allowed.has(a));
  const fresh=ranked.filter(a=>!mark(a).seen);
  const prior=ranked.filter(a=>mark(a).seen&&!isDue(a));
- const order=[...new Set([...due.slice(0,1),...fresh,...prior,...due.slice(1)])];
+ const order=plan.order||cfg.localPlan?ranked:[...new Set([...due.slice(0,1),...fresh,...prior,...due.slice(1)])];
  const pick=order.filter(a=>!recentSet.has(a.id)).concat(order.filter(a=>recentSet.has(a.id))).slice(0,5);
  if(recentSet.size+pick.length>=data.length)recentSet.clear();
  pick.forEach(a=>recentSet.add(a.id));
@@ -897,22 +1024,25 @@ function library(){
 function list(limit=36){
  const items=selection();
  shown=limit;visibleList=items.slice(0,limit);
- const next=upcoming(),ready=data.filter(isDue).length,n=Math.min(5,data.length);
+ const next=upcoming(),ready=data.filter(isDue).length;
+ const quick=!topic&&!query&&['allCards','personal'].includes(mode);
+ const n=quick?Math.min(5,mode==='personal'?items.length:personalCards().length):0;
  const intro=$('#shortcuts');
- intro.innerHTML=!topic&&!query&&['allCards','personal'].includes(mode)&&n?
+ intro.innerHTML=n?
     btn('quick',`<span class="miniStack">${icon('stack',27)}</span><span><b>${t('quickTitle')}</b><small>${t('quick')} · ${n} ${t(n===1?'cardOne':n<5?'cardFew':'cardMany')}</small></span>${icon('right',21)}`,'quick'):'';
  $('#count').textContent=t('results')+' · '+items.length;
+ if(!items.length&&mode==='personal'&&!topic&&!query){$('#list').innerHTML=planEmpty();return}
  const empty=mode==='due'&&!query&&!topic&&!ready?(next?`<b>${t('readyDone')}</b><br>${t('nextDue')} · ${stamp(next)}`:t('emptyDue')):t('noMatches');
  $('#list').innerHTML=(mode==='personal'?'<p class="hint">'+(serverFeed()?t('rankedHint'):t('personalHint'))+'</p>':'')+(visibleList.map((a,i)=>{
    const m=mark(a),info=learningOf(a),label=isDue(a)?t('reviewReady'):m.due?stamp(m.due):info?t('level')+' '+info.level:'';
-   return btn('open:'+i,`<div class="mini">${plate(a)}</div><span><small>${esc(a.topic)}${label?' · '+esc(label):''}</small><b>${prose(a.title)}</b></span>${m.heart?icon('heart',17,true):''}`,'entry');
+   return btn('open:'+i,`<div class="mini">${plate(a)}</div><span><small>${esc(a.topic)}${label?' · '+esc(label):''}</small><b>${prose(front(a))}</b></span>${isFavorite(a)?icon('heart',17,true):''}`,'entry');
  }).join('')||`<p class="none">${empty}</p>${btn('reset',t('reset'),'soft')}`)+(items.length>limit?btn('more:'+(limit+36),t('more'),'soft'):'');
 }
 function openSelection(i,items=selection(),quick=false,shelf=null){
  shelfKey=shelf?.key||'';shelfTitle=shelf?.title||'';
  if(page==='library')libraryReturn={mode,topic,query,shown,scroll:main.scrollTop};
  else if(!quick)libraryReturn=null;
- tick(true);hide(false);readingFilter=null;
+ tick(true);previousVisit=null;hide(false);readingFilter=null;
  if(quick){mode='quick';topic='';query=''}
  deck=items;pos=i;page='home';
  log('select',mode);render();
@@ -939,6 +1069,7 @@ function sendStats(action='pullStats'){
  api[action]();
 }
 function sessionEnded(){
+ planBusy=false;planDraft=null;
  if(JSON.parse(api.status()).paired)return;
  // Do not save an editor or visit under the following reader's identity.
  clearTimeout(noteTimer);noteTimer=0;activeNote=sendingNote=unsentNote=null;notePending=false;
@@ -970,7 +1101,7 @@ function onStats(error){
 function progressPanel(){
  const seen=data.filter(a=>mark(a).seen).length;
  const count=data.filter(isDue).length,next=upcoming();
- const numbers=[['visited',seen],['rated',data.filter(a=>mark(a).vote).length],['saved',data.filter(a=>mark(a).heart).length]];
+ const numbers=[['visited',seen],['rated',data.filter(a=>mark(a).vote).length],['saved',data.filter(isFavorite).length]];
  return `<section class="local"><div class="listHead"><strong>${t('localProgress')}</strong><small>${seen} / ${data.length}</small></div>
  <div class="progress"><i style="width:${100*seen/Math.max(1,data.length)}%"></i></div>
  <div class="numbers">${numbers.map(([k,n])=>`<div><b>${n}</b><small>${t(k)}</small></div>`).join('')}</div>
@@ -994,20 +1125,131 @@ function stats(){
  main.innerHTML=top+`<p>${t('period')} · ${cfg.custom?t(cfg.type):t('starter')}</p>
  <div class="tiles">${pairs.slice(0,6).map(([k,v])=>`<div><small>${t(k)}</small><b>${v}</b></div>`).join('')}</div>
  ${pairs.slice(6).map(metricRow).join('')}<p class="hint">${t('metricHelp')}</p>
- <h3>${t('byCard')}</h3>${data.filter(a=>report.rows[a.id]).sort((a,b)=>report.rows[b.id].last-report.rows[a.id].last).map(a=>btn('history:'+data.indexOf(a),`<span>${prose(a.title)}</span><b>${duration(report.rows[a.id].active)}</b>`,'topicRow')).join('')||'<p>'+t('empty')+'</p>'}
+ <h3>${t('byCard')}</h3>${data.filter(a=>report.rows[a.id]).sort((a,b)=>report.rows[b.id].last-report.rows[a.id].last).map(a=>btn('history:'+data.indexOf(a),`<span>${prose(front(a))}</span><b>${duration(report.rows[a.id].active)}</b>`,'topicRow')).join('')||'<p>'+t('empty')+'</p>'}
  <h3>${t('menus')}</h3>${(report.menus||[]).map(([,key,n])=>item(key.startsWith('topic/')?key.slice(6):t(key),n)).join('')}</div>`;
 }
 function historyCard(a){
  historyArticle=a;
  const r=report.rows[a.id],m=mark(a);
- show('history',t('history'),`<h2>${prose(a.title)}</h2>${m.vote?'<p>'+t(m.vote)+'</p>':''}`+
+ show('history',t('history'),`<h2>${prose(front(a))}</h2>${m.vote?'<p>'+t(m.vote)+'</p>':''}`+
  [['visits',r.visits],['returns',Math.max(0,r.visits-1)],['visible',duration(r.visible)],['active',duration(r.active)],['held',duration(r.held)],['ready',r.ready+' / '+r.holds],['readyTime',duration(r.readyTime)],['depth',r.depth+' %'],['skips',r.skips],['sourcesHit',r.sources],['recalls',[r.correct,r.attempts]]].map(metricRow).join(''));
 }
+function mixDescription(s){
+ if(!s.learning)return t('planStudyOff');
+ const roles=Object.values(s.roles);
+ if(!roles.includes('study'))return t('planAssign');
+ if(!roles.includes('fun'))return t('planStudyOnly');
+ return t(s.interval===1?'planOne':s.interval<5?'planFew':'planRatio').replace('{n}',s.interval);
+}
+function planPanel(){
+ if(plan.legacy)return '';
+ const s=plan.settings;
+ const text=s.limit?t('planLimitValue').replace('{n}',s.limit):t('planUnlimited');
+ return '<h3>'+t('planTitle')+'</h3><section class="box feedSetup">'+
+   btn('editPlan','<span><b>'+t(cfg.invisible?'planPreview':'planEdit')+'</b><small>'+esc(mixDescription(s))+
+     '</small></span>'+icon('right',19),'topicRow')+
+   '<p class="hint">'+esc(text)+' · '+esc(s.time)+(plan.zone?' · '+esc(plan.zone):'')+'</p></section>';
+}
+function planSwitch(k,title,checked){
+ return btn('planToggle:'+k,'<span>'+t(title)+'</span><i></i>','toggle',
+   'role="switch" aria-checked="'+checked+'"');
+}
+function options(start,end,value){
+ let out='';
+ for(let i=start;i<=end;i++)out+='<option value="'+i+'"'+(i===value?' selected':'')+'>'+i+'</option>';
+ return out;
+}
+function planInputs(){
+ const s=planDraft;
+ const folders=[...plan.folders.values()];
+ const choices=folders.map((f,i)=>{
+   const path=[f.name],seen=new Set([f.id]);
+   for(let p=plan.folders.get(f.parent);p&&!seen.has(p.id);p=plan.folders.get(p.parent)){
+     seen.add(p.id);path.unshift(p.name);
+   }
+   const name=path.join(' / ');
+   return '<label class="planLine"><span>'+esc(name)+' <small>('+f.count+')</small></span>'+
+     '<select data-folder="'+i+'">'+roleTypes.map(role=>'<option value="'+role+'"'+
+       (role===s.roles[f.id]?' selected':'')+'>'+t('role_'+role)+'</option>').join('')+'</select></label>';
+ }).join('');
+ const place=plan.remote?t('planAccount'):t('planDevice');
+ const zone=plan.zone||t('planLocalTime');
+ return '<p class="hint">'+(cfg.invisible?t('planReadonly'):place)+'</p>'+
+  planSwitch('learning','planLearn',s.learning)+
+  '<label class="planLine"><span>'+t('planInterval')+'</span><select id="planInterval">'+options(1,50,s.interval)+'</select></label>'+
+  '<p id="planMix" class="hint" aria-live="polite"></p>'+
+  '<h3>'+t('planViews')+'</h3>'+
+  '<label class="planLine"><span>'+t('planLimit')+'</span><select id="planLimit"><option value="0">'+t('planUnlimited')+'</option>'+options(1,100,s.limit)+'</select></label>'+
+  planSwitch('keepFavorites','planHearts',s.keepFavorites)+
+  '<p class="hint">'+t('planManual')+'</p>'+
+  '<label class="planLine"><span>'+t('planTime')+'</span><input id="planTime" type="time" required value="'+s.time+'"></label>'+
+  '<p class="hint">'+esc(zone)+' · '+t(plan.remote?'planDaily':'planLocalDaily')+'</p>'+
+  '<h3>'+t(plan.remote||data.some(a=>a.folder)?'planFolders':'planTopics')+'</h3>'+
+  '<p class="hint">'+t('planRoles')+'</p>'+choices+
+  '<p id="planError" class="error" role="alert"></p>';
+}
+function refreshPlanControls(){
+ const s=planDraft;
+ const lock=cfg.invisible||planBusy;
+ for(const node of layer.querySelectorAll('button,input,select')){
+   node.disabled=planBusy||lock&&node.dataset.act!=='close'||
+     !s.learning&&node.id==='planInterval'||!s.limit&&node.dataset.act==='planToggle:keepFavorites';
+ }
+ for(const key of ['learning','keepFavorites'])
+   layer.querySelector('[data-act="planToggle:'+key+'"]').setAttribute('aria-checked',String(s[key]));
+ $('#planMix').textContent=mixDescription(s);
+ const send=layer.querySelector('[data-act="savePlan"]');
+ if(send)send.textContent=t(planBusy?'planSaving':'planSave');
+}
+function openPlan(){
+ if(planBusy||syncBusy||statsBusy||plan.legacy){notice('planBusy');return}
+ planDraft={...plan.settings,roles:Object.assign(Object.create(null),plan.settings.roles)};
+ show('plan',t('planTitle'),planInputs());
+ if(!cfg.invisible)$('#sheet').insertAdjacentHTML('beforeend','<footer class="planFoot">'+
+   btn('close',t('cancel'),'soft')+btn('savePlan',t('planSave'),'primary')+'</footer>');
+ const groups=[...plan.folders.keys()];
+ $('#sheetBody').addEventListener('change',e=>{
+   if(planBusy||cfg.invisible)return;
+   const node=e.target;
+   if(node.id==='planTime')planDraft.time=node.value;
+   else if(node.id==='planInterval')planDraft.interval=Number(node.value);
+   else if(node.id==='planLimit')planDraft.limit=Number(node.value);
+   else if(node.dataset.folder!==undefined)planDraft.roles[groups[Number(node.dataset.folder)]]=node.value;
+   refreshPlanControls();
+ });
+ refreshPlanControls();
+}
+function savePlan(){
+ if(modal!=='plan'||cfg.invisible||planBusy||!$('#planTime').reportValidity())return;
+ planDraft.time=$('#planTime').value;
+ planBusy=true;$('#planError').textContent='';refreshPlanControls();
+ try{api.savePlan(JSON.stringify(planDraft))}
+ catch{onPlanSaved('SERVER')}
+}
+function onPlanSaved(error){
+ if(!planBusy)return;
+ planBusy=false;
+ if(error){
+   if(resetDeniedFeed(error))return;
+   if(modal!=='plan'){notice('planFailed');return}
+   refreshPlanControls();
+   const target=$('#planError');target.textContent=t('planFailed')+' '+t(error);
+   target.scrollIntoView({block:'nearest'});return;
+ }
+ const fromFeed=page==='home',scroll=main.scrollTop;
+ hide(false);readState();
+ // A changed plan starts at the top of the new order, not at a hidden bookmark.
+ feedCursor='';feedTrail=[];lastPlanRefresh=0;
+ if(fromFeed){page='browse';openTab('feed')}
+ else{render();if(page==='settings')main.scrollTop=scroll}
+ notice('planSaved');
+}
+
 function toggle(k,title){
  return btn('toggle:'+k,`<span>${t(title)}</span><i></i>`,'toggle',`role="switch" aria-checked="${cfg[k]}"`);
 }
 function sync(raw='',automatic=false,only=false){
- if(syncBusy||statsBusy)return;
+ if(syncBusy||statsBusy||planBusy)return;
  syncBusy=true;autoSync=automatic;pairingRequest=only;syncError='';
  if(!only)lastSync=Date.now();
  if(modal==='connect'){
@@ -1048,8 +1290,8 @@ function synced(error){
        if(noteDialog.open)closeNote(false);
        finishTouch('cancel');tick(true);hide(false);applyRefresh();
        if(page==='home'){render();return}
-     }else if(!modal&&!noteDialog.open&&page==='home'&&previous){
-       applyRefresh();renderCard();
+     }else if(!modal&&!noteDialog.open&&page==='home'){
+       tick(true);applyRefresh();renderCard();start();
      }
    }
    if(!modal && !noteDialog.open && page!=='home'){
@@ -1065,7 +1307,17 @@ function synced(error){
  page='browse';render();log('sync',cfg.type);notice('connectedOK');
 }
 function maybeRefresh(){
- if(!noteDialog.open && (page==='home'||page==='browse') && cfg.auto && cfg.custom && !cfg.locked && !modal && Date.now()-Math.max(cfg.updated||0,lastSync)>21600000)sync('',true);
+ if(noteDialog.open||cfg.locked||modal||syncBusy||statsBusy||planBusy)return;
+ if(!plan.remote&&cfg.localPlan&&plan.day!==planDay()){
+   plan.day=planDay();feedCursor='';feedTrail=[];
+   if(page==='browse'){rememberBrowse();browse()}
+   if(page==='library'&&mode==='personal')list(shown);
+ }
+ if(!cfg.auto||!cfg.custom)return;
+ const now=Date.now();
+ const daily=plan.remote&&plan.nextAt&&now>=plan.nextAt&&now-lastPlanRefresh>60000;
+ const stale=(page==='home'||page==='browse')&&now-Math.max(cfg.updated||0,lastSync)>21600000;
+ if(daily||stale){lastPlanRefresh=now;sync('',true)}
 }
 function handle(action){
  if(noteDialog.open)return;
@@ -1075,9 +1327,23 @@ function handle(action){
  case 'feedback':openNote();break;
  case 'next':turn(1,'button');break;
  case 'prev':turn(-1,'button');break;
- case 'again':if(!deck.length&&shelfKey){go('browse','home');break}if(!deck.length){mode='allCards';topic='';query='';deck=data.slice()}pos=0;render();break;
+ case 'again':{
+   if(!deck.length&&shelfKey){go('browse','home');break}
+   if(isFeed()||mode==='personal'&&!query||shelfKey&&shelfKey!=='saved'){
+     const cards=personalCards();
+     deck=shelfKey?deck.filter(a=>cards.includes(a)):cards;
+   }else if(!deck.length){mode='allCards';topic='';query='';deck=data.slice()}
+   pos=0;previousVisit=null;render();break;
+ }
+ case 'fullLibrary':libraryReturn=readingFilter=null;mode='allCards';topic=query='';go('library');break;
+ case 'editPlan':openPlan();break;
+ case 'planToggle':if(modal==='plan'&&!planBusy&&!cfg.invisible&&['learning','keepFavorites'].includes(v)){
+   planDraft[v]=!planDraft[v];refreshPlanControls()
+ }break;
+ case 'savePlan':savePlan();break;
+ case 'turnStudy':if(studyCard(current())){askRecall();reveal()}break;
  case 'find':go('library');$('#q').focus();break;
- case 'format':show('format',t('appearance'),appearance()+(current()?'<p class="bodyText">'+prose(current().summary)+'</p>':''));break;
+ case 'format':show('format',t('appearance'),appearance()+(current()?'<p class="bodyText">'+prose(studyCard(current())?current().question:current().summary)+'</p>':''));break;
  case 'inlineFormat':toggleStyle();break;
  case 'theme':case 'size':adjust(k,v);break;
  case 'shelf':readShelf(v);break;

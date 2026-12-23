@@ -24,7 +24,7 @@ PREFIX = "/api/hassio_ingress/QA_reader-01/"
 async def serve(temp):
     # The proxy and the real add-on run in the same container with --network=none.
     panel.SUPERVISOR_IP = "127.0.0.1"
-    db = temp / "qa.sqlite"
+    db = temp / "analytics.sqlite3"
     analytics_db.transaction(db, "init")
     opts = {"accounts": [
         {"id": uid, "folders": "starter-rf,starter-world", "ha_user_id": ha}
@@ -71,7 +71,10 @@ async def serve(temp):
                                          timeout=aiohttp.ClientTimeout(total=10)) as client:
             # One request per line keeps the ephemeral Python listener private.
             while line := await asyncio.to_thread(sys.stdin.buffer.readline):
-                response = await handle(client, json.loads(line))
+                message = json.loads(line)
+                if message == {"op": "close"}:
+                    break  # Docker Desktop may keep a pipe open after the client exits.
+                response = await handle(client, message)
                 print(json.dumps(response, ensure_ascii=True, separators=(",", ":")), flush=True)
     finally:
         await runner.cleanup()

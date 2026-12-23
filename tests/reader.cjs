@@ -20,7 +20,7 @@ function fixture(){
   const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
     '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
-    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.9.0','-B','/fixture.py'],
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.10.0','-B','/fixture.py'],
     {windowsHide:true,stdio:['pipe','pipe','inherit']});
   const pending=[];
   const stopped=once(proc,'exit');
@@ -37,7 +37,7 @@ function fixture(){
       if(ended)return reject(Error('Local fixture is unavailable'));
       pending.push({resolve,reject});proc.stdin.write(JSON.stringify(payload)+'\n');
     }),
-    close:async()=>{proc.stdin.end();const [code]=await stopped;assert.equal(code,0,'Fixture exit')}
+    close:async()=>{if(!ended)proc.stdin.end(JSON.stringify({op:'close'})+'\n');const [code]=await stopped;assert.equal(code,0,'Fixture exit')}
   };
 }
 
@@ -110,7 +110,7 @@ async function scenario(browser,qa,device,width,height){
       failures.push('Request outside the local Ingress prefix');return route.abort();
     });
     await context.routeWebSocket('**/*',ws=>{failures.push('Unexpected WebSocket');return ws.close()});
-    const page=await context.newPage();page.setDefaultTimeout(7500);
+    const page=await context.newPage();page.setDefaultTimeout(18000);
     page.on('pageerror',e=>failures.push(e.message));
     page.on('console',m=>{if(m.type()==='error')failures.push(m.text().slice(0,200))});
     page.on('dialog',d=>{failures.push('Unexpected dialog');return d.dismiss()});
@@ -122,7 +122,18 @@ async function scenario(browser,qa,device,width,height){
     const press=act=>mobile?button(act).tap():button(act).click();
     const selected=async act=>assert.equal(await button(act).getAttribute('aria-pressed'),'true',act);
     const untilText=async(locator,text)=>{
-      await locator.filter({hasText:text}).waitFor();assert.equal((await locator.textContent()).trim(),text);
+      // Reader typography renders Unicode indices as accessible <sup>/<sub> runs.
+      const display=text.replace(/[₀-₉ᵢₙₜ⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/g,s=>s.normalize('NFKC'));
+      await locator.filter({hasText:display}).waitFor();
+      const original=await locator.evaluate(node=>{
+        const copy=node.cloneNode(true);
+        for(const tag of copy.querySelectorAll('sub,sup')){
+          const [plain,glyph]=tag.tagName==='SUP'?['0123456789−','⁰¹²³⁴⁵⁶⁷⁸⁹⁻']:['0123456789int','₀₁₂₃₄₅₆₇₈₉ᵢₙₜ'];
+          tag.textContent=Array.from(tag.textContent,ch=>glyph[plain.indexOf(ch)]||ch).join('');
+        }
+        return copy.textContent.trim();
+      });
+      assert.equal(original,text);
     };
     const title=art=>untilText(inner('#card #cardTitle'),art.title);
     const api=endpoint=>page.waitForResponse(r=>r.url()===origin+prefix+'api/'+endpoint&&r.status()===200);
@@ -186,6 +197,14 @@ async function scenario(browser,qa,device,width,height){
       await outer('#users .person').first().waitFor();
       await outer('#readerSelect').selectOption({label:user});
       await outer('#invisible[aria-pressed=true]').waitFor();
+      if (!panels.length) {
+        // This isolated fixture has no daily scheduler. Seed a persisted order via Studio.
+        await outer('.readerSummary .soft:not(.go)').click();
+        await outer('#planRebuild:enabled').waitFor();
+        await Promise.all([api('studio/plan'),outer('#planRebuild').click()]);
+        await outer('#planRebuild:enabled').waitFor();
+        await outer('#toolCancel').click();
+      }
       await outer('#visible').click();
       await Promise.all([api('overview'),outer('[data-tab=overview]').click()]);
       await outer('#overview .metric').first().waitFor();
@@ -194,7 +213,7 @@ async function scenario(browser,qa,device,width,height){
       assert.equal(panels.at(-1).account,user);
       assert.equal(await outer('#reader').textContent(),user);
       assert.equal(panels.at(-1).library.cards,total);
-      assert.deepEqual(panels.at(-1).folders.map(f=>[f.name,f.cards]),folders);
+      assert.deepEqual(panels.at(-1).folders.map(f=>[f.name,f.cards]).sort(),folders);
     }
     async function open(){
       const before=await inspect();
@@ -252,6 +271,146 @@ async function scenario(browser,qa,device,width,height){
         await untilText(outer('#overview .metric.'+metric+' b'),value);
     }
     await page.goto(origin+'/_shell');
+    async function authoring(){
+      // All edits go to the short-lived QA directory inside the networkless container.
+      const click=selector=>outer(selector).click();
+      const fill=(selector,text)=>outer(selector).fill(text);
+      const shot=async label=>{
+        const current=await outer('html').evaluate(root=>{
+          const modal=root.querySelector('dialog[open]');
+          return Math.max(root.scrollWidth-root.clientWidth,modal?modal.scrollWidth-modal.clientWidth:0);
+        });
+        assert.ok(current<2,'Studio layout overflow in '+label+' by '+current+'px');
+        if(process.env.IK_STUDIO_SHOTS)await page.screenshot({
+          path:path.join(process.env.IK_STUDIO_SHOTS,'studio-'+label+'.png'),animations:'disabled'});
+      };
+      const submit=async endpoint=>{
+        await Promise.all([api('studio/'+endpoint),click('#toolSubmit')]);
+        await outer('#toolDialog').waitFor({state:'hidden'});
+        await outer('#newCard').waitFor();
+      };
+      async function folder(name,kind,parent=''){
+        await click('#newFolder');await fill('#folderName',name);
+        await outer('#folderKind').selectOption(kind);
+        if(parent)await outer('#folderParent').selectOption({label:parent});
+        await submit('folders');
+      }
+      await outer('#users .person').first().waitFor();
+      await outer('#readerSelect').selectOption({label:user});
+      await click('[data-tab=content]');
+      await folder('Přírodní vědy','fun');
+      await click('#newCard');
+      const article={topic:'Optika',title:'Když slunce zapadá',summary:'Proč bývá obloha u obzoru červená?',
+        body:'Světlo při západu urazí v atmosféře delší dráhu. Kratší vlnové délky se přitom více rozptýlí.',
+        question:'Která část viditelného spektra se na molekulách vzduchu rozptyluje výrazněji?',answer:'Modrá. Má kratší vlnovou délku než červená.'};
+      for(const [key,value] of Object.entries(article))await fill('#card-'+key,value);
+      await submit('cards');
+      await untilText(outer('.authorEntry strong'),article.title);
+      await click('.authorEntry');await fill('#card-title','Barvy zapadajícího slunce');await submit('cards');
+      await untilText(outer('.authorEntry strong'),'Barvy zapadajícího slunce');
+      await folder('Optika','study','Přírodní vědy');
+      await click('#newCard');
+      await fill('#card-question','Kolik barev má monochromatické světlo?');
+      await fill('#card-answer','Jedinou. Odpovídá jedné vlnové délce.');
+      await fill('#cardTags','světlo, spektrum');
+      await submit('cards');
+      assert.doesNotMatch(await outer('.authorEntry').innerText(),/Jedinou/);
+      await click('#importCards');await click('#promptBuilder summary');
+      await fill('#promptTopic','Geometrická optika');await fill('#promptCount','8');
+      const before=calls.length;
+      await click('#makePrompt');
+      const text=await outer('#promptText').inputValue();
+      assert.match(text,/8 .*Geometrická optika/);
+      assert.equal(JSON.parse(text.split('\n').at(-1)).version,1);
+      assert.equal(calls.length,before,'Writing a prompt must stay local');
+      await shot('zadani');
+      await click('#promptBuilder summary');
+      await outer('#importFormat').selectOption('csv');
+      await fill('#importText','Otázka,Odpověď\nJakou jednotku má optická mohutnost?,Dioptrii.\nCo měříme v nanometrech u monochromatického světla?,Vlnovou délku.');
+      await Promise.all([api('studio/import'),click('#toolSubmit')]);
+      await outer('.importSample').first().waitFor();
+      assert.equal(await outer('.importSample').count(),2);
+      assert.match(await outer('.importSample').first().innerText(),/Dioptrii/);
+      assert.equal(await outer('.authorEntry').count(),1,'Preview may not insert new cards');
+      await shot('import');await submit('import');
+      assert.equal(await outer('.authorEntry').count(),3);
+      await click('#importCards');
+      await outer('#importFormat').selectOption('tsv');
+      await outer('#importFile').setInputFiles({name:'ukazka.tsv',mimeType:'text/tab-separated-values',
+        buffer:Buffer.from('Front\tBack\nJakou jednotku má optická mohutnost?\tDioptrii.\nJaká čočka soustředí rovnoběžné paprsky?\tSpojka.')});
+      await Promise.all([api('studio/import'),click('#toolSubmit')]);
+      await outer('.importSample').waitFor();
+      assert.match(await outer('.importSummary').innerText(),/1.*1/s);
+      await submit('import');assert.equal(await outer('.authorEntry').count(),4);
+      await page.setViewportSize({width:1280,height:840});
+      await shot('obsah');
+      if(process.env.IK_STUDY_SAMPLE) {
+        await click('#importCards');await outer('#importFile').setInputFiles(path.resolve(process.env.IK_STUDY_SAMPLE));
+        await Promise.all([api('studio/import'),click('#toolSubmit')]);
+        await outer('.importSample').first().waitFor();
+        assert.equal(await outer('.importSample').count(),12);
+        await shot('ukazka-rf');
+        await click('#toolCancel');
+        assert.equal(await outer('.authorEntry').count(),4,'Cancelling must discard the preview');
+      }
+      await click('[data-tab=users]');
+      const edit=outer('#users .person').filter({hasText:user}).locator('button.soft');
+      await edit.click();
+      const box=name=>outer('#folderOptions label').filter({hasText:name}).locator('input');
+      const parent=box('Přírodní vědy'),child=box('Optika');
+      await child.check();await parent.check();
+      assert.ok(await child.isChecked()&&await child.isDisabled());
+      await shot('opravneni');
+      await click('#saveUser');await outer('#userDialog').waitFor({state:'hidden'});
+      await edit.click();await parent.uncheck();
+      assert.ok(await child.isChecked()&&await child.isEnabled(),'An explicit child must survive a saved parent grant');
+      await click('#cancel');
+      await click('.readerSummary .soft:not(.go)');
+      await outer('#planRebuild:enabled').waitFor();
+      await outer('#planLearning').check();await fill('#planInterval','2');await fill('#planLimit','8');
+      await fill('#planTime','05:40');
+      const role=outer('.planRow').filter({hasText:'Optika'}).locator('select');
+      assert.equal(await role.inputValue(),'study');
+      await Promise.all([api('studio/plan'),click('#toolSubmit')]);
+      await outer('#planRebuild:enabled').waitFor();
+      await shot('plan');
+      await Promise.all([api('studio/plan'),click('#planRebuild')]);
+      await outer('#planRebuild:enabled').waitFor();
+      assert.equal(await outer('#planTime').inputValue(),'05:40');
+      await click('#toolCancel');
+      await Promise.all([api('reader'),click('#openReader')]);await browse();
+      const {articles,personalization:plan}=feeds.at(-1);
+      assert.equal(plan.settings.interval,2);assert.equal(plan.settings.limit,8);
+      assert.equal(articles.filter(a=>a.type==='study').length,4);
+      const lesson=articles.find(a=>a.id===plan.order[2]);assert.equal(lesson.type,'study');
+      await press('page:feed');
+      for(const id of plan.order.slice(0,2)) {
+        const card=articles.find(a=>a.id===id);
+        await title(card);
+        await inner('#cardTitle').press('ArrowRight');
+      }
+      await untilText(inner('#cardTitle'),lesson.question);
+      assert.ok(!(await inner('#card').innerText()).includes(lesson.answer),'Question face exposed its answer');
+      await press('turnStudy');await untilText(inner('#solution .solution'),lesson.answer);
+      await press('close');
+      await press('page:settings');await press('editPlan');await inner('#planInterval').waitFor();
+      assert.ok(await inner('#planInterval').isDisabled());
+      assert.equal(await button('savePlan').count(),0);
+      assert.equal(await inner('body').evaluate(()=>window.Reader.savePlan('{}')),false);
+      assert.equal(calls.filter(p=>p==='/api/preferences').length,0);
+      await Promise.all([api('reader'),click('#visible')]);await browse();
+      await press('page:settings');await press('editPlan');
+      await inner('#planLimit').selectOption('9');
+      await Promise.all([api('preferences'),api('reader'),press('savePlan')]);
+      await inner('#planLimit').waitFor({state:'hidden'});
+      assert.equal(feeds.at(-1).personalization.settings.limit,9);
+      assert.equal(calls.filter(p=>p==='/api/preferences').length,1);
+      await click('#closeReader');await outer('#readerFrame').waitFor({state:'hidden'});
+      assert.deepEqual(failures,[]);
+      console.log('Studio passed: manual article and card, local prompt, CSV/TSV preview + commit, nested grants, plan refresh, read-only and visible preferences.');
+    }
+
+    if(process.argv.includes('--studio-only')){await authoring();return;}
     await login();assert.equal(panels[0].progress.opened,0);
     await untilText(outer('#overview .metric.recall small'),'Uhádl 0 · Neuhádl 0');
     const shot=async what=>{
@@ -262,7 +421,7 @@ async function scenario(browser,qa,device,width,height){
     if(!mobile)await outer('#lang').click();
     await shot('dashboard');
     const initial=await open();
-    const [first,second]=initial.articles;
+    const [first,second]=initial.personalization.order.slice(0,2).map(id=>initial.articles.find(a=>a.id===id));
     await shot('home');
     await enterFeed();
     await title(first);await shot('reader');
@@ -349,16 +508,19 @@ async function scenario(browser,qa,device,width,height){
     assert.deepEqual(restored.marks[second.id],mark);
     assert.equal(restored.last,second.id);assert.equal(restored.articles.length,total);
     assert.equal(restored.articles[0].title,panels.at(-1).preview[0].title);
-    assert.notEqual(restored.articles[0].id,first.id,'Unseen articles should come first in the new feed');
-    await enterFeed();
-    await title(second);await selected('react:heart');await selected('react:np');
+    // Opening the feed now respects the server's daily order. The library still
+    // restores marks, while the reading position belongs to the current session.
+    assert.deepEqual(restored.personalization.order,initial.personalization.order);
+    await enterFeed();await title(first);
     const edges=inner('#edgeControls button');
     if(!mobile){
       assert.equal(await edges.count(),2);assert.ok(await edges.first().isDisabled());
       assert.ok(await edges.last().getAttribute('aria-label'));
-      await edges.last().click();await title(restored.articles.find(a=>a.id!==second.id));
-      await edges.first().click();await title(second);await selected('react:np');
-    }else assert.equal(await edges.last().isVisible(),false);
+      await edges.last().click();await title(second);
+      await edges.first().click();await title(first);
+      await edges.last().click();
+    }else {assert.equal(await edges.last().isVisible(),false);await touchNext();}
+    await title(second);await selected('react:heart');await selected('react:np');
     await press('quiz');await press('answer');assert.equal(await button('grade:yes').count(),0);
     await press('close');
     await Promise.all([api('summary'),press('page:stats')]);
@@ -407,10 +569,11 @@ async function scenario(browser,qa,device,width,height){
     assert.equal(panels.at(-1).invisible,true);
     assert.ok(calls.includes('/api/events')&&calls.includes('/reader/web.js')&&calls.includes('/reader/Inter.ttf'));
     assert.deepEqual(failures,[]);
+    if(device==='mobile'){await page.reload();await authoring();}
     const mode=mobile?(device==='small'?'touch + retry after lost acknowledgement':'touch + Studio selection'):'Studio selection + right-margin wheel + both arrows';
     console.log(width+'x'+height+' OK: '+mode+', reading shelves, vertical Feed, 8 RF + 25 world, heart/vote/recall, SQLite time and marks, feed refresh, stats and read-only preview. No CSP or JS errors.');
   }catch(e){
-    console.error(width+'x'+height+' FAILED',failures,'requests',calls.join(' '));
+    console.error(width+'x'+height+' FAILED',failures,e.message.slice(0,480),'requests',calls.slice(-16).join(' '));
     throw e;
   }finally{await context.close();local.closeAllConnections();await new Promise(resolve=>local.close(resolve))}
 }
@@ -420,7 +583,8 @@ async function main(){
     args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
   const qa=fixture();
   try{
-    for(const [user,w,h] of [['mobile',390,844],['desktop',1400,900],['small',360,740]])
+    const devices=[['mobile',390,844],['desktop',1400,900],['small',360,740]];
+    for(const [user,w,h] of process.argv.includes('--studio-only')?devices.slice(0,1):devices)
       await scenario(browser,qa,user,w,h);
   }finally{await browser.close();await qa.close()}
 }

@@ -40,8 +40,7 @@ def check_id(uid):
 def check_folders(folders):
     if (not isinstance(folders, list) or len(folders) > 32
             or any(not isinstance(f, str) or f == "none" or not NAME.fullmatch(f) for f in folders)
-            or len(folders) != len(set(folders))
-            or "starter" in folders and set(folders) & {"starter-rf", "starter-world"}):
+            or len(folders) != len(set(folders))):
         raise ValueError("Invalid or duplicate folder grant")
     return folders
 
@@ -50,6 +49,9 @@ def option_folders(raw):
     if not isinstance(raw, str):
         raise ValueError("Expected comma-separated folder names")
     folders = [name.strip() for name in raw.split(",")] if raw.strip() else []
+    # Never expand a previously invalid legacy option into a new grant on migration.
+    if "starter" in folders and set(folders) & {"starter-rf", "starter-world"}:
+        raise ValueError("Overlapping legacy grants")
     return check_folders([] if folders == ["none"] else folders)
 
 
@@ -149,6 +151,18 @@ class Directory:
                 db.execute("PRAGMA user_version = 1")
             elif version != 1:
                 raise ValueError("Unsupported account database version")
+            # Additive schema keeps the one-time options import and all existing IDs intact.
+            db.execute("""CREATE TABLE IF NOT EXISTS studio_folders (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, lookup TEXT NOT NULL,
+                parent TEXT REFERENCES studio_folders(id) ON DELETE RESTRICT,
+                kind TEXT NOT NULL CHECK(kind IN ('study', 'fun')),
+                revision INTEGER NOT NULL DEFAULT 1)""")
+            db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS sibling_name
+                          ON studio_folders(COALESCE(parent, ''), lookup)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS studio_cards (
+                folder TEXT NOT NULL REFERENCES studio_folders(id) ON DELETE RESTRICT,
+                id TEXT NOT NULL, question TEXT NOT NULL, created INTEGER NOT NULL,
+                document TEXT NOT NULL, PRIMARY KEY(folder, id), UNIQUE(folder, question))""")
             self._mask = db.execute("SELECT mask FROM settings").fetchone()[0]
             db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
 

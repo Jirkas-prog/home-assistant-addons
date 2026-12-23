@@ -82,9 +82,9 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 </td>
 <td width="50%" valign="top">
 <a href="install_knowledge/README.md"><img src="docs/catalog/images/install_knowledge.png" width="470" alt="Install Knowledge web reader in Home Assistant with sample reading recommendations"></a><br>
-<img src="install_knowledge/icon.png" width="21" alt="" align="middle"> <strong><a href="install_knowledge/README.md">Install Knowledge the APP</a></strong> <code>v1.9.0</code><br>
+<img src="install_knowledge/icon.png" width="21" alt="" align="middle"> <strong><a href="install_knowledge/README.md">Install Knowledge the APP</a></strong> <code>v1.10.0</code><br>
 <sub>Home Assistant dashboard with sample data</sub>
-<p>Use Studio to manage reader accounts, grant folder access and preview recommendations. Connect the <a href="https://github.com/Jirkas-prog/install-knowledge-android">Android app</a> with a reader name and password.</p>
+<p>Create content and import flashcards in Studio. Schedule a study mix for each reader in the <a href="https://github.com/Jirkas-prog/install-knowledge-android">Android app</a>.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Install Knowledge the APP in My Home Assistant"></a> &nbsp; <a href="install_knowledge/README.md">Details</a> · <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=6eaa486a_install_knowledge&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons.git">.git users</a>
 </td>
 </tr>

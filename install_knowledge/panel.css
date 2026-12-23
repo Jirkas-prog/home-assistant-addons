@@ -570,3 +570,133 @@ html.reading main{display:none}
   #saveState{font-size:10px}
   .title h1{font-size:21px}
 }
+
+/* Folder access is inherited, but individual selections survive while covered. */
+.folderTree,.folderTree ul{list-style:none;padding:0;min-width:0}
+.folderTree ul{margin-inline-start:10px;padding-inline-start:16px;border-inline-start:1px solid var(--line)}
+.folderTree ul>li{position:relative}
+.folderTree ul>li::before{content:"";position:absolute;top:22px;left:-16px;width:11px;border-top:1px solid var(--line)}
+.folderTree .directory,.folderTree .folderOption{min-height:44px;margin:0;padding:9px 0}
+.folderTree li+li{border-top:1px solid var(--line)}
+.folderTree .folderOption.inherited{color:var(--muted);cursor:default}
+.inherited input{accent-color:var(--faint);cursor:not-allowed}
+.inherited small,.inherited span{opacity:.8}
+.collections>.soft,.readerSummary>.soft:not(.go){margin-top:16px}
+.readerSummary>.go+.soft{display:flex}
+#planTools{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-bottom:var(--gap)}
+#planTools p{font-size:13px;flex:1 1 190px}
+nav button .short{display:none}
+
+/* Content editor */
+.authorGrid{display:grid;grid-template-columns:minmax(232px,.85fr) minmax(0,2fr);align-items:start;gap:var(--gap)}
+.authorGrid #newFolder{margin:17px 0 12px;width:100%}
+.authorGrid .folderTree{max-height:46vh;overflow:auto;scrollbar-width:thin}
+.folderPick{justify-content:flex-start;gap:10px;padding:10px;width:100%;text-align:left;border-radius:10px;min-height:44px;font-size:14px}
+.folderPick .icon,.authorEntry .icon{width:17px;height:17px;color:var(--muted)}
+.folderPick span{flex:1;min-width:0}
+.folderPick[aria-pressed=true]{background:var(--tint);color:var(--hot)}
+.folderPick[aria-pressed=true] .icon{color:inherit}
+.folderPick small{font-variant-numeric:tabular-nums}
+.authorTitle,.toolButtons,.authorEntry,.importSummary,.planToggle,.planWho{display:flex;gap:12px;align-items:center}
+.authorTitle{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.stackTitle{min-width:0;text-align:left;flex:1 1 150px}
+.stackTitle h2{margin-top:7px}
+.toolButtons{gap:9px;flex-wrap:wrap}
+.toolButtons:empty{display:none}
+.authorGrid .soft,#toolBody .soft{min-height:42px;border-radius:13px}
+.authorGrid .soft .icon,#toolBody .soft .icon{width:17px;height:17px}
+.authorEntry{width:100%;padding:16px 3px;border-bottom:1px solid var(--line)}
+.authorEntry strong,.authorEntry small{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.authorEntry strong{font-weight:650;line-height:1.45}
+.authorEntry small{margin-top:4px}
+.authorEntry:last-child{border-bottom:0}
+.authorList .find{margin-top:18px}
+.toolHint{font-size:13px;margin-top:12px}
+#toolDialog{width:min(670px,calc(100vw - 24px))}
+#toolForm{padding:0 24px 2px}
+#toolForm .dialogHead,#toolForm .dialogActions{position:sticky;z-index:2;background:var(--card)}
+[data-skin=dock] #toolForm .dialogHead,[data-skin=dock] #toolForm .dialogActions{background:#30266c}
+#toolForm .dialogHead{top:0;padding-block:13px 10px}
+#toolForm .dialogActions{bottom:0;padding-block:14px}
+#toolForm .dialogActions .soft{margin-left:auto}
+#toolRemove{color:var(--hot);font-size:14px}
+#toolClose{min-width:40px;color:var(--muted);border-radius:12px}
+#toolClose:hover{background:var(--tint)}
+#toolBody{min-width:0}
+#toolBody>p:first-child{margin:10px 0}
+#toolBody textarea{font:inherit;font-size:16px;line-height:1.45;display:block;width:100%;resize:vertical;min-height:75px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--field)}
+#toolBody textarea:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+#toolDialog :is(input,textarea,select,button),#toolIssue{scroll-margin-block:82px}
+#toolBody input[type=file]{font-size:14px}
+#toolBody input[type=file]::file-selector-button{appearance:none;display:inline-block;margin-right:12px;border:0;background:transparent;color:var(--link);font-weight:600;cursor:pointer;min-height:27px}
+.toolPair{display:grid;gap:0 14px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.toolField{min-width:0}
+.toolDetails{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.toolDetails summary{color:var(--link);font-weight:620;font-size:14px;padding-block:6px}
+.toolDetails>.soft{margin-top:12px}
+.sourcePair{grid-template-columns:1fr 1fr auto;gap:10px;padding-bottom:8px}
+.sourcePair .soft{color:var(--hot)}
+.sourcePair .soft span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.importSummary{margin:15px 0;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.importSummary strong,.planNotice{color:var(--link)}
+.importSample{border-top:1px solid var(--line);padding:16px 0}
+.importSample:first-of-type{margin-top:16px}
+.importSample p,.importSample strong{white-space:pre-wrap;display:block;margin-top:5px}
+.planWho{gap:9px;font-size:17px;line-height:1.3}
+.planWho .icon{color:var(--link)}
+.planNotice:not(:empty){font-weight:620;margin-top:10px}
+.planDates{margin:12px 0}
+.planDates .pair b{text-align:right}
+.planToggle{justify-content:space-between;gap:16px;cursor:pointer;margin-top:20px}
+.planLabel small{display:block;font-weight:450;margin-top:3px}
+.planToggle input{appearance:none;width:44px;min-width:44px;min-height:26px;height:26px;padding:3px;background:var(--track);border-radius:15px;border:1px solid var(--line);display:flex;cursor:pointer}
+.planToggle input::after{content:"";width:18px;height:18px;border-radius:50%;background:var(--muted)}
+.planToggle input:checked{background:var(--accent);justify-content:flex-end}
+.planToggle input:checked::after{background:var(--paint)}
+.planHeading{margin-top:24px}
+.planRow .toolField{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(135px,40%);gap:10px;margin-top:11px}
+.planRow label{margin:0}
+#planInterval:disabled{opacity:.55}
+@media (hover:hover){
+  .folderPick:hover,.authorEntry:hover strong{color:var(--link)}
+  .folderPick:hover{background:var(--tint)}
+}
+@media(max-width:1100px){
+  [data-skin=dock] nav button{gap:5px;font-size:13px;padding-inline:9px}
+}
+@media(max-width:860px){
+  nav:has([data-tab=content]:not([hidden])),[data-skin=dock] nav:has([data-tab=content]:not([hidden])){grid-template-columns:repeat(7,minmax(0,1fr))}
+  [data-skin=dock] nav button{font-size:11px;padding-inline:1px}
+}
+@media(max-width:680px){
+  .authorGrid{grid-template-columns:minmax(0,1fr)}
+  .authorGrid .folderTree{max-height:29vh}
+  .authorTitle{gap:9px}
+  .toolButtons{gap:8px}
+  .toolButtons .soft,.toolButtons .primary,.authorTitle .soft{font-size:13px;padding-inline:11px;gap:6px}
+  .folderTree ul{margin-inline-start:6px;padding-inline-start:12px}
+  .folderTree ul>li::before{left:-12px;width:8px}
+  #toolForm{padding-inline:16px}
+  #toolForm .dialogHead h2{font-size:19px}
+  #toolForm .dialogActions{gap:6px}
+  .toolPair{grid-template-columns:1fr}
+  .sourcePair .soft{width:fit-content}
+  .sourcePair .soft span{position:static;width:auto;height:auto;clip-path:none}
+}
+@media(max-width:470px){
+  nav button .short{display:inline}
+  nav button:has(.short) span:not(.short){display:none}
+  .authorTitle .soft{padding-inline:9px}
+  .planRow .toolField{grid-template-columns:minmax(0,1fr) 126px}
+  .planRow select{font-size:14px;padding-inline:6px}
+  .dialogActions button{font-size:13px}
+}
+@media(max-width:365px){
+  .toolButtons .primary,.toolButtons .soft{padding-inline:9px;font-size:12px}
+}
+
+#promptBuilder{background:var(--field);border-radius:14px;padding:12px 15px;border:1px solid var(--line)}
+#promptBuilder :is(input,textarea,select){background:var(--card)}
+#promptBuilder .toolButtons{margin-top:12px}
+#promptBuilder summary{min-height:32px}
+#promptBuilder #makePrompt{background:var(--card)}

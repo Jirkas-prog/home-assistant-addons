@@ -1,6 +1,7 @@
 """Interpretable per-reader recommendation from the current authorized collection."""
 from collections import Counter, defaultdict, deque
 import math
+import hashlib
 import time
 
 from memory_model import DAY, HOUR, train
@@ -154,7 +155,35 @@ def score_card(card, vector, weights, knowledge, practice):
     return score, reason, label
 
 
-def ordered(cards, events, now_ms=None):
+def attention(cards, events, now):
+    """Weak topic evidence. One card can contribute at most one observation.
+
+    Use an active visit with depth or a source click as a small positive.
+    A skipped card gives a weak negative only in the absence of deeper activity.
+    Dwell time alone, idle screens and taps on the carousel carry no reward.
+    """
+    seen, explored, passed = {}, set(), set()
+    for e in events:
+        i = e["article"]
+        if e["scope"] != "account" or i not in cards or e["ts"] > now:
+            continue
+        if e["kind"] == "visit":
+            seen[i] = e["ts"]
+        elif e["kind"] in ("source", "detail") or (e.get("active", 0) >= 12000 and e.get("depth", 0) >= 60):
+            explored.add(i)
+        elif e["kind"] == "skip":
+            passed.add(i)
+    numerator, denominator = Counter(), Counter()
+    for i, ts in seen.items():
+        topic = key(cards[i]["topic"])
+        strength = 2 ** (-(now - ts) / (14 * DAY))
+        signal = 1 if i in explored else -0.5 if i in passed else 0
+        numerator[topic] += signal * strength
+        denominator[topic] += strength
+    return {t: 0.09 * n / (2 + denominator[t]) for t, n in numerator.items()}
+
+
+def ordered(cards, events, now_ms=None, *, cycle=None):
     now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
     by_id = {c["id"]: c for c in cards}
     topics = {i: key(c["topic"]) for i, c in by_id.items()}
@@ -163,6 +192,16 @@ def ordered(cards, events, now_ms=None):
     weights = fit(vectors, votes, hearts, strengths)
     knowledge, practice = learning_state(by_id, votes, memory.traces)
     predictions = {i: score_card(c, vectors[i], weights, knowledge, practice) for i, c in by_id.items()}
+    if cycle is not None:
+        # Keep the explicit model dominant. Explore close alternatives on later
+        # days without shuffling the library on each refresh or leaking IDs.
+        weak = attention(by_id, events, now)
+        for i, (score, reason, label) in predictions.items():
+            seed = hashlib.sha256((cycle + "/" + i).encode()).digest()
+            variation = 0.025 * int.from_bytes(seed[:2], "big") / 65535
+            age = now - by_id[i].get("createdAt", 0)
+            fresh = 0.04 * (1 - age / (7 * DAY)) if 0 <= age < 7 * DAY else 0.
+            predictions[i] = (score + weak.get(topics[i], 0.) + variation + fresh, reason, label)
     folders = {i: c.get("folder", "") for i, c in by_id.items()}
     totals = Counter(folders.values())
     tags = {i: frozenset(t for t in vector if t.startswith("term/")) for i, vector in vectors.items()}

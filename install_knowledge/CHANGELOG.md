@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0
+
+- Organize reader permissions as a tree. Children covered by a parent stay checked and disabled. Removing the parent restores explicit selections.
+- Add a private editor for folders, articles and flashcards. Preview CSV, TSV and JSON imports and check for duplicates before saving.
+- Set a study interval, folder roles, repeat limits and a daily refresh time per reader. Keep access to the full library and optionally show favorites beyond the limit.
+- Apply current access rights and visit totals to scheduled recommendations. Detailed activity expires as before. Per-card counters and favorites persist until history is erased.
+- Keep existing accounts and passwords from 1.9.0. Pair this update with Android 0.10.0.
+
 ## 1.9.0
 
 - Open Studio as a Home Assistant administrator. Add and remove users, reset passwords and change folder permissions without restarting the app.

@@ -1,6 +1,5 @@
 """Install Knowledge the APP feed and analytics. No Home Assistant API access."""
 import asyncio
-from contextlib import suppress
 import hashlib
 import hmac
 import json
@@ -38,13 +37,13 @@ def checked_text(item, field, limit):
     return value
 
 
-def validate(raw):
+def validate(raw, *, managed=False):
     if len(raw) > MAX_BYTES:
         raise ValueError("Feed too large")
     doc = json.loads(raw.decode("utf-8"))
     cards = doc["articles"]
     if (type(doc["version"]) is not int or doc["version"] != 1
-            or not isinstance(cards, list) or not 1 <= len(cards) <= 1000):
+            or not isinstance(cards, list) or not (0 if managed else 1) <= len(cards) <= 1000):
         raise ValueError("Invalid version or article count")
     ids = set()
     for item in cards:
@@ -56,7 +55,7 @@ def validate(raw):
         for field, limit in LIMITS.items():
             checked_text(item, field, limit)
         sources = item["sources"]
-        if not isinstance(sources, list) or not 1 <= len(sources) <= 5:
+        if not isinstance(sources, list) or not (0 if managed else 1) <= len(sources) <= 5:
             raise ValueError("Invalid sources")
         for source in sources:
             checked_text(source, "title", 300)
@@ -194,7 +193,7 @@ def search_feed(body, query):
 
 def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
                resolve=None, feed_provider=None, summary_cards=None, account_ids=None,
-               login=None, revoke=None):
+               login=None, revoke=None, directory=None):
     if resolve is None:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
             raise ValueError("Set a 32–128 character token (letters, digits, _ or -)")
@@ -221,13 +220,16 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
 
     async def lifecycle(_app):
         await execute("init", None, account_ids)
-        task = asyncio.create_task(prune_loop())
+        tasks = [asyncio.create_task(prune_loop())]
+        if directory is not None:
+            from personal_feed import run_scheduler
+            tasks.append(asyncio.create_task(run_scheduler(directory, database)))
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     # No verifier, proof or token is ever logged. These endpoints are served
     # only by the existing TLS listener, never by the Ingress asset server.
@@ -305,8 +307,28 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
         if feed_provider is None:
             return load_feed(path, fallback)
         body = feed_provider(account, database)
-        validate(body)
+        validate(body, managed=directory is not None)
         return body, '"' + hashlib.sha256(body).hexdigest() + '"'
+
+    async def preferences(request):
+        from personal_feed import get_plan
+        if request.query or request.headers.get("Content-Encoding"):
+            return web.Response(status=400)
+        options = {}
+        if request.method == "POST":
+            if request.content_type != "application/json":
+                return web.Response(status=415)
+            data = json.loads((await request.clone(client_max_size=65537).read()).decode("utf-8"))
+            if not isinstance(data, dict) or set(data) != {"settings"} or not isinstance(data["settings"], dict):
+                return web.Response(status=400)
+            options["settings"] = data["settings"]
+        try:
+            result = await asyncio.to_thread(get_plan, directory, database, request["account_id"], **options)
+        except PermissionError:
+            return web.Response(status=403)
+        except (OSError, KeyError):
+            return web.Response(status=503)
+        return web.json_response(result)
 
     async def serve(request):
         query = None
@@ -395,6 +417,19 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
             if len(raw) > MAX_BATCH_BYTES:
                 return web.Response(status=413)
             batch = analytics_db.check_batch(json.loads(raw.decode("utf-8")))
+            if directory is not None:
+                personal = [row for row in batch if row["scope"] == "account" and row["article"]]
+                if personal:
+                    try:
+                        allowed = {c["id"] for c in await asyncio.to_thread(visible_cards, request["account_id"])}
+                    except PermissionError:
+                        return web.Response(status=403)
+                    except (OSError, KeyError):
+                        return web.Response(status=503)
+                    # A queued article can legitimately disappear between two syncs.
+                    # Drop stale rows without blocking the rest of the phone's queue.
+                    batch = [e for e in batch if e["scope"] != "account" or not e["article"]
+                             or e["article"] in allowed]
             result = await execute("append", client, batch)
         elif request.method == "DELETE" and not request.query:
             result = await execute("erase", client)
@@ -415,7 +450,7 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
                     return web.json_response({"error": "access_denied"}, status=403)
                 except (OSError, ValueError, TypeError, KeyError, RecursionError):
                     return web.json_response({"error": "feed_unavailable"}, status=503)
-                if not cards:
+                if not cards and directory is None:
                     return web.json_response({"error": "access_denied"}, status=403)
                 result = await execute("account_summary", client, cards)
             else:
@@ -442,6 +477,9 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
         app.router.add_post("/v1/login/start", sign_in)
         app.router.add_post("/v1/login/finish", sign_in)
         app.router.add_post("/v1/logout", logout)
+    if directory is not None:
+        app.router.add_get("/v1/preferences", preferences, allow_head=False)
+        app.router.add_post("/v1/preferences", preferences)
     app.router.add_get("/v1/feed", serve, allow_head=False)
     app.router.add_get("/v1/search", serve, allow_head=False)
     app.router.add_get("/v1/summary", analytics, allow_head=False)
@@ -464,7 +502,7 @@ if __name__ == "__main__":
     context, fingerprint = tls_context(options)
     login = Login(accounts, endpoint_binding(options, fingerprint))
     app = create_app(None, resolve=accounts.resolve, feed_provider=accounts.feed,
-                     summary_cards=accounts.cards, login=login, revoke=accounts.revoke)
+                     summary_cards=accounts.cards, login=login, revoke=accounts.revoke, directory=accounts)
     app.cleanup_ctx.append(ingress_context(accounts, DATA / "analytics.sqlite3", fingerprint))
     print("Install Knowledge the APP • HTTPS 8765 • feed and analytics ready")
     print("SHA-256 (DER):", fingerprint, flush=True)

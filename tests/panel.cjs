@@ -61,7 +61,7 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
     }
     const asset = url.pathname.slice(PREFIX.length);
     if (url.pathname.startsWith(PREFIX)) {
-      if (method === 'GET' && ['', 'password.js', 'panel.js', 'client.js', 'panel.css', 'dock.jpg', 'reader/Inter.ttf'].includes(asset))
+      if (method === 'GET' && ['', 'password.js', 'panel.js', 'editor.js', 'client.js', 'panel.css', 'dock.jpg', 'reader/Inter.ttf'].includes(asset))
         return route.fulfill({path: path.join(APP, asset || 'panel.html')});
       if (method === 'GET' && asset === 'api/status') {
         statusCount++;

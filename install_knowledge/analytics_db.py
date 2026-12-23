@@ -41,6 +41,33 @@ CREATE TABLE IF NOT EXISTS feedback (
     UNIQUE(client,uid)
 );
 CREATE INDEX IF NOT EXISTS feedback_recent ON feedback(client,received);
+
+-- Keep a per-card total beyond the short raw event retention window. Triggers
+-- fire only for a newly accepted event, including when a phone retries a batch.
+CREATE TABLE IF NOT EXISTS exposures (
+    client BLOB NOT NULL, article TEXT NOT NULL, visits INTEGER NOT NULL DEFAULT 0,
+    favorite INTEGER NOT NULL DEFAULT 0, heart_ts INTEGER NOT NULL DEFAULT -1,
+    PRIMARY KEY (client, article)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS feed_plans (
+    client BLOB PRIMARY KEY, settings TEXT NOT NULL, library TEXT NOT NULL,
+    ranking TEXT NOT NULL, updated INTEGER NOT NULL, due INTEGER NOT NULL, zone TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS visit_accepted AFTER INSERT ON events
+WHEN NEW.scope='account' AND NEW.article<>'' AND NEW.kind='visit'
+BEGIN
+    INSERT INTO exposures(client,article,visits) VALUES(NEW.client,NEW.article,1)
+    ON CONFLICT(client,article) DO UPDATE SET visits=visits+1;
+END;
+CREATE TRIGGER IF NOT EXISTS heart_accepted AFTER INSERT ON events
+WHEN NEW.scope='account' AND NEW.article<>'' AND NEW.kind='heart' AND NEW.tag IN ('on','off')
+BEGIN
+    INSERT INTO exposures(client,article,favorite,heart_ts)
+    VALUES(NEW.client,NEW.article,NEW.tag='on',NEW.ts)
+    ON CONFLICT(client,article) DO UPDATE SET favorite=excluded.favorite,heart_ts=excluded.heart_ts
+    WHERE excluded.heart_ts>=heart_ts;
+END;
+CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY) WITHOUT ROWID;
 """
 
 # Keep the metric names and units identical to the Android ledger.
@@ -235,6 +262,19 @@ def transaction(path, operation, client=None, arg=None):
         if operation == "init":
             db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
+        if operation == "init" and db.execute(
+                "INSERT OR IGNORE INTO migrations VALUES('exposures-v1')").rowcount:
+            # At upgrade only the still-retained visits are available to seed these counts.
+            db.execute("""INSERT OR IGNORE INTO exposures(client,article,visits)
+                          SELECT client,article,count(*) FROM events
+                          WHERE scope='account' AND article<>'' AND kind='visit' AND ts>=?
+                          GROUP BY client,article""", (cutoff,))
+            db.execute("""INSERT INTO exposures(client,article,favorite,heart_ts)
+                          SELECT client,article,tag='on',ts FROM events
+                          WHERE scope='account' AND article<>'' AND kind='heart'
+                              AND tag IN ('on','off') AND ts>=? ORDER BY ts,seq
+                          ON CONFLICT(client,article) DO UPDATE SET
+                              favorite=excluded.favorite,heart_ts=excluded.heart_ts""", (cutoff,))
         if operation == "init" and arg is not None:
             # Only the complete, validated account configuration can retire an author's submissions.
             principals = [account_digest(name) for name in arg]
@@ -265,5 +305,8 @@ def transaction(path, operation, client=None, arg=None):
             return export_page(db, client, arg)
         if operation == "erase":
             db.execute("DELETE FROM events WHERE client=?", (client,))
+            db.execute("DELETE FROM exposures WHERE client=?", (client,))
+            db.execute("UPDATE feed_plans SET library='', ranking='[]', due=0, updated=0 WHERE client=?",
+                       (client,))
             return {"ok": True}
         raise ValueError("Unknown operation")

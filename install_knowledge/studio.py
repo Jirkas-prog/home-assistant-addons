@@ -12,11 +12,14 @@ from aiohttp import web
 from nacl.exceptions import CryptoError
 from nacl.public import Box, PrivateKey, PublicKey
 
+import authoring
 from accounts import DEFAULTS, NAME
 from identity import check_folders
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 READER_TTL = 3600
+BODY_LIMITS = {"/api/studio/cards": 256 * 1024, "/api/studio/plan": 64 * 1024,
+               "/api/studio/import": 2 * authoring.IMPORT_BYTES + 8192}
 
 
 def administrator(request):
@@ -31,6 +34,9 @@ def administrator(request):
 def folder_names(accounts):
     names = set(DEFAULTS)
     names.update(name for folders in accounts.grants.values() for name in folders)
+    if accounts.persistent:
+        with accounts.connect() as db:
+            names.update(authoring.local_folders(db))
     try:
         if not accounts.root.is_symlink():
             for child in accounts.root.iterdir():
@@ -49,7 +55,9 @@ def folder_names(accounts):
 
 def snapshot(accounts):
     folders = []
-    for name in sorted(folder_names(accounts)):
+    with accounts.connect() as db:
+        local = authoring.local_folders(db)
+    for name in sorted(folder_names(accounts) - local.keys()):
         count, issue = 0, ""
         try:
             raw = accounts.read(name)
@@ -63,7 +71,8 @@ def snapshot(accounts):
             issue = "unreadable"
         except (ValueError, KeyError, TypeError, RecursionError):
             issue = "invalid"
-        folders.append({"id": name, "count": count, "issue": issue})
+        folders.append(dict(authoring.external(name), count=count, issue=issue, editable=False, revision=0))
+    folders.extend(local.values())
     return {"version": VERSION, "users": accounts.list_users(), "folders": folders}
 
 
@@ -77,10 +86,12 @@ def unbase(value, length=None):
 
 
 class Studio:
-    def __init__(self, accounts, sessions):
+    def __init__(self, accounts, sessions, db_path=None):
         self.accounts, self.sessions = accounts, sessions
+        self.db_path = db_path or self.accounts.path.parent / "analytics.sqlite3"
         self.lock = asyncio.Lock()
         self.pending = {}
+        self.imports = authoring.Imports()
         self.key = PrivateKey.generate()
 
     def password_key(self, actor):
@@ -167,17 +178,39 @@ class Studio:
                 return web.json_response(self.password_key(actor))
             form = None
             if request.method == "POST":
-                form = json.loads((await request.clone(client_max_size=8193).read()).decode("utf-8"))
+                limit = BODY_LIMITS.get(request.path, 8192)
+                raw = await request.clone(client_max_size=limit + 1).read()
+                if len(raw) > limit:
+                    return web.json_response({"error": 413, "reason": "limit"}, status=413)
+                form = json.loads(raw.decode("utf-8"), object_pairs_hook=authoring.unique_pairs)
                 if not isinstance(form, dict):
                     raise ValueError("Object required")
             async with self.lock:
+                if request.path == "/api/studio/plan":
+                    from personal_feed import studio_plan
+                    return web.json_response(await asyncio.to_thread(
+                        studio_plan, self.accounts, self.db_path, form))
+                if request.path == "/api/studio/folders":
+                    names = await asyncio.to_thread(folder_names, self.accounts)
+                    uid = await asyncio.to_thread(authoring.change_folder, self.accounts, form, names)
+                    data = await asyncio.to_thread(snapshot, self.accounts)
+                    return web.json_response({"id": uid, "folders": data["folders"]})
+                if request.path == "/api/studio/cards":
+                    return web.json_response(await asyncio.to_thread(authoring.change_cards, self.accounts, form))
+                if request.path == "/api/studio/import":
+                    return web.json_response(await asyncio.to_thread(self.imports.handle, self.accounts, form, actor))
                 if request.path == "/api/studio/select":
                     return web.json_response(self.select(form, actor))
                 if request.path == "/api/studio/users":
                     await self.users(form, actor)
                 return web.json_response(await asyncio.to_thread(snapshot, self.accounts))
+        except authoring.Problem as exc:
+            return web.json_response(exc.body, status=exc.status)
         except FileExistsError:
             return web.json_response({"error": 409}, status=409)
+        except PermissionError as exc:
+            status = 403 if exc.errno is None else 503
+            return web.json_response({"error": status}, status=status)
         except KeyError:
             return web.json_response({"error": 404}, status=404)
         except (CryptoError, TypeError, ValueError, RecursionError, binascii.Error):
@@ -190,3 +223,5 @@ class Studio:
         app.router.add_get("/api/studio/password-key", self.handle, allow_head=False)
         app.router.add_post("/api/studio/users", self.handle)
         app.router.add_post("/api/studio/select", self.handle)
+        for route in ("folders", "cards", "import", "plan"):
+            app.router.add_post("/api/studio/" + route, self.handle)

@@ -193,7 +193,7 @@ class AccountsTest(unittest.TestCase):
         for bad in ("", "  ", 42, "a" * 65, "a\nb", "s\u202eo"):
             with self.assertRaises(ValueError):
                 users.update_user(uid, bad, [])
-        for bad in ("rf", [None], ["rf", "rf"], ["none"], ["../rf"], ["starter", "starter-rf"]):
+        for bad in ("rf", [None], ["rf", "rf"], ["none"], ["../rf"]):
             with self.assertRaises(ValueError):
                 users.update_user(uid, "Ana", bad)
         for diff in ({"iterations": 5}, {"iterations": 600000.0}, {"storedKey": "bad"},
@@ -225,6 +225,15 @@ class AccountsTest(unittest.TestCase):
         self.assertEqual(users.resolve(two["token"]), uid)
         with patch.object(identity.time, "time", return_value=two["expires"]):
             self.assertIsNone(users.resolve(two["token"]))
+
+    def test_explicit_starter_child_survives_parent_toggle_and_restart(self):
+        users, uid, _ = self.enroll()
+        users.update_user(uid, "Žofie", ["starter-rf", "starter"])
+        reboot = self.directory()
+        self.assertEqual(reboot.grants[uid], ["starter-rf", "starter"])
+        self.assertCountEqual([c["topic"] for c in reboot.cards(uid)], ["RF", "Ocean"])
+        reboot.update_user(uid, "Žofie", ["starter-rf"])
+        self.assertEqual([c["topic"] for c in users.cards(uid)], ["RF"])
 
     def test_reset_and_disable_invalidate_pending_proofs_and_existing_sessions(self):
         users, uid, service = self.enroll()

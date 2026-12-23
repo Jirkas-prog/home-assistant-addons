@@ -89,10 +89,8 @@ article p{font-size:clamp(16px,4.27vw,19px);line-height:1.54;margin:0 0 22px;let
 .rail .pair button:last-of-type{border-radius:10px 10px 25px 25px}
 .reverse svg{transform:rotate(180deg)}
 .rail button.selected,#rateBar button.selected{background:var(--solid,#ce2345);color:white}
-.pager{margin:0 19px 0 10px;gap:13px;height:58px;flex-shrink:0}
+.pager{margin:0 19px 0 10px;gap:13px;height:58px;flex-shrink:0;justify-content:space-between}
 .prev{width:44px}
-.position{font-weight:710;font-size:13px}
-.position span{color:var(--muted);font-weight:520}
 .progress{background:var(--line);border-radius:8px;height:4px;flex:1}
 .progress i{display:block;border-radius:8px;height:4px;background:var(--active);transition:width .18s ease-out}
 .next{padding:2px 3px;color:var(--ink);font-size:15px}
@@ -351,9 +349,7 @@ input::placeholder{color:var(--muted);opacity:1}
 [data-reading-mode=scroll] #frame{user-select:none;-webkit-user-select:none}
 [data-reading-mode=scroll] .prev svg,[data-reading-mode=scroll] .next svg,[data-reading-mode=scroll] .endBack svg{transform:rotate(90deg)}
 [data-reading-mode=scroll] .pager{height:48px}
-[data-reading-mode=scroll] .pager .progress,[data-reading-mode=scroll] .progress i{height:3px}
 [data-reading-mode=scroll] .next{color:var(--link)}
-[data-reading-mode=scroll] .position{font-size:12px}
 [data-reading-mode=scroll] .feedCard{scrollbar-width:none}
 [data-reading-mode=scroll] .feedCard::-webkit-scrollbar{display:none}
 [data-reading-mode=scroll] .slide>.empty{max-height:100%;overflow:auto}
@@ -363,6 +359,26 @@ input::placeholder{color:var(--muted);opacity:1}
  [data-reading-mode=scroll] .feedCard .hero{height:min(30vh,64vw)}
  [data-reading-mode=scroll] .story{padding-top:24px}
 }
+
+/* Reading preferences use native selectors, with the save action always in reach. */
+.feedSetup .topicRow b,.feedSetup .topicRow small{display:block}
+.feedSetup .topicRow small{font-weight:500;margin-top:5px}
+.feedSetup .topicRow svg{flex:none;color:var(--link)}
+.feedSetup .hint{margin:12px 0 0}
+#sheet.plan .hint{font-size:14px;line-height:1.45;margin:10px 0;color:var(--muted)}
+#sheet.plan h3{margin:22px 0 5px}
+#sheet.plan #sheetBody{padding-bottom:10px}
+.planLine{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0;min-height:60px;font-size:15px;line-height:1.35}
+.planLine>span{min-width:0;overflow-wrap:anywhere}
+.planLine select,.planLine input{font:inherit;font-weight:600;line-height:1.2;color:var(--ink);background:var(--control);border:1px solid var(--line);padding:7px 10px;border-radius:12px;min-height:44px;min-width:72px;max-width:57%;flex:none}
+.planLine select:disabled,.planLine input:disabled{opacity:.6}
+.planLine option{color:var(--ink);background:var(--surface)}
+.planFoot{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex:none;border-top:1px solid var(--line);padding:10px 18px}
+.planFoot button{min-width:0;padding:10px 16px}
+#planError:empty{display:none}
+.empty.planEmpty{min-height:0;max-width:520px;align-self:center;margin:auto;padding:20px;overflow:auto}
+main.browse .planEmpty{padding-top:32px}
+@media(max-width:355px){.planLine{font-size:14px;gap:6px}.planLine input,.planLine select{padding-inline:6px}.planFoot{padding:9px 13px}.planFoot button{padding-inline:12px}}
 @media(max-height:760px){
  [data-reading-mode=scroll] .feedCard .hero{max-height:21vh}
  [data-reading-mode=scroll] .pager{height:45px}
