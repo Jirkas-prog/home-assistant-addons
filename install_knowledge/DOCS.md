@@ -1,6 +1,6 @@
 # Private learning feeds on Home Assistant OS
 
-**Companion 1.2.0** · [Android reader 0.3.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+**Companion 1.3.0** · [Android reader 0.3.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
 
 ## First connection
 
@@ -12,7 +12,7 @@
 
 For a local development install, copy the complete `install_knowledge` folder into `/local_apps` (formerly `/addons`), check for updates and install it under Local apps. See the [official instructions](https://contributors.home-assistant.io/apps/first-app/).
 
-## Upgrading from 1.1.0
+## Upgrading from 1.1.0 or 1.2.0
 
 Update the companion in place, keep the same account IDs and folder grants, then refresh the Android feed. The database and event format are unchanged. Existing version 1 feeds still work. Android 0.2.0 receives the new order without showing the reasons or searching the new study fields. Android 0.3.0 (version code 3) shows these details when supplied. A 1.1.0 server omits them.
 
@@ -77,13 +77,15 @@ Use `[]` for unused lists. Each label must be printable text of 1–48 character
 
 ## Recommendations and search
 
-In Android 0.3.0, expand **Level** beside the skill to inspect the study lists. **Why this card?** shows one reason from the last refresh. The reader might see a general mix (`mix`), a new subject (`discover`), a match to their interests (`interest`), a next step (`advance`), a useful prerequisite (`practice`) or a previously viewed card (`review`). The phone schedules reviews separately. Sync activity and refresh the feed to update the order.
+In Android 0.3.0, expand **Level** beside the skill to inspect the study lists. **Why this card?** shows one reason from the last refresh. The reader might see a general mix (`mix`), a new subject (`discover`), a match to their interests (`interest`), a next step (`advance`), a useful prerequisite (`practice`) or a previously viewed card (`review`). The phone schedules reviews separately. Sync activity, refresh the Home Assistant source and open **Library → For me** to see the order. The reader can reopen your last card. Connecting analytics alone does not reorder an external feed.
 
 The [ranking code](ranking.py) reads only the current account’s retained events for accessible Home Assistant cards. It separates interest and familiarity.
 
-- **Interest.** A small logistic regression model uses topics, folders, skills, concepts and tags. A concept that is also a tag counts once. Green up (`kp`) is positive and red up (`np`) is a stronger positive. Red down (`nn`) is negative. Green down (`kn`) means familiar material without new value and does not penalize the subject. An active heart replaces the thumb for interest with the strongest positive signal.
-- **Familiarity.** On cards with `learning`, the latest three available self-assessed recall attempts per card take precedence over a familiarity rating. From newest to oldest, their weights are 1, 0.4 and 0.16. Successful and missed attempts have opposite signs. Before any attempt, `kn` and `kp` indicate prior knowledge. After a miss, the companion may offer another card explaining a prerequisite. [Research on adaptive practice](https://eric.ed.gov/?id=ED506305) inspired this separate rule. The companion uses its own weights and does not implement Performance Factors Analysis.
-- **Order.** Cards with no recorded visit come first. When another accessible card teaches an unfamiliar prerequisite, the server can offer that foundation first. It never locks the next card. Across the first 60 positions the server balances folders, reduces repetition of recent concepts and topics, and gives less represented topics a better chance every fourth position. This [re-ranking step](https://developers.google.com/machine-learning/recommendation/dnn/re-ranking) can change the order even for a new account. No accuracy or probability of mastery has been established. Reading time and touch duration have no effect on ranking.
+- **Interest.** A small logistic regression model uses topics, folders, skills, concepts and tags. A concept that is also a tag counts once. Green up (`kp`) is positive and red up (`np`) is a stronger positive. Red down (`nn`) is negative. Green down (`kn`) means familiar material without new value and does not penalize the subject. An active heart replaces the thumb for interest with the strongest positive signal. The extra weight of a thumb halves every 30 days above a 25% floor. Active hearts keep their full weight until removed or expired.
+- **Familiarity.** On cards with `learning`, the latest three distinct self-assessed recall attempts per card take precedence over a familiarity rating. From newest to oldest, their weights are 1, 0.4 and 0.16. Successful and missed attempts have opposite signs. Before any attempt, `kn` and `kp` indicate prior knowledge. After a miss, the companion may offer another card explaining a prerequisite. [Research on adaptive practice](https://eric.ed.gov/?id=ED506305) inspired this separate rule. The companion uses its own weights and does not implement Performance Factors Analysis.
+- **Recall over time.** The [memory model](memory_model.py) estimates the chance of a successful recall after a gap of `t` days as `2^(-t/h)`. The half-life `h` starts at twice the Android interval. A small online regression adjusts it for this reader and topic. The first answer anchors the clock. Later answers train the model in timestamp order. Corrections on the same card less than six hours apart count as one attempt, using the final answer. Visits, reading time, holds and thumbs never supply recall labels. The approach draws on [Settles and Meeder's half-life regression](https://aclanthology.org/P16-1174/). The parameters and decision rules here are specific to this app.
+- **Timing.** After a miss, the original question can reappear alongside new cards after one day. After successive correct answers, the minimum gaps are 1, 3, 7, 14 and 30 days. With at least four observed gaps and estimated recall above 76%, the server can defer a successful card up to twice its interval. The estimate uses the available history, so a phone with older or unsynced attempts can have a different date. A new visit suppresses automatic resurfacing for six hours. Both thumbs down suppress it until changed or expired. A previously read prerequisite can return after a later miss, once per miss, if there is no positive evidence for that concept.
+- **Order.** As long as fresh cards remain, one review can appear at position 3 and every sixth place after that through the first 60. Empty review slots go to new material. When every card has been seen, the server prioritizes due practice and rotates older visits. All allowed cards remain available. The [diversity pass](https://developers.google.com/machine-learning/recommendation/dnn/re-ranking) balances folders, limits repeated topics and concepts, and gives less represented topics a chance every fourth position.
 
 The server checks folder access before ranking and search. `GET /v1/search?q=IM3` accepts a nonblank query of up to 128 characters and returns at most 50 matches in feed order. Search covers title, summary, body, topic, folder, tags, concepts, prerequisites and aliases. It ignores case and diacritics. Aliases affect search only. The Android library searches the downloaded collection locally without sending the query to the companion.
 
@@ -91,7 +93,20 @@ The server checks folder access before ranking and search. `GET /v1/search?q=IM3
 
 From the repository root, run `python -B tests/evaluate_install_knowledge.py`. The [scenario runner](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/tests/evaluate_install_knowledge.py) splits the bundled articles into RF and other subjects. It checks which topics appear first and whether each available prerequisite comes before the next lesson. It then starts each example with a fresh simulated history, records a visit and one recall outcome, and reports the position of the related article. It never opens a reader database.
 
-In the 24-card collection for 1.2.0, the first twelve positions cover nine subjects. Across five linked pairs, all five follow-ups after a success and all five foundations after a miss were in the first three positions. These checks cover known relationships in the sample. Evaluating usefulness for real readers needs independent feedback.
+In the 24-card collection for 1.3.0, the first twelve positions cover nine subjects. Across five linked pairs, all five follow-ups after a success and all five foundations after a miss were in the first three positions. These checks cover known relationships in the sample. Evaluating usefulness for real readers needs independent feedback.
+
+Run `python -B tests/evaluate_install_knowledge_memory.py` for timed scenarios with the same cards in a single starter folder. For a comparison, pass `--baseline` followed by a trusted copy of the previous release's `ranking.py` with its dependencies alongside it. Each of the 24 cards had a turn as the only missed question. After 24 hours it moved from position 24 in 1.2.0 to position 3 in 1.3.0. After five minutes it stayed out of the first five places. In a separate fully visited collection, taking the first suggestion and refreshing every two minutes produced 12 distinct cards in 12 selections. These simulations check behavior. Real retention and usefulness are unmeasured.
+
+The same script also scores each forecast **before** learning the corresponding answer. It compares a fixed half-life with an adaptive one on the same simulated histories for 240 readers. The histories follow an independent hyperbolic forgetting curve. A lower mean squared error (Brier score) is better.
+
+| Simulated recall | Forecasts | Fixed | Adaptive |
+| --- | ---: | ---: | ---: |
+| Short retention | 13,766 | 0.27602 | 0.24933 |
+| Medium retention | 6,318 | 0.21988 | 0.22302 |
+| Long retention | 3,214 | 0.16944 | 0.14610 |
+| Varies by subject | 7,738 | 0.24538 | 0.23581 |
+
+The adaptive estimate was slightly worse for medium retention. These are checks of two settings of the new model. Version 1.2.0 did not forecast recall.
 
 ## Reading data and privacy
 

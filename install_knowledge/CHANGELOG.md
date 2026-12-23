@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Learn recall timing for each reader and subject from spaced answers in the permitted collection. Merge rapid corrections and leave the phone's review dates intact.
+- Mix due practice into the first 60 recommendations, reserving at least five places in six for fresh material while it lasts. Rotate older visits once the reader finishes the collection.
+- Allow a previously viewed prerequisite to return after a later miss. Suppress automatic reviews of articles marked unhelpful.
+- Give recent ratings more influence while retaining the full weight of active hearts. Keep all existing identifiers, database tables and API fields.
+
 ## 1.2.0
 
 - Added optional study information to version 1 feeds. Each card can describe its difficulty, skill, key concepts, prerequisites and alternative names.

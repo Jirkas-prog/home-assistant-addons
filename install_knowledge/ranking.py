@@ -1,7 +1,9 @@
 """Interpretable per-reader recommendation from the current authorized collection."""
 from collections import Counter, defaultdict, deque
 import math
+import time
 
+from memory_model import DAY, HOUR, train
 from metadata import key
 
 HEAD = 60
@@ -32,34 +34,40 @@ def probability(weights, vector):
     return 1 / (1 + math.exp(-max(-24., min(24., score))))
 
 
-def summarize(ids, events):
-    # The database streams events in (timestamp, sequence) order. Unknown actions
-    # cannot undo a real rating. Keep at most three recall outcomes per article.
-    votes, hearts, seen = {}, set(), set()
-    attempts = defaultdict(lambda: deque(maxlen=3))
+def summarize(topics, events, now):
+    # Only current, authorized signals enter either model. SQLite already
+    # supplies (timestamp, sequence) order, including late offline uploads.
+    votes, vote_times, hearts, seen, recalls = {}, {}, set(), {}, []
     for e in events:
         i = e["article"]
-        if e["scope"] != "account" or i not in ids:
+        if e["scope"] != "account" or i not in topics:
+            continue
+        ts = e.get("ts", now)
+        if ts > now:
             continue
         action, value = e["kind"], e["tag"]
         if action == "visit":
-            seen.add(i)
+            seen[i] = ts
         elif action == "vote":
             if value == "undo":
                 votes.pop(i, None)
+                vote_times.pop(i, None)
             elif value in ("kp", "kn", "np", "nn"):
-                votes[i] = value
+                votes[i], vote_times[i] = value, ts
         elif action == "heart":
             if value == "on":
                 hearts.add(i)
             elif value == "off":
                 hearts.discard(i)
         elif action == "recall" and value in ("yes", "no"):
-            attempts[i].append(value)
-    return votes, hearts, seen, attempts
+            recalls.append((ts, i, value))
+            seen[i] = ts
+    strengths = {i: 0.25 + 0.75 * 2 ** (-((now - ts) // DAY) / 30)
+                 for i, ts in vote_times.items()}
+    return votes, strengths, hearts, seen, train(topics, recalls)
 
 
-def fit(vectors, votes, hearts):
+def fit(vectors, votes, hearts, strengths):
     # Logistic regression with a bounded contribution per article. "Already
     # knew it" informs the level model, without vetoing an entire subject.
     samples = []
@@ -68,7 +76,8 @@ def fit(vectors, votes, hearts):
         if i in hearts:
             samples.append((i, 1., 1.7))
         elif vote in ("kp", "np", "nn"):
-            samples.append((i, float(vote != "nn"), 1.2 if vote == "np" else 1.))
+            strength = strengths[i] * (1.2 if vote == "np" else 1.)
+            samples.append((i, float(vote != "nn"), strength))
     weights = {}
     for epoch in range(5):
         rate = 0.32 / math.sqrt(epoch + 1)
@@ -85,18 +94,19 @@ def learning_state(cards, votes, attempts):
     # Signed, shrunk evidence, not a probability of mastery. A recall result
     # supersedes self-reported familiarity. The newest attempt has most weight.
     evidence = Counter()
-    practice = set()
+    practice = {}
     for i in sorted(votes.keys() | attempts.keys()):
         card = cards[i]
         study = card.get("learning")
         if not study:
             continue
         if i in attempts:
-            history = attempts[i]
+            history = attempts[i].outcomes
             signal = sum((1 if outcome == "yes" else -1) * 0.4 ** n
                          for n, outcome in enumerate(reversed(history)))
             if history[-1] == "no":
-                practice.update(map(key, study["prerequisites"]))
+                for term in map(key, study["prerequisites"]):
+                    practice[term] = max(practice.get(term, 0), attempts[i].last)
         else:
             signal = {"kn": 1., "kp": 0.6, "np": 0., "nn": 0.}[votes[i]]
         for term in study["concepts"]:
@@ -144,14 +154,15 @@ def score_card(card, vector, weights, knowledge, practice):
     return score, reason, label
 
 
-def ordered(cards, events):
+def ordered(cards, events, now_ms=None):
+    now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
     by_id = {c["id"]: c for c in cards}
-    votes, hearts, seen, attempts = summarize(by_id, events)
-    vectors = {i: features(card) for i, card in by_id.items()}
-    weights = fit(vectors, votes, hearts)
-    knowledge, practice = learning_state(by_id, votes, attempts)
-    predictions = {i: score_card(c, vectors[i], weights, knowledge, practice) for i, c in by_id.items()}
     topics = {i: key(c["topic"]) for i, c in by_id.items()}
+    votes, strengths, hearts, seen, memory = summarize(topics, events, now)
+    vectors = {i: features(card) for i, card in by_id.items()}
+    weights = fit(vectors, votes, hearts, strengths)
+    knowledge, practice = learning_state(by_id, votes, memory.traces)
+    predictions = {i: score_card(c, vectors[i], weights, knowledge, practice) for i, c in by_id.items()}
     folders = {i: c.get("folder", "") for i, c in by_id.items()}
     totals = Counter(folders.values())
     tags = {i: frozenset(t for t in vector if t.startswith("term/")) for i, vector in vectors.items()}
@@ -162,12 +173,52 @@ def ordered(cards, events):
     needs = {i: {key(t) for t in terms(c, "prerequisites")
                  if key(t) in available and knowledge.get("term/" + key(t), 0.) <= 0}
              for i, c in by_id.items()}
+    due, revisit, foundation = {}, {}, {}
+    for i, last in seen.items():
+        age = now - last
+        rejected = votes.get(i) in ("kn", "nn")
+        urgency = 0.
+        if not rejected and age >= 6 * HOUR:
+            urgency = memory.review_priority(i, topics[i], now)
+            # A previously read foundation may help after a later miss.
+            # Do not keep inserting it after the reader has returned to it.
+            for term in terms(by_id[i], "concepts"):
+                if practice.get(key(term), -1) > last and knowledge.get("term/" + key(term), 0.) <= 0:
+                    foundation[i] = term
+                    urgency = max(urgency, 0.65)
+                    break
+        if urgency:
+            due[i] = urgency
+        # Rotate a fully visited library, including several refreshes in one
+        # session. A recent visit is not a new successful recall attempt.
+        # Within a recent session, rotate by exact visit time. Further back,
+        # group visits by day so interests and topic variety still matter.
+        revisit[i] = (not rejected, bool(urgency), age >= 6 * HOUR,
+                      age if age < 6 * HOUR else min(age // DAY, 30))
+
+    def order_key(i, score, review_slot=False):
+        if review_slot and i in due:
+            return (2, due[i], score)
+        if i not in seen:
+            return (1, score)
+        return (0, *revisit[i], score + due.get(i, 0.), -seen[i])
+
+    def explanation(i, discovery=False):
+        if i in foundation:
+            return "practice", foundation[i]
+        if i in seen:
+            return "review", ""
+        if discovery and not counts[topics[i]]:
+            return "discover", ""
+        return predictions[i][1:]
+
     supplied, counts = Counter(), Counter()
     remaining = dict.fromkeys(by_id)
     recent = deque(maxlen=3)
     # Limit the more expensive diversity pass to the first screenfuls.
     for position in range(min(HEAD, len(cards))):
         discovery = position % 4 == 3
+        review_slot = position % 6 == 2
         balance = {f: max(-1., min(1., position * n / len(cards) - supplied[f])) for f, n in totals.items()}
 
         def priority(i):
@@ -184,29 +235,25 @@ def ordered(cards, events):
             score -= 0.16 * bool(recent and topics[recent[-1]] == topics[i])
             if discovery:
                 score -= 0.36 * min(counts[topics[i]], 3)
-            return (i not in seen, score)
+            # Keep five of every six positions for new material while it lasts.
+            return order_key(i, score, review_slot)
 
         choice = max(remaining, key=priority)
         remaining.pop(choice)
         covered.update(teaches[choice])
-        _, reason, label = predictions[choice]
-        if choice in seen:
-            reason, label = "review", ""
-        elif discovery and counts[topics[choice]] == 0:
-            reason, label = "discover", ""
-        yield by_id[choice], reason, label
+        yield by_id[choice], *explanation(choice, discovery)
         supplied[folders[choice]] += 1
         counts[topics[choice]] += 1
         recent.append(choice)
-    for i in sorted(remaining, key=lambda x: (x in seen, -predictions[x][0])):
-        _, reason, label = predictions[i]
-        yield by_id[i], "review" if i in seen else reason, "" if i in seen else label
+
+    for i in sorted(remaining, key=lambda i: order_key(i, predictions[i][0]), reverse=True):
+        yield by_id[i], *explanation(i)
 
 
-def rank(cards, events):
-    return [card for card, _, _ in ordered(cards, events)]
+def rank(cards, events, now_ms=None):
+    return [card for card, _, _ in ordered(cards, events, now_ms)]
 
 
-def recommend(cards, events):
+def recommend(cards, events, now_ms=None):
     return [dict(card, recommendation={"reason": reason, "label": label})
-            for card, reason, label in ordered(cards, events)]
+            for card, reason, label in ordered(cards, events, now_ms)]

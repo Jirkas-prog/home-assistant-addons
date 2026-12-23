@@ -4,5 +4,6 @@
 !analytics_db.py
 !accounts.py
 !ranking.py
+!memory_model.py
 !metadata.py
 !default-feed.json

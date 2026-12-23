@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "kind": "ha-addon",
-      "description": "Sestavuje každému čtenáři feed z povolených složek. Podle jeho hodnocení a odpovědí doporučí navazující článek nebo procvičení. Vyhledává i podle zkratek a alternativních názvů. Historie zůstává na vašem Home Assistantu.",
+      "description": "Sestaví každému čtenáři feed z povolených složek. Podle odpovědí a rozestupů mezi pokusy nabídne užitečný základ, opakování nebo další článek. Historie zůstává na vašem Home Assistantu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "Build a feed for each reader from allowed folders. Ratings and recall help select a follow-up article or a prerequisite. Search by short forms and alternative names. History stays on your Home Assistant."
+      "descriptionEn": "Build a feed from each reader’s permitted folders. Use recall answers and the time between attempts to offer a prerequisite, a review or a new article. History stays on your Home Assistant."
     },
     {
       "id": "workflow-fastshare-ha",
