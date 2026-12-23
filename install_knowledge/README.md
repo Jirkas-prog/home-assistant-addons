@@ -1,6 +1,6 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.10.0** · [Android reader 0.10.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
+**Home Assistant app 1.10.1** · [Android reader 0.10.1](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
 ## Open Studio
 
@@ -15,6 +15,12 @@
 Choose the reader in the top bar and switch to **Reader**. **Invisible** opens their real recommendations, permitted folders and previous activity. Browsing in this mode cannot save reading events or feedback. To record activity, switch to **Visible**. Reading time, reactions, quiz answers and suggestions then go to the selected account. Verify the name and mode before interacting. Returning to Studio gives you account controls, statistics, the library, ranking explanations, feedback and settings.
 
 **Read** opens sections. Pick a category for a feed limited to that section. **Feed** scrolls through the full personalized list. The envelope opens a single-line suggestion with its original screen and article context. Close to keep the draft, cancel to discard it or send to save it. A submitted title or topic can disclose a private article. Give only trusted people administrator access.
+
+## Manage folders and access
+
+Open **Folders** or click a folder on a reader’s account. Search by name, parent or source ID. From an editable folder, choose **Subfolder** to create a child. Expand **Readers with access** and choose a reader to edit the relevant permission. An inherited permission points to the parent that grants it.
+
+Use **Rename** to give a shared source or sample a name for everyone. Choose **Restore default name** and save to undo it. Studio keeps the source file, folder ID and reading history intact. Android readers see the new label after refreshing unless they have chosen a personal name on that phone.
 
 ## Write and import cards
 

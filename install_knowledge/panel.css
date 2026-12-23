@@ -589,8 +589,8 @@ nav button .short{display:none}
 
 /* Content editor */
 .authorGrid{display:grid;grid-template-columns:minmax(232px,.85fr) minmax(0,2fr);align-items:start;gap:var(--gap)}
-.authorGrid #newFolder{margin:17px 0 12px;width:100%}
-.authorGrid .folderTree{max-height:46vh;overflow:auto;scrollbar-width:thin}
+.authorGrid #newFolder{margin:0;width:100%}
+.folderResults{max-height:52vh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:2px 3px 4px}
 .folderPick{justify-content:flex-start;gap:10px;padding:10px;width:100%;text-align:left;border-radius:10px;min-height:44px;font-size:14px}
 .folderPick .icon,.authorEntry .icon{width:17px;height:17px;color:var(--muted)}
 .folderPick span{flex:1;min-width:0}
@@ -670,7 +670,7 @@ nav button .short{display:none}
 }
 @media(max-width:680px){
   .authorGrid{grid-template-columns:minmax(0,1fr)}
-  .authorGrid .folderTree{max-height:29vh}
+  .folderResults{max-height:29vh}
   .authorTitle{gap:9px}
   .toolButtons{gap:8px}
   .toolButtons .soft,.toolButtons .primary,.authorTitle .soft{font-size:13px;padding-inline:11px;gap:6px}
@@ -700,3 +700,51 @@ nav button .short{display:none}
 #promptBuilder .toolButtons{margin-top:12px}
 #promptBuilder summary{min-height:32px}
 #promptBuilder #makePrompt{background:var(--card)}
+/* Direct access to folders in Studio */
+.person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding-block:14px}
+.person .choose{padding:0;min-height:44px}
+.person .grants{grid-column:1/-1;margin:7px 0 0 57px;align-items:center}
+.grantChip,.libraryFolder{min-height:32px;text-align:left;justify-content:flex-start;gap:6px;color:var(--link)}
+.grantChip{background:var(--field);border-radius:8px;padding:5px 9px}
+.grantChip span{padding:0;border-radius:0;color:inherit;background:transparent;font-size:12px}
+.grantChip .icon,.libraryFolder .icon{width:15px;height:15px}
+.pair:has(.libraryFolder){align-items:center;padding:6px 0}
+.quickFolders{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.quickFolders .soft{border-radius:12px;font-size:13px;padding:9px 12px}
+button.directory{min-height:44px;width:100%;text-align:left}
+.directory .icon:last-child{width:14px;height:14px;color:var(--muted)}
+.folderContent,.folderBrowser{scroll-margin-block-start:calc(var(--mast) + 10px)}
+.authorGrid .folderBrowser>h2{display:none}
+.folderResults .groupLabel{margin:16px 0 6px;font-size:12px;line-height:1.35;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:680}
+.folderPick small{max-width:70px}
+.folderPick .icon,.directory .icon{flex:none}
+.folderContent .authorTitle h2:focus{outline:none}
+.sourceInfo{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px}
+.sourceInfo p{flex:1 1 200px;line-height:1.5;font-size:14px}
+.sourceInfo .icon{color:var(--muted);width:16px;height:16px}
+.sourceInfo code{color:var(--muted);font-size:12px;background:var(--field);padding:4px 8px;border-radius:8px;overflow-wrap:anywhere}
+.folderAccess{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
+.folderAccess summary,.readerAccess{display:flex;gap:10px;align-items:center;text-align:left;min-height:44px;list-style:none}
+.folderAccess summary{font-weight:650;font-size:14px}
+.folderAccess summary::-webkit-details-marker{display:none}
+.folderAccess summary span{flex:1}
+.folderAccess .icon{width:17px;height:17px;color:var(--link)}
+.folderAccess[open] summary .icon:last-child{transform:rotate(90deg)}
+.readerAccess{width:100%;justify-content:space-between;border-top:1px solid var(--line);padding:11px 0;font-size:14px}
+.readerAccess strong,.readerAccess small{display:block}
+.readerAccess small{color:var(--link);margin-top:4px;font-size:12px;font-weight:500}
+.readerAccess .quiet{color:var(--muted)}
+.folderOption.accessTarget{background:var(--tint);box-shadow:inset 3px 0 var(--hot);border-radius:6px;padding-inline:8px}
+#resetSourceName{margin-top:14px}
+@media(hover:hover){
+  .readerAccess:hover,.grantChip:hover,.libraryFolder:hover,button.directory:hover{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+}
+@media(max-width:1080px){.person .grants{margin-left:46px}}
+@media(max-width:680px){
+  .person .grants{margin-left:0}
+  .grantChip{min-height:38px}
+  .folderBrowser .find{margin-top:10px}
+  .folderResults .groupLabel{margin-top:10px}
+  .authorGrid .folderBrowser{padding-block:14px}
+  .folderContent .authorTitle{margin-bottom:13px}
+}

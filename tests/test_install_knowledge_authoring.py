@@ -67,6 +67,109 @@ class AuthoringTests(unittest.IsolatedAsyncioTestCase):
     async def listing(self, folder):
         return await self.api("/cards", {"op": "list", "folder": folder})
 
+    async def rename(self, uid, name, revision=0, status=200):
+        result = await self.api("/folders", {"op": "rename", "id": uid, "name": name,
+                                             "revision": revision}, status)
+        if status != 200:
+            return result["reason"]
+        self.assertEqual(result["id"], uid)
+        return next(f for f in result["folders"] if f["id"] == uid)
+
+    async def test_starter_aliases_survive_restart_and_reset_without_changing_grants(self):
+        await self.grants("ivo", ["starter-rf"])
+        before = self.users.cards("anna")
+        users = self.users.list_users()
+        revisions = {uid: self.users.revision(uid) for uid in ("anna", "ivo")}
+        aliases = {"starter": "Moje knihovna", "starter-rf": "Rádio", "starter-world": "Svět kolem nás"}
+        for uid, alias in aliases.items():
+            folder = await self.rename(uid, " " + alias + " ")
+            self.assertEqual((folder["name"], folder["alias"], folder["revision"]), (alias, alias, 1))
+            self.assertEqual(folder["parent"], "" if uid == "starter" else "starter")
+            self.assertFalse(folder["editable"])
+        again = Accounts({}, self.share, server.DEFAULT_FEED, server.validate, db_path=self.directory)
+        self.assertEqual(again.list_users(), users)
+        self.assertEqual({uid: again.revision(uid) for uid in revisions}, revisions)
+        self.assertEqual(again.cards("anna"), before)
+        self.assertEqual([f["id"] for f in again.folders_for("ivo")], ["starter-rf"])
+        parts = json.loads(again.feed("anna", self.db))["personalization"]["folders"]
+        self.assertEqual({f["id"]: f["name"] for f in parts}, {i: aliases[i] for i in authoring.STARTER_PARTS})
+        for part in parts:
+            self.assertEqual(part["alias"], part["name"])
+            self.assertNotIn("revision", part)
+        for uid in aliases:
+            result = await self.rename(uid, "", 1)
+            self.assertEqual((result["name"], result["alias"], result["revision"]), (uid, "", 2))
+            self.assertEqual(await self.rename(uid, "Stale", 0, 409), "stale")
+        self.assertEqual(again.folders_for("ivo")[0]["alias"], "")
+
+    async def test_shared_aliases_do_not_redirect_sources_or_grant_access(self):
+        paths = {"root": self.share / "feed.json", "books": self.share / "books" / "feed.json"}
+        for uid, file in paths.items():
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(json.dumps({"version": 1, "articles": [dict(ARTICLE, id=uid)]}), encoding="utf-8")
+        await self.grants("anna", ["books"])
+        await self.grants("ivo", ["root"])
+        previous = {u: self.users.cards(u) for u in self.users.grants}
+        content = {path: path.read_bytes() for path in paths.values()}
+        for uid, alias in (("root", "Pracovna"), ("books", "Knihy")):
+            folder = await self.rename(uid, alias)
+            self.assertEqual((folder["id"], folder["alias"], folder["count"], folder["issue"]),
+                             (uid, alias, 1, ""))
+            await self.api("/cards", {"op": "create", "revision": 1, "folder": uid, "card": PAIR}, 403)
+            await self.preview(uid, "Q,A", status=403)
+        self.assertEqual({path: path.read_bytes() for path in paths.values()}, content)
+        self.assertEqual(set(self.share.rglob("*")), {*paths.values(), self.share / "books"})
+        self.assertEqual({u: self.users.cards(u) for u in self.users.grants}, previous)
+        plan = await self.api("/plan", {"account": "anna"})
+        self.assertEqual(plan["folders"], [{"id": "books", "name": "Knihy", "alias": "Knihy",
+                                            "kind": "fun", "parent": ""}])
+        self.assertEqual(self.users.folders_for("ivo")[0]["name"], "Pracovna")
+        await self.api("/users", {"op": "update", "id": "ivo", "name": "ivo", "folders": ["knihy"]}, 400)
+        self.assertEqual(self.users.grants["ivo"], ["root"])
+        self.assertEqual((await self.rename("books", "   ", 1))["name"], "books")
+
+    async def test_alias_validation_conflicts_and_concurrent_writers(self):
+        local = await self.folder("Fyzika")
+        self.assertEqual(await self.rename(local, "Jiné", 1, 403), "read_only")
+        self.assertEqual(await self.rename("missing", "Jiné", 0, 404), "missing")
+        for invalid in (None, 42, False, "../data", "c\\d", "\u202eabc", "x\nx", "x" * 65):
+            self.assertEqual(await self.rename("starter", invalid, 0, 400), "invalid")
+        for invalid in (None, False, -1, 1.5, "0"):
+            self.assertEqual(await self.rename("starter", "Pokus", invalid, 400), "invalid")
+        self.assertEqual(await self.rename("starter", "FYZIKA", 0, 409), "duplicate")
+        await self.rename("starter-rf", "Výpočty")
+        self.assertEqual(await self.rename("starter-world", "Vy\u0301počty", 0, 409), "duplicate")
+        self.assertEqual(await self.rename("starter-world", "starter-rf", 0, 409), "duplicate")
+        body = {"op": "rename", "id": "starter", "revision": 0}
+        await self.api("/folders", dict(body, name="Pokus", parent="root"), 400)
+        await self.api("/folders", dict(body, name="Pokus"), 403,
+                       {**HEADERS, "X-Remote-User-Groups": "system-users"})
+        responses = await asyncio.gather(*(self.client.post("/api/studio/folders", headers=HEADERS,
+                                          json=dict(body, name=name)) for name in ("První", "Druhý")))
+        self.assertCountEqual([r.status for r in responses], [200, 409])
+        winner = next(f for f in (await self.api())["folders"] if f["id"] == "starter")
+        self.assertIn(winner["name"], ("První", "Druhý"))
+        self.assertEqual(winner["revision"], 1)
+        await self.api("/folders", {"op": "create", "kind": "study", "name": winner["alias"],
+                                    "parent": ""}, 409)
+        await self.api("/folders", {"op": "update", "id": local, "kind": "study", "revision": 1,
+                                    "name": winner["name"], "parent": ""}, 409)
+
+    async def test_alias_schema_upgrade_does_not_reimport_options_or_reset_local_cards(self):
+        local = await self.folder()
+        await self.grants("anna", [local])
+        await self.api("/cards", {"op": "create", "folder": local, "revision": 1, "card": PAIR})
+        cards = self.users.cards("anna")
+        users = self.users.list_users()
+        with self.users.connect(write=True) as db:
+            db.execute("DROP TABLE studio_aliases")  # Recreate the previous release in this temporary database.
+        old_options = {"accounts": [{"id": "unexpected", "folders": "starter"}]}
+        upgraded = Accounts(old_options, self.share, server.DEFAULT_FEED, server.validate, db_path=self.directory)
+        self.assertEqual(upgraded.list_users(), users)
+        self.assertEqual(upgraded.cards("anna"), cards)
+        self.assertEqual((await self.rename("starter", "První kroky"))["revision"], 1)
+        self.assertEqual(upgraded.cards("anna"), cards)
+
     async def test_admin_only_readonly_sources_and_no_share_writes(self):
         for path in ("/cards", "/folders", "/import", "/plan"):
             await self.api(path, {}, 403, {**HEADERS, "X-Remote-User-Groups": "system-users"})

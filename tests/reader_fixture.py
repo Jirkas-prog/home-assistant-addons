@@ -26,6 +26,17 @@ async def serve(temp):
     panel.SUPERVISOR_IP = "127.0.0.1"
     db = temp / "analytics.sqlite3"
     analytics_db.transaction(db, "init")
+    # Separate external sources for directory tests. Neither source is granted
+    # to the readers, and their card IDs cannot overlap the starter collection.
+    samples = (("rf", "RF", "Převod frekvence", "Kolik kHz je 4 MHz?", "4 000 kHz."),
+               ("svet", "Mapy", "Měřítko mapy", "Co odpovídá 1 cm v měřítku 1 : 100?", "Jeden metr."))
+    for folder, topic, title, question, answer in samples:
+        path = temp / folder
+        path.mkdir()
+        card = {"id": "fixture-" + folder, "topic": topic, "title": title, "summary": title,
+                "body": question, "question": question, "answer": answer,
+                "sources": [{"title": "QA", "url": "https://fixture.invalid/" + folder}]}
+        (path / "feed.json").write_text(json.dumps({"version": 1, "articles": [card]}), encoding="utf-8")
     opts = {"accounts": [
         {"id": uid, "folders": "starter-rf,starter-world", "ha_user_id": ha}
         for uid, ha in USERS.items()

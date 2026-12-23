@@ -35,7 +35,7 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
   const identity = linked ? {version:'test',linked:true,haUserId:'a'.repeat(32)}
     : {version:'test',admin:true,pin:'b'.repeat(64)};
   const user = {id:account,name:'Daniela',hasPassword:true,folders:['starter']};
-  const directory = {users:[user],folders:[{id:'starter',count:24,issue:''}]};
+  const directory = {users:[user],folders:[{id:'starter',name:'starter',alias:'',parent:'',kind:'fun',count:24,issue:'',editable:false,revision:0}]};
   const sessions = new Map();
   let holdRefresh, denied = false, writeRequests = 0, afterRequest, statusCount = 0;
   const data = structuredClone(report);
@@ -196,6 +196,7 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
     if (linked) {
       // Only test fixtures without the administrator directory offer these modes.
       await shown('#home');
+      assert.equal(await el('[data-tab=content]').isVisible(),false);
       await click('#demo'); await inspectReport();
       assert.equal(await el('#openReader').isEnabled(),false);
       await click('#signout'); await shown('#linked');
@@ -215,6 +216,13 @@ async function scenario(browser, {width, height, locale, linked = false, http = 
       assert.equal(await el('#linked').isVisible(),false);
     } else {
       await current('users');
+      await tab('content');await current('content');
+      await shown('#newFolder');await shown('#folderSearch');
+      await checkLayout('source-only directory');
+      await el('#folderSearch').fill('zz-empty-directory');
+      await shown('#newFolder');await checkLayout('empty directory filter');
+      assert.equal(await el('#content [data-folder-id]:visible').count(),0);
+      await tab('users');
       await click('#addUser'); await shown('#userDialog');
       assert.equal(await el('#userPassword').getAttribute('type'),'password');
       assert.equal(await el('#passwordHelp').evaluate(node=>node.classList.contains('warn')),http);

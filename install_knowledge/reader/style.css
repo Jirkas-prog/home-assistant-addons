@@ -365,6 +365,66 @@ input::placeholder{color:var(--muted);opacity:1}
 .feedSetup .topicRow small{font-weight:500;margin-top:5px}
 .feedSetup .topicRow svg{flex:none;color:var(--link)}
 .feedSetup .hint{margin:12px 0 0}
+/* Folder selection and personal, device-only names */
+.libraryTitle,.folderHead,.folderActions,.folderActions summary{display:flex;align-items:center}
+.libraryTitle{justify-content:space-between;gap:6px;margin:5px 0 16px}
+.libraryTitle h1{font-size:clamp(26px,8.7vw,33px);margin:0}
+.folderPlan{min-height:44px;gap:7px;padding:0 14px;border:1px solid var(--line);border-radius:24px;color:var(--link);background:var(--highlight);font-size:14px;flex-shrink:0}
+#head .folderPlan{margin-right:7px}
+@media(max-width:570px){
+ #head .brand.compact b{display:none}
+ #head .brand.compact{margin-right:10px}
+ #head .folderPlan{margin-right:auto;min-height:42px}
+}
+@media(max-width:359px){#head .folderPlan{padding-inline:10px;gap:5px}#head .brand.compact{margin-right:7px}}
+#sheet.folders #sheetBody{padding:0 18px 14px}
+#folderManager>.hint{font-size:13px;margin:2px 0 8px}
+.folderTools{padding-top:12px}
+.folderTools input{height:43px}
+.folderActions{justify-content:space-between;gap:4px;position:relative}
+.folderActions .toggle{border:0;gap:8px;justify-content:flex-start;padding:6px 0;min-height:50px;width:auto;font-size:14px}
+.folderActions summary{cursor:pointer;min-height:44px;gap:5px;font-size:13px;font-weight:650;color:var(--link);list-style:none}
+.folderActions summary::-webkit-details-marker{display:none}
+.folderActions summary span{font-variant-numeric:tabular-nums}
+.folderActions details[open] summary svg{transform:rotate(180deg)}
+.folderActions:has(details[open]){flex-wrap:wrap}
+.folderActions details[open]{width:100%}
+.folderActions details[open] summary{position:absolute;right:0;top:3px}
+#folderGroup .hint{font-size:13px;margin:0 0 6px}
+#folderGroup .folderRoles{margin-bottom:10px;border:1px solid var(--line)}
+#folderRows{border-top:1px solid var(--line)}
+.folderRow{padding:8px 0 13px;border-bottom:1px solid var(--line)}
+.folderRow.child{border-left:2px solid var(--line);margin-left:4px;padding-left:12px}
+.folderHead{gap:4px}
+.folderOpen{flex:1;justify-content:flex-start;text-align:left;gap:7px;min-height:48px;line-height:1.26;padding-block:4px}
+.folderOpen span{flex:1;min-width:0;font-size:15px;font-weight:690;overflow-wrap:anywhere}
+.folderOpen small,.folderReadonly{display:block;color:var(--muted);font-size:12px;font-weight:510;line-height:1.35}
+.folderOpen span small{margin-bottom:3px}
+.folderOpen>small{flex:none;font-variant-numeric:tabular-nums}
+.folderOpen:disabled{opacity:.76}
+.folderOpen svg{color:var(--link)}
+.folderPen{width:42px;min-height:44px;color:var(--muted);flex:none;border-radius:20px}
+.folderPen svg{width:18px;height:18px}
+.folderRoles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border-radius:15px;background:var(--control);margin-top:5px}
+.folderRoles button{font-size:13px;font-weight:610;min-height:41px;border-radius:12px;color:var(--muted);overflow-wrap:anywhere}
+.folderRoles [aria-pressed=true]{color:var(--inverse);background:var(--on);font-weight:760}
+.folderRoles .study[aria-pressed=true]{color:var(--page);background:var(--link)}
+.folderRoles .off[aria-pressed=true]{background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 1px var(--muted)}
+#folderFoot{flex:none}
+#folderFoot .planFoot{justify-content:space-between}
+#folderFoot #planError{margin:0;padding:8px 16px;color:var(--error);font-size:13px;overflow-wrap:anywhere}
+#folderFoot #planError:empty{display:none}
+#folderRename{padding-block:14px}
+#folderRename .field{display:block;font-weight:650}
+#folderNameInput{margin-top:6px}
+.folderReset{color:var(--link);text-align:left;overflow-wrap:anywhere}
+@media(max-width:356px){
+ #sheet.folders #sheetBody{padding-inline:13px}
+ .folderActions .toggle,.folderActions summary,.folderRoles button{font-size:12px}
+ .folderActions .toggle{gap:5px}
+ .folderOpen span{font-size:14px}.folderPen{width:38px}
+ .folderRow.child{margin-left:2px;padding-left:8px}
+}
 #sheet.plan .hint{font-size:14px;line-height:1.45;margin:10px 0;color:var(--muted)}
 #sheet.plan h3{margin:22px 0 5px}
 #sheet.plan #sheetBody{padding-bottom:10px}

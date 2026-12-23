@@ -63,12 +63,16 @@ def local_folders(db):
     return {row["id"]: dict(row, editable=True, issue="") for row in rows}
 
 
-def external(folder):
+def folder_aliases(db):
+    return {f: (alias, rev) for f, alias, rev in db.execute("SELECT id,alias,revision FROM studio_aliases")}
+
+
+def external(folder, alias=""):
     parent = "starter" if folder in STARTER_PARTS else ""
-    return {"id": folder, "name": folder, "parent": parent, "kind": "fun"}
+    return {"id": folder, "name": alias or folder, "alias": alias, "parent": parent, "kind": "fun"}
 
 
-def expand(grants, folders):
+def expand(grants, folders, aliases=None):
     """Expand only downward. A child grant must not disclose siblings or a private ancestor."""
     children = {}
     for item in folders.values():
@@ -85,7 +89,8 @@ def expand(grants, folders):
         if folder in folders:
             selected[folder] = {k: folders[folder][k] for k in ("id", "name", "kind", "parent")}
         else:
-            selected[folder] = external(folder)
+            alias = aliases[folder][0] if aliases and folder in aliases else ""
+            selected[folder] = external(folder, alias)
         for child in children.get(folder, ()):
             visit(child)
 
@@ -105,7 +110,7 @@ def visible(accounts, uid, *, documents=False):
         if not row:
             return [], {}
         local = local_folders(db)
-        allowed = expand(json.loads(row[0]), local)
+        allowed = expand(json.loads(row[0]), local, folder_aliases(db))
         payloads = {}
         if documents:
             total = size = 0
@@ -139,17 +144,61 @@ def owned(folders, folder, rev=None):
     return item
 
 
-def revision(form):
+def revision(form, *, minimum=1):
     rev = form.get("revision")
-    if type(rev) is not int or rev < 1:
+    if type(rev) is not int or rev < minimum:
         raise Problem(400, "invalid")
     return rev
+
+
+def folder_name(raw, *, reset=False):
+    if reset and isinstance(raw, str) and not raw.strip():
+        return ""
+    try:
+        name = display_name(raw)
+    except ValueError:
+        raise Problem(400, "invalid") from None
+    if "/" in name or "\\" in name or name in (".", ".."):
+        raise Problem(400, "invalid")
+    return name
+
+
+def check_siblings(uid, parent, lookup, folders, external_names, aliases):
+    for f in folders.values():
+        if f["id"] != uid and f["parent"] == parent and key(f["name"]) == lookup:
+            raise Problem(409, "duplicate")
+    for other in external_names:
+        if other == uid or other in folders:
+            continue
+        # Reserve default names as well so that clearing an alias remains possible.
+        same_level = parent == external(other)["parent"]
+        if ((same_level or not parent) and key(other) == lookup
+                or same_level and other in aliases and key(aliases[other][0]) == lookup):
+            raise Problem(409, "duplicate")
 
 
 def change_folder(accounts, form, external_names):
     op = form.get("op")
     with accounts.connect(write=True) as db:
         folders = local_folders(db)
+        if op == "rename":
+            require(form, "op", "id", "name", "revision")
+            uid = check_id(form["id"])
+            if uid in folders:
+                raise Problem(403, "read_only")
+            if uid not in external_names:
+                raise Problem(404, "missing")
+            aliases = folder_aliases(db)
+            rev = revision(form, minimum=0)
+            if rev != aliases.get(uid, ("", 0))[1]:
+                raise Problem(409, "stale")
+            alias = folder_name(form["name"], reset=True)
+            if alias:
+                check_siblings(uid, external(uid)["parent"], key(alias), folders, external_names, aliases)
+            db.execute("""INSERT INTO studio_aliases(id,alias,revision) VALUES(?,?,?)
+                          ON CONFLICT(id) DO UPDATE SET alias=excluded.alias, revision=excluded.revision""",
+                       (uid, alias, rev + 1))
+            return uid
         if op == "remove":
             require(form, "op", "id", "revision")
             folder = owned(folders, form["id"], revision(form))
@@ -172,17 +221,13 @@ def change_folder(accounts, form, external_names):
         else:
             raise Problem(400, "invalid")
 
-        name, parent, kind = display_name(form["name"]), form["parent"], form["kind"]
-        if (kind not in ("study", "fun") or "/" in name or "\\" in name or name in (".", "..")
-                or not isinstance(parent, str)):
+        name, parent, kind = folder_name(form["name"]), form["parent"], form["kind"]
+        if kind not in ("study", "fun") or not isinstance(parent, str):
             raise Problem(400, "invalid")
         if parent and parent not in folders:
             raise Problem(400, "parent")
         lookup = key(name)
-        if (not parent and any(key(n) == lookup for n in external_names if n not in folders)
-                or any(f["id"] != uid and f["parent"] == parent and key(f["name"]) == lookup
-                       for f in folders.values())):
-            raise Problem(409, "duplicate")
+        check_siblings(uid, parent, lookup, folders, external_names, folder_aliases(db))
 
         tree = {k: f["parent"] for k, f in folders.items()}
         tree[uid] = parent

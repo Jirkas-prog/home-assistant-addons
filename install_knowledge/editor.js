@@ -6,7 +6,7 @@ window.knowledgeEditor = (() => {
   const tr = (cs,en) => lang ? en : cs;
   const kindLabel = kind => kind === 'study' ? tr('Učební karty','Study cards') : tr('Články','Articles');
   const maxBytes = 2 * 1024 * 1024;
-  let folderId, listRequest, currentTool;
+  let folderId, listRequest, currentTool, query = '';
   const editable = () => folderTree(studio.folders.filter(folder=>folder.editable));
   function command(label, symbol, run, cls='soft') {
     const b = el('button',cls);
@@ -64,7 +64,7 @@ window.knowledgeEditor = (() => {
   function clear() {
     listRequest?.abort();
     listRequest = null;
-    folderId = '';
+    folderId = query = '';
     panel.replaceChildren();
     dismiss();
   }
@@ -178,7 +178,7 @@ window.knowledgeEditor = (() => {
     $('status').textContent = payload.op === 'commit' ?
       tr('Importováno','Imported')+' · '+result.added : t('modified');
   }
-  function folderTool(row) {
+  function folderTool(row, parentFolder) {
     const f = row?.folder;
     const tool = openTool(f ? tr('Upravit složku','Edit folder') : tr('Nová složka','New folder'),
       f ? t('save') : tr('Vytvořit složku','Create folder'), async signal=>{
@@ -197,9 +197,9 @@ window.knowledgeEditor = (() => {
       return true;
     });
     const parent = selector(fields,'folderParent',tr('Nadřazená složka','Parent folder'),
-      [['',tr('Bez nadřazené složky','Top level')],...parents.map(r=>[r.folder.id,r.path])],f?.parent || '');
+      [['',tr('Bez nadřazené složky','Top level')],...parents.map(r=>[r.folder.id,r.path])],f?.parent || parentFolder?.id || '');
     const kind = selector(fields,'folderKind',tr('Typ obsahu','Content type'),
-      [['fun',kindLabel('fun')],['study',kindLabel('study')]],f?.kind || 'fun');
+      [['fun',kindLabel('fun')],['study',kindLabel('study')]],f?.kind || parentFolder?.kind || 'fun');
     body.append(el('p','toolHint',tr('Učební karty stačí vyplnit otázkou a odpovědí. Novou podsložku uvidí i čtenáři s přístupem k nadřazené složce.',
       'Study cards need only a question and an answer. Anyone with access to the parent can also read a new subfolder.')));
     if (f) confirmRemoval(tool,row.path,tr('Odebrat lze jen prázdnou složku bez podsložek a přímých oprávnění.','Only an empty folder without subfolders or direct grants can be removed.'),
@@ -416,29 +416,122 @@ Return valid JSON only, without Markdown. Keep the exact structure of this examp
     entry.append(el('p','toolHint',tr('Do jedné složky se vejde nejvýše 1 000 položek. Náhled nic neuloží.',
                                      'A folder can hold up to 1,000 items. Previewing saves nothing.')));
   }
+  function renameSource(row) {
+    const f = row.folder;
+    const fallback = sourceName(f.id);
+    openTool(tr('Přejmenovat složku','Rename folder'), t('save'), async signal=>{
+      const cleaned = name.value.normalize('NFKC').trim();
+      if (Array.from(cleaned).length > 64 || /[\\/\p{Cc}\p{Cf}]/u.test(cleaned))
+        throw {hint:tr('Použijte nejvýše 64 znaků bez lomítek.','Use up to 64 characters without slashes.')};
+      await commit('folders',{op:'rename', id:f.id, revision:f.revision, name:cleaned===fallback?'':cleaned},signal);
+    });
+    const name = textField(body,'folderName',tr('Název pro všechny čtenáře','Name for all readers'),f.alias || fallback);
+    name.placeholder = fallback;
+    name.autocomplete = 'off';
+    const resetName = command(tr('Obnovit výchozí název','Restore default name'), 'refresh',()=>{
+      name.value = '';
+      name.focus();
+    });
+    resetName.id = 'resetSourceName';
+    body.append(el('p','toolHint',tr('Změní se pouze zobrazený název. Soubor, přístup i historie zůstanou stejné.',
+      'Only the display name changes. The file, permissions and history stay the same.')),resetName);
+  }
+  function accessPanel(row, expanded) {
+    const readers = studio.users.map(user=>{
+      let inherited = row;
+      while (inherited && !user.folders.includes(inherited.folder.id)) inherited = inherited.parent;
+      return {user, inherited};
+    });
+    const count = readers.filter(r=>r.inherited).length;
+    const title = t('membership')+' · '+count+' / '+readers.length;
+    const area = el('details','folderAccess');
+    area.open = expanded;
+    const summary = el('summary');
+    summary.append(icon('users'),el('span','',title),icon('chevron'));
+    area.append(summary);
+    if (!readers.length) area.append(button('addUser',()=>editUser(null,row.folder.id)));
+    for (const {user,inherited} of readers) {
+      const status = !inherited ? t('noAccess') : inherited===row ?
+        tr('Přímý přístup','Direct access') : tr('Přes složku ','Via ')+inherited.name;
+      const edit = command(t('editAccess'),'edit',()=>editUser(user,row.folder.id),'readerAccess');
+      edit.replaceChildren(group('stackTitle',el('strong','',user.name),el('small',inherited?'':'quiet',status)),icon('edit'));
+      edit.title = t('editAccess')+' · '+user.name;
+      area.append(edit);
+    }
+    return area;
+  }
+  function openFolder(id) {
+    if (!studio) return;
+    folderId = id;
+    query = '';
+    select('content',true);
+    if (matchMedia('(max-width:680px)').matches) panel.querySelector('.folderContent')?.scrollIntoView({block:'start'});
+  }
   function show() {
     listRequest?.abort();
     listRequest = null;
-    const rows = editable();
-    const active = rows.find(row=>row.folder.id===folderId) || rows[0];
+    const rows = folderTree(studio.folders);
+    const isSample = row=>['starter','starter-rf','starter-world'].includes(row.folder.id);
+    const groups = [
+      [tr('Vlastní složky','Your folders'),rows.filter(r=>r.folder.editable)],
+      [tr('Sdílené zdroje','Shared sources'),rows.filter(r=>!r.folder.editable && !isSample(r))],
+      [tr('Ukázky','Samples'),rows.filter(isSample)]
+    ];
+    const active = rows.find(row=>row.folder.id===folderId) || groups.find(g=>g[1].length)?.[1][0];
     const left = box('collections');
-    left.querySelector('h2').textContent = tr('Vlastní složky','Your folders');
-    const create = command(tr('Nová složka','New folder'),'add',()=>folderTool(null),'primary');
+    left.classList.add('folderBrowser');
+    const create = command(t('newFolder'),'add',()=>folderTool(null),'primary');
     create.id = 'newFolder';
-    left.append(create);
-    treeList(left,rows,row=>{
-      const pick = command(row.name,'folder',()=>{
-        if (row!==active) {folderId = row.folder.id; show();}
-      },'folderPick');
-      pick.append(el('small','',row.folder.count));
-      pick.setAttribute('aria-pressed',String(row===active));
-      pick.title = row.path;
-      return pick;
-    });
-    left.append(el('p','toolHint',tr('Upravovat lze pouze složky vytvořené ve Studiu. Přístup nastavíte v části Uživatelé.',
-      'Only folders created in Studio can be edited. Set permissions under Users.')));
+    const filter = el('input');
+    filter.id = 'folderSearch';
+    filter.type = 'search';
+    filter.value = query;
+    filter.autocomplete = 'off';
+    filter.placeholder = tr('Hledat složku','Find a folder');
+    filter.setAttribute('aria-label',filter.placeholder);
+    const results = el('div','folderResults');
+    left.append(create,group('find',icon('search'),filter),results);
+    const normalize = value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+    function draw() {
+      results.replaceChildren();
+      const needle = normalize(query);
+      for (const [title,groupRows] of groups) {
+        const matches = new Set();
+        for (const row of groupRows) {
+          if (!normalize(row.path+' '+row.folder.id).includes(needle)) continue;
+          for (let p = row; p; p = p.parent) matches.add(p);
+        }
+        if (!matches.size) continue;
+        results.append(el('h3','groupLabel',title));
+        treeList(results,groupRows.filter(row=>matches.has(row)),row=>{
+          const pick = command(row.name,row.folder.kind==='study'?'target':'folder',()=>{
+            if (row!==active) {
+              folderId = row.folder.id;
+              show();
+            }
+            const detail = panel.querySelector('.folderContent');
+            if (matchMedia('(max-width:680px)').matches) detail.scrollIntoView({block:'start'});
+            detail.querySelector('h2')?.focus({preventScroll:true});
+          },'folderPick');
+          pick.dataset.folderId = row.folder.id;
+          pick.append(el('small',row.folder.issue?'warn':'',row.folder.issue?'!':row.folder.count));
+          pick.setAttribute('aria-pressed',String(row===active));
+          pick.title = row.path;
+          return pick;
+        });
+      }
+      if (!results.childElementCount) results.append(el('p','toolHint',query ?
+        tr('Žádná složka neodpovídá.','No folders match.') : t('noFolders')));
+      const selectedButton = results.querySelector('[aria-pressed=true]');
+      if (selectedButton && !query) {
+        const y = selectedButton.getBoundingClientRect().top - results.getBoundingClientRect().top;
+        if (y + selectedButton.offsetHeight > results.clientHeight) results.scrollTop = y - results.clientHeight / 2;
+      }
+    }
+    filter.oninput = ()=>{query = filter.value; draw();};
     const main = el('section','card folderContent');
     panel.replaceChildren(group('authorGrid',left,main));
+    draw();
     if (!active) {
       main.append(group('emptyUsers',icon('folder'),el('h2','',tr('Vytvořte první složku','Create your first folder')),
         el('p','',tr('Pro vlastní texty zvolte Články. Pro otázky a odpovědi z NotebookLM zvolte Učební karty.',
@@ -448,11 +541,29 @@ Return valid JSON only, without Markdown. Keep the exact structure of this examp
     const f = active.folder;
     folderId = f.id;
     const study = f.kind === 'study';
-    const edit = command(tr('Upravit složku','Edit folder'),'edit',()=>folderTool(active));
+    const edit = f.editable ? command(tr('Upravit složku','Edit folder'),'edit',()=>folderTool(active)) :
+      command(tr('Přejmenovat','Rename'),'edit',()=>renameSource(active));
+    edit.id = f.editable ? 'editFolder' : 'renameSource';
+    const heading = el('h2','',active.path);
+    heading.tabIndex = -1;
+    const label = f.editable ? kindLabel(f.kind) : isSample(active) ? tr('Ukázky','Samples') : tr('Sdílený zdroj','Shared source');
+    main.append(group('authorTitle',group('stackTitle',group('eyebrow',icon(study?'target':'book'),
+      el('span','',label+' · '+folderStatus(f))),heading),edit));
+    if (!f.editable) {
+      const info = group('sourceInfo',icon('lock'),el('p','',tr('Obsah je jen pro čtení. Zde můžete změnit název i přístup čtenářů.',
+        'Content is read-only. You can rename the folder and manage reader access here.')));
+      info.append(el('code','',f.id));
+      main.append(info);
+      for (const child of rows.filter(r=>r.parent===active)) main.append(folderShortcut(child.folder.id,'directory',child.name));
+      main.append(accessPanel(active,true));
+      return;
+    }
     const actions = group('toolButtons');
     const list = el('div','authorList');
-    main.append(group('authorTitle',group('stackTitle',
-      group('eyebrow',icon(study?'target':'book'),el('span','',kindLabel(f.kind))),el('h2','',active.path)),edit),actions,list);
+    const sub = command(tr('Podsložka','Subfolder'),'add',()=>folderTool(null,f));
+    sub.id = 'newSubfolder';
+    actions.append(sub);
+    main.append(actions,accessPanel(active,false),list);
     const controller = listRequest = new AbortController();
     const timeout = setTimeout(()=>controller.abort(),25000);
     list.append(el('p','',t('loading')));
@@ -464,7 +575,7 @@ Return valid JSON only, without Markdown. Keep the exact structure of this examp
       add.id = 'newCard';
       const load = command(tr('Importovat','Import'),'library',()=>importTool(active));
       load.id = 'importCards';
-      actions.append(add,load);
+      actions.prepend(add,load);
       list.replaceChildren();
       if (!result.cards.length) {
         list.append(el('p','toolHint',study ?
@@ -586,5 +697,5 @@ Return valid JSON only, without Markdown. Keep the exact structure of this examp
     body.append(el('p','',t('loading')));
     run(tool,s=>apply(null,s));
   }
-  return {show,plan,clear};
+  return {show,plan,clear,openFolder,create:()=>folderTool(null)};
 })();

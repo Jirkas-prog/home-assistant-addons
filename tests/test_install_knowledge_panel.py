@@ -116,7 +116,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         for user, linked in [(None, False), (OTHER_USER, False), (USER, True)]:
             result = await self.request("GET", "/api/status", user=user)
-            self.assertEqual(result, {"version": "1.10.0", "haUserId": user or "",
+            self.assertEqual(result, {"version": "1.10.1", "haUserId": user or "",
                                       "linked": linked, "pin": PIN})
 
     async def test_ingress_and_mobile_routes_are_separate(self):

@@ -159,6 +159,10 @@ class Directory:
                 revision INTEGER NOT NULL DEFAULT 1)""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS sibling_name
                           ON studio_folders(COALESCE(parent, ''), lookup)""")
+            # External folder IDs always point to the original read-only source.
+            # Retain a revision even after clearing its display name.
+            db.execute("""CREATE TABLE IF NOT EXISTS studio_aliases (
+                id TEXT PRIMARY KEY, alias TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0))""")
             db.execute("""CREATE TABLE IF NOT EXISTS studio_cards (
                 folder TEXT NOT NULL REFERENCES studio_folders(id) ON DELETE RESTRICT,
                 id TEXT NOT NULL, question TEXT NOT NULL, created INTEGER NOT NULL,

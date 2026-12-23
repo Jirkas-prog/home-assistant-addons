@@ -1,6 +1,6 @@
 # Install Knowledge the APP
 
-**Home Assistant app 1.10.0** · [Android reader 0.10.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
+**Home Assistant app 1.10.1** · [Android reader 0.10.1](https://github.com/Jirkas-prog/install-knowledge-android) · [Changes](CHANGELOG.md)
 
 ## Open Studio
 
@@ -15,6 +15,12 @@ Choose the reader in the top bar and switch to **Reader**. **Invisible** opens t
 **Read** opens sections. Pick a category for a feed limited to that section. **Feed** scrolls through the full personalized list. The envelope opens a single-line suggestion with its original screen and article context. Close to keep the draft, cancel to discard it or send to save it. A submitted title or topic can disclose a private article. Give only trusted people administrator access.
 
 After revealing a quiz answer, choose **I got it wrong** on the left or **I got it right** on the right. The reading overview shows the **Correct answer rate** and both counts. For example, **Correct 7 · Incorrect 3** means 70% of ten attempts were correct. Before the first attempt, a dash replaces the percentage and both counts are zero.
+
+## Manage folders and access
+
+Open **Folders** or click a folder on a reader’s account. Search by name, parent or source ID. From an editable folder, choose **Subfolder** to create a child. Expand **Readers with access** and choose a reader to edit the relevant permission. An inherited permission points to the parent that grants it.
+
+Use **Rename** to give a shared source or sample a name for everyone. Choose **Restore default name** and save to undo it. Studio keeps the source file, folder ID and reading history intact. Android readers see the new label after refreshing unless they have chosen a personal name on that phone.
 
 ## Write and import cards
 
@@ -52,7 +58,7 @@ Create a folder such as `/share/install_knowledge/science`. Save `feed.json` the
 
 Use the bundled [default-feed.json](default-feed.json) as a format example. Each UTF-8 document has `version` 1 and an `articles` array. Every article needs a stable identifier, topic, title, summary, body, question, answer and one to five HTTPS sources with titles. A card may include up to 12 short printable tags, each up to 48 characters. Keep IDs unique within each folder.
 
-**Article and question identity.** A card has one question. Previous attempts and review dates are associated with the card ID. Retain the ID for corrections, improved wording and updated labels. Issue a new ID when the article teaches a different concept or asks a substantially different question. A custom folder name forms part of the delivered ID, so moving a card changes its identity. The three starter options share the same ID namespace.
+**Article and question identity.** A card has one question. Previous attempts and review dates are associated with the card ID. Retain the ID for corrections, improved wording and updated labels. Issue a new ID when the article teaches a different concept or asks a substantially different question. The source folder identifier contributes to a card’s identity. Changing a display name leaves it intact. The three starter options share the same ID namespace.
 
 Each source document and the assembled feed, including recommendation details, must fit within 4 MiB. The server also limits the sum of input file sizes to 8 MiB per assembly. The assembled feed may contain at most 1,000 articles. Upload under a temporary name and rename in place to avoid partial reads. A subsequent sync reads the new file without restarting the server.
 

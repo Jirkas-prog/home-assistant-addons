@@ -31,8 +31,10 @@ const strings = {
   administrator: ['Správce', 'Administrator'], users: ['Uživatelé', 'Users'], usersTitle: ['Správa uživatelů', 'Manage users'],
   usersHelp: ['Vyberte čtenáře, upravte přístup ke složkám nebo přidejte nový účet.', 'Select a reader, edit folder access or add an account.'],
   accountsShort: ['Účty', 'Users'], settingsShort: ['Volby', 'Setup'],
-  content: ['Obsah','Content'], contentTitle: ['Tvorba obsahu','Content editor'],
-  contentHelp: ['Vytvářejte články, učební karty a vlastní složky pro čtenáře.', 'Create articles, study cards and folders for your readers.'],
+  content: ['Složky','Folders'], contentTitle: ['Složky a obsah','Folders and content'],
+  contentHelp: ['Vyberte složku pro správu obsahu a přístupu čtenářů.', 'Choose a folder to manage its content and reader access.'],
+  openFolder: ['Otevřít složku','Open folder'], manageFolders: ['Spravovat složky','Manage folders'],
+  newFolder: ['Nová složka','New folder'],
   fromParent: ['Přístup přes nadřazenou složku','Included by parent folder'],
   plan: ['Nastavení feedu','Feed settings'], planIntro: ['Složky, opakování a čas přepočtu pro vybraného čtenáře.', 'Folders, repetition and refresh time for the selected reader.'],
   addUser: ['Přidat uživatele', 'Add user'], edit: ['Upravit', 'Edit'], editUser: ['Upravit uživatele', 'Edit user'],
@@ -57,7 +59,7 @@ const strings = {
   noFolders: ['Zatím není dostupná žádná složka.', 'No folders available yet.'],
   noPassword: ['Bez hesla', 'No password'], editAccess: ['Upravit přístup', 'Edit access'],
   selected: ['Vybráno', 'Selected'], accounts: ['Čtenářské účty', 'Reader accounts'],
-  collections: ['Složky s články', 'Article folders'], membership: ['Přístup čtenářů', 'Readers with access'],
+  collections: ['Složky', 'Folders'], membership: ['Přístup čtenářů', 'Readers with access'],
   detailUser: ['Zobrazit přehled', 'View overview'],
   search: ['Hledat uživatele', 'Find a user'], noMatches: ['Žádné jméno neodpovídá.', 'No matching names.'],
   feedback: ['Náměty', 'Feedback'], feedbackTitle: ['Náměty čtenáře', 'Reader feedback'],
@@ -280,7 +282,11 @@ function queue(items, explain) {
 }
 function library(data, tags) {
   const folders = box('folders');
-  for (const f of data.folders) folders.append(pair(folderName(f.name), f.cards));
+  for (const f of data.folders) {
+    const row = pair(folderName(f.name), f.cards);
+    if (studio) row.firstChild.replaceWith(folderShortcut(f.name,'libraryFolder'));
+    folders.append(row);
+  }
   const label = el('label', '', t('folder'));
   label.htmlFor = 'collection';
   const selector = el('select');
@@ -305,6 +311,34 @@ const personal = ['overview', 'library', 'model', 'feedback'];
 const isAdmin = () => info?.admin === true;
 const nameOf = () => selected?.name || report?.name || t(scope === 'demo' ? 'sample' : 'reader');
 const initial = name => Array.from(name)[0]?.toLocaleUpperCase() || '•';
+const sourceLabels = new Map([
+  ['rf', ['Pokročilá RF technika','Advanced RF engineering']],
+  ['svet', ['Svět a každodenní život','The world and everyday life']],
+  ['starter', ['Ukázková knihovna','Sample library']],
+  ['starter-rf', ['Rádiová technika','Radio engineering']],
+  ['starter-world', ['Zajímavosti ze světa','World curiosities']]
+]);
+function sourceName(id) {
+  const known = sourceLabels.get(id)?.[lang];
+  if (known) return known;
+  const title = id.replace(/[-_]+/g,' ').trim();
+  return title ? title[0].toLocaleUpperCase() + title.slice(1) : id;
+}
+function displayName(f) {
+  if (f.alias) return f.alias;
+  if (f.name && (f.name !== f.id || f.editable)) return f.name;
+  return sourceName(f.id);
+}
+function folderShortcut(id, cls, label = folderName(id)) {
+  const b = el('button',cls);
+  b.type = 'button';
+  b.dataset.openFolder = id;
+  b.title = t('openFolder')+' · '+label;
+  b.setAttribute('aria-label',b.title);
+  b.append(icon('folder'), el('span','',label));
+  b.onclick = ()=>window.knowledgeEditor.openFolder(id);
+  return b;
+}
 function folderTree(folders) {
   const all = new Map(folders.map(f=>[f.id, f]));
   const children = new Map();
@@ -318,7 +352,7 @@ function folderTree(folders) {
   function visit(folder, parent = null) {
     if (seen.has(folder.id)) return;
     seen.add(folder.id);
-    const name = folder.name || folder.id;
+    const name = displayName(folder);
     const row = {folder,parent,name,depth:parent ? parent.depth+1 : 0,path:parent ? parent.path+' / '+name : name};
     rows.push(row);
     for (const child of children.get(folder.id) || []) visit(child,row);
@@ -344,7 +378,7 @@ function treeList(host, rows, build) {
   }
   host.append(tree);
 }
-const folderName = id => studio?.folders.find(folder => folder.id === id)?.name || id;
+const folderName = id => displayName(studio?.folders.find(folder => folder.id === id) || {id});
 function folderStatus(folder) {
   if (folder.issue) return t(({missing:'missing',invalid:'invalidFile'})[folder.issue] || 'unreadable');
   return t('cards') + ' · ' + folder.count;
@@ -377,15 +411,17 @@ function roster() {
     const grants = group('grants');
     if (!user.hasPassword) grants.append(el('span', 'warn', t('noPassword')));
     if (!user.folders.length) grants.append(el('span', 'warn', t('noAccess')));
-    for (const folder of user.folders) grants.append(el('span','',folderName(folder)));
-    details.append(grants);
+    for (const id of user.folders) {
+      if (studio.folders.some(f=>f.id===id)) grants.append(folderShortcut(id,'grantChip'));
+      else grants.append(el('span','warn',folderName(id)));
+    }
     choose.append(el('span','avatar tint' + index % 5,initial(user.name)), details);
     if (user === selected) choose.append(el('span','selectedMark', t('selected')));
     choose.onclick = () => changeReader(user, user === selected ? invisible : true, false);
     const edit = button('edit', () => editUser(user));
     edit.prepend(icon('edit'));
     edit.setAttribute('aria-label', t('edit') + ' · ' + user.name);
-    rows.append(group('person',choose,edit));
+    rows.append(group('person',choose,edit,grants));
   }
   if (!studio.users.length) {
     const add = button('addUser', () => editUser());
@@ -405,9 +441,14 @@ function roster() {
   }
   const sources = box('collections');
   sources.querySelector('h2').append(el('span', 'count', studio.folders.length));
-  treeList(sources,folderTree(studio.folders),({folder,name})=>
-    group('directory',icon('folder'),el('span','',name),el('small',folder.issue?'warn':'',folderStatus(folder))));
-  sources.append(button('content',()=>select('content',true)));
+  treeList(sources,folderTree(studio.folders),({folder,name})=>{
+    const jump = folderShortcut(folder.id,'directory',name);
+    jump.append(el('small',folder.issue?'warn':'',folderStatus(folder)),icon('chevron'));
+    return jump;
+  });
+  const create = button('newFolder',()=>window.knowledgeEditor.create());
+  create.prepend(icon('add'));
+  sources.append(group('quickFolders',button('manageFolders',()=>select('content',true)),create));
   if (!studio.folders.length) sources.append(el('p','',t('noFolders')));
   stack.append(sources);
   $('users').replaceChildren(group('grid userGrid',section,stack));
@@ -564,9 +605,9 @@ function dismissEditor() {
   $('userDialog').close();
   formIssue();
 }
-function editUser(user) {
+function editUser(user, fromFolder = '') {
   if (!studio || editor) return;
-  editor = {user};
+  editor = {user, fromFolder};
   $('userFields').hidden = false;
   $('confirmRemove').hidden = true;
   $('dialogTitle').textContent = t(user ? 'editUser' : 'addUser');
@@ -612,7 +653,13 @@ function editUser(user) {
   editor.syncGrants = grants;
   busyEditor(false);
   $('userDialog').showModal();
-  $('userName').focus();
+  const target = rows.find(row=>row.folder.id===fromFolder);
+  if (!target) return $('userName').focus();
+  target.input.parentElement.classList.add('accessTarget');
+  let editable = target;
+  while (editable.parent && editable.input.disabled) editable = editable.parent;
+  editable.input.focus({preventScroll:true});
+  target.input.parentElement.scrollIntoView({block:'center'});
 }
 function busyEditor(saving) {
   editor.saving = saving;
@@ -680,6 +727,7 @@ $('userForm').onsubmit = async event => {
     current = 'users';
     updatedAt = new Date();
     renderPanel();
+    if (state.fromFolder) window.knowledgeEditor.openFolder(state.fromFolder);
     $('status').textContent = t(remove?'removed':user?'modified':'created');
     $('heading').focus({preventScroll:true});
   } catch (error) {
@@ -836,7 +884,7 @@ async function boot(saved) {
         if (saved.warning) banner(saved.warning);
       }
       updatedAt = new Date();
-      $('loading').hidden = false;
+      $('loading').hidden = true;
       finishRequest(controller);
       renderPanel();
       if (previous && saved.reading && !request) loadReport(true);

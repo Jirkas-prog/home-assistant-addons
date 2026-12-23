@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "kind": "ha-addon",
-      "description": "Vytvářej články a složky, importuj učební kartičky a nastav každému čtenáři vlastní čas přepočtu i poměr učiva ve feedu.",
+      "description": "Spravuj složky a přístup čtenářů na jednom místě. Přejmenuj sdílené zdroje, piš články a importuj učební karty.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "Write articles, organize folders and import study cards. Schedule each reader’s daily recommendations and study mix in Studio."
+      "descriptionEn": "Manage folders and reader access together in Studio. Rename shared sources, write articles and import study cards."
     },
     {
       "id": "workflow-fastshare-ha",

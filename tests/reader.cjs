@@ -20,7 +20,7 @@ function fixture(){
   const proc=spawn('docker',['run','--rm','--pull=never','-i','--network=none','--read-only',
     '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,noexec,size=32m',
     '--mount','type=bind,source='+path.join(__dirname,'reader_fixture.py')+',target=/fixture.py,readonly',
-    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.10.0','-B','/fixture.py'],
+    '--entrypoint','python3',process.env.IK_QA_IMAGE||'local/install_knowledge-check:1.10.1','-B','/fixture.py'],
     {windowsHide:true,stdio:['pipe','pipe','inherit']});
   const pending=[];
   const stopped=once(proc,'exit');
@@ -271,6 +271,8 @@ async function scenario(browser,qa,device,width,height){
         await untilText(outer('#overview .metric.'+metric+' b'),value);
     }
     await page.goto(origin+'/_shell');
+    await outer('#users .person').first().waitFor();
+    assert.equal(await outer('#loading').isVisible(),false,'Studio still shows its loading status');
     async function authoring(){
       // All edits go to the short-lived QA directory inside the networkless container.
       const click=selector=>outer(selector).click();
@@ -290,14 +292,95 @@ async function scenario(browser,qa,device,width,height){
         await outer('#newCard').waitFor();
       };
       async function folder(name,kind,parent=''){
-        await click('#newFolder');await fill('#folderName',name);
+        await click(parent?'#newSubfolder':'#newFolder');await fill('#folderName',name);
         await outer('#folderKind').selectOption(kind);
-        if(parent)await outer('#folderParent').selectOption({label:parent});
+        if(parent)assert.equal(await outer('#folderParent option:checked').textContent(),parent,'Subfolder parent preset');
         await submit('folders');
       }
       await outer('#users .person').first().waitFor();
       await outer('#readerSelect').selectOption({label:user});
-      await click('[data-tab=content]');
+      // Test a real external document and a granted starter branch independently.
+      const pick=id=>outer('#content button[data-folder-id="'+id+'"]');
+      const shortcut=id=>outer('#users button[data-open-folder="'+id+'"]').first();
+      const names={rf:'Pokročilá RF technika',svet:'Svět a každodenní život',starter:'Ukázková knihovna',
+        'starter-rf':'Rádiová technika','starter-world':'Zajímavosti ze světa'};
+      await page.setViewportSize({width:1320,height:900});
+      await shot('ucty');
+      const savedState=await inspect();
+      const accountEntry=outer('#users .person').filter({hasText:user});
+      const branch=accountEntry.locator('button[data-open-folder="starter-rf"]');
+      await branch.click();
+      await outer('#renameSource').waitFor();
+      await outer('#newFolder').waitFor();
+      assert.equal(await outer('#newCard').isVisible(),false);
+      assert.equal(await outer('#importCards').isVisible(),false);
+      for(const [id,title] of Object.entries(names)) {
+        await pick(id).waitFor({state:'attached'});
+        assert.ok((await pick(id).textContent()).includes(title),'Unexpected name for '+id);
+      }
+      const search=outer('#folderSearch');
+      await search.fill('pokrocila');
+      await pick('rf').waitFor();assert.equal(await pick('svet').isVisible(),false);
+      await search.fill('nic-nenalezeno');
+      await outer('#newFolder').waitFor();await outer('#renameSource').waitFor();
+      await click('[data-tab=users]');await shortcut('rf').click();
+      await outer('#renameSource').waitFor();
+      assert.equal(await search.inputValue(),'');
+      assert.equal(await pick('rf').getAttribute('aria-pressed'),'true');
+      await shot('slozky');
+      await page.setViewportSize({width:390,height:844});
+      await pick('rf').click();
+      await shot('sdilena-mobil');
+      async function changeAlias(id,name,revision) {
+        await click('#renameSource');
+        if(!revision)assert.equal(await outer('#folderName').inputValue(),names[id]);
+        if(name)await fill('#folderName',name);
+        else {await click('#resetSourceName');assert.equal(await outer('#folderName').inputValue(),'');}
+        const [response]=await Promise.all([api('studio/folders'),click('#toolSubmit')]);
+        assert.deepEqual(response.request().postDataJSON(),{op:'rename',id,name,revision});
+        const data=await response.json(), folder=data.folders.find(f=>f.id===id);
+        assert.equal(data.id,id);assert.equal(folder.revision,revision+1);
+        assert.equal(folder.alias,name);assert.equal(folder.name,name||id);
+        await outer('#toolDialog').waitFor({state:'hidden'});
+        await pick(id).filter({hasText:name||names[id]}).waitFor();
+      }
+      await changeAlias('rf','Přijímače a měření',0);
+      // The folder detail links directly to the chosen reader's permissions.
+      const membership=outer('#content .readerAccess').filter({hasText:user});
+      for(const grant of [true,false]){
+        await membership.click();
+        const permission=outer('#folderOptions [value=rf]');
+        assert.equal(await permission.isChecked(),!grant);
+        assert.equal(await outer('#userName').inputValue(),user);
+        await permission.setChecked(grant);
+        await Promise.all([api('studio/users'),click('#saveUser')]);
+        await outer('#userDialog').waitFor({state:'hidden'});
+        await membership.waitFor();
+        assert.equal(await pick('rf').getAttribute('aria-pressed'),'true');
+        const items=(await inspect()).state.articles;
+        assert.equal(items.length,total+(grant?1:0));
+        assert.equal(items.some(a=>a.folder==='rf'),grant);
+        assert.equal(items.some(a=>a.folder==='svet'),false);
+        if(grant){
+          assert.match(await membership.textContent(),/Přímý přístup/);
+          await shot('pristupy');
+        }
+      }
+      await click('[data-tab=users]');
+      assert.match(await shortcut('rf').textContent(),/Přijímače a měření/);
+      await branch.click();await changeAlias('starter-rf','Rádiové obvody',0);
+      await page.reload();await branch.waitFor();
+      assert.match(await branch.textContent(),/Rádiové obvody/);
+      await branch.click();await click('#renameSource');await click('#resetSourceName');
+      await click('#toolCancel');
+      assert.match(await pick('starter-rf').textContent(),/Rádiové obvody/);
+      await changeAlias('starter-rf','',1);
+      await pick('rf').click();await changeAlias('rf','',1);
+      const afterRename=await inspect();
+      assert.deepEqual(afterRename.state.marks,savedState.state.marks,'Renaming changed reader marks');
+      assert.deepEqual(afterRename.history,savedState.history,'Renaming wrote a reading event');
+      assert.deepEqual(afterRename.state.articles.map(a=>a.id).sort(),savedState.state.articles.map(a=>a.id).sort());
+      assert.equal(afterRename.state.articles.length,total,'An ungranted external source became readable');
       await folder('Přírodní vědy','fun');
       await click('#newCard');
       const article={topic:'Optika',title:'Když slunce zapadá',summary:'Proč bývá obloha u obzoru červená?',
@@ -342,22 +425,37 @@ async function scenario(browser,qa,device,width,height){
       await outer('.importSample').waitFor();
       assert.match(await outer('.importSummary').innerText(),/1.*1/s);
       await submit('import');assert.equal(await outer('.authorEntry').count(),4);
-      await page.setViewportSize({width:1280,height:840});
+      await page.setViewportSize({width:1420,height:980});
+      await search.fill('prirodni');
+      assert.ok(await outer('#content [data-folder-id]').filter({hasText:'Optika'}).isVisible(),
+        'An owned subfolder must match a query for its parent');
+      await search.fill('');
+      await search.blur();
+      await outer('html').evaluate(e=>e.ownerDocument.defaultView.scrollTo({top:0,behavior:'instant'}));
       await shot('obsah');
+      await click('#newSubfolder');
+      assert.equal(await outer('#folderParent option:checked').textContent(),'Přírodní vědy / Optika');
+      assert.equal(await outer('#folderKind').inputValue(),'study');
+      await click('#toolCancel');
       if(process.env.IK_STUDY_SAMPLE) {
+        await folder('Přijímače','study');
         await click('#importCards');await outer('#importFile').setInputFiles(path.resolve(process.env.IK_STUDY_SAMPLE));
         await Promise.all([api('studio/import'),click('#toolSubmit')]);
         await outer('.importSample').first().waitFor();
         assert.equal(await outer('.importSample').count(),12);
         await shot('ukazka-rf');
         await click('#toolCancel');
-        assert.equal(await outer('.authorEntry').count(),4,'Cancelling must discard the preview');
+        assert.equal(await outer('.authorEntry').count(),0,'Cancelling must discard the preview');
+        await outer('#content [data-folder-id]').filter({hasText:'Optika'}).click();
+        await outer('.authorEntry').first().waitFor();
       }
       await click('[data-tab=users]');
-      const edit=outer('#users .person').filter({hasText:user}).locator('button.soft');
+      const edit=accountEntry.locator('button.soft:not([data-open-folder])');
       await edit.click();
       const box=name=>outer('#folderOptions label').filter({hasText:name}).locator('input');
       const parent=box('Přírodní vědy'),child=box('Optika');
+      assert.ok(await box(names['starter-rf']).isChecked());
+      assert.ok(await box(names['starter-world']).isChecked());
       await child.check();await parent.check();
       assert.ok(await child.isChecked()&&await child.isDisabled());
       await shot('opravneni');
@@ -407,7 +505,7 @@ async function scenario(browser,qa,device,width,height){
       assert.equal(calls.filter(p=>p==='/api/preferences').length,1);
       await click('#closeReader');await outer('#readerFrame').waitFor({state:'hidden'});
       assert.deepEqual(failures,[]);
-      console.log('Studio passed: manual article and card, local prompt, CSV/TSV preview + commit, nested grants, plan refresh, read-only and visible preferences.');
+      console.log('Studio passed: external names, search, alias reset and grants, manual article and card, local prompt, CSV/TSV preview + commit, nested grants, plan refresh, read-only and visible preferences.');
     }
 
     if(process.argv.includes('--studio-only')){await authoring();return;}
@@ -586,6 +684,6 @@ async function main(){
     const devices=[['mobile',390,844],['desktop',1400,900],['small',360,740]];
     for(const [user,w,h] of process.argv.includes('--studio-only')?devices.slice(0,1):devices)
       await scenario(browser,qa,user,w,h);
-  }finally{await browser.close();await qa.close()}
+  }finally{await Promise.all([qa.close(),browser.close()])}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

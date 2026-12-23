@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1
+
+- Open a folder from a reader’s account or Library and see which readers have direct or inherited access.
+- Find shared sources, built-in samples and editable folders in one view. Rename shared sources without changing file paths, grants or article identifiers.
+- Create subfolders from the current folder and return to it after editing permissions.
+- Use the Folders panel in the web reader and Android 0.10.1 to read a single collection and set its role in the feed.
+
 ## 1.10.0
 
 - Organize reader permissions as a tree. Children covered by a parent stay checked and disabled. Removing the parent restores explicit selections.

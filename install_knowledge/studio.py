@@ -16,7 +16,7 @@ import authoring
 from accounts import DEFAULTS, NAME
 from identity import check_folders
 
-VERSION = "1.10.0"
+VERSION = "1.10.1"
 READER_TTL = 3600
 BODY_LIMITS = {"/api/studio/cards": 256 * 1024, "/api/studio/plan": 64 * 1024,
                "/api/studio/import": 2 * authoring.IMPORT_BYTES + 8192}
@@ -56,7 +56,9 @@ def folder_names(accounts):
 def snapshot(accounts):
     folders = []
     with accounts.connect() as db:
+        db.execute("BEGIN")
         local = authoring.local_folders(db)
+        aliases = authoring.folder_aliases(db)
     for name in sorted(folder_names(accounts) - local.keys()):
         count, issue = 0, ""
         try:
@@ -71,7 +73,8 @@ def snapshot(accounts):
             issue = "unreadable"
         except (ValueError, KeyError, TypeError, RecursionError):
             issue = "invalid"
-        folders.append(dict(authoring.external(name), count=count, issue=issue, editable=False, revision=0))
+        alias, rev = aliases.get(name, ("", 0))
+        folders.append(dict(authoring.external(name, alias), count=count, issue=issue, editable=False, revision=rev))
     folders.extend(local.values())
     return {"version": VERSION, "users": accounts.list_users(), "folders": folders}
 
