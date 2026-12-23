@@ -41,7 +41,7 @@ class RescueTests(unittest.TestCase):
         self.mounts = {str(path): dict(path=str(path), dev=path.stat().st_dev, writable=True,
                                        volume=path.name, mount_id=path.name, filesystem="tmpfs")
                        for path in (self.source, self.dest)}
-        self.enterContext(patch("engine.list_mounts", side_effect=lambda: {k: v.copy() for k,v in self.mounts.items()}))
+        self.enterContext(patch("engine.list_mounts", side_effect=lambda **kw: {k: v.copy() for k,v in self.mounts.items()}))
         self.enterContext(patch("storage.same_drive", return_value=False))
         self.exports = []
         self.enterContext(patch("engine.create_archive", self.export))

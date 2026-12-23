@@ -83,6 +83,7 @@ function diskViewDetail(i){
     <p class="dbx-${status}">${esc(smart)} · ${temp}${checked?`<br><small>${t('Poslední kontrola','Last check')} · ${date(checked)}</small>`:''}</p>
     <p>${details}</p></div>`,
     btn('maintenance','shield',maintenanceName(),'plain')+
+    (d.kind===2?quickDiskButton(d.path):'')+
     (index<0?btn('plan','layers',planName(),'primary'):btn('pair-volume-'+index,'plus',volumeAction(d.path),'primary','',settingsLocked())));
   dlg.querySelector('.modal-foot').classList.add('dbx-actions');
   if(index<0)return;

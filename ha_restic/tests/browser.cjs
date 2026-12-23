@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
     '--tmpfs','/media/source:size=32m','--tmpfs','/share/dest:size=2g',
     '--tmpfs','/share/replaced:size=2g','--tmpfs','/data:size=128m',
     '-e','TZ=Europe/Prague','-e','PYTHONPATH=/app','-e','HA_RESTIC_INTEGRATION=1',
-    'ha-restic-backup:test-0154-amd64','python','-B','/tests/browser_bridge.py'],
+    'ha-restic-backup:test-0155-amd64','python','-B','/tests/browser_bridge.py'],
     {stdio:['pipe','pipe','inherit'],windowsHide:true});
   const waiting=[];
   const lines=readline.createInterface({input:io.stdout});
@@ -125,8 +125,17 @@ const assert=require('node:assert/strict');
     assert.match(await p.locator('dialog').innerText(),/Zalohy\/Home_Assistant\/ha-.*\.tar/);
     assert.match(await p.locator('dialog').innerText(),/Zalohy\/[^/]+\/Aktualni\//);
     await p.locator('dialog .modal-head [data-go=close]').click();
-    await go('check');
-    await p.getByText('Kontrola dokončena',{exact:true}).waitFor();
+    await go('quick-check');
+    await p.waitForFunction(()=>state.job.action==='quick-check'&&!state.job.running);
+    assert.deepEqual(requests.at(-1),['quick-check',{}]);
+    assert.equal(await p.evaluate(()=>state.job.status),'success');
+    await go('maintenance');
+    await go('full-check');
+    assert.ok(await p.isDisabled('[data-go=confirm-full-check]'));
+    await p.check('#full-check-consent');
+    await go('confirm-full-check');
+    await p.waitForFunction(()=>state.job.action==='check'&&!state.job.running);
+    assert.deepEqual(requests.at(-1),['check',{full:true}]);
     const checked=await p.evaluate(()=>state.job);
     assert.equal(checked.metrics.files_done,2); // one data file and the matching HA archive
     assert.equal(checked.metrics.total_files,2);
@@ -298,8 +307,10 @@ const assert=require('node:assert/strict');
     const latest=await p.evaluate(()=>state.history[0]);
     assert.notEqual(latest.id,baseline);
     assert.equal(latest.files,1);
-    await go('check');
-    await p.getByText('Verification complete',{exact:true}).waitFor();
+    await go('quick-check');
+    await p.waitForFunction(()=>state.job.action==='quick-check'&&!state.job.running);
+    assert.deepEqual(requests.at(-1),['quick-check',{}]);
+    assert.equal(await p.evaluate(()=>state.job.status),'success');
     readFailure=true;
     await p.evaluate(()=>refresh(true));
     await go('rescue-open-0');

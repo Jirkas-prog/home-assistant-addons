@@ -327,7 +327,8 @@ async function checks(page,lang) {
   assert.equal(await panel.locator('[role=switch]').count(),4);
   assert.match(await panel.innerText(),cs?/První neděli v měsíci po 03:00/:/First Sunday of the month after 03:00/);
   assert.match(await panel.innerText(),cs?/První den v měsíci po 03:00/:/First day of the month after 03:00/);
-  assert.match(await panel.innerText(),/64 MiB/);
+  assert.match(await panel.innerText(),cs?/na dokončení příští zálohy/:/next backup to finish/);
+  assert.match(await panel.innerText(),cs?/Úplná kontrola SHA-256/:/Full SHA-256 check/);
   const config={integrity:true,sample:true,smart:true,notify:true};
   for(const key of Object.keys(config)){
     await go('auto-'+key);
@@ -367,7 +368,7 @@ async function checks(page,lang) {
   await editor.waitFor({state:'hidden'});
   assert.deepEqual((await writes()).at(-1),{url:'api/smart',ui:'1',body:{path:source,entity:''}});
   await page.evaluate(()=>{window.staleSensor=false;return refresh(true)});
-  for(const action of ['check','test-restore','check-smart']){
+  for(const action of ['quick-check','test-restore','check-smart']){
     await go(action);
     await page.waitForFunction(a=>state.job.action===a&&state.job.running,action);
     assert.ok(await page.locator('#auto-smart').isDisabled());
@@ -378,7 +379,8 @@ async function checks(page,lang) {
   assert.match(await panel.locator('[data-check=sample]').innerText(),/14 MB/);
   await page.evaluate(()=>{window.clearBackup=true;return refresh(true)});
   assert.ok(await panel.locator('[data-go=test-restore]').isDisabled());
-  assert.ok(await panel.locator('[data-go=check]').isDisabled());
+  assert.ok(await panel.locator('[data-go=quick-check]').isEnabled());
+  assert.ok(await panel.locator('[data-go=full-check]').isDisabled());
 }
 
 async function rescue(page,lang) {
@@ -436,8 +438,8 @@ async function rescue(page,lang) {
   // A finished rescue can be the only copy, even with no complete history.
   await page.evaluate(()=>{window.clearBackup=true;window.restarted=false;return refresh(true)});
   const log=await page.evaluate(()=>state.last_rescue.folder+'/Chyby.jsonl');
-  await page.locator('#workspace [data-go=check]').click();
-  await page.waitForFunction(()=>state.job.action==='check'&&!state.job.running);
+  await page.locator('#workspace [data-go=quick-check]').click();
+  await page.waitForFunction(()=>state.job.action==='quick-check'&&!state.job.running);
   assert.ok((await page.locator('#workspace').innerText()).includes(log));
   assert.deepEqual(await page.evaluate(()=>state.history),[]);
   await page.evaluate(()=>navigate('maintenance'));
@@ -448,9 +450,10 @@ async function rescue(page,lang) {
   assert.ok(await panel.locator('[data-go=test-restore]').isEnabled());
   await page.evaluate(()=>{window.mockRescueTargets=[state.config.target];return refresh()});
   assert.match(await panel.innerText(),/Zalohy\/Obnova\/Zachrana-…\/Chyby\.jsonl/);
-  for(const action of ['check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isEnabled());
+  for(const action of ['quick-check','full-check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isEnabled());
   await page.evaluate(()=>{window.mockRescueTargets=[];return refresh()});
-  for(const action of ['check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isDisabled());
+  for(const action of ['full-check','test-restore'])assert.ok(await panel.locator(`[data-go=${action}]`).isDisabled());
+  assert.ok(await panel.locator('[data-go=quick-check]').isEnabled());
 }
 
 async function fileCopies(page,lang) {
@@ -500,8 +503,8 @@ async function fileCopies(page,lang) {
   assert.ok(await page.locator('[data-go=backup]').isDisabled());
   assert.match(await page.locator('#file-mode-panel').innerText(),cs?/neumí obnovovat.*automaticky nesmaže/:/cannot restore.*will not automatically delete/);
   assert.equal(await page.locator('.success-band').count(),0);
-  assert.ok(await page.locator('[data-go=check]').isDisabled());
-  await page.evaluate(async()=>{window.unsupportedRow=true;await refresh(true);state.ready=true;showPage();go('backup');go('check')});
+  assert.ok(await page.locator('[data-go=quick-check]').isDisabled());
+  await page.evaluate(async()=>{window.unsupportedRow=true;await refresh(true);state.ready=true;showPage();go('backup');go('quick-check');go('check')});
   assert.ok(await page.locator('[data-go=backup]').isDisabled());
   assert.equal(await page.locator('.row-detail, .restore-btn').count(),0);
   assert.deepEqual(await page.evaluate(()=>state.history),[]);
@@ -523,13 +526,13 @@ async function fileCopies(page,lang) {
   assert.doesNotMatch(await page.locator('.success-band h2').innerText(),/Záloha dokončena|Backup complete/);
   assert.ok(await page.locator('[data-go=backup]').isEnabled());
   assert.equal(await page.locator('.restore-btn').count(),0);
-  assert.equal(await page.locator('[data-go=check]').isDisabled(),true);
+  assert.equal(await page.locator('[data-go=quick-check]').isEnabled(),true);
 
   await page.goto(preview('demo'));
   await current(page,'home');
   await observe(page);
-  await go('check');
-  assert.deepEqual(await writes(),[{url:'api/check',ui:'1',body:{}}]);
+  await go('quick-check');
+  assert.deepEqual(await writes(),[{url:'api/quick-check',ui:'1',body:{}}]);
   await page.goto(preview('demo'));
   await current(page,'home');
   await observe(page);

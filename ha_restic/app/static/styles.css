@@ -790,6 +790,16 @@ progress::-webkit-progress-value{background:var(--acc)}
 
 /* Backup checks and SMART readings */
 .maintenance{container-type:inline-size}
+.quick-result,.full-check{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.quick-result .grow,.full-check>div{flex:1 1 270px;min-width:0}
+.quick-result h2,.full-check h2{color:inherit;font-size:16px;margin-bottom:4px}
+.quick-result .quick-counts{margin-top:5px;color:var(--fg);font-variant-numeric:tabular-nums}
+.quick-result button.plain{color:inherit}
+.quick-result progress{display:block;width:100%;margin-top:10px}
+.full-check{margin-top:18px;padding:17px 20px;border:1px solid var(--line);border-radius:16px}
+.full-check p{font-size:14px;line-height:1.55}
+.modal-foot:has([data-go=confirm-full-check], [data-go^=quick-check-]){flex-wrap:wrap}
+.modal-foot :is([data-go=confirm-full-check],[data-go^=quick-check-]){max-width:100%;white-space:normal}
 .checks-intro,.smart-help{font-size:14px;line-height:1.55}
 .checks-intro{margin:0 0 18px}
 .smart-help{margin:12px 0 0}

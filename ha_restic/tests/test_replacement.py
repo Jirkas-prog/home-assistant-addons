@@ -119,7 +119,7 @@ class ReplacementIntegration(unittest.TestCase):
         # A missing source must not hide the signed history or block recovery.
         visible = dict(mounts)
         del visible[A]
-        self.enterContext(patch("engine.list_mounts", side_effect=lambda: visible.copy()))
+        self.enterContext(patch("engine.list_mounts", side_effect=lambda **kw: visible.copy()))
         self.enterContext(patch("server.list_mounts", side_effect=lambda: visible.copy()))
         controller.start("plan-restore", request)
         plan = finish()["job"]["plan"]

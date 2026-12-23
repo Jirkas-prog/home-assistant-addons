@@ -40,7 +40,8 @@ const settingsName=()=>t('Nastavení doplňku','App settings');
 const restorePageName=()=>t('Obnova dat','Restore data');
 const historyName=()=>t('Historie záloh','Backup history');
 const backupName=()=>t('Zálohovat teď','Back up now');
-const verifyName=()=>t('Zkontrolovat zálohy','Verify backups');
+const verifyName=()=>t('Rychlá kontrola','Quick check');
+const fullCheckName=()=>t('Úplná kontrola SHA-256','Full SHA-256 check');
 const restoreName=()=>t('Obnovit','Restore');
 const storageName=()=>t('Správce disků','Drive manager');
 const planName=()=>t('Správa záloh','Manage backups');
@@ -79,6 +80,12 @@ const partialBackupMessages = {
   "The rescue source folder names conflict.": ["Názvy zdrojových složek jsou v konfliktu.","Backup source folder names conflict."],
 };
 const messages = {
+  "Quick check complete": "Rychlá kontrola dokončena",
+  "Quick check incomplete": "Rychlá kontrola je neúplná",
+  "Checking backup structure and samples": "Kontroluji strukturu záloh a vzorky dat",
+  "Testing sample restore": "Zkouším obnovu vzorků dat",
+  "Confirm the full SHA-256 check first.": "Nejprve potvrďte úplnou kontrolu SHA-256.",
+  "Quick check failed.": "Rychlá kontrola se nezdařila.",
   "Home Assistant folders can only be restored to a new folder.": "Místní složky Home Assistantu lze obnovit pouze do nové složky.",
   "Cannot verify the local Home Assistant folder mounts.": "Nelze ověřit, které disky jsou připojené v místních složkách Home Assistantu. Zkontrolujte úložiště v systému.",
   "Local Home Assistant folder unavailable.": "Místní složka Home Assistantu není dostupná.",
@@ -712,6 +719,7 @@ function jobBand(){
   const live=j.running&&!error&&['backup','rescue'].includes(j.action);
   if(state.replacement||needsFileConsent()&&!j.running&&!error)return '';
   if(restorePlan())return planBand();
+  if(j.action==='quick-check'||j.action==='test-restore'&&(error||j.status==='partial'||j.sample?.status==='partial'))return quickCheckBand(j);
   if(live)return liveBackupPanel(j);
   if(j.running&&['restore','check'].includes(j.action))return operationPanel(j);
   if(j.action==='check-smart'&&!j.running)return smartJobBand(j);
@@ -751,11 +759,11 @@ function recent(){
     ${!full||state.job.running||state.job.status==='error'?jobBand():''}
     ${changeReviewPanel()}
     ${rescueOffer()}${rescueResult()}
-    ${!state.job.running&&['check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}
+    ${!state.job.running&&['quick-check','check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}
     ${full?'':driveSection()}
     ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
     <div class="section-head"><h2>${full?t('Uložené verze','Saved versions'):t('Poslední zálohy','Recent backups')}</h2>
-      ${btn('check','verify',verifyName(),'plain','',!canCheck())}</div>
+      ${btn('quick-check','verify',verifyName(),'plain','',!canQuickCheck())}</div>
     ${historyRows(full)}
     ${full||state.history.length<=3?'':`<div class="center">${btn('history','history',t('Celá historie','View full history'),'plain')}</div>`}`;
 }

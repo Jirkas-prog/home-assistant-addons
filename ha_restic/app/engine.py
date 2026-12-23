@@ -12,6 +12,7 @@ import re
 import secrets
 import shutil
 import errno
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -48,9 +49,9 @@ def job_list(config):
     return []
 
 
-def _job_mounts(sources):
+def _job_mounts(sources, *, target=None):
     """Local HA folders can be selected as inputs, never as writable drives."""
-    mounts = list_mounts()
+    mounts = list_mounts(only={*sources, target}) if target else list_mounts()
     if localfolders.ROOTS.intersection(sources):
         mounts = {**mounts, **localfolders.local_mounts()}
     return mounts
@@ -637,7 +638,9 @@ class Engine:
             raise RuntimeError("Finish setup first.")
         sources = getattr(self, "_sources", [self.config["source"]])
         # A restore or integrity check must work with only the backup disk.
-        mounts = _job_mounts(sources) if backup else list_mounts()
+        target = self.config["target"]
+        mounts = (_job_mounts(sources, target=target) if backup
+                  else list_mounts(only={*sources, target}))
         for path in sources:
             validate_pair(mounts, path, self.config["target"], allow_missing_source=not backup)
             if backup:
@@ -713,7 +716,8 @@ class Engine:
         return ignored
 
     def _file_guard(self, mounts, key):
-        current = list_mounts().get(self.config["target"], {})
+        target = self.config["target"]
+        current = list_mounts(only={target}).get(target, {})
         disk = mounts[self.config["target"]]
         if any(current.get(k) != disk.get(k) for k in ("dev", "volume", "mount_id")):
             raise RuntimeError("A disk changed during the operation.")
@@ -1093,6 +1097,41 @@ class Engine:
     def check(self, target=None):
         self._require_idle_drives()
         self._run_targets("check", target)
+
+    def quick_check(self, target=None, *, restore=False):
+        """Bounded checks only on the selected targets. Never open source data."""
+        import quickcheck
+
+        self._require_idle_drives()
+        groups = self._groups(target, active=target is None)
+        if not groups:
+            raise RuntimeError("No active backup destination.")
+        end = time.monotonic() + 90
+        counters = ("sets", "archives", "samples", "bytes", "unfinished", "skipped", "missing")
+        result = dict.fromkeys(counters, 0)
+        result.update(status="ok", limited=False)
+        key = self._read_key(self.key)
+        for dst, sources in groups.items():
+            if time.monotonic() >= end:
+                result.update(limited=True, status="partial")
+                break
+            view = self._view(dst, sources)
+            if not view._fingerprint or not view._files:
+                raise RuntimeError("Quick check failed.")
+            mounts = list_mounts(only={dst})
+            validate_pair(mounts, sources[0], dst, allow_missing_source=True)
+            guard = partial(view._file_guard, mounts, key)
+            row = quickcheck.run(guard(), key, guard, sources, self.rescues.get(dst, []),
+                                 end, restore=restore)
+            guard()
+            for name in counters:
+                result[name] += row[name]
+            result["limited"] |= row["limited"]
+            if row["status"] != "ok" or row["limited"] or (restore and not row["samples"]):
+                result["status"] = "partial"
+        if restore:
+            result.update(files=result["samples"], targets=len(groups))
+        return result
 
     def _check_rescues(self, base, guard, *, sample, progress=None, other=(0, 0)):
         expected = self.rescues.get(self.config["target"], [])

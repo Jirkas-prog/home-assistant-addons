@@ -598,7 +598,7 @@ function showDisk(i){
     esc(fileLayout())+' '+recoveryFiles()
   ];
   modal(esc(d.title),`<div class="disk${i}"><h3>${esc(d.path)}</h3>${meter(d.disk)}<p>${info[i]}</p></div>`,
-    i===0?btn('plan','layers',planName(),'primary'):btn('drives','hdd',storageName(),'primary'));
+    i===0?btn('plan','layers',planName(),'primary'):(i===2?quickDiskButton(d.path):'')+btn('drives','hdd',storageName(),'primary'));
 }
 const backupSourceText=path=>isLocalFolder(path)?sourceLabel(path)+' · '+path:path;
 function detail(r){
@@ -794,7 +794,7 @@ function reconcile(previous,force){
   if(liveLog&&JSON.stringify(previous?.job)!==JSON.stringify(state.job))liveLog.innerHTML=jobLog();
   renderRail();restoreControls();pairControls();updateMount();updateArchive();approvalControls();smartControls();rescueControls();
 }
-async function refresh(force=false){
+async function refresh(force=false,rescan=false){
   if(sending)return;
   clearTimeout(poll);
   const id=++sequence;
@@ -802,7 +802,7 @@ async function refresh(force=false){
   const controller=pending=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),15000);
   try{
-    const next=await request('state',undefined,controller.signal);
+    const next=await request(rescan?'state?rescan=1':'state',undefined,controller.signal);
     if(id!==sequence)return;
     const previous=state,wasOffline=!online;
     next.history=next.history.filter(r=>r?.format==='files');
@@ -828,7 +828,7 @@ async function submit(action,payload={}){
   sending=true;++sequence;pending?.abort();clearTimeout(poll);
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
   const origin=page;
-  const keepChecks=origin==='maintenance'&&['maintenance','smart','check','test-restore','check-smart'].includes(action);
+  const keepChecks=origin==='maintenance'&&['maintenance','smart','quick-check','check','test-restore','check-smart'].includes(action);
   const setting=action==='maintenance'||action==='smart';
   const activeSwitch=action==='maintenance'&&document.activeElement?.id;
   if(keepChecks){
@@ -836,7 +836,7 @@ async function submit(action,payload={}){
     smartControls();
   }
   $('#feedback').replaceChildren();
-  document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="confirm-files"],button[data-go="backup"],button[data-go="check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
+  document.querySelectorAll('button[data-go="next"],button[data-go="save-source"],#save-plan,button[data-go="confirm-files"],button[data-go="backup"],button[data-go^="quick-check"],button[data-go="full-check"],button[data-go="restore-submit"]').forEach(b=>b.disabled=true);
   try{
     await request(action,payload,controller.signal);
     if(dlg.open)dlg.close();
@@ -882,7 +882,7 @@ async function saveWizardSource(){
   return savePairs([{source,target:'',enabled:false}]);
 }
 function go(a){
-  if(a==='rescan')return refresh(true);
+  if(a==='rescan')return refresh(true,true);
   if(['theme','language','theme-dark','theme-light','language-cs','language-en'].includes(a)){
     const [key,value]=a.split('-');
     const inSettings=document.activeElement.closest('.setting-card');
@@ -937,7 +937,9 @@ function go(a){
     $('#rescue-consent').checked=false;
     return submit('rescue',{target:rescueReview.target,accepted:true});
   }
-  if(a==='check'&&canCheck()||a==='backup'&&canBackUp())return submit(a);
+  if(a==='full-check')return confirmFullCheck();
+  if(a.startsWith('quick-check-'))return checkSelectedDisk(Number(a.slice(12)));
+  if(a==='quick-check'&&canQuickCheck()||a==='backup'&&canBackUp())return submit(a);
   if(a==='review-replacement')return planReview();
   if(a==='change-replacement'){
     const p=reviewedPlan,r=versionsFor(p.source,p.target).find(row=>row.id===p.id);

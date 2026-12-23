@@ -98,12 +98,17 @@ def mounted_paths():
             if len(kinds & local) == 1 and not (kinds - local - {"autofs"})}
 
 
-def list_mounts():
-    """Trigger HA automounts, then exclude network aliases and empty mount points."""
+def list_mounts(*, only=None, rescan=False):
+    """Observe mounted local disks. Probe dormant triggers only for explicit jobs."""
     mounts = {}
     local = _local_types()
     ids = {}
     for path, kinds in sorted(_mount_types(ids).items()):
+        # Even statvfs can start an unrelated network mount on HAOS.
+        if only is not None and str(path) not in only:
+            continue
+        if not rescan and only is None and kinds == {"autofs"}:
+            continue
         try:
             if kinds - local - {"autofs"} or path.is_symlink():
                 continue

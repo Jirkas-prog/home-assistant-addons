@@ -24,7 +24,7 @@ class SetupTests(unittest.TestCase):
         self.source_info = dict(dev=1, writable=False, total=2 * GB, free=GB)
         self.target_info = dict(dev=2, writable=True, total=3 * GB, free=2 * GB)
         self.mounts = {str(self.source): self.source_info, str(self.target): self.target_info}
-        self.enterContext(patch("engine.list_mounts", side_effect=lambda: {
+        self.enterContext(patch("engine.list_mounts", side_effect=lambda **kw: {
             path: info.copy() for path, info in self.mounts.items()
         }))
         self.enterContext(patch("engine.sync_dir"))

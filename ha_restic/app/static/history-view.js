@@ -179,13 +179,13 @@ const historyView = (() => {
         ${rows.length?`<div class="hbx-summary">${summary.join('')}</div>`:''}
       </div>
       ${storageNotices()}
-      ${state.job.running||state.job.status==='error'?jobBand():''}
+      ${state.job.running||['partial','error'].includes(state.job.status)||state.job.action==='quick-check'?jobBand():''}
       ${changeReviewPanel()}${rescueOffer()}
-      ${!state.job.running&&['check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}
+      ${!state.job.running&&['quick-check','check','test-restore'].includes(state.job.action)?rescueCheckNotice():''}
       ${query?`<div class="filter-line">${btn('history','close',esc(query),'soft',t('Zrušit filtr','Reset filter'))}</div>`:''}
       ${rows.length?`<ol class="hbx-list">${rows.map(row).join('')}</ol>`:historyRows(true)}
       <div class="hbx-controls">${btn('backup','cloud',backupName(),'plain','',!canBackUp())}
-        ${btn('check','verify',verifyName(),'plain','',!canCheck())}</div>
+        ${btn('quick-check','verify',verifyName(),'plain','',!canQuickCheck())}</div>
     </section>`;
   };
 })();

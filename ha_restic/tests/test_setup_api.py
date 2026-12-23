@@ -70,7 +70,7 @@ class FirstRunTests(unittest.TestCase):
         self.assertEqual(waiting["jobs"], [dict(source=str(SOURCE), target="", enabled=False)])
         self.assertFalse(waiting["ready"] or waiting["config"]["enabled"] or waiting["config"]["accepted"])
         self.assertFalse((DATA / "recovery.key").exists())
-        for action in ("backup", "check", "restore"):
+        for action in ("backup", "quick-check", "check", "restore"):
             api(action, {}, 400)
         self.assertFalse(any(TARGET.iterdir()))
         config = dict(DEFAULTS, source=str(SOURCE), target=str(TARGET),
@@ -129,12 +129,21 @@ class FirstRunTests(unittest.TestCase):
         api("config", dict(managed["config"], enabled=False, schedule="02:17"))
         self.assertEqual(api()["jobs"], jobs)
         self.assertFalse(api()["config"]["enabled"])
+        api("check", {"target": str(TARGET)}, 400)
+        api("quick-check", {"full": True}, 400)
+        with patch.object(service.control.engine, "quick_check",
+                          return_value={"status": "ok", "samples": 1}) as quick:
+            api("quick-check", {"target": str(TARGET)})
+            state = finish()
+            self.assertEqual(state["job"]["quick"]["samples"], 1)
+            self.assertEqual(state["job"]["target"], str(TARGET))
+            quick.assert_called_once_with(restore=False, target=str(TARGET))
         for action in ("check", "backup"):
             api(action, {"target": str(RESTORE)}, 400)
             api(action, {"target": None}, 400)
             api(action, {"target": str(TARGET), "unrelated": True}, 400)
             with patch.object(service.control.engine, action) as invoke:
-                api(action, {"target": str(TARGET)})
+                api(action, {"target": str(TARGET), **({"full": True} if action == "check" else {})})
                 finish()
                 invoke.assert_called_once_with(target=str(TARGET))
         request = dict(id="a" * 32, destination=str(RESTORE), empty_root=False,

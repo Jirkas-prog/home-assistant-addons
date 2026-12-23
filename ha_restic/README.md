@@ -1,7 +1,7 @@
 # Drive Backup
 
 <!-- app-directory:start -->
-<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.15.4
+<img src="https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/ha_restic/icon.png" width="28" alt="" align="middle"> &nbsp; **Home Assistant OS** · `aarch64` · `amd64` · **Experimental** · v0.15.5
 
 [All apps](https://github.com/Jirkas-prog/home-assistant-addons#readme) · [Setup guide](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/DOCS.md) · [Changelog](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/CHANGELOG.md) · [Manifest](https://github.com/Jirkas-prog/home-assistant-addons/blob/main/ha_restic/config.yaml)
 
@@ -24,7 +24,7 @@ The heading displays a single transfer percentage. The progress bar fills the bo
 
 ## Checks and incomplete backups
 
-Monthly integrity checks and random test restores cover both complete and incomplete backups. Verification does not change the completeness of a backup. Assign existing Home Assistant SMART sensors for daily readings. Failures can create persistent Home Assistant notifications. The app now requests administrator-level Core API access through Supervisor for these functions. After a read error, **Backup with unreadable items skipped** copies existing files and a Home Assistant archive to the displayed destination. This backup is marked incomplete and stays outside normal history.
+Quick checks read headers and up to two files of 256 KiB each per destination. Due monthly checks and sample restores wait for a successful backup of all active destinations. Full SHA-256 verification requires manual confirmation. Verification does not change the completeness of a backup. Assign existing Home Assistant SMART sensors for daily readings. Failures can create persistent Home Assistant notifications. The app now requests administrator-level Core API access through Supervisor for these functions. After a read error, **Backup with unreadable items skipped** copies existing files and a Home Assistant archive to the displayed destination. This backup is marked incomplete and stays outside normal history.
 
 ## Before upgrading
 

@@ -31,12 +31,12 @@ function operationPanel(j){
 
 function operationPage(restore){
   const j=state.job,op=j.operation||{},checks=state.maintenance||{};
-  const title=restore?restorePageName():t('Kontrola integrity','Integrity check');
+  const title=restore?restorePageName():fullCheckName();
   const when=checks.next_integrity;
   // Scheduled times are wall-clock times in Home Assistant's local time zone.
   const due=when&&when.slice(0,16)<=state.now?.slice(0,16);
   const next=checks.config?.integrity===false?t('Vypnuto','Off'):
-    due?t('Po skončení úlohy','After the current job'):date(when);
+    due?t('Po příští záloze','After the next backup'):date(when);
   const rows=restore?[
     ['history',t('Vybraná záloha','Selected backup'),date(op.time)],
     ['layers',t('Potřeba včetně rezervy','Required with reserve'),bytes(op.required)],
@@ -44,7 +44,7 @@ function operationPage(restore){
   ]:[
     ['history',t('Poslední kontrola','Last check'),date(checks.last?.integrity?.time)],
     ['shield',t('Nalezené chyby','Errors found'),op.errors===0?t('Žádné','None'):amount(op.errors)],
-    ['clock',t('Další kontrola','Next check'),next]
+    ['clock',t('Termín rychlé kontroly','Quick check due'),next]
   ];
   const options=restore?t('Možnosti obnovy','Recovery options'):t('Nastavit kontroly a upozornění','Manage checks and alerts');
   return `<div class="section-head primary-head"><h1>${title}</h1>${btn('history','history',historyName(),'plain')}</div>

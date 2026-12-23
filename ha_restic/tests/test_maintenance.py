@@ -34,8 +34,8 @@ class MaintenanceTests(unittest.TestCase):
         self.assertIsNone(maintenance.Maintenance(self.base).due(d, True))
         sunday = d + timedelta(days=5)
         self.assertEqual(self.m.due(sunday - timedelta(minutes=1), True), "check-smart")
-        self.assertEqual(self.m.due(sunday, True), "check")
-        self.m.claim("check", sunday)
+        self.assertEqual(self.m.due(sunday, True), "quick-check")
+        self.m.claim("quick-check", sunday)
         self.assertEqual(self.m.next_integrity(sunday), "2027-01-03T03:00:00")
         self.assertEqual(self.m.due(sunday, True), "check-smart")
         self.assertEqual(self.m.due(datetime(2027, 1, 12, 1), True), "test-restore")
@@ -47,7 +47,7 @@ class MaintenanceTests(unittest.TestCase):
         now = datetime(2026, 11, 1, 3)
         self.assertEqual(self.m.due(now, True), "test-restore")
         self.m.claim("test-restore", now)
-        self.assertEqual(self.m.due(now, True), "check")
+        self.assertEqual(self.m.due(now, True), "quick-check")
 
     def test_strict_settings(self):
         for config in ({}, dict(maintenance.DEFAULTS, sample=1), dict(maintenance.DEFAULTS, path="/bad")):
@@ -98,12 +98,14 @@ class MaintenanceTests(unittest.TestCase):
             start.assert_not_called()
             self.mounts.assert_not_called()
             c.job.pop("review")
-            c.tick(self.clock)
+            c._warm_until = float("inf")
+            with patch("server.mounted_paths", return_value={"/share/backup"}):
+                c.tick(self.clock)
             start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)
             c.engine.config["enabled"] = True
             c.tick(self.clock)
             start.assert_called_with("backup", {})
-            self.mounts.assert_called_once_with()
+            self.mounts.assert_not_called()
 
     def test_missing_active_targets_preserve_both_slots_across_restart_and_allow_smart(self):
         now = self.clock + timedelta(days=5)  # Both monthly jobs are due.
@@ -130,23 +132,61 @@ class MaintenanceTests(unittest.TestCase):
             restarted.tick(now)
             thread.assert_not_called()
             daily.assert_not_called()
-            # One mounted target suffices, even if it is read-only or its identity changed.
-            self.mounts.return_value["/share/second"] = {"writable": False, "volume": "replacement"}
-            restarted.tick(now)
-            thread.return_value.start.assert_called_once_with()
-            self.assertEqual(restarted.job["action"], "test-restore")
-            with patch.object(restarted.engine, "test_restore", side_effect=RuntimeError("Drive changed")):
-                restarted._work("test-restore", {})
-            self.assertIn("test-restore", restarted.maintenance.outbox)
-            self.mounts.return_value.pop("/share/second")
-            restarted.tick(now)
-            self.assertNotIn("integrity", restarted.maintenance.claims)
-            self.mounts.return_value["/share/first"] = {}
-            restarted.tick(now)
-            self.assertEqual(restarted.job["action"], "check")
-            self.assertEqual(thread.return_value.start.call_count, 2)
-            self.assertEqual(maintenance.Maintenance(self.base).claims,
-                             {"smart": "2026-12-06", "sample": "2026-12", "integrity": "2026-12"})
+            # Reconnecting a drive or restarting is never an implicit read request.
+            seen = {"/share/first", "/share/second"}
+            with patch("server.mounted_paths", return_value=seen):
+                restarted.tick(now)
+                thread.assert_not_called()
+                with patch.object(restarted.engine, "backup"):
+                    restarted._work("backup", {})
+                restarted.tick(now)
+                thread.return_value.start.assert_called_once_with()
+                self.assertEqual(restarted.job["action"], "test-restore")
+                with patch.object(restarted.engine, "quick_check", side_effect=RuntimeError("Drive changed")):
+                    restarted._work("test-restore", {})
+                self.assertIn("test-restore", restarted.maintenance.outbox)
+                seen.remove("/share/second")
+                restarted.tick(now)
+                self.assertNotIn("integrity", restarted.maintenance.claims)
+                seen.add("/share/second")
+                restarted.tick(now)
+                self.assertEqual(restarted.job["action"], "quick-check")
+                self.assertEqual(thread.return_value.start.call_count, 2)
+                self.assertEqual(maintenance.Maintenance(self.base).claims,
+                                 {"smart": "2026-12-06", "sample": "2026-12", "integrity": "2026-12"})
+
+    def test_quick_check_persists_partial_and_full_requires_explicit_request(self):
+        c = server.Controller(self.base)
+        c.engine.config.update(accepted=True, source="/media/test", target="/share/backup", enabled=False)
+        partial = dict(status="partial", archives=1, samples=2, missing=1, bytes=10)
+        with patch.object(c.engine, "quick_check", return_value=partial), patch.object(c.engine,"check") as full:
+            c._work("quick-check", {})
+            self.assertEqual(c.job["status"], "partial")
+            self.assertEqual(c.job["quick"], partial)
+            self.assertEqual(c.maintenance.last["integrity"]["mode"], "quick")
+            self.assertEqual(c.maintenance.last["integrity"]["status"], "partial")
+            for data in ({}, {"full": 1}, {"full": True, "unknown": True}):
+                with self.assertRaises(ValueError):
+                    c.start("check", data)
+            with self.assertRaises(ValueError):
+                c.start("check", {"full": True}, scheduled_at=self.clock)
+            full.assert_not_called()
+            with patch("server.threading.Thread") as thread:
+                c.start("check", {"full": True})
+                self.assertEqual(thread.call_args.kwargs["args"], ("check", {}))
+
+    def test_poll_reuses_history_until_mount_generation_changes(self):
+        c = server.Controller(self.base)
+        with patch.object(c, "_disk_overview", wraps=c._disk_overview) as status:
+            c.state()
+            c.state()
+            self.assertEqual(status.call_count, 1)
+            self.mounts.return_value = {"/share/test": {"mount_id": "2", "dev": 1}}
+            c.state()
+            self.assertEqual(status.call_count, 2)
+            self.mounts.return_value["/share/test"]["mount_id"] = "3"
+            c.state()
+            self.assertEqual(status.call_count, 3)
 
     def test_no_monthly_mount_probe_when_not_due(self):
         c = server.Controller(self.base)
@@ -159,7 +199,7 @@ class MaintenanceTests(unittest.TestCase):
 
     def test_actual_sample_worker_and_failure_queue(self):
         c = server.Controller(self.base)
-        with patch.object(c.engine, "test_restore", return_value={"files": 3, "bytes": 52, "targets": 1}):
+        with patch.object(c.engine, "quick_check", return_value={"status":"ok", "files": 3, "bytes": 52, "targets": 1}):
             c._work("test-restore", {})
         self.assertEqual(c.maintenance.last["sample"]["files"], 3)
         self.assertIsNone(c.last_success)
@@ -183,7 +223,7 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(maintenance.Maintenance(self.base).rescue["skipped"], 6)
         self.assertIn("rescue", c.maintenance.outbox)
 
-    def test_existing_rescue_enables_scheduled_checks_but_never_advances_success(self):
+    def test_existing_rescue_neither_wakes_drives_nor_advances_success(self):
         source, target = "/media/test", "/share/backup"
         r = dict(files=2, bytes=42, skipped=6, folder=target + "/Zalohy/Obnova/Zachrana-a",
                  target=target, archive="a.tar")
@@ -194,13 +234,12 @@ class MaintenanceTests(unittest.TestCase):
         self.assertIsNone(c.last_success)
         self.assertEqual(c.engine.rescues, {target: [r["folder"]]})
         self.mounts.return_value = {target: {}}
-        with patch.object(c, "start") as start:
+        with patch.object(c, "start") as start, patch.object(c, "_daily_smart"):
             c.tick(self.clock)
-            start.assert_called_once_with("test-restore", {}, scheduled_at=self.clock)
-            c.maintenance.claim("test-restore", self.clock)
-            sunday = self.clock + timedelta(days=5)
-            c.tick(sunday)
-            start.assert_called_with("check", {}, scheduled_at=sunday)
+            c.tick(self.clock + timedelta(days=5))
+            start.assert_not_called()
+            self.assertNotIn("sample", c.maintenance.claims)
+            self.assertNotIn("integrity", c.maintenance.claims)
         second = dict(r, folder=r["folder"] + "2")
         second.pop("target")
         c._record("rescue", "error", second, target=target)

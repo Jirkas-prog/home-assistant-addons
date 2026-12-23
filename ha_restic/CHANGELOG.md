@@ -1,3 +1,10 @@
+# 0.15.5 · Quick checks and fewer drive wake-ups
+
+- Make **Quick check** the default manual and monthly check. Inspect backup structure, archive headers and small data samples with limited, read-only access. Report incomplete coverage separately.
+- Wait for a completed backup after the monthly due time before starting a quick check or test restore. An interrupted or incomplete rescue alone does not start scheduled maintenance.
+- Keep **Full SHA-256 check** available by explicit confirmation in **Checks & alerts**. Reading every retained file revision and paired archive can take hours. No full check runs on a timer.
+- Limit repeated mount checks during a job to the drives needed for that operation, reducing unrelated automount requests.
+
 # 0.15.4 · Backup availability and SMART results
 
 - Keep an unavailable destination visible even after a SMART poll finishes. Separate missing or partial readings from healthy drives and reported drive problems.

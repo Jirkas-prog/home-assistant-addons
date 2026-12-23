@@ -10,6 +10,82 @@ const canTestRestore=()=>!settingsLocked()&&state.jobs.some(j=>
   j.enabled&&j.target&&mount(j.target)&&(versionsFor(j.source,j.target).length||storedRescueTargets().includes(j.target)));
 let smartEditor;
 
+const quickScope=()=>t('Kontroluje strukturu záloh, hlavičky archivů a nejvýše dva vzorky po 256 KiB na disk. Nečte obsah všech souborů.',
+  'Checks the backup structure, archive headers and up to two samples of 256 KiB each per drive. It does not read every file.');
+const fullWarning=()=>t('Přečte všechna zálohovaná data a porovná kontrolní součty SHA-256. U velkých disků může běžet hodiny až dny. Po tu dobu nelze spustit jinou úlohu.',
+  'Reads all backed-up data and compares SHA-256 checksums. On large drives this can take hours or days. Other jobs cannot start during the check.');
+function canQuickCheck(target){
+  if(settingsLocked())return false;
+  const paths=target?[target]:distinct(state.jobs.filter(j=>j.enabled).map(j=>j.target));
+  return paths.length>0&&paths.every(path=>mount(path)?.writable&&
+    (state.targets?.[path]==='ready'||state.history.some(row=>jobTarget(row)===path)||storedRescueTargets().includes(path)));
+}
+let selectedCheck;
+function quickDiskButton(path){
+  const index=pathsBy('target').indexOf(path);
+  if(index<0)return '';
+  selectedCheck={path,identity:driveIdentity(mount(path))};
+  return btn('quick-check-'+index,'verify',verifyName(),'soft',verifyName()+' · '+path,!canQuickCheck(path));
+}
+function checkSelectedDisk(index){
+  const path=pathsBy('target')[index];
+  if(!dlg.open||!dlg.querySelector('[data-go="quick-check-'+index+'"]'))return;
+  if(path!==selectedCheck?.path||!canQuickCheck(path)||driveIdentity(mount(path))!==selectedCheck.identity){
+    $('#modal-error').innerHTML=report(localized('Drive selection changed. Review the connected drives.'),'warn');
+    return;
+  }
+  return submit('quick-check',{target:path});
+}
+function checkCounts(result){
+  const labels={sets:t('Sad záloh','Backup sets'),archives:t('Archivů','Archives'),samples:t('Vzorků','Samples'),
+    unfinished:t('Nedokončeno','Unfinished'),skipped:t('Vynecháno','Skipped'),missing:t('Chybí','Missing')};
+  const parts=[];
+  for(const [key,label] of Object.entries(labels)){
+    const n=result[key];
+    if(Number.isSafeInteger(n)&&(n>0||n===0&&key==='samples'))parts.push(label+' '+amount(n));
+  }
+  if(Number.isFinite(result.bytes))parts.push(t('Přečteno','Read')+' '+bytes(result.bytes));
+  if(result.limited)parts.push(t('Dosažen limit kontroly','Check limit reached'));
+  return parts.join(' · ');
+}
+function quickCheckBand(job){
+  const sample=job.action==='test-restore',result=(sample?job.sample:job.quick)||{};
+  const failed=job.status==='error',partial=job.status==='partial'||result.status==='partial';
+  const title=job.running?t('Probíhá rychlá kontrola','Quick check in progress'):
+    failed?sample?t('Zkušební obnova se nezdařila','Restore test failed'):t('Rychlá kontrola se nezdařila','Quick check failed'):
+    sample?t('Zkušební obnova je neúplná','Restore test incomplete'):
+    partial?localized('Quick check incomplete'):localized('Quick check complete');
+  const text=failed?job.message==='Quick check failed.'?t('Podrobnosti najdete v protokolu úlohy.','See the job log for details.'):localized(job.message):
+    sample?t('Nepodařilo se vyzkoušet obnovu všech vybraných vzorků.','The restore test could not cover all selected samples.'):quickScope();
+  const tone=failed?'danger':partial?'warn':'';
+  const counts=checkCounts(result);
+  return `<section class="notice quick-result ${tone}" data-status="${failed?'error':job.running?'running':partial?'partial':'ok'}" role="status">
+    ${icon(failed||partial?'info':'verify',22)}<div class="grow"><h2>${title}</h2><p>${esc(text)}</p>
+    ${job.target?`<bdi>${esc(job.target)}</bdi>`:''}
+    ${counts?`<p class="quick-counts">${counts}</p>`:''}
+    ${job.running?`<progress aria-label="${verifyName()}"></progress>`:job.finished?`<small>${date(job.finished)}</small>`:''}</div>
+    ${btn('logs','history',t('Protokol úlohy','Job log'),'plain')}</section>`;
+}
+function confirmFullCheck(){
+  if(!canCheck()||dlg.open)return;
+  const drives=driveListKey(state), jobs=JSON.stringify(state.jobs);
+  modal(fullCheckName(),report(fullWarning(),'warn')+
+    `<label class="choice"><input type="checkbox" id="full-check-consent"><span>${t('Chci jednorázově přečíst a ověřit všechna data.','I want to read and verify all data once.')}</span></label>`,
+    cancelButton()+btn('confirm-full-check','shield',t('Spustit úplnou kontrolu','Start full check'),'primary','',true));
+  const consent=$('#full-check-consent'),start=dlg.querySelector('[data-go="confirm-full-check"]');
+  consent.addEventListener('change',()=>{start.disabled=!consent.checked||!canCheck()});
+  start.addEventListener('click',()=>{
+    if(!dlg.open||!consent.checked||!canCheck())return;
+    start.disabled=true;
+    consent.checked=false;
+    if(drives!==driveListKey(state)||jobs!==JSON.stringify(state.jobs)){
+      $('#modal-error').innerHTML=report(localized('Drive selection changed. Review the connected drives.'),'warn');
+      return;
+    }
+    submit('check',{full:true});
+  });
+}
+
 // A successful request alone says nothing about the health of the drives.
 function smartJobBand(job){
   const result=job.smart||(job.message==='SMART reported a drive problem.'?'problem':
@@ -34,15 +110,17 @@ function smartJobBand(job){
 
 function maintenanceResult(key){
   const last=state.maintenance.last?.[key], notify=key==='notify';
-  const label=notify?t('Poslední upozornění','Last alert'):t('Poslední kontrola','Last check');
+  const label=notify?t('Poslední upozornění','Last alert'):key==='integrity'&&last?.mode?
+    (last.mode==='quick'?verifyName():fullCheckName()):t('Poslední kontrola','Last check');
   if(!last)return `<small>${notify?t('Zatím žádné upozornění','No alerts yet'):t('Zatím bez výsledku','No results yet')}</small>`;
   const status=last.status, tag=status==='ok'&&key!=='smart'?'on':['problem','error'].includes(status)?'bad':'';
   const text=status==='ok'?(notify?t('Odesláno','Sent'):key==='smart'?t('Bez hlášených problémů','No problems reported'):t('V pořádku','Passed')):
-    status==='partial'?t('Neúplné údaje','Incomplete readings'):
+    status==='partial'?key==='smart'?t('Neúplné údaje','Incomplete readings'):t('Neúplná kontrola','Incomplete check'):
     status==='problem'?t('Problém','Problem'):status==='error'?t('Chyba','Failed'):t('Neznámý stav','Unknown');
   const counts=[];
   if(Number.isSafeInteger(last.files)&&last.files>=0)counts.push(t('Souborů','Files')+' · '+amount(last.files));
-  if(Number.isFinite(last.bytes)&&last.bytes>=0)counts.push(bytes(last.bytes));
+  if(last.mode==='quick'||key==='sample'&&status==='partial')counts.push(checkCounts(last));
+  else if(Number.isFinite(last.bytes)&&last.bytes>=0)counts.push(bytes(last.bytes));
   return `<div class="check-result"><span class="status ${tag}">${text}</span>
     <small>${label} · ${date(last.time)}${counts.length?'<br>'+counts.join(' · '):''}</small></div>`;
 }
@@ -103,22 +181,25 @@ function maintenancePage(options=false){
   const job=state.job;
   return title+`<div class="maintenance">
     ${options?'':storageNotices()}
-    ${!options&&(job.running||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action))?jobBand():''}
-    <p class="checks-intro">${t('Měsíční kontroly mohou proběhnout i při vypnutém plánu zálohování. Změny přepínačů se ukládají ihned.','Monthly checks can run even when scheduled backups are off. Switch changes are saved immediately.')}</p>
+    ${!options&&(job.running||job.action==='quick-check'||job.action==='test-restore'&&job.status==='partial'||job.status==='error'&&['check','test-restore','check-smart'].includes(job.action))?jobBand():''}
+    <p class="checks-intro">${t('Po měsíčním termínu počká rychlá kontrola i zkušební obnova na dokončení příští zálohy. Disky se kvůli nim samostatně neprobouzejí. Ruční kontrola se spustí ihned.',
+      'Once due, the monthly quick check and restore test wait for the next backup to finish. They do not wake drives separately. Manual checks start immediately.')}</p>
     ${rescueCheckNotice()}
     <div class="check-grid">
-      ${maintenanceCard('integrity','shield',t('Kontrola integrity','Integrity check'),t('První neděli v měsíci po 03:00','First Sunday of the month after 03:00'),
-        t('Ověří uložené soubory i archivy Home Assistantu. U velkých záloh může čtení celého obsahu trvat několik hodin.','Checks the backed-up files and Home Assistant archives. Reading a large backup can take several hours.'),
-        btn('check','verify',t('Ověřit teď','Verify now'),'soft','',!canCheck()))}
+      ${maintenanceCard('integrity','verify',verifyName(),t('První neděli v měsíci po 03:00','First Sunday of the month after 03:00'),
+        quickScope(),btn('quick-check','verify',t('Zkontrolovat teď','Check now'),'soft','',!canQuickCheck()))}
       ${maintenanceCard('sample','restore',t('Zkušební obnova','Restore test'),t('První den v měsíci po 03:00','First day of the month after 03:00'),
-        t('Pro každou aktivní dvojici disků obnoví do dočasné složky až tři náhodné soubory do 64 MiB a ověří jejich obsah. Neúplné zálohy testuje zvlášť.','For each active drive pair, restores up to three random files of up to 64 MiB each into a temporary folder and verifies their contents. Incomplete backups are tested separately.'),
+        t('Na každém cíli vybere až dva soubory do 256 KiB. Obnoví je do dočasného úložiště a ověří jejich obsah.','Selects up to two files of up to 256 KiB each per destination. Restores them to temporary storage and checks their contents.'),
         btn('test-restore','restore',t('Vyzkoušet obnovu','Test restore'),'soft','',!canTestRestore()))}
       ${maintenanceCard('smart','activity',t('Sledování SMART','SMART monitoring'),t('Každý den','Daily'),
         t('Načte stav z přiřazených entit v Home Assistantu. Pro každý disk vyberte jeho vlastní entitu níže.','Reads the assigned Home Assistant entities. Choose the matching entity for each drive below.'))}
       ${maintenanceCard('notify','bell',t('Upozornění','Alerts'),t('V Home Assistantu','In Home Assistant'),
         t('Při potížích se zálohováním, kontrolou nebo stavem disku zobrazí upozornění v Home Assistantu.','Shows an alert in Home Assistant if a backup or check fails or a drive reports a problem.'))}
     </div>
-    ${!state.history.length&&!storedRescueTargets().length&&!state.warning&&!unavailableTargets().length?report(t('Kontroly budou dostupné po dokončení první zálohy, i když některé položky vynechá.','Checks become available after the first backup finishes, even if some items were skipped.')):''}
+    <section class="full-check"><div><h2>${fullCheckName()}</h2>
+      <p>${t('Pouze ručně po potvrzení. Přečte všechna data a může běžet hodiny až dny.',
+        'Manual only, with confirmation. Reads all data and may take hours or days.')}</p></div>
+      ${btn('full-check','shield',t('Úplná kontrola…','Full check…'),'plain','',!canCheck())}</section>
     ${smartDrives()}
   </div>`;
 }

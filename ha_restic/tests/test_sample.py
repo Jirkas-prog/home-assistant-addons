@@ -42,7 +42,7 @@ class SampleRestoreTests(unittest.TestCase):
         self.engine.config.update(accepted=True, enabled=False, jobs=[])
         self.mounts = {}
         # The original source mounts are deliberately missing throughout.
-        self.enterContext(patch("engine.list_mounts", side_effect=lambda: dict(self.mounts)))
+        self.enterContext(patch("engine.list_mounts", side_effect=lambda **kw: dict(self.mounts)))
         self.dest = self.disk("first")
         self.index = 0
 

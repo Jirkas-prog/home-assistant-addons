@@ -9,11 +9,12 @@ import supervisor
 from storage import read_json, save
 
 DEFAULTS = dict(integrity=True, sample=True, smart=True, notify=True)
-ACTIONS = {"check": "integrity", "test-restore": "sample", "check-smart": "smart"}
+ACTIONS = {"check": "integrity", "quick-check": "integrity", "test-restore": "sample", "check-smart": "smart"}
 ALERTS = {
     "backup": ("Záloha se nezdařila.", "Backup failed."),
     "rescue": ("Záloha s vynecháním chyb není úplná.", "The backup that skips unreadable items is incomplete."),
     "check": ("Kontrola integrity se nezdařila.", "Integrity check failed."),
+    "quick-check": ("Rychlá kontrola se nezdařila.", "Quick check failed."),
     "test-restore": ("Zkušební obnova se nezdařila.", "Test restore failed."),
     "check-smart": ("SMART hlásí problém s diskem.", "SMART reported a drive problem."),
 }
@@ -113,7 +114,7 @@ class Maintenance:
         return now.date().isoformat()[:10 if kind == "smart" else 7]
 
     def due(self, now, has_backup):
-        """Missed slots catch up on the next idle tick, even after downtime."""
+        """The caller offers monthly checks only during a fresh backup session."""
         with self.lock:
             first_sunday = 1 + (6 - now.replace(day=1).weekday()) % 7
             for key, day in (("sample", 1), ("integrity", first_sunday), ("smart", 1)):
@@ -122,7 +123,7 @@ class Maintenance:
                 if key == "smart":
                     return "check-smart"
                 if has_backup and (now.day, now.hour) >= (day, 3):
-                    return "test-restore" if key == "sample" else "check"
+                    return "test-restore" if key == "sample" else "quick-check"
             return None
 
     def claim(self, action, now):
@@ -135,7 +136,9 @@ class Maintenance:
         with self.lock:
             key = ACTIONS.get(action)
             if key and not target:
-                self.last[key] = dict(time=now.isoformat(), status=status, **(result or {}))
+                self.last[key] = {**(result or {}), "time": now.isoformat(), "status": status}
+                if key == "integrity":
+                    self.last[key]["mode"] = "quick" if action == "quick-check" else "full"
             if action == "rescue" and result:
                 self.rescue = dict(result, target=target, time=now.isoformat())
                 self._remember_rescue()

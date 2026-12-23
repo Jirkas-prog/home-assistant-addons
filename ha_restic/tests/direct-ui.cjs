@@ -101,6 +101,90 @@ async function smartAndStorage(p, state, cs) {
   assert.equal(await notice.count(),0);
   assert.match(await workspace.innerText(),cs?/Nesprávný zálohovací disk/:/Wrong backup disk/);
 }
+async function quickChecks(p,state,cs){
+  const calls=[];
+  await p.route(/\/api\/(quick-check|check)$/,route=>{
+    const req=route.request(),action=req.url().split('/').pop(),body=req.postDataJSON();
+    calls.push([action,body,req.headers()['x-restic-ui']]);
+    state.job={action,running:true,status:'running',target:body.target,logs:[],
+      message:action==='quick-check'?'Checking backup structure and samples':''};
+    return route.fulfill({json:{ok:true}});
+  });
+  const reset=fixture();
+  for(const key of Object.keys(state))delete state[key];
+  const maintenance={config:{integrity:true,sample:true,smart:true,notify:true},last:{},disks:{}};
+  Object.assign(state,reset,{maintenance});
+  const refresh=()=>p.evaluate(()=>refresh(true));
+  const open=name=>p.evaluate(name=>navigate(name),name);
+  const go=name=>p.locator('[data-go="'+name+'"]:visible').last().click();
+  const result=p.locator('.quick-result');
+  await refresh();
+  await open('home');
+  // A ready destination is enough, even before a history entry is cached.
+  await go('quick-check');
+  await p.locator('.quick-result[data-status=running]').waitFor();
+  assert.deepEqual(calls,[['quick-check',{},'1']]);
+  assert.doesNotMatch(await result.innerText(),/SHA-256|integrit/i);
+  assert.equal(await result.locator('progress[value]').count(),0);
+  const partial={status:'partial',sets:1,archives:1,samples:0,bytes:0,unfinished:1,skipped:6,missing:2,limited:true};
+  state.job={action:'quick-check',running:false,status:'partial',quick:partial,message:'Quick check incomplete',logs:[]};
+  maintenance.last.integrity={...partial,time:state.now,mode:'quick'};
+  await refresh();
+  assert.equal(await p.locator('.quick-result.warn[data-status=partial]').count(),1);
+  assert.match(await result.innerText(),cs?/neúplná.*|Vynecháno 6/:/incomplete.*|Skipped 6/);
+  assert.match(await result.innerText(),cs?/Vynecháno 6.*Chybí 2.*limit kontroly/:/Skipped 6.*Missing 2.*limit reached/);
+  assert.equal(await p.locator('.success-band').count(),0);
+  await fits(p);
+  await open('maintenance');
+  const auto=p.locator('[data-check=integrity]');
+  assert.match(await auto.innerText(),cs?/Rychlá kontrola/:/Quick check/);
+  assert.doesNotMatch(await auto.innerText(),/SHA-256/);
+  assert.match(await auto.locator('.status').innerText(),cs?/Neúplná kontrola/:/Incomplete check/);
+  assert.ok(await p.isDisabled('[data-go=full-check]'));
+  state.job={action:'test-restore',status:'partial',sample:partial,message:'Quick check incomplete',running:false,logs:[]};
+  await refresh();
+  assert.match(await result.innerText(),cs?/Zkušební obnova je neúplná/:/Restore test incomplete/);
+  state.job={action:'quick-check',running:false,status:'error',message:'Quick check failed.',logs:[]};
+  await refresh();
+  assert.equal(await p.locator('.quick-result.danger[data-status=error]').count(),1);
+  assert.match(await result.innerText(),cs?/nezdařila/:/failed/);
+  state.job={action:'quick-check',running:false,status:'success',logs:[],message:'Quick check complete',
+    quick:{status:'ok',sets:1,archives:1,samples:2,bytes:512000,limited:false}};
+  await refresh();
+  assert.match(await result.innerText(),cs?/Vzorků 2.*512 kB/:/Samples 2.*512 kB/);
+  assert.doesNotMatch(await result.innerText(),/SHA-256|integrit/i);
+  await open('drives');
+  await go('disk2');
+  await fits(p);
+  await go('quick-check-0');
+  await p.locator('.quick-result[data-status=running]').waitFor();
+  assert.deepEqual(calls.at(-1),['quick-check',{target},'1']);
+  state.job=fixture().job;
+  state.history=[{id:'a'.repeat(32),format:'files',sources:[source],source,target,bytes:1234,time:state.now,size:1}];
+  await refresh();
+  await open('history');
+  await go('quick-check');
+  await p.locator('.quick-result[data-status=running]').waitFor();
+  assert.deepEqual(calls.at(-1),['quick-check',{},'1']);
+  state.job=fixture().job;
+  await refresh();
+  await open('maintenance');
+  await p.evaluate(()=>{go('check');go('confirm-full-check')});
+  await go('full-check');
+  const accept=p.locator('#full-check-consent'),launch=p.locator('[data-go=confirm-full-check]');
+  assert.match(await p.locator('dialog').innerText(),cs?/hodiny až dny/:/hours or days/);
+  assert.ok(await launch.isDisabled());
+  await accept.check();
+  await fits(p);
+  await p.keyboard.press('Escape');
+  assert.equal(calls.length,3);
+  await go('full-check');
+  assert.ok(await launch.isDisabled());
+  await accept.check();
+  await launch.click();
+  await p.locator('.qb-verify').waitFor();
+  assert.deepEqual(calls,[['quick-check',{},'1'],['quick-check',{target},'1'],['quick-check',{},'1'],['check',{full:true},'1']]);
+}
 async function run(browser, locale, width) {
   const p = await browser.newPage({locale, offline:true, viewport:{width, height:760}});
   p.setDefaultTimeout(4500);
@@ -433,6 +517,7 @@ async function run(browser, locale, width) {
   await checkScope(p.locator('.pane.guide'));
   await fits(p);
   await smartAndStorage(p,state,cs);
+  await quickChecks(p,state,cs);
   assert.deepEqual(errors,[]);
   await p.close();
   console.log(locale,width,'OK');

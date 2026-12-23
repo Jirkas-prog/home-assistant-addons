@@ -65,7 +65,7 @@ class RescueIssueTests(unittest.TestCase):
         finally:
             os.close(fd)
         self.mounts = {target: dict(dev=self.target.stat().st_dev, mount_id=mid, writable=True)}
-        self.enterContext(patch("engine.list_mounts", side_effect=lambda: self.mounts))
+        self.enterContext(patch("engine.list_mounts", side_effect=lambda **kw: self.mounts))
         self.enterContext(patch("server.list_mounts", return_value={}))
         self.control = server.Controller(home / "app")
         engine = self.control.engine

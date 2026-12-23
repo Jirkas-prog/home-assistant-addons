@@ -111,7 +111,7 @@ mock = r"""
    r.can_finish=true;remount.hidden=true;model.setup='ready';refresh(true);
  });
  window.fetch=async(path,options={})=>{
-   const action=path.slice(4);
+   const action=path.slice(4).split('?')[0];
    if(action==='state'){
      const c=model.config;
      if(live){
@@ -186,7 +186,7 @@ mock = r"""
      model.history=history.filter(e=>c.jobs.some(j=>j.target===e.target));
      model.job={running:false,action,status:'success',logs:['Drive settings saved']};
    }
-   else if(['setup','backup','check','restore','test-restore','check-smart','rescue'].includes(action)){
+   else if(['setup','backup','check','quick-check','restore','test-restore','check-smart','rescue'].includes(action)){
      const plan=payload.token&&model.job.plan;
      if(plan){
        model.config.enabled=false;model.ready=false;
@@ -196,6 +196,7 @@ mock = r"""
        setup:['Checking source and backup drives','Preparing file backup folders','Verifying the selected backup disk','Setup complete'],
        backup:['Preparing the Home Assistant archive','Backing up the data disk','Copying data files','Backup complete'],
        check:['Checking file backups','Checking Home Assistant archives','Verification complete'],
+       'quick-check':['Checking backup structure and samples','Quick check complete'],
        'test-restore':['Testing sample restore','Restore test complete'],
        'check-smart':['Checking SMART sensors','SMART check complete'],
        rescue:['Saving readable files outside backup history','Rescuing readable files','Rescue copy is incomplete. See the report on the backup drive.'],
@@ -214,7 +215,11 @@ mock = r"""
              .map(path=>({source:path,target:model.config.target,enabled:true}));
          }
          const last=model.maintenance.last;
-         if(action==='check')last.integrity={time:model.now,status:'ok',files:1453267,bytes:2.86e12};
+         if(action==='check')last.integrity={time:model.now,status:'ok',mode:'full',files:1453267,bytes:2.86e12};
+         if(action==='quick-check'){
+           model.job.quick={status:'ok',sets:2,archives:2,samples:2,bytes:47620,unfinished:0,skipped:0,missing:0,limited:false};
+           last.integrity={time:model.now,mode:'quick',...model.job.quick};
+         }
          if(action==='test-restore')last.sample={time:model.now,status:'ok',files:3,bytes:14000000};
          if(action==='check-smart'){
            for(const [path,row] of Object.entries(model.maintenance.disks)){
