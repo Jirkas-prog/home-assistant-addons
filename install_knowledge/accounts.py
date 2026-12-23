@@ -8,7 +8,8 @@ import re
 import stat
 
 import analytics_db
-from ranking import rank
+from metadata import metadata
+from ranking import recommend
 
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{32,128}")
@@ -88,11 +89,7 @@ class Accounts:
                     continue
                 a = {field: original[field] for field in FIELDS}
                 a["sources"] = [{"url":s["url"], "title":s["title"]} for s in original["sources"]]
-                tags = original.get("tags", [])
-                if not isinstance(tags, list) or len(tags)>12 or not all(isinstance(s,str) and
-                        1 <= len(s.strip()) <= 48 and s.isprintable() for s in tags):
-                    raise ValueError("Use up to twelve short plain-text tags")
-                a["tags"] = list(dict.fromkeys(t.strip() for t in tags))
+                a.update(metadata(original))
                 a["folder"] = folder
                 namespace = "starter" if folder in DEFAULTS else folder
                 a["id"] = namespace + "." + hashlib.sha256(original["id"].encode()).hexdigest()[:32]
@@ -106,7 +103,7 @@ class Accounts:
     def feed(self, uid, db_path):
         cards = self.cards(uid)
         events = analytics_db.history(db_path,uid)
-        ordered = rank(cards, events)
+        ordered = recommend(cards, events)
         data = {"version":1,"account":uid,"articles":ordered}
         body = json.dumps(data,ensure_ascii=False,separators=(",",":")).encode()
         if len(body)>MAX_BYTES:

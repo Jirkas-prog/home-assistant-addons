@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 import analytics_db
+from metadata import FIELDS as LEARNING_FIELDS, metadata
 
 MAX_BYTES = 4 * 1024 * 1024
 MAX_BATCH_BYTES = 256 * 1024
@@ -51,6 +52,7 @@ def validate(raw):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", key) or key in ids:
             raise ValueError("Invalid or duplicate id")
         ids.add(key)
+        metadata(item)
         for field, limit in LIMITS.items():
             checked_text(item, field, limit)
         sources = item["sources"]
@@ -148,6 +150,8 @@ def search_feed(body, query):
         values = [article.get(field) for field in ("title", "summary", "body", "topic", "folder")]
         tags = article.get("tags", [])
         values.extend(tags if isinstance(tags, list) else [tags])
+        for field in LEARNING_FIELDS:
+            values.extend(article.get("learning", {}).get(field, []))
         if any(query in normalized(value) for value in values if isinstance(value, str)):
             hits.append(article)
             if len(hits) == 50:

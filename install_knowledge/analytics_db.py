@@ -53,7 +53,7 @@ def history(db_path, account_id):
     cutoff = time.time_ns() // 1_000_000 - RETENTION_MS
     with closing(sqlite3.connect(db_path, timeout=5)) as db:
         db.row_factory = sqlite3.Row
-        rows = db.execute("SELECT seq," + ",".join(FIELDS) + " FROM events "
+        rows = db.execute("SELECT seq,ts,scope,article,kind,tag FROM events "
                           "WHERE client=? AND ts>=? AND kind IN ('vote','heart','visit','recall') "
                           "ORDER BY ts,seq", (client, cutoff))
         return [dict(row) for row in rows]

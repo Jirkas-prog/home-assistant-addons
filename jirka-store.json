@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "kind": "ha-addon",
-      "description": "Sdílejte vlastní články s aplikací pro Android přes HTTPS. Pro každý účet zvolte složky, které může číst a prohledávat. Po spárování zařízení najdete statistiky čtení na svém serveru. Instalaci a aktualizace zajišťuje Home Assistant.",
+      "description": "Sestavuje každému čtenáři feed z povolených složek. Podle jeho hodnocení a odpovědí doporučí navazující článek nebo procvičení. Vyhledává i podle zkratek a alternativních názvů. Historie zůstává na vašem Home Assistantu.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "Share your articles with the Android app over HTTPS. Choose which folders each account can read and search. Pair devices to keep reading statistics on your own server. Home Assistant manages installation and updates."
+      "descriptionEn": "Build a feed for each reader from allowed folders. Ratings and recall help select a follow-up article or a prerequisite. Search by short forms and alternative names. History stays on your Home Assistant."
     },
     {
       "id": "workflow-fastshare-ha",

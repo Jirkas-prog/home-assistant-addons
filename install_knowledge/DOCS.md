@@ -1,5 +1,7 @@
 # Private learning feeds on Home Assistant OS
 
+**Companion 1.2.0** · [Android reader 0.3.0](https://github.com/Jirkas-prog/install-knowledge-android) · [Changelog](CHANGELOG.md)
+
 ## First connection
 
 1. Open **Settings → Apps → Install app**. Add the [repository](https://github.com/Jirkas-prog/home-assistant-addons) in the store menu if needed. Install **Install Knowledge the APP**. The first build needs internet access to download the container image and Alpine packages.
@@ -9,6 +11,12 @@
 5. Sync and open an article. The built-in collection works without any shared folder. Each additional reader should get their own account and token. Use the same account on a person’s other devices to share their server-side history.
 
 For a local development install, copy the complete `install_knowledge` folder into `/local_apps` (formerly `/addons`), check for updates and install it under Local apps. See the [official instructions](https://contributors.home-assistant.io/apps/first-app/).
+
+## Upgrading from 1.1.0
+
+Update the companion in place, keep the same account IDs and folder grants, then refresh the Android feed. The database and event format are unchanged. Existing version 1 feeds still work. Android 0.2.0 receives the new order without showing the reasons or searching the new study fields. Android 0.3.0 (version code 3) shows these details when supplied. A 1.1.0 server omits them.
+
+Choosing Home Assistant as an article source also pairs analytics. To keep the current starter, GitHub or NAS collection on your phone, use **Settings → Connect analytics** instead. Pairing requires an account with a readable collection. Analytics covers all sources when enabled. Changing your phone's article source leaves the analytics connection in place.
 
 ## Accounts and access
 
@@ -32,13 +40,54 @@ The account ID determines ownership of the history. Changing it starts a separat
 
 Create a folder such as `/share/install_knowledge/science`. Save `feed.json` there and grant `science` to selected accounts. In Windows, the corresponding share is usually `\\homeassistant.local\share\install_knowledge\science\feed.json`. Set separate permissions on the share. The server reads it without modifying it. A mounted share should contain regular files and directories. Symbolic links are refused.
 
-Use the bundled `default-feed.json` as a format example. Each UTF-8 document has `version` 1 and an `articles` array. Every article needs a stable identifier, topic, title, summary, body, question, answer and one to five HTTPS sources with titles. A card may include up to 12 short printable tags, each up to 48 characters. Keep IDs stable for edits, use a new ID for a new article and keep each ID unique within its folder. The server namespaces the delivered identifiers by folder.
+Use the bundled [default-feed.json](default-feed.json) as a format example. Each UTF-8 document has `version` 1 and an `articles` array. Every article needs a stable identifier, topic, title, summary, body, question, answer and one to five HTTPS sources with titles. A card may include up to 12 short printable tags, each up to 48 characters. Keep IDs unique within each folder.
 
-Each source document and the assembled feed must fit within 4 MiB. The assembled feed may contain at most 1,000 articles. Upload under a temporary name and rename in place to avoid partial reads. A subsequent sync reads the new file without restarting the server.
+**Article and question identity.** A card has one question. Previous attempts and review dates are associated with the card ID. Retain the ID for corrections, improved wording and updated labels. Issue a new ID when the article teaches a different concept or asks a substantially different question. A custom folder name forms part of the delivered ID, so moving a card changes its identity. The three starter options share the same ID namespace.
 
-## Recommendations, search and privacy
+Each source document and the assembled feed, including recommendation details, must fit within 4 MiB. The server also limits the sum of input file sizes to 8 MiB per assembly. The assembled feed may contain at most 1,000 articles. Upload under a temporary name and rename in place to avoid partial reads. A subsequent sync reads the new file without restarting the server.
 
-The server filters by folder before ranking and search. A small local model estimates relevance using feedback on topics, folders and tags. Explicit votes and hearts supply preference signals. Previously seen cards receive a lower priority and the feed mixes topics. The model learns from the current account and ignores articles outside its grants. Clearing the history removes these signals. Search ignores case and diacritics and checks the title, summary, body, topic, tags and folder. Server search returns at most 50 matches in feed order.
+### Optional study information
+
+A version 1 article can include this fragment. Keep the existing question, answer and source fields.
+
+```json
+{
+  "tags": ["astronomy", "measurement", "geometry"],
+  "learning": {
+    "level": 2,
+    "skill": "calculate",
+    "concepts": ["annual parallax", "distance in parsecs"],
+    "prerequisites": ["unit conversion"],
+    "aliases": ["stellar parallax", "pc", "mas"]
+  }
+}
+```
+
+Omit `learning` entirely or supply exactly these five fields.
+
+| Field | Allowed values |
+| --- | --- |
+| `level` | Integer 1 for an introduction, 2 for applying basics or working through several steps, 3 for specialist prerequisites |
+| `skill` | One of `interpret`, `calculate`, `diagnose`, `compare`, `explain`, `design` |
+| `concepts` | 1–3 terms the reader will learn |
+| `prerequisites` | 0–3 terms the reader should already know |
+| `aliases` | 0–4 alternative names, translations or abbreviations for search |
+
+Use `[]` for unused lists. Each label must be printable text of 1–48 characters. The [validator](metadata.py) rejects duplicates within a study list after normalizing Unicode, case and whitespace. A concept cannot be its own prerequisite. Use identical terms when one article teaches another's prerequisite. The distinction between concepts and alternative names draws on the [W3C SKOS Primer](https://www.w3.org/TR/skos-primer/). The server creates `recommendation` when it serves the feed.
+
+## Recommendations and search
+
+In Android 0.3.0, expand **Level** beside the skill to inspect the study lists. **Why this card?** shows one reason from the last refresh. The reader might see a general mix (`mix`), a new subject (`discover`), a match to their interests (`interest`), a next step (`advance`), a useful prerequisite (`practice`) or a previously viewed card (`review`). The phone schedules reviews separately. Sync activity and refresh the feed to update the order.
+
+The [ranking code](ranking.py) reads only the current account’s retained events for accessible Home Assistant cards. It separates interest and familiarity.
+
+- **Interest.** A small logistic regression model uses topics, folders, skills, concepts and tags. A concept that is also a tag counts once. Green up (`kp`) is positive and red up (`np`) is a stronger positive. Red down (`nn`) is negative. Green down (`kn`) means familiar material without new value and does not penalize the subject. An active heart replaces the thumb for interest with the strongest positive signal.
+- **Familiarity.** On cards with `learning`, the latest three available self-assessed recall attempts per card take precedence over a familiarity rating. From newest to oldest, their weights are 1, 0.4 and 0.16. Successful and missed attempts have opposite signs. Before any attempt, `kn` and `kp` indicate prior knowledge. After a miss, the companion may offer another card explaining a prerequisite. [Research on adaptive practice](https://eric.ed.gov/?id=ED506305) inspired this separate rule. The companion uses its own weights and does not implement Performance Factors Analysis.
+- **Order.** Cards with no recorded visit come first. Across the first 60 positions the server balances folders, reduces repetition of recent concepts and topics, and gives less represented topics a better chance every fourth position. This [re-ranking step](https://developers.google.com/machine-learning/recommendation/dnn/re-ranking) can change the order even for a new account. No accuracy or probability of mastery has been established. Reading time and touch duration have no effect on ranking.
+
+The server checks folder access before ranking and search. `GET /v1/search?q=IM3` accepts a nonblank query of up to 128 characters and returns at most 50 matches in feed order. Search covers title, summary, body, topic, folder, tags, concepts, prerequisites and aliases. It ignores case and diacritics. Aliases affect search only. The Android library searches the downloaded collection locally without sending the query to the companion.
+
+## Reading data and privacy
 
 The add-on stores events in `/data/analytics.sqlite3`. Records include timestamps, a random event ID, a session ID, a feed scope, an article ID, the action and label, visibility and interaction times, scroll depth and feed position. Duration measures behavior and cannot establish comprehension. Server summaries use the server’s local calendar. The database holds up to **90 days or 50,000 events per account**, whichever limit is reached first. Pruning runs on startup, hourly and during analytics requests. Duplicate event IDs are ignored on retries. Old queued events outside retention are skipped.
 

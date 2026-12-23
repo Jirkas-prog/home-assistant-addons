@@ -21,9 +21,32 @@
       ],
       "tags": [
         "anténní pole",
+        "směrování svazku",
         "fázový posuv",
-        "širokopásmové systémy"
-      ]
+        "časové zpoždění",
+        "širokopásmové systémy",
+        "geometrie"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "calculate",
+        "concepts": [
+          "kmitočtová závislost směru svazku",
+          "směrování časovým zpožděním",
+          "vztah fáze a zpoždění"
+        ],
+        "prerequisites": [
+          "fázový posuv",
+          "směrový diagram antény",
+          "goniometrické funkce"
+        ],
+        "aliases": [
+          "beam squint",
+          "phased array",
+          "true time delay",
+          "TTD"
+        ]
+      }
     },
     {
       "id": "ekonomie-cenova-hladina",
@@ -41,9 +64,30 @@
       ],
       "tags": [
         "inflace",
-        "indexy",
+        "cenová hladina",
+        "procentní změna",
+        "poměry",
         "interpretace dat"
-      ]
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "tempo růstu cen",
+          "základ procentního výpočtu",
+          "složený růst cen"
+        ],
+        "prerequisites": [
+          "procenta",
+          "poměry"
+        ],
+        "aliases": [
+          "inflation",
+          "price level",
+          "percentage change",
+          "spotřební koš"
+        ]
+      }
     },
     {
       "id": "uceni-vybaveni",
@@ -65,9 +109,30 @@
       ],
       "tags": [
         "paměť",
-        "vybavování",
-        "experiment"
-      ]
+        "aktivní vybavování",
+        "opakované čtení",
+        "odložený test",
+        "experiment",
+        "čas"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "design",
+        "concepts": [
+          "aktivní vybavování",
+          "porovnání metod učení",
+          "kontrola proměnných"
+        ],
+        "prerequisites": [
+          "odložený test"
+        ],
+        "aliases": [
+          "retrieval practice",
+          "active recall",
+          "testing effect",
+          "efekt testování"
+        ]
+      }
     },
     {
       "id": "rf-im3-dva-tony",
@@ -88,10 +153,33 @@
         }
       ],
       "tags": [
+        "intermodulace třetího řádu",
+        "dvoutónová zkouška",
         "nelinearita",
+        "spektrální analýza",
         "měření",
-        "spektrální analýza"
-      ]
+        "experiment"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "calculate",
+        "concepts": [
+          "intermodulace třetího řádu",
+          "odhad OIP3",
+          "zkreslení spektrálního analyzátoru"
+        ],
+        "prerequisites": [
+          "výkon v dBm",
+          "spektrální analýza",
+          "komprese zisku"
+        ],
+        "aliases": [
+          "IM3",
+          "IMD3",
+          "output third-order intercept point",
+          "two-tone test"
+        ]
+      }
     },
     {
       "id": "umeni-vlna",
@@ -109,9 +197,27 @@
       ],
       "tags": [
         "perspektiva",
-        "Japonsko",
-        "grafika"
-      ]
+        "měřítko",
+        "kompozice",
+        "dřevořez",
+        "geometrie",
+        "interpretace pramenů"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "explain",
+        "concepts": [
+          "vliv vzdálenosti na zdánlivou velikost",
+          "měřítko v obraze"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "Velká vlna u Kanagawy",
+          "The Great Wave off Kanagawa",
+          "Fudži",
+          "perspective"
+        ]
+      }
     },
     {
       "id": "statistika-interval",
@@ -128,10 +234,32 @@
         }
       ],
       "tags": [
+        "interval spolehlivosti",
+        "standardní chyba průměru",
+        "náhodný výběr",
         "nejistota",
-        "interpretace dat",
-        "experiment"
-      ]
+        "měření",
+        "interpretace dat"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "interpret",
+        "concepts": [
+          "pokrytí intervalu spolehlivosti",
+          "vliv velikosti výběru na šířku intervalu"
+        ],
+        "prerequisites": [
+          "aritmetický průměr",
+          "směrodatná odchylka",
+          "standardní chyba průměru"
+        ],
+        "aliases": [
+          "confidence interval",
+          "CI",
+          "standard error of the mean",
+          "SEM"
+        ]
+      }
     },
     {
       "id": "rf-zpozdeni-vna",
@@ -149,9 +277,32 @@
       ],
       "tags": [
         "VNA",
+        "skupinové zpoždění",
+        "rozbalení fáze",
+        "kmitočtový krok",
         "měření",
-        "fázový posuv"
-      ]
+        "čas"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "diagnose",
+        "concepts": [
+          "rozbalení fáze",
+          "měření skupinového zpoždění",
+          "volba kmitočtového kroku"
+        ],
+        "prerequisites": [
+          "fázový posuv",
+          "vztah fáze a zpoždění",
+          "přenosový parametr S21"
+        ],
+        "aliases": [
+          "vektorový analyzátor sítí",
+          "group delay",
+          "phase unwrapping",
+          "group delay aperture"
+        ]
+      }
     },
     {
       "id": "historie-rosetta",
@@ -168,10 +319,27 @@
         }
       ],
       "tags": [
-        "Egypt",
-        "jazyk",
-        "prameny"
-      ]
+        "Rosettská deska",
+        "starověký Egypt",
+        "hieroglyfy",
+        "interpretace pramenů",
+        "účel dekretu"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "interpret",
+        "concepts": [
+          "původní účel pramene",
+          "ověření výkladu pomocí dalších nálezů"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "Rosetta Stone",
+          "Memphis Decree",
+          "Ptolemy V",
+          "hieroglyphs"
+        ]
+      }
     },
     {
       "id": "zeme-magnitudo",
@@ -192,10 +360,31 @@
         }
       ],
       "tags": [
-        "energie",
+        "zemětřesení",
+        "magnitudo",
         "logaritmická stupnice",
-        "seismologie"
-      ]
+        "energie",
+        "poměry",
+        "interpretace dat"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "poměr vyzářených energií",
+          "rozdíl mezi magnitudem a intenzitou otřesů"
+        ],
+        "prerequisites": [
+          "mocniny",
+          "poměry"
+        ],
+        "aliases": [
+          "earthquake magnitude",
+          "radiated seismic energy",
+          "seismická energie",
+          "intenzita otřesů"
+        ]
+      }
     },
     {
       "id": "rf-iq-zrcadlo",
@@ -212,10 +401,33 @@
         }
       ],
       "tags": [
-        "I/Q",
-        "směšování",
-        "kalibrace"
-      ]
+        "kvadraturní modulace",
+        "potlačení zrcadlového pásma",
+        "průsak nosné",
+        "kalibrace",
+        "spektrální analýza",
+        "experiment"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "diagnose",
+        "concepts": [
+          "nesymetrie větví I a Q",
+          "potlačení zrcadlového pásma",
+          "korekce průsaku nosné"
+        ],
+        "prerequisites": [
+          "komplexní obálka",
+          "směšování",
+          "fázový posuv"
+        ],
+        "aliases": [
+          "I/Q",
+          "IQ imbalance",
+          "LO leakage",
+          "image rejection"
+        ]
+      }
     },
     {
       "id": "data-testovaci-sada",
@@ -233,9 +445,32 @@
       ],
       "tags": [
         "strojové učení",
-        "validace",
+        "únik informací",
+        "výběr příznaků",
+        "křížová validace",
+        "škálování dat",
         "experiment"
-      ]
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "diagnose",
+        "concepts": [
+          "únik informací z testovací sady",
+          "výběr příznaků v křížové validaci",
+          "škálování podle trénovací sady"
+        ],
+        "prerequisites": [
+          "trénovací a testovací sada",
+          "aritmetický průměr",
+          "směrodatná odchylka"
+        ],
+        "aliases": [
+          "data leakage",
+          "feature selection",
+          "cross-validation",
+          "standardization"
+        ]
+      }
     },
     {
       "id": "vesmir-paralaxa",
@@ -244,7 +479,7 @@
       "summary": "Na dvou snímcích pořízených s odstupem půl roku se blízká hvězda proti pozadí posunula o 0,2 úhlové sekundy. Za příznivé geometrie jí odpovídá vzdálenost deset parseků.",
       "body": "Předpaž a střídavě zavírej oči. Posun palce vůči vzdálené zdi připomíná změnu směru pohledu ze dvou protilehlých míst zemské dráhy.\n\nUvažuj dvě krajní polohy ročního paralaktického pohybu po odečtení vlastního pohybu hvězdy. Naměřený rozkmit je dvojnásobek paralaxy p, tady tedy p = 0,1″. Pro přesně změřenou paralaxu v úhlových sekundách dostaneš vzdálenost v parsecích jako 1/p.",
       "question": "Katalog uvádí roční paralaxu hvězdy 25 milivteřin oblouku s malou nejistotou. Jak daleko je hvězda v parsecích? Kdy bys při práci se dvěma snímky potřeboval naměřený úhel půlit?",
-      "answer": "Ne. Katalog udává přímo p = 0,025″, takže přibližná vzdálenost je 40 pc. Půlí se pouze celý rozkmit mezi krajními polohami.",
+      "answer": "Katalog udává přímo p = 0,025″, takže přibližná vzdálenost je 40 pc. Půlí se pouze celý rozkmit mezi krajními polohami.",
       "sources": [
         {
           "title": "ESA · Charting the heavens with Gaia",
@@ -252,10 +487,32 @@
         }
       ],
       "tags": [
+        "roční paralaxa",
+        "parsek",
+        "úhlové jednotky",
         "geometrie",
         "měření",
         "nejistota"
-      ]
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "roční paralaxa",
+          "rozdíl mezi paralaxou a celým rozkmitem",
+          "vzdálenost hvězdy v parsecích"
+        ],
+        "prerequisites": [
+          "převody jednotek",
+          "nepřímá úměrnost"
+        ],
+        "aliases": [
+          "stellar parallax",
+          "parsec",
+          "pc",
+          "mas"
+        ]
+      }
     },
     {
       "id": "rf-jitter-adc",
@@ -277,9 +534,32 @@
       ],
       "tags": [
         "vzorkování",
+        "časová nejistota vzorkování",
         "fázový šum",
+        "odstup signálu od šumu",
+        "nejistota",
         "čas"
-      ]
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "calculate",
+        "concepts": [
+          "časová nejistota vzorkování",
+          "skládání nekorelovaných nejistot",
+          "omezení odstupu signálu od šumu jitterem"
+        ],
+        "prerequisites": [
+          "vzorkování",
+          "efektivní hodnota",
+          "výkonové poměry v decibelech"
+        ],
+        "aliases": [
+          "ADC",
+          "aperture jitter",
+          "sampling jitter",
+          "SNR"
+        ]
+      }
     },
     {
       "id": "rizeni-little",
@@ -296,10 +576,32 @@
         }
       ],
       "tags": [
-        "fronty",
-        "kapacita",
+        "Littleův zákon",
+        "rozpracovanost",
+        "průtok zakázek",
+        "doba průchodu",
+        "čas",
         "modelování"
-      ]
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "Littleův zákon",
+          "hranice procesu",
+          "průměrná rozpracovanost"
+        ],
+        "prerequisites": [
+          "aritmetický průměr",
+          "přímá úměrnost"
+        ],
+        "aliases": [
+          "Little's law",
+          "work in progress",
+          "WIP",
+          "throughput"
+        ]
+      }
     },
     {
       "id": "klima-albedo",
@@ -316,10 +618,31 @@
         }
       ],
       "tags": [
+        "albedo",
+        "mořský led",
+        "sluneční záření",
         "zpětná vazba",
         "energie",
         "modelování"
-      ]
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "explain",
+        "concepts": [
+          "pohlcený sluneční tok",
+          "zpětná vazba ledu a albeda",
+          "přenos tepla mezi mořem a vzduchem"
+        ],
+        "prerequisites": [
+          "poměry"
+        ],
+        "aliases": [
+          "odrazivost povrchu",
+          "surface albedo",
+          "ice-albedo feedback",
+          "polar night"
+        ]
+      }
     },
     {
       "id": "rf-dosah-vna",
@@ -337,9 +660,32 @@
       ],
       "tags": [
         "VNA",
+        "časová reflektometrie",
+        "kmitočtový krok",
+        "lokalizace závady",
         "měření",
-        "širokopásmové systémy"
-      ]
+        "čas"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "interpret",
+        "concepts": [
+          "jednoznačný dosah reflektometrie",
+          "periodické opakování časové odezvy",
+          "rozlišení a jednoznačný dosah"
+        ],
+        "prerequisites": [
+          "odraz na vedení",
+          "rychlost šíření signálu",
+          "volba kmitočtového kroku"
+        ],
+        "aliases": [
+          "time-domain reflectometry",
+          "TDR",
+          "distance to fault",
+          "vektorový analyzátor sítí"
+        ]
+      }
     },
     {
       "id": "uceni-rozestupy",
@@ -361,9 +707,28 @@
       ],
       "tags": [
         "paměť",
-        "vybavování",
-        "intervaly"
-      ]
+        "rozložené opakování",
+        "odložený test",
+        "doba uchování v paměti",
+        "experiment",
+        "čas"
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "interpret",
+        "concepts": [
+          "rozložené opakování",
+          "vztah rozestupu učení a termínu testu",
+          "odložený test"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "spacing effect",
+          "spaced repetition",
+          "distributed practice",
+          "opakování s odstupem"
+        ]
+      }
     },
     {
       "id": "mapy-mercator",
@@ -380,10 +745,32 @@
         }
       ],
       "tags": [
+        "Mercatorovo zobrazení",
+        "loxodroma",
+        "ortodroma",
         "geometrie",
         "navigace",
-        "projekce"
-      ]
+        "měřítko"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "compare",
+        "concepts": [
+          "loxodroma",
+          "ortodroma",
+          "zkreslení měřítka"
+        ],
+        "prerequisites": [
+          "zeměpisná šířka",
+          "rovnoběžky a poledníky"
+        ],
+        "aliases": [
+          "Mercator projection",
+          "rhumb line",
+          "great-circle route",
+          "velká kružnice"
+        ]
+      }
     },
     {
       "id": "rf-filtr-lna",
@@ -409,9 +796,32 @@
       ],
       "tags": [
         "šumové číslo",
-        "citlivost",
-        "filtrace"
-      ]
+        "nízkošumový zesilovač",
+        "vstupní filtrace",
+        "citlivost přijímače",
+        "nelinearita",
+        "výkonové poměry"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "compare",
+        "concepts": [
+          "šumové číslo kaskády",
+          "pořadí filtru a zesilovače",
+          "odolnost přijímače proti rušení"
+        ],
+        "prerequisites": [
+          "výkonové poměry v decibelech",
+          "komprese zisku",
+          "intermodulace třetího řádu"
+        ],
+        "aliases": [
+          "LNA",
+          "noise figure",
+          "Friisův vztah",
+          "noise figure cascade"
+        ]
+      }
     },
     {
       "id": "cas-prestupna-sekunda",
@@ -428,10 +838,28 @@
         }
       ],
       "tags": [
-        "čas",
+        "přestupná sekunda",
+        "časové stupnice",
         "rotace Země",
+        "atomové hodiny",
+        "čas",
         "měření"
-      ]
+      ],
+      "learning": {
+        "level": 1,
+        "skill": "explain",
+        "concepts": [
+          "kladná přestupná sekunda",
+          "rozdíl mezi UTC a UT1"
+        ],
+        "prerequisites": [],
+        "aliases": [
+          "UTC",
+          "UT1",
+          "leap second",
+          "koordinovaný světový čas"
+        ]
+      }
     },
     {
       "id": "hudba-razy",
@@ -452,10 +880,31 @@
         }
       ],
       "tags": [
-        "interference",
+        "akustické rázy",
         "frekvence",
-        "sluch"
-      ]
+        "interference",
+        "signály",
+        "měření",
+        "experiment"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "diagnose",
+        "concepts": [
+          "frekvence rázů",
+          "určení směru rozladění"
+        ],
+        "prerequisites": [
+          "frekvence",
+          "absolutní hodnota"
+        ],
+        "aliases": [
+          "acoustic beats",
+          "beat frequency",
+          "zázněje",
+          "ladění nástroje"
+        ]
+      }
     },
     {
       "id": "rf-reciprocni-smisovani",
@@ -472,10 +921,33 @@
         }
       ],
       "tags": [
+        "reciproké směšování",
         "fázový šum",
-        "směšování",
-        "citlivost"
-      ]
+        "citlivost přijímače",
+        "šířka šumového pásma",
+        "měření",
+        "spektrální analýza"
+      ],
+      "learning": {
+        "level": 3,
+        "skill": "calculate",
+        "concepts": [
+          "reciproké směšování",
+          "šumový výkon v pásmu",
+          "odolnost přijímače proti rušení"
+        ],
+        "prerequisites": [
+          "směšování",
+          "výkon v dBm",
+          "spektrální hustota šumu"
+        ],
+        "aliases": [
+          "reciprocal mixing",
+          "LO phase noise",
+          "blocking",
+          "dBc/Hz"
+        ]
+      }
     },
     {
       "id": "algoritmy-astar",
@@ -492,10 +964,32 @@
         }
       ],
       "tags": [
-        "vyhledávání",
-        "heuristika",
-        "geometrie"
-      ]
+        "algoritmus A*",
+        "přípustná heuristika",
+        "manhattanská vzdálenost",
+        "nejkratší cesta",
+        "geometrie",
+        "čtvercová síť"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "compare",
+        "concepts": [
+          "přípustná heuristika",
+          "manhattanská vzdálenost",
+          "cena cesty s diagonálními kroky"
+        ],
+        "prerequisites": [
+          "druhá odmocnina",
+          "souřadnice v rovině"
+        ],
+        "aliases": [
+          "A-star",
+          "Manhattan distance",
+          "octile distance",
+          "admissible heuristic"
+        ]
+      }
     },
     {
       "id": "statistika-falesny-poplach",
@@ -512,10 +1006,32 @@
         }
       ],
       "tags": [
-        "pravděpodobnost",
-        "interpretace dat",
-        "klasifikace"
-      ]
+        "podmíněná pravděpodobnost",
+        "četnost vad",
+        "falešný poplach",
+        "kontrola kvality",
+        "poměry",
+        "interpretace dat"
+      ],
+      "learning": {
+        "level": 2,
+        "skill": "calculate",
+        "concepts": [
+          "výchozí četnost vad",
+          "podíl skutečných vad mezi vyřazenými kusy",
+          "falešně pozitivní výsledek"
+        ],
+        "prerequisites": [
+          "poměry",
+          "základ procentního výpočtu"
+        ],
+        "aliases": [
+          "base rate",
+          "positive predictive value",
+          "PPV",
+          "false positive"
+        ]
+      }
     }
   ]
 }
