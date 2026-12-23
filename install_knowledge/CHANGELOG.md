@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Added an optional read-only dashboard through Home Assistant Ingress. The demo uses the bundled starter cards without a reader login, private data or reading history writes.
+- Added an optional `ha_user_id` link for one Home Assistant user per reader. Each Home Assistant ID can be used once. Reader tokens also work in a secure browser context through an in-memory session lasting up to 15 minutes.
+- Added a progress report for accessible cards, folder and tag coverage, suggestions for missing prerequisites, and a preview of up to eight recommendations with reasons and the count of intervals used by the recall model.
+- Added Android connection instructions and the TLS certificate fingerprint. Account and folder management remain in the app options. The Android API, host port, event format and database schema are unchanged.
+
 ## 1.3.0
 
 - Learn recall timing for each reader and subject from spaced answers in the permitted collection. Merge rapid corrections and leave the phone's review dates intact.

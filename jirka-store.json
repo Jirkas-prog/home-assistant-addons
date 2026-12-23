@@ -229,15 +229,15 @@
       "id": "install-knowledge-ha",
       "name": "Install Knowledge the APP",
       "category": "homeassistant",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "kind": "ha-addon",
-      "description": "Sestaví každému čtenáři feed z povolených složek. Podle odpovědí a rozestupů mezi pokusy nabídne užitečný základ, opakování nebo další článek. Historie zůstává na vašem Home Assistantu.",
+      "description": "V Home Assistantu uvidíte, co jste četli, proč vám model nabízí další články a které základy v knihovně chybí. Každý čtenář má vlastní historii a přístup jen k povoleným složkám.",
       "repository": "https://github.com/Jirkas-prog/home-assistant-addons",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_install_knowledge&repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons",
       "iconUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/icon.png",
       "screenshotUrl": "https://raw.githubusercontent.com/Jirkas-prog/home-assistant-addons/main/store/install-knowledge-ha/preview.jpg",
       "nameEn": "Install Knowledge the APP",
-      "descriptionEn": "Build a feed from each reader’s permitted folders. Use recall answers and the time between attempts to offer a prerequisite, a review or a new article. History stays on your Home Assistant."
+      "descriptionEn": "See your reading history, find missing prerequisites and explore why cards are recommended in Home Assistant. Each reader has a private history and access only to their allowed folders."
     },
     {
       "id": "workflow-fastshare-ha",

@@ -7,3 +7,8 @@
 !memory_model.py
 !metadata.py
 !default-feed.json
+!panel.py
+!insights.py
+!panel.html
+!panel.css
+!panel.js

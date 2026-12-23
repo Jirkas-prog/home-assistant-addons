@@ -21,7 +21,7 @@ FIELDS = ("topic", "title", "summary", "body", "question", "answer")
 class Accounts:
     def __init__(self, options, root, starter, validate):
         self.root, self.starter, self.validate = Path(root), Path(starter), validate
-        self.grants, self.keys = {}, {}
+        self.grants, self.keys, self.linked = {}, {}, {}
         # A previous single-token installation can only read its own original document.
         entries = options.get("accounts", [])
         if not entries and options.get("token"):
@@ -44,6 +44,12 @@ class Accounts:
                     or any(name == "none" or not NAME.fullmatch(name) for name in folders)
                     or "starter" in folders and set(folders) & {"starter-rf", "starter-world"}):
                 raise ValueError("Invalid or duplicate folder grant")
+            ha_id = entry.get("ha_user_id")
+            if ha_id is not None and ha_id != "":
+                if (not isinstance(ha_id, str) or not re.fullmatch(r"[a-f0-9]{32}", ha_id)
+                        or ha_id in self.linked):
+                    raise ValueError("Invalid or duplicate Home Assistant user ID")
+                self.linked[ha_id] = uid
             self.grants[uid] = folders
             self.keys[token] = uid
 

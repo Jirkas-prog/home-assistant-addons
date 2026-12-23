@@ -12,6 +12,9 @@ configuration:
       folders:
         name: Allowed folders
         description: Enter starter for the built-in collection, folder names separated by commas, or none to deny all articles.
+      ha_user_id:
+        name: Home Assistant user ID (optional)
+        description: For access without a token, use the 32 lowercase hexadecimal characters from the panel sign-in page. Verify the account owner. Leave blank to keep accounts separate.
   token:
     name: Legacy access token
     description: Leave empty for new installations. Ignored when at least one account is configured.

@@ -12,6 +12,9 @@ configuration:
       folders:
         name: Povolené složky
         description: Zadejte starter pro vestavěný obsah, názvy složek oddělené čárkami nebo none pro zákaz všech článků.
+      ha_user_id:
+        name: ID uživatele Home Assistantu (volitelné)
+        description: Pro přístup bez tokenu zadejte 32 malých hexadecimálních znaků z přihlašovací stránky panelu. Ověřte vlastníka účtu. Prázdné pole ponechá účty oddělené.
   token:
     name: Původní přístupový token
     description: U nové instalace nechte prázdné. Při nastavení alespoň jednoho účtu se toto pole nepoužívá.

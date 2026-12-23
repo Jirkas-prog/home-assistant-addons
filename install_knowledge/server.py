@@ -297,12 +297,14 @@ def create_app(token, path=FEED, data=DATA, fallback=DEFAULT_FEED, *,
 
 if __name__ == "__main__":
     from accounts import Accounts
+    from panel import ingress_context
 
     os.umask(0o077)
     options = json.loads((DATA / "options.json").read_text(encoding="utf-8"))
     accounts = Accounts(options, FEED.parent, DEFAULT_FEED, validate)
     app = create_app(None, resolve=accounts.resolve, feed_provider=accounts.feed)
     context, fingerprint = tls_context(options)
+    app.cleanup_ctx.append(ingress_context(accounts, DATA / "analytics.sqlite3", fingerprint))
     print("Install Knowledge the APP • HTTPS 8765 • feed and analytics ready")
     print("SHA-256 (DER):", fingerprint, flush=True)
     web.run_app(app, host="0.0.0.0", port=8765, ssl_context=context,
