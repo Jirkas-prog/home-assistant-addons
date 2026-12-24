@@ -140,7 +140,7 @@ For Immich Expander, install a [desktop client for Windows, Linux or macOS](http
 </td>
 <td width="50%" valign="top">
 <a href="ntfs_auto_repair/README.md"><img src="docs/catalog/images/ntfs_auto_repair.png" width="470" alt="App preview of Automatic NTFS Repair"></a><br>
-<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatic NTFS Repair</a></strong> <code>v1.5.0</code><br>
+<img src="ntfs_auto_repair/icon.png" width="21" alt="" align="middle"> <strong><a href="ntfs_auto_repair/README.md">Automatic NTFS Repair</a></strong> <code>v1.5.1</code><br>
 <sub>App preview with sample data</sub>
 <p>Check selected NTFS drives at startup or inspect directory indexes and MFT references on an unmounted volume. Review verified repair candidates before writing.</p>
 <a href="https://my.home-assistant.io/redirect/supervisor_app/?app=2d715885_ntfs_auto_repair&amp;repository_url=https%3A%2F%2Fgithub.com%2FJirkas-prog%2Fhome-assistant-addons"><img src="https://my.home-assistant.io/badges/supervisor_app.svg" width="154" alt="Open Automatic NTFS Repair in My Home Assistant"></a> &nbsp; <a href="ntfs_auto_repair/README.md">Details</a>

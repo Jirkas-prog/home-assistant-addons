@@ -113,6 +113,22 @@ test("startup changes discard on conflict and stale rules can be removed while S
   assert.deepEqual(writes[0].body,{rules:[]});
 });
 
+for (const language of ["cs","en"]) test(language+" distinguishes a previous error from a failed start request",async t=>{
+  const {state,$,writes,pack,refresh}=await open(t,language);
+  state.startup.apps[1].state="error";
+  state.startup.rules=[{slug:"two",disks:[["/dev/id1","ONE"]]}];
+  state.revision="rev2";
+  for (const code of ["checking","starting","failed","started"]) {
+    if (code==="started") state.startup.apps[1].state="started";
+    state.startup.statuses.two=code;
+    await refresh();
+    const summary=$(".startup-rule summary").textContent;
+    assert.ok(summary.includes(pack["startup_"+code]));
+    assert.equal(summary.includes(pack.startup_failed),code==="failed");
+  }
+  assert.equal(writes.length,0);
+});
+
 test("every reported startup outcome is localized and stale volume references can be replaced",async t=>{
   const {state,$,writes,pack,refresh}=await open(t);
   state.startup.rules=[{slug:"two",disks:[["/dev/gone","GONE"]]}];

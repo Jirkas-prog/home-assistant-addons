@@ -31,6 +31,7 @@ class StartupTest(unittest.TestCase):
         self.starts = []
         self.trace = []
         self.state = "startup"
+        self.post_state = "started"
         self.fail = False
         self.results = {}
         for name, effect in (("startup.api", self.api), ("server.inventory", lambda: self.disks),
@@ -60,7 +61,7 @@ class StartupTest(unittest.TestCase):
         self.starts.append(slug)
         if self.fail_post:
             raise TimeoutError("no response")
-        self.apps[slug]["state"] = "started"
+        self.apps[slug]["state"] = self.post_state
         return {}
 
     def inspect(self, disk, repair):
@@ -120,6 +121,74 @@ class StartupTest(unittest.TestCase):
         self.disks.append(row(2))
         self.run_scan()
         self.assertEqual(self.starts, ["local_index", "local_share"])
+
+    def test_previous_error_waits_for_all_required_checks(self):
+        self.save(rule("local_index", 1, 2))
+        self.reboot()
+        self.apps["local_index"]["state"] = "error"
+        self.results = {"TEST1": "mirror_repaired", "TEST2": "check_error"}
+        self.trace.clear()
+        self.poll()
+        self.assertEqual(self.gate.statuses["local_index"], "checking")
+        second = self.disks.pop()
+        self.run_scan()
+        self.assertEqual(self.gate.statuses["local_index"], "waiting_disk")
+        self.disks.append(second)
+        self.run_scan()
+        self.assertEqual(self.gate.statuses["local_index"], "blocked")
+        self.assertFalse(self.starts)
+        self.results.clear()
+        server.perform(second, "check")
+        self.poll()
+        self.assertEqual(self.trace, [("TEST1", True), ("TEST2", True), ("TEST2", False), "local_index"])
+        self.assertEqual(self.gate.statuses["local_index"], "started")
+        self.apps["local_index"]["state"] = "error"
+        self.poll()
+        self.reboot()
+        self.run_scan()
+        self.assertEqual(self.starts, ["local_index"])
+
+    def test_error_after_accepted_start_is_reconciled_without_retry(self):
+        self.save(rule("local_share", 1))
+        self.reboot()
+        self.apps["local_share"]["state"] = self.post_state = "error"
+        self.run_scan()
+        self.assertEqual(self.starts, ["local_share"])
+        self.assertEqual(self.gate.statuses["local_share"], "failed")
+        self.poll()
+        self.reboot()
+        self.run_scan()
+        self.assertEqual(self.gate.statuses["local_share"], "failed")
+        self.apps["local_share"]["state"] = "started"
+        self.poll()
+        self.assertEqual(self.gate.statuses["local_share"], "started")
+        self.assertEqual(self.starts, ["local_share"])
+
+    def test_delayed_error_after_start_is_reported_once(self):
+        self.save(rule("local_share", 1))
+        self.reboot()
+        self.apps["local_share"]["state"] = "error"
+        self.post_state = "startup"
+        self.run_scan()
+        self.assertEqual(self.gate.statuses["local_share"], "starting")
+        self.apps["local_share"]["state"] = "error"
+        self.poll()
+        self.assertEqual(self.gate.statuses["local_share"], "failed")
+        self.reboot()
+        self.run_scan()
+        self.assertEqual(self.starts, ["local_share"])
+
+    def test_previous_error_does_not_allow_retry_after_timeout(self):
+        self.save(rule("local_index", 1))
+        self.reboot()
+        self.apps["local_index"]["state"] = "error"
+        self.fail_post = True
+        self.run_scan()
+        self.assertEqual(self.gate.statuses["local_index"], "uncertain")
+        self.poll()
+        self.reboot()
+        self.run_scan()
+        self.assertEqual(self.starts, ["local_index"])
 
     def test_failed_busy_or_unsafe_disks_never_start(self):
         self.save(rule("local_share", 1))

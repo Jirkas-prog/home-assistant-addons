@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Start a configured app after all required partitions pass their checks even when Supervisor reports an error from a previous run.
+- Send at most one start request per app per host boot, including after a timeout or an Automatic NTFS Repair restart. Report a startup error only after a start attempt.
+- Update the version shown in the sidebar panel.
+
 ## 1.5.0
 
 - Add [optional automatic mirror repair](DOCS.md#automatic-mirror-repair) for an outdated `$MFTMirr` after MFT growth. Require an exact mismatch in records 0 and 3, an empty journal and independent layout checks on an unmounted volume.

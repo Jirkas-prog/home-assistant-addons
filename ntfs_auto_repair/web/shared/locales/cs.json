@@ -27,7 +27,7 @@
   "startup_starting": "Spouštění vyžádáno",
   "startup_started": "Spuštěno po úspěšné kontrole",
   "startup_already_running": "Při kontrole už doplněk běžel",
-  "startup_failed": "Spuštění selhalo. Zkontroluj protokol doplňku v Home Assistantu.",
+  "startup_failed": "Po pokusu o spuštění hlásí Home Assistant chybu. Zkontroluj protokol doplňku. Další pokus je ruční.",
   "startup_boot_unknown": "Aktuální start systému nelze ověřit. Spuštění je zablokované.",
   "startup_invalid_disk": "Oddíl už není ve výběru. Uprav pravidlo.",
   "startup_uncertain": "Spuštění se nepodařilo potvrdit. Zkontroluj doplněk v Home Assistantu.",

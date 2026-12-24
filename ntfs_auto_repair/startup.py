@@ -163,16 +163,21 @@ class Startup:
         if not enabled:
             return "paused"
         previous = self.handled.get(slug)
-        if previous in ("starting", "uncertain") and state == "started":
+        if previous in ("starting", "uncertain", "failed") and state == "started":
             self.mark(slug, "started")
             return "started"
+        if previous == "starting" and state == "error":
+            self.mark(slug, "failed")
+            return "failed"
         if previous:
             return "uncertain" if previous == "starting" and state != "startup" else previous
         if state in ("started", "startup"):
             self.mark(slug, "already_running")
             return "already_running"
-        if state != "stopped":
-            return "failed" if state == "error" else "supervisor_wait"
+        # Supervisor may report the previous container's exit before this
+        # boot's first start. Both inactive states must pass the same checks.
+        if state not in ("stopped", "error"):
+            return "supervisor_wait"
         # Do not wait for the full HA startup before starting storage providers.
         if api("info").get("state") not in ("startup", "running"):
             return "supervisor_wait"
@@ -186,7 +191,7 @@ class Startup:
             api(f"addons/{slug}/start", {})
             state = api(f"addons/{slug}/info")["state"]
             self.apps[slug]["state"] = state
-            result = "started" if state == "started" else "starting" if state == "startup" else "uncertain"
+            result = {"started": "started", "startup": "starting", "error": "failed"}.get(state, "uncertain")
         except API_ERRORS:
             result = "uncertain"
             logging.warning("Supervisor did not confirm startup of %s", slug)

@@ -26,4 +26,4 @@ Use **Actions → Deep NTFS check** to inspect directory indexes and master file
 
 Install **Automatic NTFS Repair** from this repository in the Home Assistant app store, enable **Start on boot**, then open the web UI. The initial selection is empty. See [the operating guide](DOCS.md) for setup and recovery behavior.
 
-Use **After checks** to start a storage app only when its required partitions have passed verification. This uses the Supervisor manager role. Save a rule before disabling the target app's own automatic start. See [setup and rollback](DOCS.md#after-checks).
+Use **After checks** to start a storage app only when its required partitions have passed verification. A previous app error still allows one start request per host boot. This uses the Supervisor manager role. Save a rule before disabling the target app's own automatic start. See [setup and rollback](DOCS.md#after-checks).

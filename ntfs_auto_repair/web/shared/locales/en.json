@@ -27,7 +27,7 @@
   "startup_starting": "Start requested",
   "startup_started": "Started after successful checks",
   "startup_already_running": "Already running when checked",
-  "startup_failed": "Startup failed. Check the app log in Home Assistant.",
+  "startup_failed": "Home Assistant reported an error after the start request. Check the app log before trying again manually.",
   "startup_boot_unknown": "Unable to verify the current system boot. Startup is blocked.",
   "startup_invalid_disk": "Volume is no longer selected. Update the rule.",
   "startup_uncertain": "Startup could not be confirmed. Check the app in Home Assistant.",
